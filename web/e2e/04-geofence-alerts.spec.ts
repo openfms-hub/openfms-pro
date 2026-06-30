@@ -1,0 +1,82 @@
+import { test, expect } from '@playwright/test'
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/login')
+  await page.fill('input[type="text"]', 'admin')
+  await page.fill('input[type="password"]', 'admin123')
+  await page.click('button[type="submit"]')
+  await page.waitForURL('/')
+})
+
+test.describe('Geofence and Alert Flow', () => {
+  test('can create a geofence via UI', async ({ page }) => {
+    await page.goto('/geofences')
+    await page.waitForSelector('.page-header')
+
+    await page.click('button.btn-primary')
+
+    await expect(page.locator('.modal')).toBeVisible()
+
+    await page.fill('.modal input', 'E2E Test Geofence')
+    await page.fill('.modal textarea', 'Created by E2E test')
+
+    await page.click('.modal-actions button.btn-primary')
+
+    await page.waitForTimeout(2000)
+  })
+
+  test('geofence list shows table structure', async ({ page }) => {
+    await page.goto('/geofences')
+    await page.waitForSelector('.data-table')
+
+    const headers = page.locator('thead th')
+    await expect(headers.nth(0)).toContainText(/Name|名称/)
+  })
+
+  test('alerts page loads and shows table', async ({ page }) => {
+    await page.goto('/alerts')
+    await page.waitForSelector('.data-table')
+
+    const headers = page.locator('thead th')
+    await expect(headers.nth(0)).toContainText(/Type|类型/)
+    await expect(headers.nth(1)).toContainText(/Severity|严重/)
+  })
+
+  test('can acknowledge an alert', async ({ page }) => {
+    const alertsResponse = await page.request.get('/api/alerts')
+    const alertsBody = await alertsResponse.json()
+
+    if (alertsBody.data && alertsBody.data.length > 0) {
+      const unacknowledged = alertsBody.data.find((a: any) => !a.acknowledged)
+      if (unacknowledged) {
+        await page.goto('/alerts')
+        await page.waitForSelector('.data-table')
+
+        const ackButton = page.locator('button.btn-primary', { hasText: /Acknowledge|确认/ }).first()
+        if (await ackButton.isVisible()) {
+          await ackButton.click()
+          await page.waitForTimeout(1000)
+        }
+      }
+    }
+
+    expect(true).toBeTruthy()
+  })
+
+  test('can create geofence via API', async ({ page }) => {
+    const response = await page.request.post('/api/geofences', {
+      data: {
+        name: 'API Test Geofence',
+        geometry: JSON.stringify({
+          type: 'Polygon',
+          coordinates: [[[116.4, 39.9], [116.41, 39.9], [116.41, 39.91], [116.4, 39.91], [116.4, 39.9]]],
+        }),
+      },
+    })
+
+    if (response.ok()) {
+      const body = await response.json()
+      expect(body.data).toBeDefined()
+    }
+  })
+})

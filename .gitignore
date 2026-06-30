@@ -1,0 +1,40 @@
+# Go
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+bin/
+vendor/
+
+# Node/Frontend
+node_modules/
+web/dist/
+web/build/
+*.tsbuildinfo
+
+# Test artifacts
+web/coverage/
+web/playwright-report/
+web/test-results/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+deploy/data/

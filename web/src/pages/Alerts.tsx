@@ -1,0 +1,79 @@
+import { useState, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
+import { getAlerts, acknowledgeAlert } from '../api/client'
+import type { Alert } from '../types'
+
+const TYPE_LABELS: Record<string, string> = {
+  overspeed: 'alert.types.overspeed',
+  geofence_enter: 'alert.types.geofence_enter',
+  geofence_exit: 'alert.types.geofence_exit',
+  offline: 'alert.types.offline',
+}
+
+const SEVERITY_CLASS: Record<string, string> = {
+  info: 'badge-info',
+  warning: 'badge-warning',
+  critical: 'badge-critical',
+}
+
+export default function Alerts() {
+  const { t } = useTranslation()
+  const [alerts, setAlerts] = useState<Alert[]>([])
+  const [loading, setLoading] = useState(true)
+  const [filter, setFilter] = useState('')
+
+  const load = () => {
+    setLoading(true)
+    getAlerts({ acknowledged: filter === 'unacknowledged' ? false : undefined }).then(res => {
+      setAlerts(Array.isArray(res) ? res : [])
+    }).catch(() => {}).finally(() => setLoading(false))
+  }
+
+  useEffect(() => { load() }, [filter])
+
+  const handleAck = async (id: string) => {
+    await acknowledgeAlert(id)
+    setAlerts(prev => prev.map(a => a.id === id ? { ...a, acknowledged: true } : a))
+  }
+
+  return (
+    <div className="page">
+      <div className="page-header">
+        <h2>{t('alert.title')}</h2>
+        <select value={filter} onChange={e => setFilter(e.target.value)}>
+          <option value="">{t('common.filter')}</option>
+          <option value="unacknowledged">{t('alert.acknowledge')}</option>
+        </select>
+      </div>
+
+      {loading ? <p>{t('common.loading')}</p> : (
+        <table className="data-table">
+          <thead><tr>
+            <th>{t('alert.type')}</th>
+            <th>{t('alert.severity')}</th>
+            <th>{t('alert.detail')}</th>
+            <th>{t('alert.time')}</th>
+            <th>{t('common.action')}</th>
+          </tr></thead>
+          <tbody>
+            {alerts.length === 0 ? (
+              <tr><td colSpan={5} className="empty">{t('alert.no_data')}</td></tr>
+            ) : alerts.map(a => (
+              <tr key={a.id} className={a.acknowledged ? 'row-dim' : ''}>
+                <td>{t(TYPE_LABELS[a.type] || a.type)}</td>
+                <td><span className={`badge ${SEVERITY_CLASS[a.severity]}`}>{t(`alert.severities.${a.severity}`)}</span></td>
+                <td>{a.detail}</td>
+                <td>{new Date(a.created_at).toLocaleString()}</td>
+                <td>
+                  {!a.acknowledged && (
+                    <button className="btn-primary" onClick={() => handleAck(a.id)}>{t('alert.acknowledge')}</button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  )
+}

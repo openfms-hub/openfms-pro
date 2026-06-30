@@ -1,0 +1,78 @@
+package redis
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/openfms-hub/open-fms/internal/core/protocol"
+	goredis "github.com/redis/go-redis/v9"
+)
+
+type Client struct {
+	rdb *goredis.Client
+}
+
+func New(addr string) (*Client, error) {
+	rdb := goredis.NewClient(&goredis.Options{
+		Addr: addr,
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := rdb.Ping(ctx).Err(); err != nil {
+		rdb.Close()
+		return nil, fmt.Errorf("redis ping %s: %w", addr, err)
+	}
+	return &Client{rdb: rdb}, nil
+}
+
+func (c *Client) PublishTelemetry(ctx context.Context, deviceID string, telemetry *protocol.NormalizedTelemetry) error {
+	data, err := json.Marshal(telemetry)
+	if err != nil {
+		return fmt.Errorf("marshal telemetry: %w", err)
+	}
+	channel := fmt.Sprintf("telemetry:%s", deviceID)
+	return c.rdb.Publish(ctx, channel, data).Err()
+}
+
+func (c *Client) PublishAlarm(ctx context.Context, tenantID string, alarm *protocol.AlarmEvent) error {
+	data, err := json.Marshal(alarm)
+	if err != nil {
+		return fmt.Errorf("marshal alarm: %w", err)
+	}
+	channel := fmt.Sprintf("alerts:%s", tenantID)
+	return c.rdb.Publish(ctx, channel, data).Err()
+}
+
+type deviceStatus struct {
+	DeviceID string    `json:"device_id"`
+	Online   bool      `json:"online"`
+	Ts       time.Time `json:"ts"`
+}
+
+func (c *Client) PublishDeviceStatus(ctx context.Context, deviceID string, online bool) error {
+	data, err := json.Marshal(deviceStatus{
+		DeviceID: deviceID,
+		Online:   online,
+		Ts:       time.Now().UTC(),
+	})
+	if err != nil {
+		return fmt.Errorf("marshal device status: %w", err)
+	}
+	return c.rdb.Publish(ctx, "device:status", data).Err()
+}
+
+func (c *Client) Close() error {
+	return c.rdb.Close()
+}
+
+// PSubscribe subscribes to the given Redis channel patterns and returns the pub/sub handle.
+func (c *Client) PSubscribe(ctx context.Context, patterns ...string) *goredis.PubSub {
+	return c.rdb.PSubscribe(ctx, patterns...)
+}
+
+// Publish publishes data to a channel, bypassing the typed helpers.
+func (c *Client) Publish(ctx context.Context, channel string, value any) error {
+	return c.rdb.Publish(ctx, channel, value).Err()
+}

@@ -1,0 +1,61 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { screen } from '@testing-library/react'
+import { renderWithProviders } from '../utils'
+
+vi.mock('../../api/client', () => ({
+  getGeofences: vi.fn().mockResolvedValue([
+    { id: '1', name: 'Test Zone', description: 'A test geofence' },
+  ]),
+  createGeofence: vi.fn().mockResolvedValue(undefined),
+  updateGeofence: vi.fn().mockResolvedValue(undefined),
+  deleteGeofence: vi.fn().mockResolvedValue(undefined),
+}))
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: 'en', changeLanguage: vi.fn() },
+  }),
+}))
+
+import Geofences from '../../pages/Geofences'
+
+describe('Geofences', () => {
+  beforeEach(() => {
+    localStorage.setItem('access_token', 'fake-token')
+    localStorage.setItem('user', JSON.stringify({
+      id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
+    }))
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('renders geofence title', () => {
+    renderWithProviders(<Geofences />)
+    expect(screen.getByText('geofence.title')).toBeInTheDocument()
+  })
+
+  it('renders create button', () => {
+    renderWithProviders(<Geofences />)
+    expect(screen.getByText('geofence.create')).toBeInTheDocument()
+  })
+
+  it('renders geofence table headers', async () => {
+    renderWithProviders(<Geofences />)
+    expect(await screen.findByText('geofence.name')).toBeInTheDocument()
+    expect(screen.getByText('geofence.description')).toBeInTheDocument()
+  })
+
+  it('renders geofence rows after loading', async () => {
+    renderWithProviders(<Geofences />)
+    expect(await screen.findByText('Test Zone')).toBeInTheDocument()
+  })
+
+  it('renders geofence description', async () => {
+    renderWithProviders(<Geofences />)
+    await screen.findByText('Test Zone')
+    expect(screen.getByText('A test geofence')).toBeInTheDocument()
+  })
+})

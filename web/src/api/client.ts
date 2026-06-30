@@ -1,0 +1,160 @@
+import axios from 'axios'
+
+const api = axios.create({
+  baseURL: '/api',
+  headers: { 'Content-Type': 'application/json' },
+})
+
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('access_token')
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
+})
+
+api.interceptors.response.use(
+  (res) => res,
+  async (error) => {
+    const original = error.config
+    if (error.response?.status === 401 && !original._retry) {
+      original._retry = true
+      const refresh = localStorage.getItem('refresh_token')
+      if (refresh) {
+        try {
+          const { data } = await axios.post('/api/auth/refresh', { refresh_token: refresh })
+          localStorage.setItem('access_token', data.data.access_token)
+          localStorage.setItem('refresh_token', data.data.refresh_token)
+          original.headers.Authorization = `Bearer ${data.data.access_token}`
+          return api(original)
+        } catch {
+          localStorage.removeItem('access_token')
+          localStorage.removeItem('refresh_token')
+          window.location.href = '/login'
+        }
+      } else {
+        window.location.href = '/login'
+      }
+    }
+    return Promise.reject(error)
+  },
+)
+
+export default api
+
+// ---- typed helpers ----
+function extractData<T>(res: { data: { data: T } }): T {
+  return res.data.data
+}
+
+// Auth
+export function login(data: { username: string; password: string }) {
+  return api.post<any, { data: { data: import('../types').LoginResponse } }>('/auth/login', data).then(r => r.data.data)
+}
+export function refreshToken(token: string) {
+  return api.post('/auth/refresh', { refresh_token: token }).then(extractData)
+}
+
+// Devices
+export function getDevices(params?: Record<string, any>) {
+  return api.get<any, { data: { data: import('../types').Device[] } }>('/devices', { params }).then(r => r.data.data)
+}
+export function getDevice(id: string) {
+  return api.get(`/devices/${id}`).then(extractData)
+}
+export function createDevice(data: any) {
+  return api.post('/devices', data).then(extractData)
+}
+export function updateDevice(id: string, data: any) {
+  return api.put(`/devices/${id}`, data).then(extractData)
+}
+export function deleteDevice(id: string) {
+  return api.delete(`/devices/${id}`).then(extractData)
+}
+export function getDeviceLocation(deviceId: string) {
+  return api.get(`/devices/${deviceId}/location`).then(extractData)
+}
+export function getDeviceTrack(deviceId: string, params?: { start?: string; end?: string }) {
+  return api.get(`/devices/${deviceId}/track`, { params }).then(extractData)
+}
+export function getDeviceStats(deviceId: string, params?: { start?: string; end?: string }) {
+  return api.get(`/devices/${deviceId}/stats`, { params }).then(extractData)
+}
+
+// Vehicles
+export function getVehicles(params?: Record<string, any>) {
+  return api.get<any, { data: { data: import('../types').Vehicle[] } }>('/vehicles', { params }).then(r => r.data.data)
+}
+export function getVehicle(id: string) {
+  return api.get(`/vehicles/${id}`).then(extractData)
+}
+export function createVehicle(data: any) {
+  return api.post('/vehicles', data).then(extractData)
+}
+export function updateVehicle(id: string, data: any) {
+  return api.put(`/vehicles/${id}`, data).then(extractData)
+}
+export function deleteVehicle(id: string) {
+  return api.delete(`/vehicles/${id}`).then(extractData)
+}
+
+// Fleets
+export function getFleets() {
+  return api.get<any, { data: { data: import('../types').Fleet[] } }>('/fleets').then(r => r.data.data)
+}
+export function getFleet(id: string) {
+  return api.get(`/fleets/${id}`).then(extractData)
+}
+export function createFleet(data: any) {
+  return api.post('/fleets', data).then(extractData)
+}
+export function updateFleet(id: string, data: any) {
+  return api.put(`/fleets/${id}`, data).then(extractData)
+}
+export function deleteFleet(id: string) {
+  return api.delete(`/fleets/${id}`).then(extractData)
+}
+
+// Alerts
+export function getAlerts(params?: Record<string, any>) {
+  return api.get<any, { data: { data: import('../types').Alert[] } }>('/alerts', { params }).then(r => r.data.data)
+}
+export function acknowledgeAlert(id: string) {
+  return api.patch(`/alerts/${id}/ack`).then(extractData)
+}
+
+// Geofences
+export function getGeofences() {
+  return api.get<any, { data: { data: import('../types').Geofence[] } }>('/geofences').then(r => r.data.data)
+}
+export function getGeofence(id: string) {
+  return api.get(`/geofences/${id}`).then(extractData)
+}
+export function createGeofence(data: any) {
+  return api.post('/geofences', data).then(extractData)
+}
+export function updateGeofence(id: string, data: any) {
+  return api.put(`/geofences/${id}`, data).then(extractData)
+}
+export function deleteGeofence(id: string) {
+  return api.delete(`/geofences/${id}`).then(extractData)
+}
+
+// Users
+export function getUsers() {
+  return api.get('/users').then(extractData)
+}
+export function createUser(data: any) {
+  return api.post('/users', data).then(extractData)
+}
+export function deleteUser(id: string) {
+  return api.delete(`/users/${id}`).then(extractData)
+}
+
+// Roles
+export function getRoles() {
+  return api.get('/roles').then(extractData)
+}
+export function assignPermissions(roleId: string, data: any) {
+  return api.put(`/roles/${roleId}/permissions`, data).then(extractData)
+}

@@ -1,0 +1,60 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { screen } from '@testing-library/react'
+import { renderWithProviders } from '../utils'
+
+vi.mock('../../api/client', () => ({
+  getAlerts: vi.fn().mockResolvedValue([
+    { id: '1', type: 'overspeed', severity: 'warning', detail: 'Speed 150km/h', acknowledged: false, created_at: '2026-01-01T00:00:00Z' },
+  ]),
+  acknowledgeAlert: vi.fn().mockResolvedValue(undefined),
+}))
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: 'en', changeLanguage: vi.fn() },
+  }),
+}))
+
+import Alerts from '../../pages/Alerts'
+
+describe('Alerts', () => {
+  beforeEach(() => {
+    localStorage.setItem('access_token', 'fake-token')
+    localStorage.setItem('user', JSON.stringify({
+      id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
+    }))
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('renders alert title', () => {
+    renderWithProviders(<Alerts />)
+    expect(screen.getByText('alert.title')).toBeInTheDocument()
+  })
+
+  it('renders filter dropdown', () => {
+    renderWithProviders(<Alerts />)
+    expect(screen.getByText('common.filter')).toBeInTheDocument()
+  })
+
+  it('renders alert table headers', async () => {
+    renderWithProviders(<Alerts />)
+    expect(await screen.findByText('alert.type')).toBeInTheDocument()
+    expect(screen.getByText('alert.severity')).toBeInTheDocument()
+    expect(screen.getByText('alert.detail')).toBeInTheDocument()
+  })
+
+  it('renders alert rows with details', async () => {
+    renderWithProviders(<Alerts />)
+    expect(await screen.findByText('Speed 150km/h')).toBeInTheDocument()
+  })
+
+  it('renders acknowledge button for unacknowledged alerts', async () => {
+    renderWithProviders(<Alerts />)
+    await screen.findByText('alert.type')
+    expect(screen.getByText('alert.acknowledge')).toBeInTheDocument()
+  })
+})

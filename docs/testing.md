@@ -1,0 +1,219 @@
+# OpenFMS Testing Guide
+
+This document describes the testing setup for the OpenFMS web frontend, including how to run tests locally, how to write new tests, and how CI is configured.
+
+## Overview
+
+| Test Type | Framework | Location | Command |
+|-----------|-----------|----------|---------|
+| Unit / Component | Vitest + React Testing Library | `web/src/test/` | `npm run test:unit` |
+| E2E | Playwright | `web/e2e/` | `npm run test:e2e` |
+| Coverage | V8 provider via Vitest | — | `npm run test` |
+
+## Prerequisites
+
+- Node.js 20+
+- Docker + Docker Compose (for E2E tests, which spin up the full stack)
+
+Install dependencies:
+
+```bash
+cd web
+npm install
+```
+
+For Playwright browsers (first time only):
+
+```bash
+npx playwright install --with-deps chromium
+```
+
+## Running Tests
+
+### Unit Tests
+
+```bash
+# Run all unit tests once
+npm run test:unit
+
+# Run in watch mode during development
+npm run test:watch
+
+# Run with coverage report
+npm run test
+```
+
+Coverage report is generated at `web/coverage/index.html`.
+
+### E2E Tests
+
+E2E tests require the full stack running via Docker Compose. The Playwright config will automatically start it.
+
+```bash
+# Run all E2E tests (auto-starts Docker stack)
+npm run test:e2e
+
+# Run with interactive UI mode (useful for debugging)
+npm run test:e2e:ui
+
+# Run a specific test file
+npx playwright test e2e/01-login.spec.ts
+```
+
+The E2E test suite covers 5 key user flows:
+1. **Login** — authentication, redirect, logout
+2. **Device Detail** — device list, search, detail view
+3. **Real-time Map** — map rendering, WebSocket, simulated vehicles
+4. **Geofence & Alerts** — geofence CRUD, alert acknowledgement
+5. **User Roles & Permissions** — admin access, API authorization
+
+## Writing Tests
+
+### Unit Tests
+
+Unit tests live in `web/src/test/` mirroring the `src/` structure:
+
+```
+src/test/
+├── setup.ts                    # Global test setup (jsdom, mocks)
+├── utils.tsx                   # Test render helpers (providers wrapper)
+├── api/client.test.ts          # API client tests
+├── hooks/useAuth.test.tsx      # Auth hook tests
+├── hooks/useWebSocket.test.ts  # WebSocket hook tests
+├── components/Layout.test.tsx  # Layout component tests
+├── pages/Login.test.tsx        # Page component tests
+├── pages/Devices.test.tsx
+├── pages/Alerts.test.tsx
+├── pages/Vehicles.test.tsx
+├── pages/Fleets.test.tsx
+├── pages/Geofences.test.tsx
+├── i18n/i18n.test.ts           # i18n configuration tests
+└── plugins/registry.test.ts    # Plugin registry tests
+```
+
+#### Example: Testing a Component
+
+```tsx
+import { describe, it, expect, vi } from 'vitest'
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '../utils'
+import MyComponent from '../../components/MyComponent'
+
+describe('MyComponent', () => {
+  it('renders correctly', () => {
+    renderWithProviders(<MyComponent />)
+    expect(screen.getByText('Hello')).toBeInTheDocument()
+  })
+
+  it('handles click', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<MyComponent />)
+    await user.click(screen.getByRole('button'))
+    expect(screen.getByText('Clicked')).toBeInTheDocument()
+  })
+})
+```
+
+#### Testing API Calls
+
+Mock the API client module:
+
+```tsx
+vi.mock('../../api/client', () => ({
+  getDevices: vi.fn().mockResolvedValue([{ id: '1', name: 'Device1' }]),
+  deleteDevice: vi.fn().mockResolvedValue(undefined),
+}))
+```
+
+#### Testing Hooks
+
+Use `@testing-library/react`'s `renderHook`:
+
+```tsx
+import { renderHook } from '@testing-library/react'
+import { useAuth } from '../../hooks/useAuth'
+
+it('returns initial state', () => {
+  const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider })
+  expect(result.current.isAuthenticated).toBe(false)
+})
+```
+
+### E2E Tests
+
+E2E tests live in `web/e2e/`:
+
+```
+web/e2e/
+├── 01-login.spec.ts
+├── 02-device-detail.spec.ts
+├── 03-realtime-map.spec.ts
+├── 04-geofence-alerts.spec.ts
+└── 05-user-roles.spec.ts
+```
+
+#### Example: Writing an E2E Test
+
+```ts
+import { test, expect } from '@playwright/test'
+
+test('user can do something', async ({ page }) => {
+  // Login first
+  await page.goto('/login')
+  await page.fill('input[type="text"]', 'admin')
+  await page.fill('input[type="password"]', 'admin123')
+  await page.click('button[type="submit"]')
+  await page.waitForURL('/')
+
+  // Test the feature
+  await page.goto('/devices')
+  await expect(page.locator('h2')).toBeVisible()
+})
+```
+
+## CI Integration
+
+The GitHub Actions workflow runs all three test stages:
+
+1. **Unit tests** — `npm run test` (with coverage, fails if < 80%)
+2. **E2E tests** — `npm run test:e2e` (starts Docker stack, runs Playwright)
+3. **Lint + build** — `npm run lint && npm run build`
+
+CI configuration: `.github/workflows/ci.yml`
+
+## Coverage Targets
+
+| Metric | Target |
+|--------|--------|
+| Lines | ≥ 80% |
+| Functions | ≥ 80% |
+| Branches | ≥ 75% |
+| Statements | ≥ 80% |
+| Critical business logic | 100% |
+
+Coverage is enforced in CI via Vitest thresholds in `vitest.config.ts`.
+
+## Test Data
+
+- **Login credentials:** `admin` / `admin123` (seeded by `migrations/000004_seed_data.up.sql`)
+- **E2E test data:** Created by test scripts, uses the demo simulator profile for vehicle positions
+- **Unit test mocks:** Defined per-test in `vi.mock()` calls
+
+## Troubleshooting
+
+### E2E tests fail to connect
+
+Ensure Docker is running and port 80 is not in use:
+```bash
+docker compose -f deploy/docker-compose.yml down
+docker compose -f deploy/docker-compose.yml up --build -d
+```
+
+### Coverage threshold failures
+
+Check the coverage report at `web/coverage/index.html` to identify uncovered files.
+
+### WebSocket tests timing out
+
+The WebSocket mock needs proper cleanup. Ensure `afterEach` calls `vi.clearAllMocks()` and restores the original `WebSocket` constructor.

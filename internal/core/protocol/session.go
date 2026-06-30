@@ -1,0 +1,25 @@
+package protocol
+
+import (
+	"net"
+	"time"
+)
+
+// DeviceSession represents an authenticated device connection.
+type DeviceSession struct {
+	DeviceID     string
+	IMEI         string
+	Protocol     string
+	Conn         net.Conn
+	ConnectedAt  time.Time
+	LastSeen     time.Time
+	Authenticated bool
+}
+
+// SessionManager tracks active device connections.
+type SessionManager interface {
+	Register(session *DeviceSession) error
+	Unregister(deviceID string)
+	Get(deviceID string) (*DeviceSession, bool)
+	SendCommand(cmd Command) error
+}

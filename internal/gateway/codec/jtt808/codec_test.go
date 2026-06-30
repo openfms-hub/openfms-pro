@@ -1,0 +1,410 @@
+package jtt808
+
+import (
+	"bytes"
+	"net"
+	"testing"
+	"time"
+
+	"github.com/openfms-hub/open-fms/internal/core/protocol"
+)
+
+func TestEscapeUnescape(t *testing.T) {
+	original := []byte{0x7e, 0x01, 0x7d, 0x02, 0x7e}
+	escaped := escape(original)
+	if !bytes.Contains(escaped, []byte{0x7d, 0x7e ^ 0x20}) {
+		t.Fatalf("escape did not escape 0x7e: % x", escaped)
+	}
+	unescaped := unescape(escaped)
+	if !bytes.Equal(unescaped, original) {
+		t.Fatalf("round-trip failed: got % x, want % x", unescaped, original)
+	}
+}
+
+func TestXorChecksum(t *testing.T) {
+	data := []byte{0x01, 0x02, 0x03, 0x04}
+	expected := byte(0x01 ^ 0x02 ^ 0x03 ^ 0x04)
+	got := xorChecksum(data)
+	if got != expected {
+		t.Fatalf("checksum: got 0x%02X, want 0x%02X", got, expected)
+	}
+}
+
+func TestStringToBCDPhone(t *testing.T) {
+	bcd, err := stringToBCDPhone("12345678901")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(bcd) != 6 {
+		t.Fatalf("expected 6 BCD bytes, got %d", len(bcd))
+	}
+	if bcd[0] != 0x01 {
+		t.Fatalf("first BCD byte: got 0x%02X, want 0x01", bcd[0])
+	}
+}
+
+func TestParseBCDTime(t *testing.T) {
+	bcd := [6]byte{0x26, 0x06, 0x23, 0x14, 0x30, 0x00}
+	ts, err := parseBCDTime(bcd)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if ts.Year() != 2026 || ts.Month() != 6 || ts.Day() != 23 {
+		t.Fatalf("date: got %v", ts)
+	}
+	if ts.Hour() != 14 || ts.Minute() != 30 {
+		t.Fatalf("time: got %v", ts)
+	}
+}
+
+func TestBCDByte(t *testing.T) {
+	tests := []struct {
+		input  int
+		expect byte
+	}{
+		{0, 0x00}, {5, 0x05}, {10, 0x10}, {23, 0x23}, {59, 0x59}, {99, 0x99},
+	}
+	for _, tc := range tests {
+		got := bcdByte(tc.input)
+		if got != tc.expect {
+			t.Fatalf("bcdByte(%d): got 0x%02X, want 0x%02X", tc.input, got, tc.expect)
+		}
+	}
+}
+
+func TestCodecNamePort(t *testing.T) {
+	c := &Codec{}
+	if c.Name() != "jtt808" {
+		t.Fatalf("name: got %s", c.Name())
+	}
+	if c.Port() != 7611 {
+		t.Fatalf("port: got %d", c.Port())
+	}
+}
+
+func TestEncodeDecodeRoundTrip(t *testing.T) {
+	c := &Codec{}
+	phone := "012345678901"
+
+	locationData, err := EncodeLocationReport(phone, 39.912345, 116.407123, 35.5, 180.0, 50.0, time.Date(2026, 6, 24, 10, 30, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("EncodeLocationReport: %v", err)
+	}
+
+	reader := bytes.NewReader(locationData)
+	frame, err := c.Decode(reader)
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+
+	if frame.MessageID != 0x0200 {
+		t.Fatalf("message ID: got 0x%04X, want 0x0200", frame.MessageID)
+	}
+	if frame.DeviceID != phone {
+		t.Fatalf("device ID: got %s, want %s", frame.DeviceID, phone)
+	}
+
+	telemetry, err := c.Normalize(frame)
+	if err != nil {
+		t.Fatalf("Normalize: %v", err)
+	}
+	tel, ok := telemetry.(*protocol.NormalizedTelemetry)
+	if !ok {
+		t.Fatalf("expected *NormalizedTelemetry, got %T", telemetry)
+	}
+
+	if tel.Latitude < 39.91 || tel.Latitude > 39.92 {
+		t.Fatalf("latitude: got %f", tel.Latitude)
+	}
+	if tel.Longitude < 116.40 || tel.Longitude > 116.41 {
+		t.Fatalf("longitude: got %f", tel.Longitude)
+	}
+	if tel.Speed < 35.4 || tel.Speed > 35.6 {
+		t.Fatalf("speed: got %f", tel.Speed)
+	}
+	if tel.Heading != 180.0 {
+		t.Fatalf("heading: got %f", tel.Heading)
+	}
+}
+
+func TestHeartbeatRoundTrip(t *testing.T) {
+	c := &Codec{}
+	phone := "012345678901"
+
+	hb, err := EncodeHeartbeat(phone)
+	if err != nil {
+		t.Fatalf("EncodeHeartbeat: %v", err)
+	}
+
+	frame, err := c.Decode(bytes.NewReader(hb))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if frame.MessageID != 0x0002 {
+		t.Fatalf("message ID: got 0x%04X, want 0x0002", frame.MessageID)
+	}
+
+	result, err := c.Normalize(frame)
+	if err != nil {
+		t.Fatalf("Normalize heartbeat: %v", err)
+	}
+	if result != nil {
+		t.Fatalf("heartbeat normalize should return nil")
+	}
+
+	ack, err := c.EncodeAck(frame)
+	if err != nil {
+		t.Fatalf("EncodeAck: %v", err)
+	}
+	if ack == nil {
+		t.Fatalf("ack should not be nil for heartbeat")
+	}
+}
+
+func TestRegistrationRoundTrip(t *testing.T) {
+	c := &Codec{}
+	phone := "012345678901"
+
+	reg, err := EncodeRegistration(phone)
+	if err != nil {
+		t.Fatalf("EncodeRegistration: %v", err)
+	}
+
+	frame, err := c.Decode(bytes.NewReader(reg))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if frame.MessageID != 0x0100 {
+		t.Fatalf("message ID: got 0x%04X, want 0x0100", frame.MessageID)
+	}
+	if frame.DeviceID != phone {
+		t.Fatalf("device ID: got %s, want %s", frame.DeviceID, phone)
+	}
+}
+
+func TestAuthRoundTrip(t *testing.T) {
+	c := &Codec{}
+	phone := "012345678901"
+
+	auth, err := EncodeAuth(phone, "authcode123")
+	if err != nil {
+		t.Fatalf("EncodeAuth: %v", err)
+	}
+
+	frame, err := c.Decode(bytes.NewReader(auth))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if frame.MessageID != 0x0102 {
+		t.Fatalf("message ID: got 0x%04X, want 0x0102", frame.MessageID)
+	}
+}
+
+func TestEncodeCommandPositionQuery(t *testing.T) {
+	c := &Codec{}
+	cmd := protocol.Command{
+		DeviceID: "012345678901",
+		Type:     protocol.CmdPositionQuery,
+	}
+	data, err := c.Encode(cmd)
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+
+	frame, err := c.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if frame.MessageID != 0x8201 {
+		t.Fatalf("message ID: got 0x%04X, want 0x8201", frame.MessageID)
+	}
+}
+
+func TestEncodeCommandReboot(t *testing.T) {
+	c := &Codec{}
+	cmd := protocol.Command{
+		DeviceID: "012345678901",
+		Type:     protocol.CmdReboot,
+	}
+	data, err := c.Encode(cmd)
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+
+	frame, err := c.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if frame.MessageID != 0x8105 {
+		t.Fatalf("message ID: got 0x%04X, want 0x8105", frame.MessageID)
+	}
+}
+
+func TestEncodeAckForLocationReport(t *testing.T) {
+	c := &Codec{}
+	phone := "012345678901"
+
+	loc, err := EncodeLocationReport(phone, 39.9, 116.4, 30, 90, 50, time.Now())
+	if err != nil {
+		t.Fatalf("EncodeLocationReport: %v", err)
+	}
+
+	frame, err := c.Decode(bytes.NewReader(loc))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+
+	ack, err := c.EncodeAck(frame)
+	if err != nil {
+		t.Fatalf("EncodeAck: %v", err)
+	}
+	if ack == nil {
+		t.Fatalf("ack should not be nil for 0x0200")
+	}
+
+	ackFrame, err := c.Decode(bytes.NewReader(ack))
+	if err != nil {
+		t.Fatalf("Decode ack: %v", err)
+	}
+	if ackFrame.MessageID != 0x8001 {
+		t.Fatalf("ack message ID: got 0x%04X, want 0x8001", ackFrame.MessageID)
+	}
+}
+
+func TestHandshakeWithPipe(t *testing.T) {
+	c := &Codec{}
+	phone := "012345678901"
+
+	connA, connB := net.Pipe()
+	defer connA.Close()
+	defer connB.Close()
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.Handshake(connB)
+		done <- err
+	}()
+
+	reg, err := EncodeRegistration(phone)
+	if err != nil {
+		t.Fatalf("EncodeRegistration: %v", err)
+	}
+	if _, err := connA.Write(reg); err != nil {
+		t.Fatalf("write registration: %v", err)
+	}
+
+	buf := make([]byte, 1024)
+	connA.SetReadDeadline(time.Now().Add(5 * time.Second))
+	n, err := connA.Read(buf)
+	if err != nil {
+		t.Fatalf("read reg ack: %v", err)
+	}
+	regAckFrame, err := c.Decode(bytes.NewReader(buf[:n]))
+	if err != nil {
+		t.Fatalf("decode reg ack: %v", err)
+	}
+	if regAckFrame.MessageID != 0x8100 {
+		t.Fatalf("expected 0x8100, got 0x%04X", regAckFrame.MessageID)
+	}
+
+	auth, err := EncodeAuth(phone, "authtoken")
+	if err != nil {
+		t.Fatalf("EncodeAuth: %v", err)
+	}
+	if _, err := connA.Write(auth); err != nil {
+		t.Fatalf("write auth: %v", err)
+	}
+
+	connA.SetReadDeadline(time.Now().Add(5 * time.Second))
+	_, err = connA.Read(buf)
+	if err != nil {
+		t.Fatalf("read auth ack: %v", err)
+	}
+
+	if err := <-done; err != nil {
+		t.Fatalf("Handshake: %v", err)
+	}
+}
+
+func TestParseAlarms(t *testing.T) {
+	alarms := parseAlarms(0x01)
+	if len(alarms) != 1 || alarms[0].Type != protocol.AlarmSOS {
+		t.Fatalf("expected SOS alarm, got %v", alarms)
+	}
+
+	alarms = parseAlarms(0x02)
+	if len(alarms) != 1 || alarms[0].Type != protocol.AlarmOverspeed {
+		t.Fatalf("expected overspeed alarm, got %v", alarms)
+	}
+
+	alarms = parseAlarms(0x03)
+	if len(alarms) != 2 {
+		t.Fatalf("expected 2 alarms, got %d", len(alarms))
+	}
+
+	alarms = parseAlarms(0)
+	if len(alarms) != 0 {
+		t.Fatalf("expected 0 alarms, got %d", len(alarms))
+	}
+}
+
+func TestLocationReportWithOptionalItems(t *testing.T) {
+	c := &Codec{}
+	phone := "012345678901"
+
+	loc, err := EncodeLocationReport(phone, 39.912345, 116.407123, 35.5, 180.0, 50.0, time.Date(2026, 6, 24, 10, 30, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("EncodeLocationReport: %v", err)
+	}
+
+	frame, err := c.Decode(bytes.NewReader(loc))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+
+	tel, err := c.Normalize(frame)
+	if err != nil {
+		t.Fatalf("Normalize: %v", err)
+	}
+	telemetry := tel.(*protocol.NormalizedTelemetry)
+
+	if !telemetry.Ignition {
+		t.Fatalf("ignition should be true (status=0x01)")
+	}
+}
+
+func TestMultipleFramesInStream(t *testing.T) {
+	c := &Codec{}
+	phone := "012345678901"
+
+	loc1, _ := EncodeLocationReport(phone, 39.91, 116.40, 30, 90, 50, time.Now())
+	hb, _ := EncodeHeartbeat(phone)
+	loc2, _ := EncodeLocationReport(phone, 39.92, 116.41, 40, 180, 55, time.Now())
+
+	stream := append(append(loc1, hb...), loc2...)
+	reader := bytes.NewReader(stream)
+
+	frame1, err := c.Decode(reader)
+	if err != nil {
+		t.Fatalf("Decode frame 1: %v", err)
+	}
+	if frame1.MessageID != 0x0200 {
+		t.Fatalf("frame 1: expected 0x0200, got 0x%04X", frame1.MessageID)
+	}
+
+	frame2, err := c.Decode(reader)
+	if err != nil {
+		t.Fatalf("Decode frame 2: %v", err)
+	}
+	if frame2.MessageID != 0x0002 {
+		t.Fatalf("frame 2: expected 0x0002, got 0x%04X", frame2.MessageID)
+	}
+
+	frame3, err := c.Decode(reader)
+	if err != nil {
+		t.Fatalf("Decode frame 3: %v", err)
+	}
+	if frame3.MessageID != 0x0200 {
+		t.Fatalf("frame 3: expected 0x0200, got 0x%04X", frame3.MessageID)
+	}
+}

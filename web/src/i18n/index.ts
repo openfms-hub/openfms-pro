@@ -1,0 +1,94 @@
+import i18n from 'i18next'
+import { initReactI18next } from 'react-i18next'
+
+const resources = {
+  en: {
+    translation: {
+      app: { title: 'OpenFMS', subtitle: 'Fleet Management' },
+      nav: { map: 'Map', devices: 'Devices', vehicles: 'Vehicles', fleets: 'Fleets', alerts: 'Alerts', geofences: 'Geofences', users: 'Users' },
+      status: { online: 'Online', offline: 'Offline', alert: 'Alert', online_count: 'Online', alert_count: 'Alerts' },
+      device: {
+        title: 'Devices', name: 'Name', device_id: 'Device ID', phone: 'Phone', protocol: 'Protocol', status: 'Status', vehicle: 'Vehicle',
+        search: 'Search devices...', bind: 'Bind', unbind: 'Unbind', delete: 'Delete', create: 'Add Device', edit: 'Edit Device',
+        detail: 'Device Details', location: 'Location', track: 'Track', stats: 'Statistics', no_data: 'No devices found',
+      },
+      vehicle: {
+        title: 'Vehicles', plate: 'Plate', model: 'Model', brand: 'Brand', color: 'Color', fleet: 'Fleet', device: 'Device',
+        create: 'Add Vehicle', edit: 'Edit Vehicle', delete: 'Delete', no_data: 'No vehicles found',
+      },
+      fleet: {
+        title: 'Fleets', name: 'Name', description: 'Description', vehicle_count: 'Vehicles',
+        create: 'Create Fleet', edit: 'Edit Fleet', delete: 'Delete', no_data: 'No fleets',
+        stats: { online_rate: 'Online Rate', alerts: 'Alerts', mileage: 'Mileage' },
+      },
+      alert: {
+        title: 'Alerts', type: 'Type', severity: 'Severity', detail: 'Detail', time: 'Time',
+        acknowledge: 'Acknowledge', acknowledged: 'Acknowledged', no_data: 'No alerts',
+        types: { overspeed: 'Overspeed', geofence_enter: 'Geofence Enter', geofence_exit: 'Geofence Exit', offline: 'Offline' },
+        severities: { info: 'Info', warning: 'Warning', critical: 'Critical' },
+      },
+      geofence: {
+        title: 'Geofences', name: 'Name', description: 'Description', geometry: 'Geometry',
+        create: 'Create Geofence', edit: 'Edit Geofence', delete: 'Delete', no_data: 'No geofences',
+      },
+      auth: {
+        login: 'Login', logout: 'Logout', username: 'Username', password: 'Password', submit: 'Sign In',
+        error: 'Invalid username or password',
+      },
+      common: {
+        loading: 'Loading...', error: 'Error', save: 'Save', cancel: 'Cancel', confirm: 'Confirm',
+        search: 'Search', filter: 'Filter', page: 'Page', total: 'Total', back: 'Back',
+        confirm_delete: 'Are you sure you want to delete this item?',
+      },
+    },
+  },
+  zh: {
+    translation: {
+      app: { title: 'OpenFMS', subtitle: '车队管理系统' },
+      nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', alerts: '告警', geofences: '围栏', users: '用户' },
+      status: { online: '在线', offline: '离线', alert: '告警', online_count: '在线设备', alert_count: '告警数' },
+      device: {
+        title: '设备管理', name: '名称', device_id: '设备ID', phone: '电话号码', protocol: '协议', status: '状态', vehicle: '绑定车辆',
+        search: '搜索设备...', bind: '绑定', unbind: '解绑', delete: '删除', create: '添加设备', edit: '编辑设备',
+        detail: '设备详情', location: '当前位置', track: '轨迹回放', stats: '统计数据', no_data: '暂无设备',
+      },
+      vehicle: {
+        title: '车辆管理', plate: '车牌号', model: '型号', brand: '品牌', color: '颜色', fleet: '所属车队', device: '绑定设备',
+        create: '添加车辆', edit: '编辑车辆', delete: '删除', no_data: '暂无车辆',
+      },
+      fleet: {
+        title: '车队管理', name: '名称', description: '描述', vehicle_count: '车辆数',
+        create: '创建车队', edit: '编辑车队', delete: '删除', no_data: '暂无车队',
+        stats: { online_rate: '在线率', alerts: '告警数', mileage: '里程统计' },
+      },
+      alert: {
+        title: '告警中心', type: '类型', severity: '严重程度', detail: '详情', time: '时间',
+        acknowledge: '确认', acknowledged: '已确认', no_data: '暂无告警',
+        types: { overspeed: '超速', geofence_enter: '驶入围栏', geofence_exit: '驶出围栏', offline: '离线' },
+        severities: { info: '信息', warning: '警告', critical: '严重' },
+      },
+      geofence: {
+        title: '地理围栏', name: '名称', description: '描述', geometry: '几何形状',
+        create: '创建围栏', edit: '编辑围栏', delete: '删除', no_data: '暂无围栏',
+      },
+      auth: {
+        login: '登录', logout: '退出', username: '用户名', password: '密码', submit: '登录',
+        error: '用户名或密码错误',
+      },
+      common: {
+        loading: '加载中...', error: '错误', save: '保存', cancel: '取消', confirm: '确认',
+        search: '搜索', filter: '筛选', page: '第', total: '共', back: '返回',
+        confirm_delete: '确定要删除此项吗？',
+      },
+    },
+  },
+}
+
+i18n.use(initReactI18next).init({
+  resources,
+  lng: localStorage.getItem('lang') || navigator.language.startsWith('zh') ? 'zh' : 'en',
+  fallbackLng: 'en',
+  interpolation: { escapeValue: false },
+})
+
+export default i18n

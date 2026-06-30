@@ -1,0 +1,45 @@
+import { describe, it, expect } from 'vitest'
+
+describe('i18n configuration', () => {
+  it('exports default i18n instance', async () => {
+    const i18n = (await import('../../i18n')).default
+    expect(i18n).toBeDefined()
+    expect(i18n.isInitialized).toBe(true)
+  })
+
+  it('has English translations', async () => {
+    const i18n = (await import('../../i18n')).default
+    expect(i18n.getResource('en', 'translation', 'app.title')).toBe('OpenFMS')
+    expect(i18n.getResource('en', 'translation', 'nav.map')).toBe('Map')
+    expect(i18n.getResource('en', 'translation', 'nav.devices')).toBe('Devices')
+  })
+
+  it('has Chinese translations', async () => {
+    const i18n = (await import('../../i18n')).default
+    expect(i18n.getResource('zh', 'translation', 'app.title')).toBe('OpenFMS')
+    expect(i18n.getResource('zh', 'translation', 'app.subtitle')).toBe('车队管理系统')
+    expect(i18n.getResource('zh', 'translation', 'nav.map')).toBe('地图')
+    expect(i18n.getResource('zh', 'translation', 'nav.devices')).toBe('设备')
+  })
+
+  it('has fallback language set to en', async () => {
+    const i18n = (await import('../../i18n')).default
+    expect(i18n.options.fallbackLng).toEqual(['en'])
+  })
+
+  it('has alert type translations for both languages', async () => {
+    const i18n = (await import('../../i18n')).default
+    expect(i18n.getResource('en', 'translation', 'alert.types.overspeed')).toBe('Overspeed')
+    expect(i18n.getResource('zh', 'translation', 'alert.types.overspeed')).toBe('超速')
+    expect(i18n.getResource('en', 'translation', 'alert.types.geofence_enter')).toBe('Geofence Enter')
+    expect(i18n.getResource('zh', 'translation', 'alert.types.geofence_exit')).toBe('驶出围栏')
+  })
+
+  it('has auth translations for both languages', async () => {
+    const i18n = (await import('../../i18n')).default
+    expect(i18n.getResource('en', 'translation', 'auth.login')).toBe('Login')
+    expect(i18n.getResource('zh', 'translation', 'auth.login')).toBe('登录')
+    expect(i18n.getResource('en', 'translation', 'auth.logout')).toBe('Logout')
+    expect(i18n.getResource('zh', 'translation', 'auth.logout')).toBe('退出')
+  })
+})

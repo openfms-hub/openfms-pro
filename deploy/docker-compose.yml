@@ -1,0 +1,150 @@
+services:
+  # ============================================================================
+  # TimescaleDB — Business data + telemetry time-series (PostgreSQL compatible)
+  # ============================================================================
+  timescale:
+    image: timescale/timescaledb-ha:pg16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-openfms}
+      POSTGRES_USER: ${POSTGRES_USER:-openfms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-openfms} -d ${POSTGRES_DB:-openfms}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # ============================================================================
+  # Redis — Cache, pub/sub real-time channels, device session state
+  # ============================================================================
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # ============================================================================
+  # Protocol Gateway — TCP ingress for JT/T 808, JT/T 1078, Teltonika FMB
+  # ============================================================================
+  gateway:
+    build:
+      context: ..
+      dockerfile: deploy/docker/gateway.Dockerfile
+    environment:
+      OPENFMS_ENV: ${OPENFMS_ENV:-production}
+      OPENFMS_LOG_LEVEL: ${OPENFMS_LOG_LEVEL:-info}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      GATEWAY_JTT808_PORT: "7611"
+      GATEWAY_JTT1078_PORT: "1078"
+      GATEWAY_TELTONIKA_PORT: "8201"
+    ports:
+      - "7611:7611"
+      - "1078:1078"
+      - "8201:8201"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ============================================================================
+  # Backend — REST API + WebSocket + alert engine + DB migrations
+  # ============================================================================
+  backend:
+    build:
+      context: ..
+      dockerfile: deploy/docker/backend.Dockerfile
+    environment:
+      OPENFMS_ENV: ${OPENFMS_ENV:-production}
+      OPENFMS_LOG_LEVEL: ${OPENFMS_LOG_LEVEL:-info}
+      OPENFMS_TENANT_MODE: single
+      OPENFMS_TENANT_ID: default
+      POSTGRES_HOST: timescale
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-openfms}
+      POSTGRES_USER: ${POSTGRES_USER:-openfms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      TIMESCALE_HOST: timescale
+      TIMESCALE_PORT: "5432"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      API_HTTP_PORT: "8080"
+      JWT_SECRET: ${JWT_SECRET:-changeme}
+    ports:
+      - "8080:8080"
+    depends_on:
+      timescale:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ============================================================================
+  # Frontend — Nginx serving React SPA + reverse-proxying /api to backend
+  # ============================================================================
+  frontend:
+    build:
+      context: ..
+      dockerfile: deploy/docker/web.Dockerfile
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # ============================================================================
+  # Simulator (optional) — Generates JT/T 808 + Teltonika FMB traffic
+  # Activate with: docker compose --profile demo up
+  # ============================================================================
+  simulator:
+    build:
+      context: ..
+      dockerfile: deploy/docker/simulator.Dockerfile
+    profiles:
+      - dev
+      - demo
+    command:
+      - "-host=gateway"
+      - "-port=7611"
+      - "-protocol=jtt808"
+      - "-vehicles=5"
+      - "-interval=5s"
+      - "-alarm-rate=0.05"
+    depends_on:
+      gateway:
+        condition: service_started
+    restart: unless-stopped
+
+  # ============================================================================
+  # Teltonika FMB Simulator (optional)
+  # ============================================================================
+  simulator-teltonika:
+    build:
+      context: ..
+      dockerfile: deploy/docker/simulator.Dockerfile
+    profiles:
+      - dev
+      - demo
+    command:
+      - "-host=gateway"
+      - "-port=8201"
+      - "-protocol=teltonika"
+      - "-vehicles=3"
+      - "-interval=5s"
+    depends_on:
+      gateway:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  pg_data:

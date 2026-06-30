@@ -1,0 +1,84 @@
+import { useState, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
+import { getGeofences, createGeofence, updateGeofence, deleteGeofence } from '../api/client'
+import type { Geofence } from '../types'
+
+export default function Geofences() {
+  const { t } = useTranslation()
+  const [geofences, setGeofences] = useState<Geofence[]>([])
+  const [loading, setLoading] = useState(true)
+  const [editing, setEditing] = useState<Partial<Geofence> | null>(null)
+  const [showForm, setShowForm] = useState(false)
+
+  const load = () => {
+    setLoading(true)
+    getGeofences().then(res => {
+      setGeofences(Array.isArray(res) ? res : [])
+    }).catch(() => {}).finally(() => setLoading(false))
+  }
+
+  useEffect(() => { load() }, [])
+
+  const handleSave = async () => {
+    if (!editing) return
+    if (editing.id) {
+      await updateGeofence(editing.id, editing)
+    } else {
+      await createGeofence({ ...editing, geometry: { type: 'Polygon', coordinates: [[[0,0],[0,1],[1,1],[1,0],[0,0]]] } })
+    }
+    setShowForm(false); setEditing(null); load()
+  }
+
+  const handleDelete = async (id: string) => {
+    if (!window.confirm(t('common.confirm_delete'))) return
+    await deleteGeofence(id); load()
+  }
+
+  return (
+    <div className="page">
+      <div className="page-header">
+        <h2>{t('geofence.title')}</h2>
+        <button className="btn-primary" onClick={() => { setEditing({}); setShowForm(true) }}>{t('geofence.create')}</button>
+      </div>
+
+      {showForm && (
+        <div className="modal-overlay" onClick={() => setShowForm(false)}>
+          <div className="modal" onClick={e => e.stopPropagation()}>
+            <h3>{editing?.id ? t('geofence.edit') : t('geofence.create')}</h3>
+            <input placeholder={t('geofence.name')} value={editing?.name || ''}
+              onChange={e => setEditing(p => ({ ...p, name: e.target.value }))} />
+            <textarea placeholder={t('geofence.description')} value={editing?.description || ''}
+              onChange={e => setEditing(p => ({ ...p, description: e.target.value }))} />
+            <div className="modal-actions">
+              <button onClick={() => setShowForm(false)}>{t('common.cancel')}</button>
+              <button className="btn-primary" onClick={handleSave}>{t('common.save')}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {loading ? <p>{t('common.loading')}</p> : (
+        <table className="data-table">
+          <thead><tr>
+            <th>{t('geofence.name')}</th>
+            <th>{t('geofence.description')}</th>
+            <th>{t('common')}</th>
+          </tr></thead>
+          <tbody>
+            {geofences.length === 0 ? (
+              <tr><td colSpan={3} className="empty">{t('geofence.no_data')}</td></tr>
+            ) : geofences.map(g => (
+              <tr key={g.id}>
+                <td>{g.name}</td>
+                <td>{g.description}</td>
+                <td>
+                  <button className="btn-danger" onClick={() => handleDelete(g.id)}>{t('geofence.delete')}</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  )
+}

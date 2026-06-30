@@ -1,0 +1,2 @@
+-- Extensions cannot be safely dropped (other objects may depend on them)
+-- No-op
