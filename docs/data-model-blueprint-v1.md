@@ -168,9 +168,19 @@ Tenant
 | `code` | 组织编码 |
 | `type` | company / department / fleet / project / region |
 | `status` | active / inactive |
+| `path` | materialized path，例如 `/root/east/shanghai` |
+| `depth` | 组织层级深度 |
+| `sort_order` | 同级排序 |
 | `metadata` | 扩展属性 |
 
-建议增加 `organization_closure` 或 materialized path，用于高效查询组织树和权限范围。
+组织树采用 materialized path，用于高效查询组织树和权限范围。`parent_id` 表达直接父子关系，`path` 表达完整层级路径。常见查询包括：
+
+- 查询某组织及其所有下级组织的资产、设备、人员和告警。
+- 判断用户在某组织范围内是否有权限访问子组织资源。
+- 按区域、分公司、车队聚合在线数、告警数和运营指标。
+- 将告警规则、围栏或路线任务应用到某组织及其下级组织。
+
+PostgreSQL 可直接使用文本路径加前缀查询；如果组织树和权限查询变得更复杂，后续也可以升级为 `ltree` 类型。第一阶段不引入 `organization_closure`，避免过早增加维护成本。
 
 #### accounts
 
@@ -282,6 +292,19 @@ tool
 unique (tenant_id, code)
 ```
 
+`code` 是租户内部稳定资产编号，不等同于车牌、设备号或 IMEI。它的作用是连接客户自己的资产台账、ERP、维修系统、财务系统和批量导入导出流程。车牌可能变更，设备可能换绑，资产名称也可能调整，但资产编码应尽量稳定。
+
+示例：
+
+```text
+VH-000123
+TRUCK-SH-0098
+DRONE-0007
+PET-COLLAR-1024
+```
+
+`code` 可以由系统自动生成，也可以由租户按内部规则录入。对于早期 MVP，可允许为空或自动生成；进入真实客户使用时，应推荐租户内唯一。
+
 #### vehicle_profiles
 
 车辆资产扩展档案。仅当 `asset_type = vehicle` 时存在。
@@ -348,7 +371,7 @@ custom
 
 #### device_models
 
-设备型号和能力模板。
+设备型号和能力模板。型号是设备类型、支持协议和默认能力的权威来源。
 
 核心字段：
 
@@ -359,6 +382,39 @@ custom
 | `device_type` | gps_tracker / mdvr / dashcam / obd / sensor / mobile_app |
 | `supported_protocols` | 协议列表 |
 | `capabilities` | 能力 JSON |
+
+`capabilities` 描述这个型号理论支持的能力，用于前端功能展示、后端命令校验、告警规则适用性判断和 telemetry 字段解释。
+
+示例：
+
+```json
+{
+  "positioning": ["gps", "beidou"],
+  "sensors": ["fuel", "temperature", "door"],
+  "media": {
+    "video": true,
+    "channels": 4,
+    "audio": true
+  },
+  "commands": [
+    "position_query",
+    "reboot",
+    "take_photo",
+    "start_video_stream"
+  ],
+  "telemetry_fields": [
+    "lat",
+    "lng",
+    "speed",
+    "heading",
+    "fuel_level",
+    "temperature"
+  ],
+  "protocols": ["jtt808", "jtt1078"]
+}
+```
+
+能力模板表达“这个型号应该能做什么”。如果某台具体设备因安装、授权、固件或硬件批次导致能力不同，可以通过 `device_capabilities` 或 `devices.metadata` 做实例级覆盖。
 
 #### devices
 
@@ -374,11 +430,23 @@ custom
 | `vendor_id` / `model_id` | 厂商与型号 |
 | `name` | 设备名称 |
 | `serial_no` | 硬件序列号，可为空 |
-| `device_type` | gps_tracker / camera / sensor / mobile_app 等 |
+| `protocol_hint` | 当前预期接入协议，可为空 |
 | `status` | active / inactive / suspended / retired |
 | `lifecycle_status` | inventory / installed / repair / lost / retired |
 | `metadata` | 扩展属性 |
 | `created_at` / `updated_at` | 时间戳 |
+
+`devices` 不重复保存 `device_type`。设备类型应从 `device_models.device_type` 推导，避免同一型号下多处维护不一致。
+
+协议信息分三层：
+
+| 层级 | 字段 | 含义 |
+|---|---|---|
+| 型号级 | `device_models.supported_protocols` | 这个型号理论支持哪些协议 |
+| 设备级 | `devices.protocol_hint` | 这台设备当前预期使用哪个协议接入 |
+| 身份级 | `device_identities.protocol` | 某个身份实际属于哪个协议，匹配时最精确 |
+
+例如同一型号可能同时支持 JT/T 808 和厂商私有协议，但某台设备在当前租户中只按 JT/T 808 接入，此时 `protocol_hint = jtt808`。
 
 #### device_identities
 
@@ -393,12 +461,34 @@ custom
 | `device_id` | 对应设备，可在未知阶段为空 |
 | `protocol` | jtt808 / jtt1078 / teltonika_fmb / mqtt / http_api |
 | `identity_type` | imei / terminal_id / phone / iccid / msisdn / client_id / vendor_device_id |
-| `raw_value` | 原始上报值 |
+| `raw_value` | 原始上报或原始录入值 |
 | `normalized_value` | 归一化后的值 |
 | `status` | unknown / pending / verified / released / blocked |
 | `first_seen_at` / `last_seen_at` | 首次和最近出现时间 |
 | `verified_at` | 验证时间 |
 | `metadata` | 扩展信息 |
+
+`raw_value` 保留设备上报或用户录入时未经清洗的原始身份，`normalized_value` 是平台用于匹配的标准化值。
+
+示例：
+
+```text
+identity_type:    phone
+raw_value:        "00013800001001"
+normalized_value: "13800001001"
+```
+
+```text
+identity_type:    imei
+raw_value:        " 359339080123456 "
+normalized_value: "359339080123456"
+```
+
+保留 `raw_value` 的目的：
+
+- 排查协议解析、BCD 编码、前导零、大小写、空格等问题。
+- 审计用户或厂商系统原始录入。
+- 在归一化结果相同但来源不同的场景下保留追溯能力。
 
 身份匹配必须使用：
 
@@ -460,6 +550,34 @@ SIM 卡或蜂窝网络档案。
 | `status` | active / suspended / cancelled |
 | `data_plan` | 套餐信息 |
 | `metadata` | 扩展信息 |
+
+SIM 的主关系应绑定到设备，而不是直接绑定到资产。SIM 服务的是通信终端；资产使用哪张 SIM，应通过资产当前绑定的设备推导。
+
+推荐增加 `device_sim_bindings`：
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 绑定 ID |
+| `tenant_id` | 租户 |
+| `sim_id` | SIM |
+| `device_id` | 设备 |
+| `status` | active / ended / cancelled |
+| `effective_from` / `effective_to` | 有效期 |
+
+关系链路：
+
+```text
+asset -> active asset_device_binding -> device -> active device_sim_binding -> sim
+```
+
+这样可以正确处理：
+
+- 车辆换设备时，SIM 跟随设备移动。
+- 设备维修时，SIM 从旧设备换到新设备。
+- 一个资产绑定多个设备，每个设备有自己的 SIM。
+- GPS 终端和视频终端分别使用不同 SIM。
+
+如果客户按车辆资产结算 SIM 套餐，可以在报表或状态快照中冗余 `current_sim_id`，但主关系仍建议落在设备侧。
 
 ---
 
