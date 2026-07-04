@@ -19,6 +19,7 @@ function renderLayout(initialEntry = '/') {
         </Route>
       </Routes>
     </MemoryRouter>,
+    { withRouter: false },
   )
 }
 
@@ -30,18 +31,18 @@ describe('Layout', () => {
 
   it('renders sidebar with app title and nav items', () => {
     renderLayout()
-    expect(screen.getByText('OpenFMS')).toBeInTheDocument()
-    expect(screen.getByText('Fleet Management')).toBeInTheDocument()
+    expect(screen.getByText('app.title')).toBeInTheDocument()
+    expect(screen.getByText('app.subtitle')).toBeInTheDocument()
   })
 
   it('renders all 6 navigation links', () => {
     renderLayout()
-    expect(screen.getByText(/Map|地图/)).toBeInTheDocument()
-    expect(screen.getByText(/Devices|设备/)).toBeInTheDocument()
-    expect(screen.getByText(/Vehicles|车辆/)).toBeInTheDocument()
-    expect(screen.getByText(/Fleets|车队/)).toBeInTheDocument()
-    expect(screen.getByText(/Alerts|告警/)).toBeInTheDocument()
-    expect(screen.getByText(/Geofences|围栏/)).toBeInTheDocument()
+    expect(screen.getByText('nav.map')).toBeInTheDocument()
+    expect(screen.getByText('nav.devices')).toBeInTheDocument()
+    expect(screen.getByText('nav.vehicles')).toBeInTheDocument()
+    expect(screen.getByText('nav.fleets')).toBeInTheDocument()
+    expect(screen.getByText('nav.alerts')).toBeInTheDocument()
+    expect(screen.getByText('nav.geofences')).toBeInTheDocument()
   })
 
   it('renders content outlet', () => {
@@ -58,7 +59,7 @@ describe('Layout', () => {
     const user = userEvent.setup()
     renderLayout()
 
-    const logoutBtn = screen.getByText(/Logout|退出/)
+    const logoutBtn = screen.getByText('auth.logout')
     await user.click(logoutBtn)
 
     expect(localStorage.getItem('access_token')).toBeNull()

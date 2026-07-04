@@ -15,7 +15,7 @@ test.describe('Device Detail Flow', () => {
     await page.waitForSelector('.data-table')
 
     const firstDeviceRow = page.locator('tbody tr').first()
-    const deviceId = await firstDeviceRow.locator('td').nth(1).textContent()
+    await expect(firstDeviceRow.locator('td').nth(1)).not.toBeEmpty()
 
     const response = await page.request.get('/api/devices')
     expect(response.ok()).toBeTruthy()
@@ -24,7 +24,10 @@ test.describe('Device Detail Flow', () => {
 
     const healthResponse = await page.request.get('/health')
     expect(healthResponse.ok()).toBeTruthy()
-    expect(await healthResponse.json()).toEqual({ status: 'ok' })
+    const healthBody = await healthResponse.json()
+    expect(healthBody.status).toBe('ok')
+    expect(healthBody.checks.database.status).toBe('ok')
+    expect(healthBody.checks.redis.status).toBe('ok')
   })
 
   test('device list shows device information columns', async ({ page }) => {
@@ -45,7 +48,6 @@ test.describe('Device Detail Flow', () => {
     await page.fill('.search-input', 'nonexistent-device-xyz')
     await page.waitForTimeout(500)
 
-    const rows = page.locator('tbody tr')
     const emptyCell = page.locator('tbody td.empty')
     await expect(emptyCell).toBeVisible()
   })

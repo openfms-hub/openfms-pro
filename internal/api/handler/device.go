@@ -51,7 +51,7 @@ func (h *DeviceHandler) Create(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to create device")
 		return
 	}
-	middleware.JSON(w, http.StatusCreated, dev)
+	middleware.JSON(w, http.StatusCreated, newDeviceResponse(dev))
 }
 
 func (h *DeviceHandler) Get(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +67,7 @@ func (h *DeviceHandler) Get(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Device not found")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, dev)
+	middleware.JSON(w, http.StatusOK, newDeviceResponse(dev))
 }
 
 func (h *DeviceHandler) List(w http.ResponseWriter, r *http.Request) {
@@ -78,7 +78,7 @@ func (h *DeviceHandler) List(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list devices")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, devices)
+	middleware.JSON(w, http.StatusOK, newDeviceResponses(devices))
 }
 
 func (h *DeviceHandler) Update(w http.ResponseWriter, r *http.Request) {
@@ -123,7 +123,7 @@ func (h *DeviceHandler) Update(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to update device")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, dev)
+	middleware.JSON(w, http.StatusOK, newDeviceResponse(dev))
 }
 
 func (h *DeviceHandler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -148,8 +148,12 @@ func (h *DeviceHandler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *DeviceHandler) GetLocation(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	loc, err := h.repos.Telemetry.GetLatest(r.Context(), id)
+	dev, ok := h.loadTenantDevice(w, r)
+	if !ok {
+		return
+	}
+
+	loc, err := h.repos.Telemetry.GetLatestWithTenant(r.Context(), dev.IMEI, dev.TenantID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			middleware.JSONError(w, http.StatusNotFound, "telemetry.not_found", "No telemetry data for device")
@@ -158,11 +162,15 @@ func (h *DeviceHandler) GetLocation(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to query telemetry")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, loc)
+	middleware.JSON(w, http.StatusOK, newTelemetryResponse(loc))
 }
 
 func (h *DeviceHandler) GetTrack(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
+	dev, ok := h.loadTenantDevice(w, r)
+	if !ok {
+		return
+	}
+
 	from, err := parseTime(r.URL.Query().Get("from"))
 	if err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid 'from' parameter")
@@ -174,16 +182,20 @@ func (h *DeviceHandler) GetTrack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	track, err := h.repos.Telemetry.GetTrack(r.Context(), id, from, to)
+	track, err := h.repos.Telemetry.GetTrackWithTenant(r.Context(), dev.IMEI, dev.TenantID, from, to)
 	if err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to query track")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, track)
+	middleware.JSON(w, http.StatusOK, newTelemetryResponses(track))
 }
 
 func (h *DeviceHandler) GetStats(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
+	dev, ok := h.loadTenantDevice(w, r)
+	if !ok {
+		return
+	}
+
 	from, err := parseTime(r.URL.Query().Get("from"))
 	if err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid 'from' parameter")
@@ -195,10 +207,26 @@ func (h *DeviceHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	stats, err := h.repos.Telemetry.GetStats(r.Context(), id, from, to)
+	stats, err := h.repos.Telemetry.GetStatsWithTenant(r.Context(), dev.IMEI, dev.TenantID, from, to)
 	if err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to query stats")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, stats)
+	middleware.JSON(w, http.StatusOK, newTelemetryStatsResponse(stats))
+}
+
+func (h *DeviceHandler) loadTenantDevice(w http.ResponseWriter, r *http.Request) (*repository.Device, bool) {
+	claims, _ := auth.ClaimsFromContext(r.Context())
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid device ID")
+		return nil, false
+	}
+
+	dev, err := h.repos.Devices.GetByID(r.Context(), id)
+	if err != nil || dev.TenantID != claims.TenantID {
+		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Device not found")
+		return nil, false
+	}
+	return dev, true
 }

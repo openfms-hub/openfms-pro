@@ -1,18 +1,25 @@
 package router
 
 import (
+	"context"
+	"database/sql"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/cors"
 	"github.com/openfms-hub/open-fms/internal/api/handler"
+	apimiddleware "github.com/openfms-hub/open-fms/internal/api/middleware"
 	"github.com/openfms-hub/open-fms/internal/service/auth"
 	"github.com/openfms-hub/open-fms/internal/service/repository"
 	"github.com/openfms-hub/open-fms/internal/service/ws"
 )
 
 type Deps struct {
-	Repos     *repository.Repositories
+	Repos *repository.Repositories
+	DB    *sql.DB
+	Redis interface {
+		Ping(context.Context) error
+	}
 	AuthSvc   *auth.AuthService
 	JWTSvc    *auth.JWTService
 	Msgs      *auth.MessageStore
@@ -22,19 +29,21 @@ type Deps struct {
 func New(deps *Deps) http.Handler {
 	r := chi.NewRouter()
 
+	r.Use(apimiddleware.RequestID)
+	r.Use(apimiddleware.Recoverer)
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"http://localhost", "http://localhost:5173", "http://localhost:80"},
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type"},
-		ExposedHeaders:   []string{"Link"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-Request-ID"},
+		ExposedHeaders:   []string{"Link", "X-Request-ID"},
 		AllowCredentials: true,
 		MaxAge:           300,
 	}))
 
-	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"status":"ok"}`))
-	})
+	healthH := handler.NewHealthHandler(deps.DB, deps.Redis)
+	r.Get("/live", healthH.Live)
+	r.Get("/ready", healthH.Ready)
+	r.Get("/health", healthH.Ready)
 
 	r.Route("/api", func(r chi.Router) {
 		authHandler := auth.NewAuthHandler(deps.AuthSvc, deps.Msgs)
@@ -53,73 +62,106 @@ func New(deps *Deps) http.Handler {
 
 			deviceH := handler.NewDeviceHandler(deps.Repos, deps.Msgs)
 			r.Route("/devices", func(r chi.Router) {
-				r.Get("/", deviceH.List)
-				r.Post("/", deviceH.Create)
+				r.With(auth.RequirePermission("device:read")).
+					Get("/", deviceH.List)
+				r.With(auth.RequirePermission("device:write")).
+					Post("/", deviceH.Create)
 				r.Route("/{id}", func(r chi.Router) {
-					r.Get("/", deviceH.Get)
-					r.Put("/", deviceH.Update)
-					r.Delete("/", deviceH.Delete)
-					r.Get("/location", deviceH.GetLocation)
-					r.Get("/track", deviceH.GetTrack)
-					r.Get("/stats", deviceH.GetStats)
+					r.With(auth.RequirePermission("device:read")).
+						Get("/", deviceH.Get)
+					r.With(auth.RequirePermission("device:write")).
+						Put("/", deviceH.Update)
+					r.With(auth.RequirePermission("device:write")).
+						Delete("/", deviceH.Delete)
+					r.With(auth.RequirePermission("telemetry:read")).
+						Get("/location", deviceH.GetLocation)
+					r.With(auth.RequirePermission("telemetry:read")).
+						Get("/track", deviceH.GetTrack)
+					r.With(auth.RequirePermission("telemetry:read")).
+						Get("/stats", deviceH.GetStats)
 				})
 			})
 
 			vehicleH := handler.NewVehicleHandler(deps.Repos, deps.Msgs)
 			r.Route("/vehicles", func(r chi.Router) {
-				r.Get("/", vehicleH.List)
-				r.Post("/", vehicleH.Create)
+				r.With(auth.RequirePermission("vehicle:read")).
+					Get("/", vehicleH.List)
+				r.With(auth.RequirePermission("vehicle:write")).
+					Post("/", vehicleH.Create)
 				r.Route("/{id}", func(r chi.Router) {
-					r.Get("/", vehicleH.Get)
-					r.Put("/", vehicleH.Update)
-					r.Delete("/", vehicleH.Delete)
+					r.With(auth.RequirePermission("vehicle:read")).
+						Get("/", vehicleH.Get)
+					r.With(auth.RequirePermission("vehicle:write")).
+						Put("/", vehicleH.Update)
+					r.With(auth.RequirePermission("vehicle:write")).
+						Delete("/", vehicleH.Delete)
 				})
 			})
 
 			fleetH := handler.NewFleetHandler(deps.Repos, deps.Msgs)
 			r.Route("/fleets", func(r chi.Router) {
-				r.Get("/", fleetH.List)
-				r.Post("/", fleetH.Create)
+				r.With(auth.RequirePermission("fleet:read")).
+					Get("/", fleetH.List)
+				r.With(auth.RequirePermission("fleet:write")).
+					Post("/", fleetH.Create)
 				r.Route("/{id}", func(r chi.Router) {
-					r.Get("/", fleetH.Get)
-					r.Put("/", fleetH.Update)
-					r.Delete("/", fleetH.Delete)
+					r.With(auth.RequirePermission("fleet:read")).
+						Get("/", fleetH.Get)
+					r.With(auth.RequirePermission("fleet:write")).
+						Put("/", fleetH.Update)
+					r.With(auth.RequirePermission("fleet:write")).
+						Delete("/", fleetH.Delete)
 				})
 			})
 
 			alertH := handler.NewAlertHandler(deps.Repos, deps.Msgs)
 			r.Route("/alerts", func(r chi.Router) {
-				r.Get("/", alertH.List)
-				r.Patch("/{id}/ack", alertH.Acknowledge)
+				r.With(auth.RequirePermission("alert:read")).
+					Get("/", alertH.List)
+				r.With(auth.RequirePermission("alert:write")).
+					Patch("/{id}/ack", alertH.Acknowledge)
 			})
 
 			geofenceH := handler.NewGeofenceHandler(deps.Repos, deps.Msgs)
 			r.Route("/geofences", func(r chi.Router) {
-				r.Get("/", geofenceH.List)
-				r.Post("/", geofenceH.Create)
+				r.With(auth.RequirePermission("geofence:read")).
+					Get("/", geofenceH.List)
+				r.With(auth.RequirePermission("geofence:write")).
+					Post("/", geofenceH.Create)
 				r.Route("/{id}", func(r chi.Router) {
-					r.Get("/", geofenceH.Get)
-					r.Put("/", geofenceH.Update)
-					r.Delete("/", geofenceH.Delete)
+					r.With(auth.RequirePermission("geofence:read")).
+						Get("/", geofenceH.Get)
+					r.With(auth.RequirePermission("geofence:write")).
+						Put("/", geofenceH.Update)
+					r.With(auth.RequirePermission("geofence:write")).
+						Delete("/", geofenceH.Delete)
 				})
 			})
 
 			userH := handler.NewUserHandler(deps.Repos, deps.Msgs)
 			r.Route("/users", func(r chi.Router) {
-				r.Get("/", userH.List)
-				r.Post("/", userH.Create)
+				r.With(auth.RequirePermission("user:read")).
+					Get("/", userH.List)
+				r.With(auth.RequirePermission("user:write")).
+					Post("/", userH.Create)
 				r.Route("/{id}", func(r chi.Router) {
-					r.Get("/", userH.Get)
-					r.Put("/", userH.Update)
-					r.Delete("/", userH.Delete)
+					r.With(auth.RequirePermission("user:read")).
+						Get("/", userH.Get)
+					r.With(auth.RequirePermission("user:write")).
+						Put("/", userH.Update)
+					r.With(auth.RequirePermission("user:write")).
+						Delete("/", userH.Delete)
 				})
 			})
 
 			roleH := handler.NewRoleHandler(deps.Repos, deps.Msgs)
 			r.Route("/roles", func(r chi.Router) {
-				r.Get("/", roleH.List)
-				r.Post("/", roleH.Create)
-				r.Post("/{id}/permissions", roleH.AssignPermissions)
+				r.With(auth.RequirePermission("role:read")).
+					Get("/", roleH.List)
+				r.With(auth.RequirePermission("role:write")).
+					Post("/", roleH.Create)
+				r.With(auth.RequirePermission("role:write")).
+					Post("/{id}/permissions", roleH.AssignPermissions)
 			})
 		})
 

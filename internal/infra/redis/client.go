@@ -67,9 +67,23 @@ func (c *Client) Close() error {
 	return c.rdb.Close()
 }
 
+func (c *Client) Ping(ctx context.Context) error {
+	return c.rdb.Ping(ctx).Err()
+}
+
 // PSubscribe subscribes to the given Redis channel patterns and returns the pub/sub handle.
 func (c *Client) PSubscribe(ctx context.Context, patterns ...string) *goredis.PubSub {
 	return c.rdb.PSubscribe(ctx, patterns...)
+}
+
+// PSubscribeVerified subscribes and waits for Redis to acknowledge the subscription.
+func (c *Client) PSubscribeVerified(ctx context.Context, patterns ...string) (*goredis.PubSub, error) {
+	pubsub := c.rdb.PSubscribe(ctx, patterns...)
+	if _, err := pubsub.Receive(ctx); err != nil {
+		_ = pubsub.Close()
+		return nil, fmt.Errorf("redis psubscribe %v: %w", patterns, err)
+	}
+	return pubsub, nil
 }
 
 // Publish publishes data to a channel, bypassing the typed helpers.

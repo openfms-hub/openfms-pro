@@ -18,6 +18,7 @@ import type { DevicePosition } from '../../types'
 interface MockWSInstance extends WebSocket {
   url: string
   __closed: boolean
+  __sent: string[]
 }
 
 class MockWebSocket {
@@ -34,6 +35,7 @@ class MockWebSocket {
   onclose: ((ev: CloseEvent) => void) | null = null
   onmessage: ((ev: MessageEvent) => void) | null = null
   __closed = false
+  __sent: string[] = []
 
   constructor(url: string) {
     this.url = url
@@ -46,33 +48,31 @@ class MockWebSocket {
     this.__closed = true
   }
 
-  send() {
-    /* no-op */
+  send(message: string) {
+    this.__sent.push(message)
   }
 }
 
 const TOKEN = 'test-token-abc'
 
-/*
- * Make window.location.protocol / .host deterministic regardless of the
- * jsdom default URL. We define own accessor properties on the location
- * instance (shadowing the Location.prototype getters) and delete them to
- * restore. This is the well-established jsdom-safe technique.
- */
+const originalLocation = window.location
+
 function stubLocation(protocol: string, host: string) {
-  Object.defineProperty(window.location, 'protocol', {
+  Object.defineProperty(window, 'location', {
     configurable: true,
-    get: () => protocol,
-  })
-  Object.defineProperty(window.location, 'host', {
-    configurable: true,
-    get: () => host,
+    value: {
+      ...originalLocation,
+      protocol,
+      host,
+    },
   })
 }
 
 function restoreLocation() {
-  delete (window.location as { protocol?: unknown }).protocol
-  delete (window.location as { host?: unknown }).host
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    value: originalLocation,
+  })
 }
 
 beforeEach(() => {
@@ -124,6 +124,31 @@ describe('useWebSocket', () => {
 
     expect(onMessage).toHaveBeenCalledTimes(1)
     expect(onMessage).toHaveBeenCalledWith(payload)
+  })
+
+  it('subscribes to configured devices on open', () => {
+    renderHook(() => useWebSocket(undefined, { subscriptions: ['dev-1', 'dev-2'] }))
+
+    act(() => {
+      MockWebSocket.last!.onopen!(new Event('open'))
+    })
+
+    expect(MockWebSocket.last!.__sent).toEqual([
+      JSON.stringify({ action: 'subscribe', device_id: 'dev-1' }),
+      JSON.stringify({ action: 'subscribe', device_id: 'dev-2' }),
+    ])
+  })
+
+  it('can subscribe to all devices on open', () => {
+    renderHook(() => useWebSocket(undefined, { subscribeAll: true, subscriptions: ['dev-1'] }))
+
+    act(() => {
+      MockWebSocket.last!.onopen!(new Event('open'))
+    })
+
+    expect(MockWebSocket.last!.__sent).toEqual([
+      JSON.stringify({ action: 'subscribe_all' }),
+    ])
   })
 
   it('ignores malformed JSON messages without calling onMessage', () => {

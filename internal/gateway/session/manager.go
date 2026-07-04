@@ -8,13 +8,16 @@ import (
 	"time"
 
 	"github.com/openfms-hub/open-fms/internal/core/protocol"
-	"github.com/openfms-hub/open-fms/internal/infra/redis"
 )
+
+type statusPublisher interface {
+	PublishDeviceStatus(ctx context.Context, deviceID string, online bool) error
+}
 
 type Manager struct {
 	mu       sync.RWMutex
 	sessions map[string]*protocol.DeviceSession
-	redis    *redis.Client
+	redis    statusPublisher
 }
 
 func NewManager() *Manager {
@@ -23,14 +26,13 @@ func NewManager() *Manager {
 	}
 }
 
-func (m *Manager) WithRedis(rdb *redis.Client) *Manager {
+func (m *Manager) WithRedis(rdb statusPublisher) *Manager {
 	m.redis = rdb
 	return m
 }
 
 func (m *Manager) Register(s *protocol.DeviceSession) error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	if existing, ok := m.sessions[s.DeviceID]; ok {
 		slog.Warn("device already connected, replacing session", "device", s.DeviceID)
 		existing.Conn.Close()
@@ -39,19 +41,44 @@ func (m *Manager) Register(s *protocol.DeviceSession) error {
 	s.LastSeen = time.Now()
 	m.sessions[s.DeviceID] = s
 	slog.Info("device registered", "device", s.DeviceID, "protocol", s.Protocol)
+	m.mu.Unlock()
+
 	m.SetOnline(s.DeviceID)
 	return nil
 }
 
 func (m *Manager) Unregister(deviceID string) {
 	m.mu.Lock()
+	removed := false
 	if s, ok := m.sessions[deviceID]; ok {
 		s.Conn.Close()
 		delete(m.sessions, deviceID)
+		removed = true
 		slog.Info("device unregistered", "device", deviceID)
 	}
 	m.mu.Unlock()
-	m.SetOffline(deviceID)
+	if removed {
+		m.SetOffline(deviceID)
+	}
+}
+
+func (m *Manager) UnregisterSession(s *protocol.DeviceSession) {
+	if s == nil {
+		return
+	}
+
+	m.mu.Lock()
+	current, ok := m.sessions[s.DeviceID]
+	if !ok || current != s {
+		m.mu.Unlock()
+		slog.Debug("stale device session ignored during unregister", "device", s.DeviceID)
+		return
+	}
+	delete(m.sessions, s.DeviceID)
+	m.mu.Unlock()
+
+	slog.Info("device unregistered", "device", s.DeviceID)
+	m.SetOffline(s.DeviceID)
 }
 
 func (m *Manager) Get(deviceID string) (*protocol.DeviceSession, bool) {

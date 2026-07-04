@@ -3,9 +3,7 @@ import { screen } from '@testing-library/react'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
-  getAlerts: vi.fn().mockResolvedValue([
-    { id: '1', type: 'overspeed', severity: 'warning', detail: 'Speed 150km/h', acknowledged: false, created_at: '2026-01-01T00:00:00Z' },
-  ]),
+  getAlerts: vi.fn(),
   acknowledgeAlert: vi.fn().mockResolvedValue(undefined),
 }))
 
@@ -17,9 +15,15 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Alerts from '../../pages/Alerts'
+import { getAlerts } from '../../api/client'
+
+const alertRows = [
+  { id: '1', type: 'overspeed', severity: 'warning', detail: 'Speed 150km/h', acknowledged: false, created_at: '2026-01-01T00:00:00Z' },
+]
 
 describe('Alerts', () => {
   beforeEach(() => {
+    vi.mocked(getAlerts).mockResolvedValue(alertRows)
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -27,7 +31,7 @@ describe('Alerts', () => {
   })
 
   afterEach(() => {
-    vi.restoreAllMocks()
+    vi.clearAllMocks()
   })
 
   it('renders alert title', () => {
@@ -55,6 +59,6 @@ describe('Alerts', () => {
   it('renders acknowledge button for unacknowledged alerts', async () => {
     renderWithProviders(<Alerts />)
     await screen.findByText('alert.type')
-    expect(screen.getByText('alert.acknowledge')).toBeInTheDocument()
+    expect(screen.getAllByText('alert.acknowledge')).toHaveLength(2)
   })
 })

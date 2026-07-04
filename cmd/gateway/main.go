@@ -5,18 +5,19 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
-	"github.com/openfms-hub/open-fms/internal/gateway/codec/jtt808"
+	"github.com/openfms-hub/open-fms/internal/core/protocol"
 	"github.com/openfms-hub/open-fms/internal/gateway/codec/jtt1078"
+	"github.com/openfms-hub/open-fms/internal/gateway/codec/jtt808"
 	"github.com/openfms-hub/open-fms/internal/gateway/codec/teltonikafmb"
 	"github.com/openfms-hub/open-fms/internal/gateway/server"
 	"github.com/openfms-hub/open-fms/internal/gateway/session"
 	"github.com/openfms-hub/open-fms/internal/infra/config"
 	"github.com/openfms-hub/open-fms/internal/infra/logging"
 	"github.com/openfms-hub/open-fms/internal/infra/redis"
-	"github.com/openfms-hub/open-fms/internal/core/protocol"
 )
 
 func main() {
@@ -41,28 +42,49 @@ func main() {
 		tenantID = "default"
 	}
 
-	servers := make([]*server.Server, 0, 2)
-	for _, codec := range protocol.All() {
+	rootCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	var workers sync.WaitGroup
+	fatalErrCh := make(chan error, 1)
+	reportFatal := func(err error) {
+		select {
+		case fatalErrCh <- err:
+		default:
+		}
+	}
+
+	codecs := protocol.All()
+	servers := make([]*server.Server, 0, len(codecs))
+	for _, codec := range codecs {
 		s := &server.Server{
 			Codec:    codec,
 			Manager:  mgr,
 			Redis:    rdb,
 			TenantID: tenantID,
+			Port:     gatewayPort(cfg, codec.Name()),
 		}
 		servers = append(servers, s)
+		workers.Add(1)
 		go func(srv *server.Server) {
+			defer workers.Done()
 			if err := srv.Listen(); err != nil {
 				slog.Error("gateway server stopped", "codec", srv.Codec.Name(), "err", err)
+				reportFatal(err)
+				stop()
 			}
 		}(s)
 	}
 
 	slog.Info("gateway started", "codecs", len(servers), "tenant", tenantID, "online_devices", mgr.OnlineCount())
 
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	sig := <-sigCh
-	slog.Info("shutdown signal received", "signal", sig.String())
+	fatalErr := waitForShutdown(rootCtx, fatalErrCh)
+	if fatalErr != nil {
+		slog.Error("gateway shutting down after fatal server error", "err", fatalErr)
+	}
+	if fatalErr == nil {
+		slog.Info("gateway shutting down")
+	}
+	stop()
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -72,10 +94,50 @@ func main() {
 			slog.Error("server shutdown error", "codec", srv.Codec.Name(), "err", err)
 		}
 	}
+	waitCh := make(chan struct{})
+	go func() {
+		workers.Wait()
+		close(waitCh)
+	}()
+	select {
+	case <-waitCh:
+	case <-shutdownCtx.Done():
+		slog.Warn("gateway worker shutdown timeout", "err", shutdownCtx.Err())
+	}
 
 	if err := rdb.Close(); err != nil {
 		slog.Error("redis close error", "err", err)
 	}
 
 	slog.Info("gateway shutdown complete")
+	if fatalErr != nil {
+		os.Exit(1)
+	}
+}
+
+func gatewayPort(cfg *config.Config, codecName string) int {
+	switch codecName {
+	case "jtt808":
+		return cfg.GatewayJTT808Port
+	case "jtt1078":
+		return cfg.GatewayJTT1078Port
+	case "teltonika-fmb":
+		return cfg.GatewayTeltonikaPort
+	default:
+		return 0
+	}
+}
+
+func waitForShutdown(ctx context.Context, fatalErrCh <-chan error) error {
+	select {
+	case <-ctx.Done():
+		select {
+		case err := <-fatalErrCh:
+			return err
+		default:
+			return nil
+		}
+	case err := <-fatalErrCh:
+		return err
+	}
 }

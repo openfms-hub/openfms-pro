@@ -3,9 +3,7 @@ import { screen } from '@testing-library/react'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
-  getFleets: vi.fn().mockResolvedValue([
-    { id: '1', name: 'Fleet A', description: 'Test fleet' },
-  ]),
+  getFleets: vi.fn(),
   createFleet: vi.fn().mockResolvedValue(undefined),
   updateFleet: vi.fn().mockResolvedValue(undefined),
   deleteFleet: vi.fn().mockResolvedValue(undefined),
@@ -19,9 +17,15 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Fleets from '../../pages/Fleets'
+import { getFleets } from '../../api/client'
+
+const fleetRows = [
+  { id: '1', name: 'Fleet A', description: 'Test fleet' },
+]
 
 describe('Fleets', () => {
   beforeEach(() => {
+    vi.mocked(getFleets).mockResolvedValue(fleetRows)
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -29,7 +33,7 @@ describe('Fleets', () => {
   })
 
   afterEach(() => {
-    vi.restoreAllMocks()
+    vi.clearAllMocks()
   })
 
   it('renders fleet title', () => {

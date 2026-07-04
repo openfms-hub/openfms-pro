@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../hooks/useAuth', () => ({
+  AuthProvider: ({ children }: { children: React.ReactNode }) => children,
   useAuth: vi.fn(() => ({
     login: vi.fn().mockResolvedValue(undefined),
     logout: vi.fn(),
@@ -56,19 +58,15 @@ describe('Login', () => {
       isAuthenticated: false,
     })
 
+    const user = userEvent.setup()
     const { getByText, getByPlaceholderText } = renderWithProviders(<Login />)
     const usernameInput = getByPlaceholderText('auth.username')
     const passwordInput = getByPlaceholderText('auth.password')
     const submitBtn = getByText('auth.submit')
 
-    usernameInput.focus()
-    usernameInput.blur()
-    passwordInput.focus()
-    passwordInput.blur()
-
-    await vi.waitFor(() => {
-      submitBtn.click()
-    })
+    await user.type(usernameInput, 'admin')
+    await user.type(passwordInput, 'wrong-password')
+    await user.click(submitBtn)
 
     expect(await screen.findByText('auth.error')).toBeInTheDocument()
   })

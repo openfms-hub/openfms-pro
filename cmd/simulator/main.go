@@ -20,14 +20,14 @@ import (
 )
 
 type SimConfig struct {
-	Protocol    string         `json:"protocol"`
-	Host        string         `json:"host"`
-	Port        int            `json:"port"`
-	Vehicles    []VehicleConfig `json:"vehicles"`
-	Interval    time.Duration  `json:"interval"`
-	Count       int            `json:"count"`
-	RouteFile   string         `json:"route_file"`
-	AlarmRate   float64        `json:"alarm_rate"`
+	Protocol  string          `json:"protocol"`
+	Host      string          `json:"host"`
+	Port      int             `json:"port"`
+	Vehicles  []VehicleConfig `json:"vehicles"`
+	Interval  time.Duration   `json:"interval"`
+	Count     int             `json:"count"`
+	RouteFile string          `json:"route_file"`
+	AlarmRate float64         `json:"alarm_rate"`
 }
 
 type VehicleConfig struct {
@@ -45,18 +45,18 @@ type Point struct {
 
 func main() {
 	var (
-		protocol  = flag.String("protocol", "jtt808", "protocol: jtt808 or teltonika")
-		host      = flag.String("host", "localhost", "gateway host")
-		port      = flag.Int("port", 7611, "gateway port")
-		phone     = flag.String("phone", "012345678901", "device phone number (JT/T 808) or IMEI (Teltonika)")
-		imei      = flag.String("imei", "123456789012345", "device IMEI (Teltonika)")
-		interval  = flag.Duration("interval", 5*time.Second, "telemetry report interval")
-		count     = flag.Int("count", 0, "number of reports (0 = infinite)")
-		vehicles  = flag.Int("vehicles", 1, "number of simulated vehicles")
-		lat       = flag.Float64("lat", 39.912345, "start latitude")
-		lng       = flag.Float64("lng", 116.407123, "start longitude")
+		protocol   = flag.String("protocol", "jtt808", "protocol: jtt808 or teltonika")
+		host       = flag.String("host", "localhost", "gateway host")
+		port       = flag.Int("port", 7611, "gateway port")
+		phone      = flag.String("phone", "012345678901", "device phone number (JT/T 808) or IMEI (Teltonika)")
+		imei       = flag.String("imei", "123456789012345", "device IMEI (Teltonika)")
+		interval   = flag.Duration("interval", 5*time.Second, "telemetry report interval")
+		count      = flag.Int("count", 0, "number of reports (0 = infinite)")
+		vehicles   = flag.Int("vehicles", 1, "number of simulated vehicles")
+		lat        = flag.Float64("lat", 39.912345, "start latitude")
+		lng        = flag.Float64("lng", 116.407123, "start longitude")
 		configFile = flag.String("config", "", "path to JSON config file")
-		alarmRate = flag.Float64("alarm-rate", 0.0, "probability of alarm per report (0-1)")
+		alarmRate  = flag.Float64("alarm-rate", 0.0, "probability of alarm per report (0-1)")
 	)
 	flag.Parse()
 
@@ -127,10 +127,20 @@ func main() {
 		}(i)
 	}
 
-	<-sigCh
-	log.Println("simulator shutting down")
-	close(stop)
-	wg.Wait()
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+
+	select {
+	case <-sigCh:
+		log.Println("simulator shutting down")
+		close(stop)
+		<-done
+	case <-done:
+		log.Println("simulator completed")
+	}
 	log.Println("simulator stopped")
 }
 

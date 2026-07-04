@@ -1,5 +1,5 @@
 INSERT INTO users (username, password_hash, email, display_name, tenant_id)
-VALUES ('admin', '$2a$10$foaVYg3HruCjTv8xkLU8bOlTtcb7vp57fW3o9W8je3q3X36uLGUnW', 'admin@openfms.local', 'Administrator', 'default')
+VALUES ('admin', '$2a$10$R2yWYk2lc9nI1Pl931qKTe0IR3nClLdF66x7Z6c9Ng/LTzJpmhfyG', 'admin@openfms.local', 'Administrator', 'default')
 ON CONFLICT (username) DO NOTHING;
 
 INSERT INTO roles (name, tenant_id) VALUES

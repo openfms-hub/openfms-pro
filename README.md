@@ -49,6 +49,16 @@ docker compose -f deploy/docker-compose.yml --profile demo up -d simulator simul
 
 This starts 8 simulated vehicles (5 JT/T 808 + 3 Teltonika FMB) sending location reports every 5 seconds. Open http://localhost to see them moving in real-time.
 
+### Gateway smoke test
+
+To verify the gateway-to-backend chain with one JT/T 808 demo device:
+
+```bash
+./scripts/smoke-gateway.sh
+```
+
+The script runs a short simulator session, checks telemetry ingestion, validates final device status, and fails if recent backend/gateway logs contain key errors.
+
 ## Stop
 
 ```bash

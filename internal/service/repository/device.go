@@ -26,8 +26,11 @@ type DeviceRepository interface {
 	Create(ctx context.Context, d *Device) error
 	GetByID(ctx context.Context, id uuid.UUID) (*Device, error)
 	GetByIMEI(ctx context.Context, imei string) (*Device, error)
+	GetByDeviceID(ctx context.Context, deviceID string) (*Device, error)
 	List(ctx context.Context, tenantID string) ([]*Device, error)
 	Update(ctx context.Context, d *Device) error
+	UpdateStatusByIMEI(ctx context.Context, imei string, status string) error
+	UpdateStatusByDeviceID(ctx context.Context, deviceID string, status string) error
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 
@@ -77,6 +80,20 @@ func (r *pgDeviceRepository) GetByIMEI(ctx context.Context, imei string) (*Devic
 	return d, nil
 }
 
+func (r *pgDeviceRepository) GetByDeviceID(ctx context.Context, deviceID string) (*Device, error) {
+	d, err := r.scanDevice(ctx, `
+		SELECT id, imei, phone, protocol, name, status, tenant_id, created_at, updated_at
+		FROM devices
+		WHERE imei = $1
+		   OR phone = $1
+		   OR CASE WHEN length($1) > 1 THEN ltrim($1, '0') ELSE $1 END = phone
+		LIMIT 1`, deviceID)
+	if err != nil {
+		return nil, fmt.Errorf("get device by device id: %w", err)
+	}
+	return d, nil
+}
+
 func (r *pgDeviceRepository) List(ctx context.Context, tenantID string) ([]*Device, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, imei, phone, protocol, name, status, tenant_id, created_at, updated_at
@@ -106,6 +123,24 @@ func (r *pgDeviceRepository) Update(ctx context.Context, d *Device) error {
 	)
 	if err != nil {
 		return fmt.Errorf("update device: %w", err)
+	}
+	return checkRowsAffected(res)
+}
+
+func (r *pgDeviceRepository) UpdateStatusByIMEI(ctx context.Context, imei string, status string) error {
+	return r.UpdateStatusByDeviceID(ctx, imei, status)
+}
+
+func (r *pgDeviceRepository) UpdateStatusByDeviceID(ctx context.Context, deviceID string, status string) error {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE devices SET status = $1, updated_at = $2
+		WHERE imei = $3
+		   OR phone = $3
+		   OR CASE WHEN length($3) > 1 THEN ltrim($3, '0') ELSE $3 END = phone`,
+		status, time.Now().UTC(), deviceID,
+	)
+	if err != nil {
+		return fmt.Errorf("update device status: %w", err)
 	}
 	return checkRowsAffected(res)
 }

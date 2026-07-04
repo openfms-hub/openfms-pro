@@ -3,12 +3,8 @@ import { screen } from '@testing-library/react'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
-  getVehicles: vi.fn().mockResolvedValue([
-    { id: '1', plate: 'ABC-123', brand: 'Toyota', model: 'Camry', color: 'White', fleet_id: 'f1' },
-  ]),
-  getFleets: vi.fn().mockResolvedValue([
-    { id: 'f1', name: 'Fleet A', description: 'Test fleet' },
-  ]),
+  getVehicles: vi.fn(),
+  getFleets: vi.fn(),
   createVehicle: vi.fn().mockResolvedValue(undefined),
   updateVehicle: vi.fn().mockResolvedValue(undefined),
   deleteVehicle: vi.fn().mockResolvedValue(undefined),
@@ -22,9 +18,19 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Vehicles from '../../pages/Vehicles'
+import { getFleets, getVehicles } from '../../api/client'
+
+const vehicleRows = [
+  { id: '1', plate: 'ABC-123', brand: 'Toyota', model: 'Camry', color: 'White', fleet_id: 'f1' },
+]
+const fleetRows = [
+  { id: 'f1', name: 'Fleet A', description: 'Test fleet' },
+]
 
 describe('Vehicles', () => {
   beforeEach(() => {
+    vi.mocked(getVehicles).mockResolvedValue(vehicleRows)
+    vi.mocked(getFleets).mockResolvedValue(fleetRows)
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -32,7 +38,7 @@ describe('Vehicles', () => {
   })
 
   afterEach(() => {
-    vi.restoreAllMocks()
+    vi.clearAllMocks()
   })
 
   it('renders vehicle title', () => {

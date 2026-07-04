@@ -66,7 +66,7 @@ func (s *AuthService) Login(ctx context.Context, username, password string) (*Lo
 		return nil, err
 	}
 
-	slog.Info("login: user found", "username", username, "passwordHash", user.PasswordHash)
+	slog.Info("login: user found", "username", username)
 	if err := VerifyPassword(user.PasswordHash, password); err != nil {
 		slog.Error("login: password verification failed", "username", username, "error", err)
 		return nil, ErrInvalidCredentials
@@ -135,6 +135,10 @@ func (s *AuthService) CheckPermission(ctx context.Context, userID string, permis
 	return s.permChecker.CheckPermission(ctx, userID, permission)
 }
 
+func (s *AuthService) GetPermissions(ctx context.Context, userID string) ([]string, error) {
+	return s.userRepo.GetUserPermissions(ctx, userID)
+}
+
 func (s *AuthService) loadRoles(ctx context.Context, userID string) ([]string, error) {
 	perms, err := s.userRepo.GetUserPermissions(ctx, userID)
 	if err != nil {
@@ -150,7 +154,7 @@ func deriveRoles(permissions []string) []string {
 	}
 
 	var roles []string
-	if permSet["system.admin"] {
+	if permSet["system.admin"] || (permSet["user:write"] && permSet["role:write"]) {
 		roles = append(roles, "admin")
 	} else {
 		roles = append(roles, "user")

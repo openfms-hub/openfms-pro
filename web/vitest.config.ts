@@ -6,6 +6,16 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
+    poolOptions: {
+      threads: {
+        singleThread: true,
+      },
+    },
+    environmentOptions: {
+      jsdom: {
+        url: 'http://localhost/',
+      },
+    },
     setupFiles: './src/test/setup.ts',
     coverage: {
       provider: 'v8',
@@ -24,5 +34,6 @@ export default defineConfig({
         statements: 80,
       },
     },
+    exclude: ['node_modules', 'dist', 'e2e'],
   },
 })

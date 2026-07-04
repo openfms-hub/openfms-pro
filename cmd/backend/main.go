@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -17,13 +18,19 @@ import (
 	"github.com/openfms-hub/open-fms/internal/infra/redis"
 	"github.com/openfms-hub/open-fms/internal/service/alert"
 	"github.com/openfms-hub/open-fms/internal/service/auth"
+	"github.com/openfms-hub/open-fms/internal/service/device"
 	"github.com/openfms-hub/open-fms/internal/service/repository"
+	"github.com/openfms-hub/open-fms/internal/service/telemetry"
 	"github.com/openfms-hub/open-fms/internal/service/ws"
 )
 
 func main() {
 	cfg := config.Load()
 	logging.Setup(cfg.LogLevel)
+	if err := cfg.ValidateBackend(); err != nil {
+		slog.Error("invalid backend configuration", "err", err)
+		os.Exit(1)
+	}
 
 	database, err := db.New(cfg.PostgresDSN())
 	if err != nil {
@@ -33,7 +40,8 @@ func main() {
 	defer database.Close()
 
 	if err := db.RunMigrations(cfg.PostgresDSN(), "migrations"); err != nil {
-		slog.Warn("migrations failed (may already be applied)", "err", err)
+		slog.Error("migrations failed", "err", err)
+		os.Exit(1)
 	}
 
 	rdb, err := redis.New(cfg.RedisAddr())
@@ -51,24 +59,65 @@ func main() {
 	permChecker := newDBPermChecker(repos)
 	authSvc := auth.NewAuthService(jwtSvc, newAuthUserRepo(repos), permChecker)
 
+	rootCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	var workers sync.WaitGroup
+	fatalErrCh := make(chan error, 1)
+	reportFatal := func(err error) {
+		select {
+		case fatalErrCh <- err:
+		default:
+		}
+	}
+
 	hub := ws.NewHub(rdb)
-	go hub.Run(context.Background())
+	workers.Add(1)
+	go func() {
+		defer workers.Done()
+		if err := hub.Run(rootCtx); err != nil && err != context.Canceled {
+			slog.Error("websocket hub stopped", "err", err)
+			reportFatal(err)
+		}
+	}()
+
+	telemetryIngest := telemetry.NewIngestServiceWithDevices(repos.Telemetry, repos.Devices, rdb, slog.Default())
+	workers.Add(1)
+	go func() {
+		defer workers.Done()
+		if err := telemetryIngest.Run(rootCtx); err != nil && err != context.Canceled {
+			slog.Error("telemetry ingest stopped", "err", err)
+			reportFatal(err)
+		}
+	}()
+
+	deviceStatus := device.NewStatusService(repos.Devices, rdb, slog.Default())
+	workers.Add(1)
+	go func() {
+		defer workers.Done()
+		if err := deviceStatus.Run(rootCtx); err != nil && err != context.Canceled {
+			slog.Error("device status service stopped", "err", err)
+			reportFatal(err)
+		}
+	}()
 
 	wsHandler := ws.NewWSHandler(hub, jwtSvc)
 
 	alertRepo := newAlertRepoAdapter(repos.Alerts)
 	alertEngine := alert.NewEngine(alertRepo, rdb, slog.Default())
 	alertEngine.AddRule(alert.NewOverspeedRule(120))
+	workers.Add(1)
 	go func() {
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		if err := alertEngine.Run(ctx); err != nil {
+		defer workers.Done()
+		if err := alertEngine.Run(rootCtx); err != nil && err != context.Canceled {
 			slog.Error("alert engine stopped", "err", err)
+			reportFatal(err)
 		}
 	}()
 
 	handler := router.New(&router.Deps{
 		Repos:     repos,
+		DB:        database.DB,
+		Redis:     rdb,
 		AuthSvc:   authSvc,
 		JWTSvc:    jwtSvc,
 		Msgs:      msgs,
@@ -82,17 +131,52 @@ func main() {
 		slog.Info("backend API listening", "port", cfg.APIHTTPPort)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			slog.Error("server error", "err", err)
-			os.Exit(1)
+			reportFatal(err)
+			stop()
 		}
 	}()
 
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	<-sigCh
-	slog.Info("backend shutting down")
+	fatalErr := waitForShutdown(rootCtx, fatalErrCh)
+	if fatalErr != nil {
+		slog.Error("backend shutting down after fatal worker error", "err", fatalErr)
+		stop()
+	}
+	if fatalErr == nil {
+		slog.Info("backend shutting down")
+	}
+	stop()
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	srv.Shutdown(shutdownCtx)
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		slog.Error("server shutdown error", "err", err)
+	}
+	waitCh := make(chan struct{})
+	go func() {
+		workers.Wait()
+		close(waitCh)
+	}()
+	select {
+	case <-waitCh:
+	case <-shutdownCtx.Done():
+		slog.Warn("worker shutdown timeout", "err", shutdownCtx.Err())
+	}
 	slog.Info("backend shutdown complete")
+	if fatalErr != nil {
+		os.Exit(1)
+	}
+}
+
+func waitForShutdown(ctx context.Context, fatalErrCh <-chan error) error {
+	select {
+	case <-ctx.Done():
+		select {
+		case err := <-fatalErrCh:
+			return err
+		default:
+			return nil
+		}
+	case err := <-fatalErrCh:
+		return err
+	}
 }

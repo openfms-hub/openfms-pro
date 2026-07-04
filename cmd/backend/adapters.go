@@ -53,20 +53,28 @@ func newDBPermChecker(repos *repository.Repositories) *dbPermChecker {
 }
 
 func (c *dbPermChecker) CheckPermission(ctx context.Context, userID string, permission string) (bool, error) {
-	uid, err := uuid.Parse(userID)
-	if err != nil {
-		return false, nil
-	}
-	perms, err := c.repos.Roles.GetUserPermissions(ctx, uid)
+	perms, err := c.GetPermissions(ctx, userID)
 	if err != nil {
 		return false, err
 	}
 	for _, p := range perms {
-		if p == permission || p == "system.admin" {
+		if p == permission || p == "system.admin" || (p == "role:write" && permission == "system.admin") {
 			return true, nil
 		}
 	}
 	return false, nil
+}
+
+func (c *dbPermChecker) GetPermissions(ctx context.Context, userID string) ([]string, error) {
+	uid, err := uuid.Parse(userID)
+	if err != nil {
+		return []string{}, nil
+	}
+	perms, err := c.repos.Roles.GetUserPermissions(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	return perms, nil
 }
 
 type alertRepoAdapter struct {

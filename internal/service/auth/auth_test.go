@@ -306,6 +306,10 @@ func (m *mockPermissionChecker) CheckPermission(_ context.Context, _ string, _ s
 	return false, nil
 }
 
+func (m *mockPermissionChecker) GetPermissions(_ context.Context, _ string) ([]string, error) {
+	return []string{}, nil
+}
+
 func TestService_LoginSuccess(t *testing.T) {
 	password := "testpass123"
 	hash, err := HashPassword(password)
@@ -325,7 +329,7 @@ func TestService_LoginSuccess(t *testing.T) {
 			},
 		},
 		permissions: map[string][]string{
-			"user1": {"fleet.view", "device.view"},
+			"user1": {"fleet:read", "device:read"},
 		},
 	}
 	jwtSvc := NewJWTService("test-secret")
@@ -357,7 +361,6 @@ func TestService_LoginSuccess(t *testing.T) {
 	if resp.User.Email != "test@example.com" {
 		t.Errorf("expected User.Email test@example.com, got %s", resp.User.Email)
 	}
-	// "system.admin" is not in permissions, so deriveRoles returns ["user"]
 	if len(resp.User.Roles) != 1 || resp.User.Roles[0] != "user" {
 		t.Errorf("expected Roles [user], got %v", resp.User.Roles)
 	}
@@ -543,8 +546,15 @@ func TestDeriveRoles_AdminPerm(t *testing.T) {
 	}
 }
 
+func TestDeriveRoles_AdminFromCurrentPermissions(t *testing.T) {
+	roles := deriveRoles([]string{"user:write", "role:write"})
+	if len(roles) != 1 || roles[0] != "admin" {
+		t.Errorf("expected [admin], got %v", roles)
+	}
+}
+
 func TestDeriveRoles_WithoutAdminPerm(t *testing.T) {
-	roles := deriveRoles([]string{"fleet.view", "device.manage"})
+	roles := deriveRoles([]string{"fleet:read", "device:write"})
 	if len(roles) != 1 || roles[0] != "user" {
 		t.Errorf("expected [user], got %v", roles)
 	}

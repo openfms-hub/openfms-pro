@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import axios from 'axios'
 
 /* ------------------------------------------------------------------ *
  * Mock axios — the same shape used in client.test.ts. Only the resource
@@ -128,14 +127,14 @@ describe('Devices API helpers', () => {
     expect(result).toEqual(loc)
   })
 
-  it('getDeviceTrack(deviceId, params) calls GET /devices/:id/track with start/end', async () => {
+  it('getDeviceTrack(deviceId, params) calls GET /devices/:id/track with from/to', async () => {
     const track = [{ lat: 1, lng: 2 }]
     api.get.mockResolvedValue(envelope(track))
 
-    const result = await getDeviceTrack('d1', { start: '2026-01-01', end: '2026-01-02' })
+    const result = await getDeviceTrack('d1', { from: '2026-01-01', to: '2026-01-02' })
 
     expect(api.get).toHaveBeenCalledWith('/devices/d1/track', {
-      params: { start: '2026-01-01', end: '2026-01-02' },
+      params: { from: '2026-01-01', to: '2026-01-02' },
     })
     expect(result).toEqual(track)
   })
@@ -149,13 +148,13 @@ describe('Devices API helpers', () => {
   })
 
   it('getDeviceStats(deviceId, params) calls GET /devices/:id/stats', async () => {
-    const stats = { avg_speed: 30, max_speed: 90, total_distance: 100, moving_hours: 2, data_points: 50 }
+    const stats = { device_id: 'd1', mileage: 100, online_seconds: 7200, alert_count: 1 }
     api.get.mockResolvedValue(envelope(stats))
 
-    const result = await getDeviceStats('d1', { start: 's', end: 'e' })
+    const result = await getDeviceStats('d1', { from: 's', to: 'e' })
 
     expect(api.get).toHaveBeenCalledWith('/devices/d1/stats', {
-      params: { start: 's', end: 'e' },
+      params: { from: 's', to: 'e' },
     })
     expect(result).toEqual(stats)
   })
@@ -296,7 +295,7 @@ describe('Alerts API helpers', () => {
 
     // PATCH, not POST — a common regression target.
     expect(api.patch).toHaveBeenCalledTimes(1)
-    expect(api.patch).toHaveBeenCalledWith('/alerts/a1/ack', undefined, undefined)
+    expect(api.patch).toHaveBeenCalledWith('/alerts/a1/ack')
     expect(result).toEqual(acked)
   })
 })
@@ -308,7 +307,7 @@ describe('Geofences API helpers', () => {
 
     const result = await getGeofences()
 
-    expect(api.get).toHaveBeenCalledWith('/geofences', undefined)
+    expect(api.get).toHaveBeenCalledWith('/geofences')
     expect(result).toEqual(geofences)
   })
 
@@ -318,7 +317,7 @@ describe('Geofences API helpers', () => {
 
     const result = await getGeofence('g9')
 
-    expect(api.get).toHaveBeenCalledWith('/geofences/g9', undefined)
+    expect(api.get).toHaveBeenCalledWith('/geofences/g9')
     expect(result).toEqual(geofence)
   })
 
@@ -347,7 +346,7 @@ describe('Geofences API helpers', () => {
 
     await deleteGeofence('g1')
 
-    expect(api.delete).toHaveBeenCalledWith('/geofences/g1', undefined)
+    expect(api.delete).toHaveBeenCalledWith('/geofences/g1')
   })
 })
 
@@ -358,7 +357,7 @@ describe('Users API helpers', () => {
 
     const result = await getUsers()
 
-    expect(api.get).toHaveBeenCalledWith('/users', undefined)
+    expect(api.get).toHaveBeenCalledWith('/users')
     expect(result).toEqual(users)
   })
 
@@ -377,7 +376,7 @@ describe('Users API helpers', () => {
 
     await deleteUser('u1')
 
-    expect(api.delete).toHaveBeenCalledWith('/users/u1', undefined)
+    expect(api.delete).toHaveBeenCalledWith('/users/u1')
   })
 })
 
@@ -388,17 +387,17 @@ describe('Roles API helpers', () => {
 
     const result = await getRoles()
 
-    expect(api.get).toHaveBeenCalledWith('/roles', undefined)
+    expect(api.get).toHaveBeenCalledWith('/roles')
     expect(result).toEqual(roles)
   })
 
-  it('assignPermissions(roleId, data) calls PUT /roles/:id/permissions', async () => {
+  it('assignPermissions(roleId, data) calls POST /roles/:id/permissions', async () => {
     const updated = { id: 'r1', permissions: ['devices:read'] }
-    api.put.mockResolvedValue(envelope(updated))
+    api.post.mockResolvedValue(envelope(updated))
 
     const result = await assignPermissions('r1', { permissions: ['devices:read'] })
 
-    expect(api.put).toHaveBeenCalledWith('/roles/r1/permissions', {
+    expect(api.post).toHaveBeenCalledWith('/roles/r1/permissions', {
       permissions: ['devices:read'],
     })
     expect(result).toEqual(updated)
@@ -431,14 +430,5 @@ describe('error propagation across helpers', () => {
   it('PATCH helpers reject on failure', async () => {
     api.patch.mockRejectedValue(new Error('bad ack'))
     await expect(acknowledgeAlert('x')).rejects.toThrow('bad ack')
-  })
-})
-
-describe('axios.create configuration sanity (co-located)', () => {
-  it('configured the instance once with the expected baseURL', () => {
-    expect(axios.create).toHaveBeenCalledWith({
-      baseURL: '/api',
-      headers: { 'Content-Type': 'application/json' },
-    })
   })
 })

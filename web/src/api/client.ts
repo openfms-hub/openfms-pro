@@ -74,10 +74,10 @@ export function deleteDevice(id: string) {
 export function getDeviceLocation(deviceId: string) {
   return api.get(`/devices/${deviceId}/location`).then(extractData)
 }
-export function getDeviceTrack(deviceId: string, params?: { start?: string; end?: string }) {
+export function getDeviceTrack(deviceId: string, params?: { from?: string; to?: string }) {
   return api.get(`/devices/${deviceId}/track`, { params }).then(extractData)
 }
-export function getDeviceStats(deviceId: string, params?: { start?: string; end?: string }) {
+export function getDeviceStats(deviceId: string, params?: { from?: string; to?: string }) {
   return api.get(`/devices/${deviceId}/stats`, { params }).then(extractData)
 }
 
@@ -156,5 +156,5 @@ export function getRoles() {
   return api.get('/roles').then(extractData)
 }
 export function assignPermissions(roleId: string, data: any) {
-  return api.put(`/roles/${roleId}/permissions`, data).then(extractData)
+  return api.post(`/roles/${roleId}/permissions`, data).then(extractData)
 }

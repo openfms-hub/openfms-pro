@@ -18,12 +18,13 @@ const (
 )
 
 type Client struct {
-	conn         *websocket.Conn
-	userID       string
-	tenantID     string
+	conn          *websocket.Conn
+	userID        string
+	tenantID      string
 	subscriptions map[string]bool
-	send         chan []byte
-	hub          *Hub
+	subscribeAll  bool
+	send          chan []byte
+	hub           *Hub
 
 	mu sync.RWMutex
 }
@@ -42,7 +43,7 @@ func newClient(conn *websocket.Conn, userID, tenantID string, hub *Hub) *Client 
 func (c *Client) subscribed(deviceID string) bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.subscriptions[deviceID]
+	return c.subscribeAll || c.subscriptions[deviceID]
 }
 
 func (c *Client) addSubscription(deviceID string) {
@@ -55,6 +56,12 @@ func (c *Client) removeSubscription(deviceID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.subscriptions, deviceID)
+}
+
+func (c *Client) setSubscribeAll(enabled bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.subscribeAll = enabled
 }
 
 type clientCommand struct {
@@ -94,10 +101,14 @@ func (c *Client) readPump() {
 			if cmd.DeviceID != "" {
 				c.addSubscription(cmd.DeviceID)
 			}
+		case "subscribe_all":
+			c.setSubscribeAll(true)
 		case "unsubscribe":
 			if cmd.DeviceID != "" {
 				c.removeSubscription(cmd.DeviceID)
 			}
+		case "unsubscribe_all":
+			c.setSubscribeAll(false)
 		case "ping":
 			pong, _ := json.Marshal(clientCommand{Action: "pong"})
 			select {

@@ -40,9 +40,13 @@ type TelemetryStats struct {
 
 type TelemetryRepository interface {
 	Insert(ctx context.Context, tel *protocol.NormalizedTelemetry) error
+	InsertWithTenant(ctx context.Context, tel *protocol.NormalizedTelemetry, tenantID string) error
 	GetLatest(ctx context.Context, deviceID string) (*TelemetryRecord, error)
+	GetLatestWithTenant(ctx context.Context, deviceID, tenantID string) (*TelemetryRecord, error)
 	GetTrack(ctx context.Context, deviceID string, from, to time.Time) ([]TelemetryRecord, error)
+	GetTrackWithTenant(ctx context.Context, deviceID, tenantID string, from, to time.Time) ([]TelemetryRecord, error)
 	GetStats(ctx context.Context, deviceID string, from, to time.Time) (*TelemetryStats, error)
+	GetStatsWithTenant(ctx context.Context, deviceID, tenantID string, from, to time.Time) (*TelemetryStats, error)
 }
 
 type pgTelemetryRepository struct {
@@ -54,6 +58,14 @@ func NewTelemetryRepository(db *sql.DB) TelemetryRepository {
 }
 
 func (r *pgTelemetryRepository) Insert(ctx context.Context, tel *protocol.NormalizedTelemetry) error {
+	return r.InsertWithTenant(ctx, tel, "default")
+}
+
+func (r *pgTelemetryRepository) InsertWithTenant(ctx context.Context, tel *protocol.NormalizedTelemetry, tenantID string) error {
+	if tenantID == "" {
+		tenantID = "default"
+	}
+
 	var alarmsJSON []byte
 	if len(tel.Alarms) > 0 {
 		var err error
@@ -70,9 +82,9 @@ func (r *pgTelemetryRepository) Insert(ctx context.Context, tel *protocol.Normal
 
 	_, err := r.db.ExecContext(ctx, `
 		INSERT INTO telemetry (device_id, ts, lat, lng, speed, heading, altitude, ignition, odometer, fuel_level, temperature, satellites, alarms, raw_protocol, tenant_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'default')`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
 		tel.DeviceID, ts, tel.Latitude, tel.Longitude, tel.Speed, tel.Heading, tel.Altitude,
-		tel.Ignition, tel.Odometer, tel.FuelLevel, tel.Temperature, tel.Satellites, alarmsJSON, tel.RawProtocol,
+		tel.Ignition, tel.Odometer, tel.FuelLevel, tel.Temperature, tel.Satellites, alarmsJSON, tel.RawProtocol, tenantID,
 	)
 	if err != nil {
 		return fmt.Errorf("insert telemetry: %w", err)
@@ -81,9 +93,15 @@ func (r *pgTelemetryRepository) Insert(ctx context.Context, tel *protocol.Normal
 }
 
 func (r *pgTelemetryRepository) GetLatest(ctx context.Context, deviceID string) (*TelemetryRecord, error) {
+	return r.GetLatestWithTenant(ctx, deviceID, "default")
+}
+
+func (r *pgTelemetryRepository) GetLatestWithTenant(ctx context.Context, deviceID, tenantID string) (*TelemetryRecord, error) {
+	tenantID = normalizeTenantID(tenantID)
+
 	row := r.db.QueryRowContext(ctx, `
 		SELECT device_id, ts, lat, lng, speed, heading, altitude, ignition, odometer, fuel_level, temperature, satellites, alarms, raw_protocol, tenant_id
-		FROM telemetry WHERE device_id = $1 ORDER BY ts DESC LIMIT 1`, deviceID)
+		FROM telemetry WHERE device_id = $1 AND tenant_id = $2 ORDER BY ts DESC LIMIT 1`, deviceID, tenantID)
 	rec, err := scanTelemetryRow(row)
 	if err != nil {
 		return nil, fmt.Errorf("get latest telemetry: %w", err)
@@ -92,9 +110,15 @@ func (r *pgTelemetryRepository) GetLatest(ctx context.Context, deviceID string) 
 }
 
 func (r *pgTelemetryRepository) GetTrack(ctx context.Context, deviceID string, from, to time.Time) ([]TelemetryRecord, error) {
+	return r.GetTrackWithTenant(ctx, deviceID, "default", from, to)
+}
+
+func (r *pgTelemetryRepository) GetTrackWithTenant(ctx context.Context, deviceID, tenantID string, from, to time.Time) ([]TelemetryRecord, error) {
+	tenantID = normalizeTenantID(tenantID)
+
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT device_id, ts, lat, lng, speed, heading, altitude, ignition, odometer, fuel_level, temperature, satellites, alarms, raw_protocol, tenant_id
-		FROM telemetry WHERE device_id = $1 AND ts >= $2 AND ts <= $3 ORDER BY ts ASC`, deviceID, from, to)
+		FROM telemetry WHERE device_id = $1 AND tenant_id = $2 AND ts >= $3 AND ts <= $4 ORDER BY ts ASC`, deviceID, tenantID, from, to)
 	if err != nil {
 		return nil, fmt.Errorf("get track: %w", err)
 	}
@@ -112,6 +136,12 @@ func (r *pgTelemetryRepository) GetTrack(ctx context.Context, deviceID string, f
 }
 
 func (r *pgTelemetryRepository) GetStats(ctx context.Context, deviceID string, from, to time.Time) (*TelemetryStats, error) {
+	return r.GetStatsWithTenant(ctx, deviceID, "default", from, to)
+}
+
+func (r *pgTelemetryRepository) GetStatsWithTenant(ctx context.Context, deviceID, tenantID string, from, to time.Time) (*TelemetryStats, error) {
+	tenantID = normalizeTenantID(tenantID)
+
 	var stats TelemetryStats
 	stats.DeviceID = deviceID
 	stats.StartTime = from
@@ -121,7 +151,7 @@ func (r *pgTelemetryRepository) GetStats(ctx context.Context, deviceID string, f
 		SELECT
 			COALESCE(MAX(odometer) - MIN(odometer), 0),
 			COALESCE(EXTRACT(EPOCH FROM (MAX(ts) - MIN(ts))), 0)
-		FROM telemetry WHERE device_id = $1 AND ts >= $2 AND ts <= $3`, deviceID, from, to)
+		FROM telemetry WHERE device_id = $1 AND tenant_id = $2 AND ts >= $3 AND ts <= $4`, deviceID, tenantID, from, to)
 
 	var onlineSeconds float64
 	err := row.Scan(&stats.Mileage, &onlineSeconds)
@@ -134,7 +164,7 @@ func (r *pgTelemetryRepository) GetStats(ctx context.Context, deviceID string, f
 	stats.OnlineTime = time.Duration(onlineSeconds) * time.Second
 
 	err = r.db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM alerts WHERE device_id = $1 AND ts >= $2 AND ts <= $3`, deviceID, from, to).Scan(&stats.AlertCount)
+		SELECT COUNT(*) FROM alerts WHERE device_id = $1 AND tenant_id = $2 AND ts >= $3 AND ts <= $4`, deviceID, tenantID, from, to).Scan(&stats.AlertCount)
 	if err != nil {
 		return nil, fmt.Errorf("get alert count: %w", err)
 	}
@@ -142,20 +172,35 @@ func (r *pgTelemetryRepository) GetStats(ctx context.Context, deviceID string, f
 	return &stats, nil
 }
 
+func normalizeTenantID(tenantID string) string {
+	if tenantID == "" {
+		return "default"
+	}
+	return tenantID
+}
+
 func scanTelemetryRow(scanner interface {
 	Scan(dest ...any) error
 }) (*TelemetryRecord, error) {
 	var rec TelemetryRecord
+	var alarms []byte
+	var rawProtocol sql.NullString
 	err := scanner.Scan(
 		&rec.DeviceID, &rec.Ts, &rec.Lat, &rec.Lng, &rec.Speed, &rec.Heading, &rec.Altitude,
 		&rec.Ignition, &rec.Odometer, &rec.FuelLevel, &rec.Temperature, &rec.Satellites,
-		&rec.Alarms, &rec.RawProtocol, &rec.TenantID,
+		&alarms, &rawProtocol, &rec.TenantID,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
+	}
+	if alarms != nil {
+		rec.Alarms = json.RawMessage(alarms)
+	}
+	if rawProtocol.Valid {
+		rec.RawProtocol = rawProtocol.String
 	}
 	return &rec, nil
 }

@@ -41,9 +41,24 @@ func RunMigrations(dsn string, migrationsDir string) error {
 		return fmt.Errorf("read applied migrations: %w", err)
 	}
 
+	pending, err := pendingMigrations(migrationsDir, applied)
+	if err != nil {
+		return err
+	}
+
+	for _, m := range pending {
+		if err := applyMigration(ctx, conn, m); err != nil {
+			return fmt.Errorf("apply migration %d: %w", m.version, err)
+		}
+	}
+
+	return nil
+}
+
+func pendingMigrations(migrationsDir string, applied map[int]bool) ([]pendingMigration, error) {
 	files, err := os.ReadDir(migrationsDir)
 	if err != nil {
-		return fmt.Errorf("read migrations dir %s: %w", migrationsDir, err)
+		return nil, fmt.Errorf("read migrations dir %s: %w", migrationsDir, err)
 	}
 
 	var pending []pendingMigration
@@ -55,10 +70,7 @@ func RunMigrations(dsn string, migrationsDir string) error {
 		if match == nil {
 			continue
 		}
-		version := 0
-		for _, ch := range match[1] {
-			version = version*10 + int(ch-'0')
-		}
+		version := parseMigrationVersion(match[1])
 		if applied[version] {
 			continue
 		}
@@ -72,13 +84,15 @@ func RunMigrations(dsn string, migrationsDir string) error {
 		return pending[i].version < pending[j].version
 	})
 
-	for _, m := range pending {
-		if err := applyMigration(ctx, conn, m); err != nil {
-			return fmt.Errorf("apply migration %d: %w", m.version, err)
-		}
-	}
+	return pending, nil
+}
 
-	return nil
+func parseMigrationVersion(version string) int {
+	n := 0
+	for _, ch := range version {
+		n = n*10 + int(ch-'0')
+	}
+	return n
 }
 
 func ensureSchemaMigrations(ctx context.Context, conn *sql.DB) error {

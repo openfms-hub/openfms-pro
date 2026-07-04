@@ -3,9 +3,7 @@ import { screen } from '@testing-library/react'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
-  getGeofences: vi.fn().mockResolvedValue([
-    { id: '1', name: 'Test Zone', description: 'A test geofence' },
-  ]),
+  getGeofences: vi.fn(),
   createGeofence: vi.fn().mockResolvedValue(undefined),
   updateGeofence: vi.fn().mockResolvedValue(undefined),
   deleteGeofence: vi.fn().mockResolvedValue(undefined),
@@ -19,9 +17,15 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Geofences from '../../pages/Geofences'
+import { getGeofences } from '../../api/client'
+
+const geofenceRows = [
+  { id: '1', name: 'Test Zone', description: 'A test geofence' },
+]
 
 describe('Geofences', () => {
   beforeEach(() => {
+    vi.mocked(getGeofences).mockResolvedValue(geofenceRows)
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -29,7 +33,7 @@ describe('Geofences', () => {
   })
 
   afterEach(() => {
-    vi.restoreAllMocks()
+    vi.clearAllMocks()
   })
 
   it('renders geofence title', () => {

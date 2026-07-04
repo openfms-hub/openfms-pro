@@ -57,7 +57,7 @@ func (h *VehicleHandler) Create(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to create vehicle")
 		return
 	}
-	middleware.JSON(w, http.StatusCreated, veh)
+	middleware.JSON(w, http.StatusCreated, newVehicleResponse(veh))
 }
 
 func (h *VehicleHandler) Get(w http.ResponseWriter, r *http.Request) {
@@ -73,7 +73,7 @@ func (h *VehicleHandler) Get(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Vehicle not found")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, veh)
+	middleware.JSON(w, http.StatusOK, newVehicleResponse(veh))
 }
 
 func (h *VehicleHandler) List(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +90,7 @@ func (h *VehicleHandler) List(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list vehicles")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, vehs)
+	middleware.JSON(w, http.StatusOK, newVehicleResponses(vehs))
 }
 
 func (h *VehicleHandler) Update(w http.ResponseWriter, r *http.Request) {
@@ -143,7 +143,7 @@ func (h *VehicleHandler) Update(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to update vehicle")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, veh)
+	middleware.JSON(w, http.StatusOK, newVehicleResponse(veh))
 }
 
 func (h *VehicleHandler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -198,7 +198,7 @@ func (h *FleetHandler) Create(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to create fleet")
 		return
 	}
-	middleware.JSON(w, http.StatusCreated, fleet)
+	middleware.JSON(w, http.StatusCreated, newFleetResponse(fleet))
 }
 
 func (h *FleetHandler) Get(w http.ResponseWriter, r *http.Request) {
@@ -214,7 +214,7 @@ func (h *FleetHandler) Get(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Fleet not found")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, fleet)
+	middleware.JSON(w, http.StatusOK, newFleetResponse(fleet))
 }
 
 func (h *FleetHandler) List(w http.ResponseWriter, r *http.Request) {
@@ -225,7 +225,7 @@ func (h *FleetHandler) List(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list fleets")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, fleets)
+	middleware.JSON(w, http.StatusOK, newFleetResponses(fleets))
 }
 
 func (h *FleetHandler) Update(w http.ResponseWriter, r *http.Request) {
@@ -262,7 +262,7 @@ func (h *FleetHandler) Update(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to update fleet")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, fleet)
+	middleware.JSON(w, http.StatusOK, newFleetResponse(fleet))
 }
 
 func (h *FleetHandler) Delete(w http.ResponseWriter, r *http.Request) {

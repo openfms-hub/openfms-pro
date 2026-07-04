@@ -3,37 +3,56 @@ package ws
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
 
-	"github.com/openfms-hub/open-fms/internal/infra/redis"
 	goredis "github.com/redis/go-redis/v9"
 )
+
+type pubSubClient interface {
+	PSubscribeVerified(ctx context.Context, patterns ...string) (*goredis.PubSub, error)
+}
 
 type Hub struct {
 	clients    map[*Client]bool
 	register   chan *Client
 	unregister chan *Client
-	rdb        *redis.Client
+	done       chan struct{}
+	rdb        pubSubClient
 	logger     *slog.Logger
 
 	mu sync.RWMutex
 }
 
-func NewHub(rdb *redis.Client) *Hub {
+func NewHub(rdb pubSubClient) *Hub {
 	return &Hub{
 		clients:    make(map[*Client]bool),
-		register:   make(chan *Client),
-		unregister: make(chan *Client),
+		register:   make(chan *Client, 128),
+		unregister: make(chan *Client, 128),
+		done:       make(chan struct{}),
 		rdb:        rdb,
 		logger:     slog.Default(),
 	}
 }
 
-func (h *Hub) Run(ctx context.Context) {
-	go h.subscribeRedis(ctx)
+func (h *Hub) Run(ctx context.Context) error {
+	var msgCh <-chan *goredis.Message
+	var pubsub *goredis.PubSub
+	defer close(h.done)
+
+	if h.rdb != nil {
+		var err error
+		pubsub, err = h.rdb.PSubscribeVerified(ctx, "telemetry:*", "alerts:*", "device:status")
+		if err != nil {
+			return err
+		}
+		defer pubsub.Close()
+		msgCh = pubsub.Channel(goredis.WithChannelSize(256))
+		h.logger.Info("hub subscribed to redis pubsub patterns")
+	}
 
 	for {
 		select {
@@ -46,7 +65,7 @@ func (h *Hub) Run(ctx context.Context) {
 			}
 			h.clients = make(map[*Client]bool)
 			h.mu.Unlock()
-			return
+			return ctx.Err()
 		case client := <-h.register:
 			h.mu.Lock()
 			h.clients[client] = true
@@ -60,37 +79,30 @@ func (h *Hub) Run(ctx context.Context) {
 			}
 			h.mu.Unlock()
 			h.logger.Info("client disconnected", "user", client.userID, "tenant", client.tenantID, "total", len(h.clients))
+		case msg, ok := <-msgCh:
+			if !ok {
+				if errors.Is(ctx.Err(), context.Canceled) {
+					return ctx.Err()
+				}
+				return fmt.Errorf("websocket hub redis pubsub channel closed")
+			}
+			h.handleRedisMessage(msg.Channel, []byte(msg.Payload))
 		}
 	}
 }
 
 func (h *Hub) Register(client *Client) {
-	h.register <- client
+	select {
+	case h.register <- client:
+	case <-h.done:
+		client.conn.Close()
+	}
 }
 
 func (h *Hub) Unregister(client *Client) {
-	h.unregister <- client
-}
-
-func (h *Hub) subscribeRedis(ctx context.Context) {
-	pubsub := h.rdb.PSubscribe(ctx, "telemetry:*", "alerts:*", "device:status")
-	defer pubsub.Close()
-
-	msgCh := pubsub.Channel(goredis.WithChannelSize(256))
-
-	h.logger.Info("hub subscribed to redis pubsub patterns")
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case msg, ok := <-msgCh:
-			if !ok {
-				h.logger.Info("redis pubsub channel closed")
-				return
-			}
-			h.handleRedisMessage(msg.Channel, []byte(msg.Payload))
-		}
+	select {
+	case h.unregister <- client:
+	case <-h.done:
 	}
 }
 

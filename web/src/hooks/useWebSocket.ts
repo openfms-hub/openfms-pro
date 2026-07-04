@@ -8,10 +8,16 @@ interface WSMessage {
 
 type WSCallback = (msg: WSMessage) => void
 
-export function useWebSocket(onMessage?: WSCallback) {
+interface UseWebSocketOptions {
+  subscriptions?: string[]
+  subscribeAll?: boolean
+}
+
+export function useWebSocket(onMessage?: WSCallback, options: UseWebSocketOptions = {}) {
   const wsRef = useRef<WebSocket | null>(null)
   const reconnectTimer = useRef<ReturnType<typeof setTimeout>>()
   const [connected, setConnected] = useState(false)
+  const subscriptionsKey = options.subscriptions?.join('|') ?? ''
 
   const connect = useCallback(() => {
     const token = localStorage.getItem('access_token')
@@ -26,6 +32,13 @@ export function useWebSocket(onMessage?: WSCallback) {
     ws.onopen = () => {
       setConnected(true)
       if (reconnectTimer.current) clearTimeout(reconnectTimer.current)
+      if (options.subscribeAll) {
+        ws.send(JSON.stringify({ action: 'subscribe_all' }))
+      } else {
+        options.subscriptions?.forEach(deviceID => {
+          ws.send(JSON.stringify({ action: 'subscribe', device_id: deviceID }))
+        })
+      }
     }
 
     ws.onclose = () => {
@@ -39,7 +52,7 @@ export function useWebSocket(onMessage?: WSCallback) {
         onMessage?.(msg)
       } catch { /* ignore malformed */ }
     }
-  }, [onMessage])
+  }, [onMessage, subscriptionsKey, options.subscribeAll])
 
   useEffect(() => {
     connect()
@@ -57,7 +70,20 @@ export function useRealtimePositions(onPositions?: (positions: DevicePosition[])
 
   const handler = useCallback((msg: WSMessage) => {
     if (msg.type === 'location') {
-      const pos: DevicePosition = msg.data
+      const raw = msg.data
+      const deviceID = raw.device_id ?? raw.DeviceID ?? msg.data?.deviceID
+      const latitude = raw.latitude ?? raw.Latitude ?? raw.lat ?? raw.Lat
+      const longitude = raw.longitude ?? raw.Longitude ?? raw.lng ?? raw.Lng
+      if (!deviceID || latitude == null || longitude == null) return
+      const pos: DevicePosition = {
+        device_id: deviceID,
+        latitude,
+        longitude,
+        speed: raw.speed ?? raw.Speed ?? 0,
+        heading: raw.heading ?? raw.Heading ?? 0,
+        ts: raw.ts ?? raw.Ts ?? raw.Timestamp ?? new Date().toISOString(),
+        status: raw.status ?? 'online',
+      }
       positionsRef.current.set(pos.device_id, pos)
       onPositions?.(Array.from(positionsRef.current.values()))
     }

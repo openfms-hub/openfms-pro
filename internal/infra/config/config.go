@@ -1,9 +1,11 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 // Config holds all application configuration loaded from environment.
@@ -59,6 +61,43 @@ func Load() *Config {
 
 		APIHTTPPort: envInt("API_HTTP_PORT", 8080),
 		JWTSecret:   envStr("JWT_SECRET", "changeme"),
+	}
+}
+
+func (c *Config) ValidateBackend() error {
+	if !isStrictEnv(c.Env) {
+		return nil
+	}
+
+	var errs []error
+	if isWeakSecret(c.JWTSecret) {
+		errs = append(errs, errors.New("JWT_SECRET must be set to a strong non-default value in production"))
+	}
+	if isWeakSecret(c.PostgresPassword) {
+		errs = append(errs, errors.New("POSTGRES_PASSWORD must be set to a strong non-default value in production"))
+	}
+	return errors.Join(errs...)
+}
+
+func isStrictEnv(env string) bool {
+	switch strings.ToLower(strings.TrimSpace(env)) {
+	case "production", "prod", "staging":
+		return true
+	default:
+		return false
+	}
+}
+
+func isWeakSecret(value string) bool {
+	value = strings.TrimSpace(value)
+	if len(value) < 16 {
+		return true
+	}
+	switch strings.ToLower(value) {
+	case "changeme", "change-me", "password", "secret", "default":
+		return true
+	default:
+		return false
 	}
 }
 

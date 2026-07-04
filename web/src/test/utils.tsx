@@ -16,27 +16,27 @@ function createTestQueryClient() {
 interface WrapperProps {
   children: ReactNode
   initialEntries?: string[]
+  withRouter?: boolean
 }
 
-function AllProviders({ children, initialEntries = ['/'] }: WrapperProps) {
+function AllProviders({ children, initialEntries = ['/'], withRouter = true }: WrapperProps) {
   const queryClient = createTestQueryClient()
+  const content = <AuthProvider>{children}</AuthProvider>
   return (
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={initialEntries}>
-        <AuthProvider>{children}</AuthProvider>
-      </MemoryRouter>
+      {withRouter ? <MemoryRouter initialEntries={initialEntries}>{content}</MemoryRouter> : content}
     </QueryClientProvider>
   )
 }
 
 export function renderWithProviders(
   ui: ReactNode,
-  options?: RenderOptions & { initialEntries?: string[] },
+  options?: RenderOptions & { initialEntries?: string[]; withRouter?: boolean },
 ) {
-  const { initialEntries, ...renderOptions } = options || {}
+  const { initialEntries, withRouter, ...renderOptions } = options || {}
   return render(ui, {
     wrapper: ({ children }) => (
-      <AllProviders initialEntries={initialEntries}>{children}</AllProviders>
+      <AllProviders initialEntries={initialEntries} withRouter={withRouter}>{children}</AllProviders>
     ),
     ...renderOptions,
   })

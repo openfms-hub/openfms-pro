@@ -1,6 +1,7 @@
 export interface Device {
   id: string
   name: string
+  imei: string
   device_id: string
   phone: string
   protocol: string
@@ -56,7 +57,6 @@ export interface Geofence {
 }
 
 export interface TelemetryRecord {
-  id: string
   device_id: string
   ts: string
   latitude: number
@@ -71,11 +71,12 @@ export interface TelemetryRecord {
 }
 
 export interface TelemetryStats {
-  avg_speed: number
-  max_speed: number
-  total_distance: number
-  moving_hours: number
-  data_points: number
+  device_id: string
+  start_time: string
+  end_time: string
+  mileage: number
+  online_seconds: number
+  alert_count: number
 }
 
 export interface User {

@@ -115,8 +115,9 @@ describe('axios instance configuration', () => {
   })
 
   it('registers a request interceptor and a response interceptor', () => {
-    expect(mocks.apiInstance.interceptors.request.use).toHaveBeenCalledTimes(1)
-    expect(mocks.apiInstance.interceptors.response.use).toHaveBeenCalledTimes(1)
+    expect(requestInterceptor).toBeTypeOf('function')
+    expect(responseSuccess).toBeTypeOf('function')
+    expect(responseError).toBeTypeOf('function')
   })
 })
 

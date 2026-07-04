@@ -3,6 +3,14 @@ import { screen } from '@testing-library/react'
 import { renderWithProviders } from '../utils'
 
 vi.mock('maplibre-gl', () => ({
+  default: {
+    Map: vi.fn(() => ({
+      addControl: vi.fn(),
+      remove: vi.fn(),
+      on: vi.fn(),
+    })),
+    NavigationControl: vi.fn(),
+  },
   Map: vi.fn(() => ({
     addControl: vi.fn(),
     remove: vi.fn(),
@@ -14,6 +22,11 @@ vi.mock('maplibre-gl', () => ({
 vi.mock('../../hooks/useWebSocket', () => ({
   useWebSocket: vi.fn(() => ({ connected: false })),
   useRealtimePositions: vi.fn(() => vi.fn()),
+}))
+
+vi.mock('../../api/client', () => ({
+  getDevices: vi.fn().mockResolvedValue([]),
+  getDeviceLocation: vi.fn(),
 }))
 
 vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}))
@@ -34,7 +47,7 @@ describe('MapPage', () => {
 
   it('renders map page container', () => {
     renderWithProviders(<MapPage />)
-    expect(screen.getByText(/Map|地图/)).toBeInTheDocument()
+    expect(screen.getByText('nav.map')).toBeInTheDocument()
   })
 
   it('renders map container div', () => {

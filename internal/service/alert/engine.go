@@ -9,9 +9,13 @@ import (
 	"time"
 
 	"github.com/openfms-hub/open-fms/internal/core/protocol"
-	"github.com/openfms-hub/open-fms/internal/infra/redis"
 	goredis "github.com/redis/go-redis/v9"
 )
+
+type pubSubClient interface {
+	PSubscribeVerified(ctx context.Context, patterns ...string) (*goredis.PubSub, error)
+	Publish(ctx context.Context, channel string, value any) error
+}
 
 type Rule interface {
 	Evaluate(ctx context.Context, telemetry *protocol.NormalizedTelemetry) (*Alert, bool)
@@ -20,11 +24,11 @@ type Rule interface {
 type Engine struct {
 	rules     []Rule
 	alertRepo AlertRepository
-	rdb       *redis.Client
+	rdb       pubSubClient
 	logger    *slog.Logger
 }
 
-func NewEngine(alertRepo AlertRepository, rdb *redis.Client, logger *slog.Logger) *Engine {
+func NewEngine(alertRepo AlertRepository, rdb pubSubClient, logger *slog.Logger) *Engine {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -40,7 +44,10 @@ func (e *Engine) AddRule(rule Rule) {
 }
 
 func (e *Engine) Run(ctx context.Context) error {
-	pubsub := e.rdb.PSubscribe(ctx, "telemetry:*")
+	pubsub, err := e.rdb.PSubscribeVerified(ctx, "telemetry:*")
+	if err != nil {
+		return err
+	}
 	defer pubsub.Close()
 
 	msgCh := pubsub.Channel(goredis.WithChannelSize(100))

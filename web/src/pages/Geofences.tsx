@@ -24,7 +24,7 @@ export default function Geofences() {
     if (editing.id) {
       await updateGeofence(editing.id, editing)
     } else {
-      await createGeofence({ ...editing, geometry: { type: 'Polygon', coordinates: [[[0,0],[0,1],[1,1],[1,0],[0,0]]] } })
+      await createGeofence({ ...editing, geometry: 'POLYGON((121.38 31.18,121.56 31.18,121.56 31.30,121.38 31.30,121.38 31.18))' })
     }
     setShowForm(false); setEditing(null); load()
   }

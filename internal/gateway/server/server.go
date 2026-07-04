@@ -8,6 +8,8 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/openfms-hub/open-fms/internal/core/protocol"
@@ -16,29 +18,42 @@ import (
 )
 
 type Server struct {
-	Codec     protocol.Codec
-	Manager   *session.Manager
-	Redis     *redis.Client
-	TenantID  string
-	OnEvent   func(deviceID string, evt any)
+	Codec    protocol.Codec
+	Manager  *session.Manager
+	Redis    *redis.Client
+	TenantID string
+	Port     int
+	OnEvent  func(deviceID string, evt any)
 
 	listener net.Listener
 	done     chan struct{}
+	stopOnce sync.Once
 }
 
 func (s *Server) Listen() error {
+	if s.Codec == nil {
+		return fmt.Errorf("gateway server codec is required")
+	}
+	if s.Manager == nil {
+		return fmt.Errorf("gateway server manager is required")
+	}
 	if s.TenantID == "" {
 		s.TenantID = "default"
 	}
 	s.done = make(chan struct{})
 
-	addr := fmt.Sprintf(":%d", s.Codec.Port())
+	port := s.listenPort()
+	if port <= 0 || port > 65535 {
+		return fmt.Errorf("invalid %s gateway port: %d", s.Codec.Name(), port)
+	}
+
+	addr := fmt.Sprintf(":%d", port)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", s.Codec.Name(), err)
 	}
 	s.listener = ln
-	slog.Info("gateway listening", "codec", s.Codec.Name(), "port", s.Codec.Port())
+	slog.Info("gateway listening", "codec", s.Codec.Name(), "port", port)
 
 	for {
 		conn, err := ln.Accept()
@@ -54,16 +69,30 @@ func (s *Server) Listen() error {
 	}
 }
 
+func (s *Server) listenPort() int {
+	if s.Port != 0 {
+		return s.Port
+	}
+	return s.Codec.Port()
+}
+
 func (s *Server) handleConnection(conn net.Conn) {
 	defer conn.Close()
 
 	sess, err := s.Codec.Handshake(conn)
 	if err != nil {
-		slog.Warn("handshake failed", "codec", s.Codec.Name(), "remote", conn.RemoteAddr(), "err", err)
+		if errors.Is(err, io.EOF) {
+			slog.Debug("handshake closed before data", "codec", s.Codec.Name(), "remote", conn.RemoteAddr())
+		} else {
+			slog.Warn("handshake failed", "codec", s.Codec.Name(), "remote", conn.RemoteAddr(), "err", err)
+		}
 		return
 	}
-	s.Manager.Register(sess)
-	defer s.Manager.Unregister(sess.DeviceID)
+	if err := s.Manager.Register(sess); err != nil {
+		slog.Error("register session failed", "device", sess.DeviceID, "codec", s.Codec.Name(), "err", err)
+		return
+	}
+	defer s.Manager.UnregisterSession(sess)
 
 	heartbeat := s.Codec.HeartbeatInterval()
 	readTimeout := heartbeat * 2
@@ -85,6 +114,8 @@ func (s *Server) handleConnection(conn net.Conn) {
 				slog.Warn("heartbeat timeout, closing connection",
 					"device", sess.DeviceID, "codec", s.Codec.Name(),
 					"timeout", readTimeout)
+			} else if isConnectionClosed(err) {
+				slog.Info("device connection closed", "device", sess.DeviceID, "codec", s.Codec.Name(), "err", err)
 			} else {
 				slog.Error("decode error", "device", sess.DeviceID, "codec", s.Codec.Name(), "err", err)
 			}
@@ -160,12 +191,16 @@ func (s *Server) publishSingleTelemetry(ctx context.Context, deviceID string, e 
 }
 
 func (s *Server) Shutdown(ctx context.Context) error {
-	close(s.done)
-	if s.listener != nil {
-		if err := s.listener.Close(); err != nil {
-			slog.Warn("listener close error", "codec", s.Codec.Name(), "err", err)
+	s.stopOnce.Do(func() {
+		if s.done != nil {
+			close(s.done)
 		}
-	}
+		if s.listener != nil {
+			if err := s.listener.Close(); err != nil {
+				slog.Warn("listener close error", "codec", s.Codec.Name(), "err", err)
+			}
+		}
+	})
 	slog.Info("gateway server stopped", "codec", s.Codec.Name())
 	return nil
 }
@@ -186,4 +221,20 @@ func (s *Server) SendCommand(cmd protocol.Command) error {
 
 func connSetWriteTimeout(conn net.Conn, d time.Duration) error {
 	return conn.SetWriteDeadline(time.Now().Add(d))
+}
+
+func isConnectionClosed(err error) bool {
+	if err == nil {
+		return false
+	}
+	var opErr *net.OpError
+	if !errors.As(err, &opErr) {
+		return false
+	}
+	if opErr.Op != "read" {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "connection reset by peer") ||
+		strings.Contains(msg, "use of closed network connection")
 }

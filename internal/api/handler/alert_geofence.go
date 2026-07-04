@@ -41,7 +41,7 @@ func (h *AlertHandler) List(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list alerts")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, alerts)
+	middleware.JSON(w, http.StatusOK, newAlertResponses(alerts))
 }
 
 func (h *AlertHandler) Acknowledge(w http.ResponseWriter, r *http.Request) {
@@ -69,7 +69,7 @@ func (h *AlertHandler) Acknowledge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	alert.Acknowledged = true
-	middleware.JSON(w, http.StatusOK, alert)
+	middleware.JSON(w, http.StatusOK, newAlertResponse(alert))
 }
 
 type GeofenceHandler struct {
@@ -103,7 +103,7 @@ func (h *GeofenceHandler) Create(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to create geofence")
 		return
 	}
-	middleware.JSON(w, http.StatusCreated, gf)
+	middleware.JSON(w, http.StatusCreated, newGeofenceResponse(gf))
 }
 
 func (h *GeofenceHandler) Get(w http.ResponseWriter, r *http.Request) {
@@ -119,7 +119,7 @@ func (h *GeofenceHandler) Get(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Geofence not found")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, gf)
+	middleware.JSON(w, http.StatusOK, newGeofenceResponse(gf))
 }
 
 func (h *GeofenceHandler) List(w http.ResponseWriter, r *http.Request) {
@@ -130,7 +130,7 @@ func (h *GeofenceHandler) List(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list geofences")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, geofences)
+	middleware.JSON(w, http.StatusOK, newGeofenceResponses(geofences))
 }
 
 func (h *GeofenceHandler) Update(w http.ResponseWriter, r *http.Request) {
@@ -167,7 +167,7 @@ func (h *GeofenceHandler) Update(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to update geofence")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, gf)
+	middleware.JSON(w, http.StatusOK, newGeofenceResponse(gf))
 }
 
 func (h *GeofenceHandler) Delete(w http.ResponseWriter, r *http.Request) {

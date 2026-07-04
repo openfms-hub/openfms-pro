@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+
+	apimiddleware "github.com/openfms-hub/open-fms/internal/api/middleware"
 )
 
 type AuthHandler struct {
@@ -52,7 +54,7 @@ func (h *AuthHandler) LoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeSuccess(w, http.StatusOK, resp)
+	writeSuccess(w, r, http.StatusOK, resp)
 }
 
 func (h *AuthHandler) RefreshHandler(w http.ResponseWriter, r *http.Request) {
@@ -77,7 +79,7 @@ func (h *AuthHandler) RefreshHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeSuccess(w, http.StatusOK, resp)
+	writeSuccess(w, r, http.StatusOK, resp)
 }
 
 func (h *AuthHandler) MeHandler(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +100,7 @@ func (h *AuthHandler) MeHandler(w http.ResponseWriter, r *http.Request) {
 		Roles:    roles,
 	}
 
-	writeSuccess(w, http.StatusOK, info)
+	writeSuccess(w, r, http.StatusOK, info)
 }
 
 func (h *AuthHandler) writeError(w http.ResponseWriter, r *http.Request, status int, code string) {
@@ -111,13 +113,15 @@ func (h *AuthHandler) writeError(w http.ResponseWriter, r *http.Request, status 
 			"code":    code,
 			"message": message,
 		},
+		"request_id": apimiddleware.RequestIDFromContext(r.Context()),
 	})
 }
 
-func writeSuccess(w http.ResponseWriter, status int, data any) {
+func writeSuccess(w http.ResponseWriter, r *http.Request, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(map[string]any{
-		"data": data,
+		"data":       data,
+		"request_id": apimiddleware.RequestIDFromContext(r.Context()),
 	})
 }
