@@ -1,0 +1,1400 @@
+# OpenFMS API Contract v1
+
+本文档定义 OpenFMS 目标数据模型下的 API 契约草案，用于指导后续 DDL、repository、handler、gateway 和 web 改造。
+
+本文档不修改当前 `docs/api.md`。当前 `docs/api.md` 仍表示 MVP 旧 API 参考；本文档表示目标 v1 API。
+
+---
+
+## 1. 设计目标
+
+- API 以目标数据模型为中心，不长期兼容旧 `vehicles + fleets + telemetry(device_id string)` 语义。
+- `assets` 是资产根资源，车辆是 `asset_type = vehicle` 的资产视图。
+- `organizations` 是组织和车队根资源，车队使用 `type = fleet`。
+- `devices`、`device_identities`、`asset_device_bindings` 是 IoT 接入治理核心资源。
+- `telemetry_observations` 用于轨迹和历史遥测查询；地图当前状态读取 `asset_state_snapshots`。
+- `events` 与 `alerts` 分离；告警有规则、实例和生命周期事件。
+- 国内地图展示支持 `position/display_position` 和坐标系字段。
+- P0 暂不启用 RLS，但所有接口必须在 tenant scope 内查询。
+
+---
+
+## 2. 通用约定
+
+### 2.1 Base URL
+
+```text
+/api
+```
+
+目标 v1 API 可使用现有 `/api` 前缀。若希望和 MVP API 并行运行，可临时使用 `/api/v1`，但长期建议只有一个目标 API。
+
+### 2.2 认证
+
+沿用 JWT：
+
+```http
+Authorization: Bearer <access_token>
+```
+
+认证接口：
+
+| Method | Path | 说明 |
+|---|---|---|
+| POST | `/auth/login` | 登录 |
+| POST | `/auth/refresh` | 刷新 token |
+| GET | `/auth/me` | 当前账号、角色、权限、租户上下文 |
+
+### 2.3 租户上下文
+
+P0 使用 token 中的 `tenant_id` 作为默认租户上下文。所有业务接口都只返回当前租户数据。
+
+可选请求头：
+
+```http
+X-Tenant-Slug: default
+```
+
+用途：
+
+- 单租户 demo 默认 `default`。
+- 未来多租户管理后台可通过 slug 选择租户。
+- 普通用户不可通过 header 越权切换租户。
+
+### 2.4 分页
+
+列表接口统一支持：
+
+| 参数 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `page` | integer | 1 | 页码 |
+| `page_size` | integer | 20 | 每页数量，最大 200 |
+| `sort` | string | 资源默认 | 例如 `created_at:desc` |
+
+响应：
+
+```json
+{
+  "data": [],
+  "page": 1,
+  "page_size": 20,
+  "total": 0
+}
+```
+
+### 2.5 错误格式
+
+```json
+{
+  "error": "asset.not_found",
+  "message": "Asset not found",
+  "details": {
+    "id": "uuid"
+  }
+}
+```
+
+常见状态码：
+
+| 状态码 | 说明 |
+|---|---|
+| 200 | 成功 |
+| 201 | 创建成功 |
+| 202 | 已接受异步操作 |
+| 204 | 无响应体成功 |
+| 400 | 参数错误 |
+| 401 | 未认证 |
+| 403 | 无权限 |
+| 404 | 不存在 |
+| 409 | 冲突，例如编码重复、绑定冲突 |
+| 422 | 业务规则校验失败 |
+| 500 | 服务端错误 |
+
+### 2.6 坐标对象
+
+接口中点位统一使用 GeoJSON Point 风格，坐标顺序为 `[lng, lat]`。
+
+```json
+{
+  "type": "Point",
+  "coordinates": [121.4737, 31.2304],
+  "coord_system": "wgs84"
+}
+```
+
+展示坐标：
+
+```json
+{
+  "type": "Point",
+  "coordinates": [121.4782, 31.2289],
+  "coord_system": "gcj02"
+}
+```
+
+### 2.7 时间
+
+所有时间字段使用 ISO 8601/RFC3339：
+
+```text
+2026-07-05T10:30:00+08:00
+```
+
+数据库使用 `TIMESTAMPTZ`。
+
+---
+
+## 3. 权限点
+
+P0 权限点建议：
+
+```text
+tenant:read
+organization:read
+organization:write
+asset:read
+asset:write
+vehicle:read
+vehicle:write
+device:read
+device:write
+device_identity:read
+device_identity:write
+asset_binding:read
+asset_binding:write
+telemetry:read
+event:read
+alert:read
+alert:write
+alert_rule:read
+alert_rule:write
+geofence:read
+geofence:write
+person:read
+person:write
+media:read
+command:read
+command:write
+unknown_device:read
+unknown_device:write
+dictionary:read
+dictionary:write
+account:read
+account:write
+role:read
+role:write
+```
+
+组织范围权限通过 `account_roles.scope_type/scope_id` 控制。
+
+---
+
+## 4. 资源总览
+
+| 领域 | 资源 |
+|---|---|
+| 租户组织 | `/organizations`、`/accounts`、`/roles`、`/permissions` |
+| 资产 | `/assets`、`/vehicles`、`/asset-groups` |
+| 设备 | `/devices`、`/device-identities`、`/device-components`、`/device-sessions`、`/sims` |
+| 绑定状态 | `/asset-device-bindings`、`/assets/{id}/state`、`/devices/{id}/state` |
+| Telemetry | `/telemetry-observations`、`/assets/{id}/track`、`/devices/{id}/track` |
+| 事件告警 | `/events`、`/alerts`、`/alert-rules` |
+| 空间 | `/geofences`、`/places` |
+| 人员 | `/persons`、`/drivers` |
+| 媒体指令 | `/media-objects`、`/media-streams`、`/commands` |
+| 治理配置 | `/unknown-devices`、`/dictionaries`、`/map-settings` |
+
+---
+
+## 5. 认证与当前用户
+
+### 5.1 POST /auth/login
+
+Request:
+
+```json
+{
+  "username": "admin",
+  "password": "admin123",
+  "tenant_slug": "default"
+}
+```
+
+Response:
+
+```json
+{
+  "access_token": "jwt",
+  "refresh_token": "jwt",
+  "expires_in": 900,
+  "tenant": {
+    "id": "tenant-uuid",
+    "slug": "default",
+    "name": "OpenFMS Demo"
+  },
+  "account": {
+    "id": "account-uuid",
+    "username": "admin",
+    "display_name": "Administrator",
+    "locale": "zh-CN",
+    "timezone": "Asia/Shanghai",
+    "permissions": ["asset:read", "device:read"]
+  }
+}
+```
+
+### 5.2 GET /auth/me
+
+Response:
+
+```json
+{
+  "tenant": {
+    "id": "tenant-uuid",
+    "slug": "default",
+    "name": "OpenFMS Demo"
+  },
+  "account": {
+    "id": "account-uuid",
+    "username": "admin",
+    "display_name": "Administrator",
+    "roles": [
+      {
+        "id": "role-uuid",
+        "code": "admin",
+        "scope_type": "tenant",
+        "scope_id": null
+      }
+    ],
+    "permissions": ["asset:read", "asset:write"]
+  }
+}
+```
+
+---
+
+## 6. Organizations
+
+组织、区域、公司、项目组和车队统一使用 organizations。车队是：
+
+```text
+organizations.type = fleet
+```
+
+### 6.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/organizations` | `organization:read` | 列表/树查询 |
+| POST | `/organizations` | `organization:write` | 创建组织 |
+| GET | `/organizations/{id}` | `organization:read` | 详情 |
+| PUT | `/organizations/{id}` | `organization:write` | 更新 |
+| DELETE | `/organizations/{id}` | `organization:write` | 归档或删除 |
+| GET | `/organizations/{id}/children` | `organization:read` | 直接子级 |
+| GET | `/organizations/{id}/descendants` | `organization:read` | 全部下级 |
+
+`/api/fleets` 不作为目标长期根资源。前端可以显示“车队”，但 API 使用：
+
+```text
+GET /organizations?type=fleet
+```
+
+### 6.2 GET /organizations
+
+Query:
+
+| 参数 | 说明 |
+|---|---|
+| `type` | `company` / `department` / `fleet` / `project` / `region` |
+| `parent_id` | 父组织 |
+| `ancestor_id` | 查询某组织下所有后代 |
+| `status` | `active` / `inactive` / `archived` |
+| `search` | 名称或编码 |
+
+Response item:
+
+```json
+{
+  "id": "org-uuid",
+  "tenant_id": "tenant-uuid",
+  "parent_id": null,
+  "name": "Shanghai Fleet",
+  "code": "shanghai-fleet",
+  "type": "fleet",
+  "status": "active",
+  "path": "/root/shanghai-fleet",
+  "depth": 1,
+  "sort_order": 10,
+  "created_at": "2026-07-05T10:30:00+08:00",
+  "updated_at": "2026-07-05T10:30:00+08:00"
+}
+```
+
+### 6.3 POST /organizations
+
+Request:
+
+```json
+{
+  "parent_id": "parent-org-uuid",
+  "name": "Shanghai Fleet",
+  "code": "shanghai-fleet",
+  "type": "fleet",
+  "sort_order": 10,
+  "metadata": {}
+}
+```
+
+Rules:
+
+- `code` 租户内唯一。
+- `path` 和 `depth` 由后端计算。
+- 修改 parent 时必须同步更新子树 path。
+
+---
+
+## 7. Assets
+
+资产是 OpenFMS 的业务中心。车辆、船舶、宠物、人员、无人机等都应是资产类型。
+
+### 7.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/assets` | `asset:read` | 资产列表 |
+| POST | `/assets` | `asset:write` | 创建资产 |
+| GET | `/assets/{id}` | `asset:read` | 资产详情 |
+| PUT | `/assets/{id}` | `asset:write` | 更新资产 |
+| DELETE | `/assets/{id}` | `asset:write` | 归档资产 |
+| GET | `/assets/{id}/state` | `asset:read` | 当前状态 |
+| GET | `/assets/{id}/bindings` | `asset_binding:read` | 设备绑定历史 |
+| GET | `/assets/{id}/track` | `telemetry:read` | 轨迹 |
+| GET | `/assets/{id}/telemetry` | `telemetry:read` | 遥测明细 |
+| GET | `/assets/{id}/alerts` | `alert:read` | 资产告警 |
+
+### 7.2 GET /assets
+
+Query:
+
+| 参数 | 说明 |
+|---|---|
+| `asset_type` | `vehicle` / `drone` / `person` 等 |
+| `org_id` | 主所属组织 |
+| `include_descendants` | 是否包含下级组织 |
+| `group_id` | 资产分组 |
+| `status` | `active` / `inactive` / `archived` |
+| `lifecycle_status` | `pending` / `operating` / `maintenance` / `retired` |
+| `online_status` | 来自状态快照 |
+| `search` | 名称、编码、车牌等 |
+| `include_state` | 是否包含当前状态 |
+| `include_profile` | 是否包含类型档案 |
+
+Response item:
+
+```json
+{
+  "id": "asset-uuid",
+  "tenant_id": "tenant-uuid",
+  "org_id": "org-uuid",
+  "asset_type": "vehicle",
+  "name": "沪A12345",
+  "code": "VH-SH-001",
+  "status": "active",
+  "lifecycle_status": "operating",
+  "profile": {
+    "plate_no": "沪A12345",
+    "vin": "VIN001",
+    "brand": "Yutong",
+    "model": "Bus X",
+    "fuel_type": "diesel"
+  },
+  "state": {
+    "online_status": "online",
+    "motion_status": "moving",
+    "last_telemetry_at": "2026-07-05T10:30:00+08:00",
+    "position": {
+      "type": "Point",
+      "coordinates": [121.4737, 31.2304],
+      "coord_system": "wgs84"
+    },
+    "display_position": {
+      "type": "Point",
+      "coordinates": [121.4782, 31.2289],
+      "coord_system": "gcj02"
+    },
+    "speed": 48.5,
+    "heading": 180,
+    "fuel_level": 62.5,
+    "current_device_id": "device-uuid"
+  },
+  "created_at": "2026-07-05T10:30:00+08:00",
+  "updated_at": "2026-07-05T10:30:00+08:00"
+}
+```
+
+### 7.3 POST /assets
+
+Request:
+
+```json
+{
+  "asset_type": "vehicle",
+  "org_id": "org-uuid",
+  "name": "沪A12345",
+  "code": "VH-SH-001",
+  "status": "active",
+  "lifecycle_status": "operating",
+  "profile": {
+    "plate_no": "沪A12345",
+    "vin": "VIN001",
+    "brand": "Yutong",
+    "model": "Bus X",
+    "fuel_type": "diesel",
+    "registration_date": "2025-01-01"
+  },
+  "metadata": {}
+}
+```
+
+Rules:
+
+- `asset_type = vehicle` 时创建 `vehicle_profiles`。
+- `code` 租户内唯一。
+- `plate_no` 如提供，租户内建议唯一。
+
+---
+
+## 8. Vehicles View
+
+车辆作为资产视图保留，方便前端和用户使用。它不是独立根模型。
+
+### 8.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/vehicles` | `vehicle:read` | 等价于 `/assets?asset_type=vehicle` |
+| POST | `/vehicles` | `vehicle:write` | 创建车辆资产 |
+| GET | `/vehicles/{id}` | `vehicle:read` | 车辆资产详情 |
+| PUT | `/vehicles/{id}` | `vehicle:write` | 更新车辆资产和 profile |
+| DELETE | `/vehicles/{id}` | `vehicle:write` | 归档车辆资产 |
+
+### 8.2 POST /vehicles
+
+Request:
+
+```json
+{
+  "org_id": "fleet-org-uuid",
+  "name": "沪A12345",
+  "code": "VH-SH-001",
+  "plate_no": "沪A12345",
+  "vin": "VIN001",
+  "brand": "Yutong",
+  "model": "Bus X",
+  "fuel_type": "diesel"
+}
+```
+
+Response 与 `assets(asset_type=vehicle)` 一致。
+
+---
+
+## 9. Devices
+
+`devices` 表示具体 IoT 主设备。IMEI、终端号、手机号等不是设备主键，而是 `device_identities`。
+
+### 9.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/devices` | `device:read` | 设备列表 |
+| POST | `/devices` | `device:write` | 创建设备 |
+| GET | `/devices/{id}` | `device:read` | 设备详情 |
+| PUT | `/devices/{id}` | `device:write` | 更新设备 |
+| DELETE | `/devices/{id}` | `device:write` | 归档设备 |
+| GET | `/devices/{id}/state` | `device:read` | 设备当前状态 |
+| GET | `/devices/{id}/identities` | `device_identity:read` | 身份列表 |
+| POST | `/devices/{id}/identities` | `device_identity:write` | 新增身份 |
+| GET | `/devices/{id}/components` | `device:read` | 组件列表 |
+| POST | `/devices/{id}/components` | `device:write` | 新增组件 |
+| GET | `/devices/{id}/sessions` | `device:read` | 连接会话 |
+
+### 9.2 GET /devices
+
+Query:
+
+| 参数 | 说明 |
+|---|---|
+| `org_id` | 所属组织 |
+| `vendor_id` | 厂商 |
+| `model_id` | 型号 |
+| `device_type` | 从型号推导 |
+| `protocol` | `protocol_hint` 或身份协议 |
+| `identity` | IMEI/终端号/手机号搜索 |
+| `status` | `active` / `inactive` / `suspended` / `retired` |
+| `lifecycle_status` | `inventory` / `installed` / `repair` / `lost` / `retired` |
+| `online_status` | 来自状态快照 |
+| `include_state` | 是否包含状态 |
+| `include_identities` | 是否包含身份 |
+
+Response item:
+
+```json
+{
+  "id": "device-uuid",
+  "tenant_id": "tenant-uuid",
+  "org_id": "org-uuid",
+  "vendor": {
+    "id": "vendor-uuid",
+    "code": "demo",
+    "name": "Demo"
+  },
+  "model": {
+    "id": "model-uuid",
+    "model_code": "demo-mdvr",
+    "name": "Demo MDVR",
+    "device_type": "mdvr"
+  },
+  "name": "MDVR-SH-001",
+  "serial_no": "SN001",
+  "protocol_hint": "jtt808",
+  "status": "active",
+  "lifecycle_status": "installed",
+  "identities": [
+    {
+      "id": "identity-uuid",
+      "protocol": "jtt808",
+      "identity_type": "terminal_id",
+      "normalized_value": "013800001001",
+      "status": "verified"
+    }
+  ],
+  "state": {
+    "online_status": "online",
+    "last_seen_at": "2026-07-05T10:30:00+08:00",
+    "firmware_version": "1.0.0",
+    "network_type": "4g"
+  },
+  "created_at": "2026-07-05T10:30:00+08:00",
+  "updated_at": "2026-07-05T10:30:00+08:00"
+}
+```
+
+### 9.3 POST /devices
+
+Request:
+
+```json
+{
+  "org_id": "org-uuid",
+  "vendor_id": "vendor-uuid",
+  "model_id": "model-uuid",
+  "name": "MDVR-SH-001",
+  "serial_no": "SN001",
+  "protocol_hint": "jtt808",
+  "status": "active",
+  "lifecycle_status": "inventory",
+  "identities": [
+    {
+      "protocol": "jtt808",
+      "identity_type": "terminal_id",
+      "raw_value": "013800001001",
+      "normalized_value": "013800001001"
+    }
+  ],
+  "metadata": {}
+}
+```
+
+Rules:
+
+- `device_type` 不在 request 中提交，由 `model_id` 推导。
+- identity 创建时默认 `status = pending` 或 `verified`，取决于后台流程。
+- `protocol_hint` 应是该型号 `supported_protocols` 的成员之一。
+
+---
+
+## 10. Device Identities
+
+设备身份用于协议接入匹配、未知设备认领和审计。
+
+### 10.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/device-identities` | `device_identity:read` | 身份列表 |
+| POST | `/device-identities` | `device_identity:write` | 创建身份 |
+| GET | `/device-identities/{id}` | `device_identity:read` | 详情 |
+| PUT | `/device-identities/{id}` | `device_identity:write` | 更新 |
+| POST | `/device-identities/{id}/verify` | `device_identity:write` | 标记 verified |
+| POST | `/device-identities/{id}/release` | `device_identity:write` | 释放身份 |
+| POST | `/device-identities/{id}/block` | `device_identity:write` | 阻断身份 |
+
+### 10.2 POST /device-identities
+
+Request:
+
+```json
+{
+  "device_id": "device-uuid",
+  "protocol": "jtt808",
+  "identity_type": "terminal_id",
+  "raw_value": " 013800001001 ",
+  "normalized_value": "013800001001",
+  "status": "verified",
+  "metadata": {}
+}
+```
+
+Rules:
+
+- 匹配键为 `protocol + identity_type + normalized_value`。
+- `raw_value` 保留原始上报或录入值。
+- `normalized_value` 可由后端自动计算；若前端提交，后端仍需校验。
+
+---
+
+## 11. Device Components
+
+MDVR、网关、采集器等复合设备的摄像头、IO、串口传感器和算法模块使用 components。
+
+### 11.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/device-components` | `device:read` | 全局组件查询 |
+| POST | `/device-components` | `device:write` | 创建组件 |
+| GET | `/device-components/{id}` | `device:read` | 详情 |
+| PUT | `/device-components/{id}` | `device:write` | 更新 |
+| DELETE | `/device-components/{id}` | `device:write` | 删除或停用 |
+
+### 11.2 POST /device-components
+
+Request:
+
+```json
+{
+  "device_id": "mdvr-device-uuid",
+  "component_type": "sensor_channel",
+  "channel_no": "RS232-1",
+  "name": "Fuel Sensor",
+  "semantic_type": "fuel_level",
+  "bus_type": "rs232",
+  "direction": "input",
+  "unit": "percent",
+  "calibration": {
+    "offset": 0,
+    "scale": 1
+  },
+  "status": "active",
+  "metadata": {}
+}
+```
+
+MDVR 示例组件：
+
+```text
+CH1 front_camera
+CH2 cabin_camera
+DI1 door_open
+RS232-1 fuel_level
+ADAS algorithm
+DMS algorithm
+```
+
+---
+
+## 12. Asset Device Bindings
+
+资产与设备的历史绑定关系。
+
+### 12.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/asset-device-bindings` | `asset_binding:read` | 绑定列表 |
+| POST | `/asset-device-bindings` | `asset_binding:write` | 创建绑定 |
+| GET | `/asset-device-bindings/{id}` | `asset_binding:read` | 详情 |
+| PATCH | `/asset-device-bindings/{id}/end` | `asset_binding:write` | 结束绑定 |
+| PATCH | `/asset-device-bindings/{id}/cancel` | `asset_binding:write` | 取消绑定 |
+
+### 12.2 POST /asset-device-bindings
+
+Request:
+
+```json
+{
+  "asset_id": "asset-uuid",
+  "device_id": "device-uuid",
+  "binding_role": "primary_tracker",
+  "effective_from": "2026-07-05T10:30:00+08:00",
+  "installed_at": "2026-07-05T10:30:00+08:00",
+  "notes": "Installed during demo setup"
+}
+```
+
+Rules:
+
+- 同一资产同一时间只能有一个 active `primary_tracker`。
+- P0 默认同一设备同一时间只能绑定一个主资产。
+- 结束绑定应设置 `effective_to`、`removed_at`、`status = ended`。
+
+---
+
+## 13. Asset Groups
+
+资产分组用于临时运营分组、项目分组和权限集合。组织型车队优先使用 `organizations(type=fleet)`。
+
+### 13.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/asset-groups` | `asset:read` | 分组列表 |
+| POST | `/asset-groups` | `asset:write` | 创建分组 |
+| GET | `/asset-groups/{id}` | `asset:read` | 分组详情 |
+| PUT | `/asset-groups/{id}` | `asset:write` | 更新分组 |
+| DELETE | `/asset-groups/{id}` | `asset:write` | 删除或停用 |
+| GET | `/asset-groups/{id}/members` | `asset:read` | 成员列表 |
+| PUT | `/asset-groups/{id}/members` | `asset:write` | 替换成员 |
+
+---
+
+## 14. SIMs
+
+SIM 服务设备通信终端，主关系绑定到 `devices`，不是直接绑定资产。
+
+### 14.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/sims` | `device:read` | SIM 列表 |
+| POST | `/sims` | `device:write` | 创建 SIM |
+| GET | `/sims/{id}` | `device:read` | SIM 详情 |
+| PUT | `/sims/{id}` | `device:write` | 更新 SIM |
+| POST | `/device-sim-bindings` | `device:write` | 绑定 SIM 到设备 |
+| PATCH | `/device-sim-bindings/{id}/end` | `device:write` | 结束 SIM 绑定 |
+
+---
+
+## 15. Telemetry
+
+### 15.1 Query Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/telemetry-observations` | `telemetry:read` | 通用遥测查询 |
+| GET | `/assets/{id}/track` | `telemetry:read` | 资产轨迹 |
+| GET | `/devices/{id}/track` | `telemetry:read` | 设备轨迹 |
+| GET | `/assets/{id}/telemetry/latest` | `telemetry:read` | 最新遥测 |
+| GET | `/devices/{id}/telemetry/latest` | `telemetry:read` | 最新设备遥测 |
+
+### 15.2 GET /telemetry-observations
+
+Query:
+
+| 参数 | 说明 |
+|---|---|
+| `asset_id` | 资产 |
+| `device_id` | 设备 |
+| `org_id` | 组织快照 |
+| `asset_type` | 资产类型快照 |
+| `device_type` | 设备类型快照 |
+| `protocol` | 协议 |
+| `start` | 开始时间 |
+| `end` | 结束时间 |
+| `bbox` | `minLng,minLat,maxLng,maxLat` |
+| `fields` | 返回字段选择 |
+| `limit` | 最大返回数量，默认 1000 |
+| `order` | `asc` / `desc` |
+
+Response item:
+
+```json
+{
+  "observation_id": "observation-uuid",
+  "tenant_id": "tenant-uuid",
+  "org_id": "org-uuid",
+  "asset_id": "asset-uuid",
+  "device_id": "device-uuid",
+  "identity_id": "identity-uuid",
+  "asset_type": "vehicle",
+  "device_type": "mdvr",
+  "protocol": "jtt808",
+  "observed_device_id": "013800001001",
+  "ts": "2026-07-05T10:30:00+08:00",
+  "received_at": "2026-07-05T10:30:02+08:00",
+  "position": {
+    "type": "Point",
+    "coordinates": [121.4737, 31.2304],
+    "coord_system": "wgs84"
+  },
+  "display_position": {
+    "type": "Point",
+    "coordinates": [121.4782, 31.2289],
+    "coord_system": "gcj02"
+  },
+  "speed": 48.5,
+  "heading": 180,
+  "altitude": 12.4,
+  "ignition": true,
+  "odometer": 120034.5,
+  "fuel_level": 62.5,
+  "sensor_payload": {
+    "io": {
+      "di1": {
+        "component_id": "component-uuid",
+        "semantic": "door_open",
+        "value": false
+      }
+    }
+  },
+  "quality": {
+    "fix_type": "gps",
+    "valid": true
+  }
+}
+```
+
+### 15.3 Track Response
+
+`GET /assets/{id}/track` 面向地图轨迹绘制，可返回轻量点：
+
+```json
+{
+  "asset_id": "asset-uuid",
+  "start": "2026-07-05T00:00:00+08:00",
+  "end": "2026-07-05T23:59:59+08:00",
+  "points": [
+    {
+      "ts": "2026-07-05T10:30:00+08:00",
+      "position": {
+        "type": "Point",
+        "coordinates": [121.4737, 31.2304],
+        "coord_system": "wgs84"
+      },
+      "display_position": {
+        "type": "Point",
+        "coordinates": [121.4782, 31.2289],
+        "coord_system": "gcj02"
+      },
+      "speed": 48.5,
+      "heading": 180,
+      "ignition": true
+    }
+  ]
+}
+```
+
+---
+
+## 16. Events
+
+事件是事实流，不一定需要人工处理。
+
+### 16.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/events` | `event:read` | 事件列表 |
+| GET | `/events/{id}` | `event:read` | 事件详情 |
+
+Query:
+
+| 参数 | 说明 |
+|---|---|
+| `asset_id` | 资产 |
+| `device_id` | 设备 |
+| `driver_id` | 司机 |
+| `event_type` | 事件类型 |
+| `severity` | 等级 |
+| `source` | `telemetry` / `device` / `rule` / `user` / `system` |
+| `start` / `end` | 时间范围 |
+
+Response item:
+
+```json
+{
+  "id": "event-uuid",
+  "asset_id": "asset-uuid",
+  "device_id": "device-uuid",
+  "event_type": "geofence_enter",
+  "severity": "info",
+  "source": "rule",
+  "ts": "2026-07-05T10:30:00+08:00",
+  "position": {
+    "type": "Point",
+    "coordinates": [121.4737, 31.2304],
+    "coord_system": "wgs84"
+  },
+  "payload": {}
+}
+```
+
+---
+
+## 17. Alerts
+
+告警是需要处理的事件或规则实例。
+
+### 17.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/alerts` | `alert:read` | 告警列表 |
+| GET | `/alerts/{id}` | `alert:read` | 告警详情 |
+| PATCH | `/alerts/{id}/acknowledge` | `alert:write` | 确认 |
+| PATCH | `/alerts/{id}/clear` | `alert:write` | 清除 |
+| PATCH | `/alerts/{id}/close` | `alert:write` | 关闭 |
+| POST | `/alerts/{id}/comments` | `alert:write` | 添加备注 |
+| GET | `/alerts/{id}/events` | `alert:read` | 生命周期事件 |
+
+### 17.2 GET /alerts
+
+Query:
+
+| 参数 | 说明 |
+|---|---|
+| `status` | `active` / `acknowledged` / `cleared` / `suppressed` / `closed` |
+| `severity` | `info` / `warning` / `critical` |
+| `type` | 告警类型 |
+| `asset_id` | 资产 |
+| `device_id` | 设备 |
+| `org_id` | 组织范围 |
+| `start` / `end` | 触发时间 |
+
+Response item:
+
+```json
+{
+  "id": "alert-uuid",
+  "asset_id": "asset-uuid",
+  "device_id": "device-uuid",
+  "rule_id": "rule-uuid",
+  "event_id": "event-uuid",
+  "type": "overspeed",
+  "severity": "warning",
+  "status": "active",
+  "fingerprint": "overspeed:asset-uuid",
+  "title": "Vehicle overspeed",
+  "description": "Speed exceeded 80 km/h",
+  "triggered_at": "2026-07-05T10:30:00+08:00",
+  "last_seen_at": "2026-07-05T10:32:00+08:00",
+  "metadata": {}
+}
+```
+
+### 17.3 PATCH /alerts/{id}/acknowledge
+
+Request:
+
+```json
+{
+  "comment": "Operator has contacted the driver"
+}
+```
+
+Rules:
+
+- 设置 `status = acknowledged`。
+- 写入 `alert_events(event_type = acknowledged)`。
+- 保留 `acknowledged_by` 和 `acknowledged_at`。
+
+---
+
+## 18. Alert Rules
+
+### 18.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/alert-rules` | `alert_rule:read` | 规则列表 |
+| POST | `/alert-rules` | `alert_rule:write` | 创建规则 |
+| GET | `/alert-rules/{id}` | `alert_rule:read` | 详情 |
+| PUT | `/alert-rules/{id}` | `alert_rule:write` | 更新 |
+| DELETE | `/alert-rules/{id}` | `alert_rule:write` | 删除 |
+| POST | `/alert-rules/{id}/enable` | `alert_rule:write` | 启用 |
+| POST | `/alert-rules/{id}/disable` | `alert_rule:write` | 停用 |
+
+### 18.2 POST /alert-rules
+
+Request:
+
+```json
+{
+  "code": "overspeed-default",
+  "name": "Default Overspeed",
+  "type": "overspeed",
+  "severity": "warning",
+  "enabled": true,
+  "condition": {
+    "speed_gt": 80,
+    "duration_seconds": 10
+  },
+  "schedule": {},
+  "dedup_window_seconds": 300,
+  "scopes": [
+    {
+      "scope_type": "organization",
+      "scope_id": "fleet-org-uuid",
+      "include_descendants": true
+    }
+  ]
+}
+```
+
+---
+
+## 19. Geofences
+
+### 19.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/geofences` | `geofence:read` | 围栏列表 |
+| POST | `/geofences` | `geofence:write` | 创建围栏 |
+| GET | `/geofences/{id}` | `geofence:read` | 详情 |
+| PUT | `/geofences/{id}` | `geofence:write` | 更新 |
+| DELETE | `/geofences/{id}` | `geofence:write` | 删除或停用 |
+| GET | `/geofences/{id}/scopes` | `geofence:read` | 作用范围 |
+| PUT | `/geofences/{id}/scopes` | `geofence:write` | 替换作用范围 |
+
+### 19.2 POST /geofences
+
+Request:
+
+```json
+{
+  "org_id": "org-uuid",
+  "name": "Warehouse Zone",
+  "type": "polygon",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [121.47, 31.23],
+        [121.48, 31.23],
+        [121.48, 31.24],
+        [121.47, 31.24],
+        [121.47, 31.23]
+      ]
+    ],
+    "coord_system": "wgs84"
+  },
+  "status": "active",
+  "scopes": [
+    {
+      "scope_type": "organization",
+      "scope_id": "fleet-org-uuid",
+      "include_descendants": true
+    }
+  ],
+  "metadata": {}
+}
+```
+
+---
+
+## 20. Unknown Devices
+
+未知设备治理接口用于处理未登记、身份错误、攻击流量或测试设备。
+
+### 20.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/unknown-devices` | `unknown_device:read` | 未知设备列表 |
+| GET | `/unknown-devices/{id}` | `unknown_device:read` | 详情 |
+| GET | `/unknown-devices/{id}/observations` | `unknown_device:read` | 样本 |
+| POST | `/unknown-devices/{id}/claim` | `unknown_device:write` | 认领为设备身份 |
+| POST | `/unknown-devices/{id}/ignore` | `unknown_device:write` | 忽略 |
+| POST | `/unknown-devices/{id}/block` | `unknown_device:write` | 阻断 |
+
+### 20.2 GET /unknown-devices
+
+Response item:
+
+```json
+{
+  "id": "unknown-device-uuid",
+  "tenant_hint": "tenant-uuid",
+  "protocol": "jtt808",
+  "identity_type": "terminal_id",
+  "raw_value": "013800009999",
+  "normalized_value": "013800009999",
+  "first_seen_at": "2026-07-05T10:30:00+08:00",
+  "last_seen_at": "2026-07-05T10:35:00+08:00",
+  "seen_count": 12,
+  "status": "new"
+}
+```
+
+### 20.3 POST /unknown-devices/{id}/claim
+
+Request:
+
+```json
+{
+  "device_id": "device-uuid",
+  "identity_type": "terminal_id",
+  "status": "verified"
+}
+```
+
+Rules:
+
+- 创建或更新 `device_identities`。
+- 将 unknown device 标记为 `claimed`。
+- 后续同一身份上报进入正式设备解析流程。
+
+---
+
+## 21. Media
+
+P0 先定义事件证据和直播流的基础接口。
+
+### 21.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/media-objects` | `media:read` | 媒体对象列表 |
+| GET | `/media-objects/{id}` | `media:read` | 详情 |
+| POST | `/media-streams` | `media:read` | 请求直播 |
+| GET | `/media-streams/{id}` | `media:read` | 直播状态 |
+| DELETE | `/media-streams/{id}` | `media:read` | 停止直播 |
+
+### 21.2 POST /media-streams
+
+Request:
+
+```json
+{
+  "device_id": "mdvr-device-uuid",
+  "channel_id": "channel-uuid",
+  "stream_type": "live"
+}
+```
+
+Response:
+
+```json
+{
+  "id": "stream-uuid",
+  "device_id": "mdvr-device-uuid",
+  "channel_id": "channel-uuid",
+  "status": "starting",
+  "stream_url": null
+}
+```
+
+---
+
+## 22. Commands
+
+设备控制指令。
+
+### 22.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/commands` | `command:read` | 命令列表 |
+| POST | `/commands` | `command:write` | 下发命令 |
+| GET | `/commands/{id}` | `command:read` | 详情 |
+| POST | `/commands/{id}/cancel` | `command:write` | 取消 |
+
+### 22.2 POST /commands
+
+Request:
+
+```json
+{
+  "device_id": "device-uuid",
+  "asset_id": "asset-uuid",
+  "command_type": "take_photo",
+  "payload": {
+    "channel_no": "CH1"
+  },
+  "expires_at": "2026-07-05T10:35:00+08:00"
+}
+```
+
+Rules:
+
+- 后端校验命令是否在设备型号或实例能力中支持。
+- 命令状态从 `created` 到 `queued/sent/acknowledged/failed/expired`。
+- 每次发送写入 `command_attempts`，设备响应写入 `command_responses`。
+
+---
+
+## 23. Dictionaries And Settings
+
+### 23.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/dictionaries` | `dictionary:read` | 字典列表 |
+| GET | `/dictionaries/{code}/items` | `dictionary:read` | 字典项 |
+| PUT | `/dictionaries/{code}/items` | `dictionary:write` | 租户覆盖或维护业务项 |
+| GET | `/map-settings` | `dictionary:read` | 当前租户地图设置 |
+| PUT | `/map-settings` | `dictionary:write` | 更新地图设置 |
+
+Rules:
+
+- 核心状态机编码不可由租户任意新增。
+- 租户可覆盖显示名、颜色、图标、排序。
+- 租户自定义业务分类应通过 `canonical_code` 映射回平台 canonical 类型。
+
+---
+
+## 24. WebSocket
+
+### 24.1 GET /ws
+
+连接：
+
+```text
+ws://localhost:8080/api/ws?token=<access_token>
+```
+
+### 24.2 Message Types
+
+位置/状态：
+
+```json
+{
+  "type": "asset_state",
+  "tenant_id": "tenant-uuid",
+  "data": {
+    "asset_id": "asset-uuid",
+    "asset_type": "vehicle",
+    "device_id": "device-uuid",
+    "online_status": "online",
+    "motion_status": "moving",
+    "last_telemetry_at": "2026-07-05T10:30:00+08:00",
+    "position": {
+      "type": "Point",
+      "coordinates": [121.4737, 31.2304],
+      "coord_system": "wgs84"
+    },
+    "display_position": {
+      "type": "Point",
+      "coordinates": [121.4782, 31.2289],
+      "coord_system": "gcj02"
+    },
+    "speed": 48.5,
+    "heading": 180
+  }
+}
+```
+
+告警：
+
+```json
+{
+  "type": "alert",
+  "tenant_id": "tenant-uuid",
+  "data": {
+    "id": "alert-uuid",
+    "asset_id": "asset-uuid",
+    "device_id": "device-uuid",
+    "type": "overspeed",
+    "severity": "warning",
+    "status": "active",
+    "title": "Vehicle overspeed",
+    "triggered_at": "2026-07-05T10:30:00+08:00"
+  }
+}
+```
+
+设备状态：
+
+```json
+{
+  "type": "device_state",
+  "tenant_id": "tenant-uuid",
+  "data": {
+    "device_id": "device-uuid",
+    "online_status": "offline",
+    "last_seen_at": "2026-07-05T10:30:00+08:00"
+  }
+}
+```
+
+未知设备：
+
+```json
+{
+  "type": "unknown_device",
+  "tenant_id": "tenant-uuid",
+  "data": {
+    "id": "unknown-device-uuid",
+    "protocol": "jtt808",
+    "identity_type": "terminal_id",
+    "normalized_value": "013800009999",
+    "seen_count": 1
+  }
+}
+```
+
+---
+
+## 25. 关键业务流程
+
+### 25.1 创建设备并绑定车辆
+
+1. `POST /vehicles` 创建车辆资产。
+2. `POST /devices` 创建设备和初始身份。
+3. `POST /asset-device-bindings` 绑定设备到车辆。
+4. gateway 收到 telemetry 后通过 identity 找到 device。
+5. ingest 根据 binding 写入 `telemetry_observations.asset_id`。
+6. 状态快照更新，WebSocket 推送 `asset_state`。
+
+### 25.2 MDVR 加装摄像头和传感器
+
+1. `POST /devices` 创建 MDVR 主设备。
+2. `POST /device-components` 创建 CH1/CH2/DI1/RS232-1/ADAS/DMS。
+3. `POST /asset-device-bindings` 以 `video_device` 绑定车辆。
+4. telemetry 的 `sensor_payload` 引用 component id。
+5. ADAS/DMS 事件进入 `events`，需要处理的进入 `alerts`。
+6. 事件视频进入 `media_objects`。
+
+### 25.3 未知设备认领
+
+1. gateway 无法匹配 identity，写 `unknown_devices`。
+2. web 显示未知设备列表。
+3. 运维创建或选择设备。
+4. `POST /unknown-devices/{id}/claim` 绑定身份。
+5. 后续上报进入正式 telemetry。
+
+---
+
+## 26. 与 MVP API 的差异
+
+| MVP API | v1 API |
+|---|---|
+| `/devices` 中直接管理 imei/phone/protocol | `/devices` 管主设备，`/device-identities` 管身份 |
+| `/vehicles` 是根模型 | `/assets` 是根模型，`/vehicles` 是车辆视图 |
+| `/fleets` 是根模型 | `/organizations?type=fleet` |
+| `/devices/{id}/location` | `/assets/{id}/state` 或 `/devices/{id}/state` |
+| `/devices/{id}/track` | `/assets/{id}/track` 和 `/devices/{id}/track` |
+| `/alerts/{id}/ack` | `/alerts/{id}/acknowledge`，并写 alert event |
+| WebSocket `location` | WebSocket `asset_state` |
+
+---
+
+## 27. 实施建议
+
+建议实现顺序：
+
+1. 先按 migration plan 落目标 schema 和 demo seed v2。
+2. 实现 organizations/assets/vehicles/devices/device-identities/bindings 的 CRUD。
+3. 实现 telemetry 写入、状态快照和 track 查询。
+4. 实现 alerts/events/alert-rules。
+5. 改 WebSocket 为 `asset_state/device_state/alert/unknown_device`。
+6. web 切换到目标 API。
+7. 移除旧 API handler 和旧 repository。
+
+---
+
+## 28. 结论
+
+API Contract v1 将 OpenFMS 的外部接口与目标数据模型对齐。业务上仍可保留“车辆”“车队”等用户熟悉的概念，但系统边界必须以 `assets`、`organizations`、`devices`、`device_identities`、`asset_device_bindings` 和 `telemetry_observations` 为核心。

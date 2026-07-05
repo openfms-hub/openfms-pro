@@ -1444,9 +1444,9 @@ audit_logs
 2. 从旧 `vehicles` 回填 `assets` 和 `vehicle_profiles`。
 3. 从旧 `devices.imei/phone` 回填 `device_identities`。
 4. 从旧 `vehicles.device_id` 回填 `asset_device_bindings`。
-5. 新 telemetry 双写到 `telemetry_observations`，旧 telemetry 保留兼容查询。
-6. API 层逐步从 vehicle/device 字符串模型切换到 asset/device/identity 模型。
-7. 前端继续以车辆页面展示，但数据来自通用资产模型。
+5. 新写入路径直接写入 `telemetry_observations`、状态快照、事件和告警目标表。
+6. API、gateway、repository 和 web 一步切到 asset/device/identity 目标模型，不做长期旧 API 兼容层。
+7. 前端可以继续以车辆页面展示，但数据来自通用资产模型。
 
 ---
 
