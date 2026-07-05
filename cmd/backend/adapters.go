@@ -33,6 +33,7 @@ func (a *authUserRepoAdapter) GetByUsername(ctx context.Context, username string
 		Email:        u.Email,
 		DisplayName:  u.DisplayName,
 		TenantID:     u.TenantID,
+		TenantUUID:   u.TenantUUID.String(),
 	}, nil
 }
 

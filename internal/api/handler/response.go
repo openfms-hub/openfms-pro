@@ -50,6 +50,8 @@ type fleetResponse struct {
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	TenantID    string    `json:"tenant_id"`
+	Code        string    `json:"code,omitempty"`
+	Path        string    `json:"path,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
@@ -60,6 +62,8 @@ func newFleetResponse(f *repository.Fleet) fleetResponse {
 		Name:        f.Name,
 		Description: f.Description,
 		TenantID:    f.TenantID,
+		Code:        f.Code,
+		Path:        f.Path,
 		CreatedAt:   f.CreatedAt,
 		UpdatedAt:   f.UpdatedAt,
 	}

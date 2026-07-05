@@ -19,6 +19,7 @@ type User struct {
 	Email        string
 	DisplayName  string
 	TenantID     string
+	TenantUUID   string
 }
 
 type UserRepository interface {
@@ -106,12 +107,14 @@ func (s *AuthService) buildLoginResponse(ctx context.Context, user *User) (*Logi
 		permissions = []string{}
 	}
 
-	accessToken, err := s.jwtSvc.GenerateAccessToken(user.ID, user.Username, user.TenantID, roles)
+	tokenTenantID := user.TokenTenantID()
+
+	accessToken, err := s.jwtSvc.GenerateAccessToken(user.ID, user.Username, tokenTenantID, roles)
 	if err != nil {
 		return nil, err
 	}
 
-	refreshToken, err := s.jwtSvc.GenerateRefreshToken(user.ID, user.Username, user.TenantID)
+	refreshToken, err := s.jwtSvc.GenerateRefreshToken(user.ID, user.Username, tokenTenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -129,6 +132,13 @@ func (s *AuthService) buildLoginResponse(ctx context.Context, user *User) (*Logi
 			Permissions: permissions,
 		},
 	}, nil
+}
+
+func (u *User) TokenTenantID() string {
+	if u.TenantUUID != "" {
+		return u.TenantUUID
+	}
+	return u.TenantID
 }
 
 func (s *AuthService) CheckPermission(ctx context.Context, userID string, permission string) (bool, error) {

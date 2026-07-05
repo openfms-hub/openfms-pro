@@ -369,6 +369,45 @@ func TestService_LoginSuccess(t *testing.T) {
 	}
 }
 
+func TestService_LoginUsesTargetTenantUUIDInToken(t *testing.T) {
+	password := "testpass123"
+	hash, err := HashPassword(password)
+	if err != nil {
+		t.Fatalf("HashPassword failed: %v", err)
+	}
+
+	tenantUUID := "11111111-1111-1111-1111-111111111111"
+	repo := &mockUserRepo{
+		users: map[string]*User{
+			"testuser": {
+				ID:           "user1",
+				Username:     "testuser",
+				PasswordHash: hash,
+				TenantID:     "default",
+				TenantUUID:   tenantUUID,
+			},
+		},
+		permissions: map[string][]string{
+			"user1": {"device:read"},
+		},
+	}
+	jwtSvc := NewJWTService("test-secret")
+	authSvc := NewAuthService(jwtSvc, repo, &mockPermissionChecker{})
+
+	resp, err := authSvc.Login(context.Background(), "testuser", password)
+	if err != nil {
+		t.Fatalf("Login failed: %v", err)
+	}
+
+	claims, err := jwtSvc.ValidateToken(resp.AccessToken)
+	if err != nil {
+		t.Fatalf("ValidateToken failed: %v", err)
+	}
+	if claims.TenantID != tenantUUID {
+		t.Fatalf("expected token tenant_id %s, got %s", tenantUUID, claims.TenantID)
+	}
+}
+
 func TestService_LoginWrongPassword(t *testing.T) {
 	hash, err := HashPassword("correctpass")
 	if err != nil {

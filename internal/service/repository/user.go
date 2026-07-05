@@ -17,6 +17,7 @@ type User struct {
 	Email        string
 	DisplayName  string
 	TenantID     string
+	TenantUUID   uuid.UUID
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
@@ -61,7 +62,21 @@ func (r *pgUserRepository) Create(ctx context.Context, u *User) error {
 }
 
 func (r *pgUserRepository) GetByUsername(ctx context.Context, username string) (*User, error) {
-	u, err := r.scanUser(ctx, `SELECT id, username, password_hash, email, display_name, tenant_id, created_at, updated_at FROM users WHERE username = $1`, username)
+	u, err := r.scanUser(ctx, `
+		SELECT
+			account.id,
+			account.username,
+			account.password_hash,
+			COALESCE(account.email, ''),
+			COALESCE(account.display_name, ''),
+			tenant.slug,
+			account.tenant_id,
+			account.created_at,
+			account.updated_at
+		FROM accounts account
+		JOIN tenants tenant ON tenant.id = account.tenant_id
+		WHERE account.username = $1
+		  AND account.status = 'active'`, username)
 	if err != nil {
 		return nil, fmt.Errorf("get user by username: %w", err)
 	}
@@ -69,7 +84,21 @@ func (r *pgUserRepository) GetByUsername(ctx context.Context, username string) (
 }
 
 func (r *pgUserRepository) GetByID(ctx context.Context, id uuid.UUID) (*User, error) {
-	u, err := r.scanUser(ctx, `SELECT id, username, password_hash, email, display_name, tenant_id, created_at, updated_at FROM users WHERE id = $1`, id)
+	u, err := r.scanUser(ctx, `
+		SELECT
+			account.id,
+			account.username,
+			account.password_hash,
+			COALESCE(account.email, ''),
+			COALESCE(account.display_name, ''),
+			tenant.slug,
+			account.tenant_id,
+			account.created_at,
+			account.updated_at
+		FROM accounts account
+		JOIN tenants tenant ON tenant.id = account.tenant_id
+		WHERE account.id = $1
+		  AND account.status = 'active'`, id)
 	if err != nil {
 		return nil, fmt.Errorf("get user by id: %w", err)
 	}
@@ -78,8 +107,20 @@ func (r *pgUserRepository) GetByID(ctx context.Context, id uuid.UUID) (*User, er
 
 func (r *pgUserRepository) List(ctx context.Context, tenantID string) ([]*User, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, username, password_hash, email, display_name, tenant_id, created_at, updated_at
-		FROM users WHERE tenant_id = $1 ORDER BY created_at DESC`, tenantID)
+		SELECT
+			account.id,
+			account.username,
+			account.password_hash,
+			COALESCE(account.email, ''),
+			COALESCE(account.display_name, ''),
+			tenant.slug,
+			account.tenant_id,
+			account.created_at,
+			account.updated_at
+		FROM accounts account
+		JOIN tenants tenant ON tenant.id = account.tenant_id
+		WHERE tenant.slug = $1 OR account.tenant_id::text = $1
+		ORDER BY account.created_at DESC`, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("list users: %w", err)
 	}
@@ -126,7 +167,7 @@ func scanUserRow(scanner interface {
 	Scan(dest ...any) error
 }) (*User, error) {
 	var u User
-	err := scanner.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Email, &u.DisplayName, &u.TenantID, &u.CreatedAt, &u.UpdatedAt)
+	err := scanner.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Email, &u.DisplayName, &u.TenantID, &u.TenantUUID, &u.CreatedAt, &u.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound

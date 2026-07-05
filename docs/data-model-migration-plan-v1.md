@@ -6,7 +6,9 @@
 - [OpenFMS 数据模型 ERD v1](./data-model-erd-v1.md)
 - [OpenFMS 数据库 Schema 设计 v1](./data-model-schema-v1.md)
 
-本文档仍是设计产物，不直接修改 migration、代码或数据库。
+本文档最初作为设计产物产出；截至 DDL Phase A 实施检查点，`000008` 到 `000017`
+已按本文档落地为 SQL migration。本文档继续作为迁移批次、边界和后续代码改造的
+依据。
 
 ---
 
@@ -117,12 +119,13 @@ schema_migrations
 | `000015` | `dictionaries_settings` | 字典、翻译、单位、地图配置 | 低 |
 | `000016` | `unknown_device_governance` | `unknown_devices`、`unknown_device_observations` | 中 |
 | `000017` | `demo_seed_v2` | 目标 schema 的 demo 种子数据 | 中 |
-| `000018` | `mvp_backfill_optional` | 可选：从旧 MVP 表回填目标表 | 中 |
+| `000018` | `mvp_backfill_optional` | 已跳过：旧 MVP 回填已吸收到 `000008` 到 `000014` | 中 |
 | `000019` | `drop_legacy_mvp_tables` | 删除旧表或改名归档 | 高 |
 
 说明：
 
-- 如果决定完全重建 demo 数据，可以跳过 `000018_mvp_backfill_optional`。
+- `000018_mvp_backfill_optional` 已跳过，不再新增重复 migration。旧 MVP 数据回填已随
+  `000008` 到 `000014` 分批完成；目标 schema demo 数据由 `000017_demo_seed_v2` 重建。
 - `000019_drop_legacy_mvp_tables` 必须等代码全部切新模型并通过 smoke/e2e 后执行。
 - 如果需要保留旧表排障，可以先将旧表改名为 `legacy_*`，再在后续版本删除。
 
@@ -526,10 +529,28 @@ geofences:
 
 ### 5.11 000018 mvp_backfill_optional
 
+状态：跳过。
+
 目标：
 
 - 如果本地已有旧 MVP 数据且不希望重建，可回填到目标 schema。
 - 对 demo 环境不是必需。
+
+实施结论：
+
+- 不再创建独立 `000018_mvp_backfill_optional` migration。
+- 旧 MVP 表到目标 schema 的回填已在前序 migration 中分批完成：
+  - `fleets` -> `organizations(type = 'fleet')`：`000008_tenant_org_core`
+  - `vehicles` -> `assets + vehicle_profiles`：`000009_asset_core`
+  - `devices` -> `devices + device_identities`：`000010_device_core`
+  - `vehicles.device_id` -> `asset_device_bindings`：`000011_binding_state`
+  - `telemetry` -> `telemetry_observations`：`000012_telemetry_observations`
+  - `alerts` 或 `legacy_alerts` -> `events + alerts + alert_events`：`000013_events_alerts`
+  - `geofences` -> `geofences + geofence_scopes`：`000014_geospatial_people_media_commands`
+- 如未来需要导入生产历史数据，应单独设计离线导入任务或 ETL，而不是复用
+  `000018` 作为长期回填入口。
+
+以下内容保留为历史设计记录：
 
 回填原则：
 
@@ -820,30 +841,31 @@ P0 推荐：
 
 ## 10. 下一步产物
 
-建议下一份产物：
+DDL Phase A 后建议下一份产物：
 
 ```text
-docs/api-contract-v1.md
+repository/service/gateway/web 切换计划
 ```
 
 原因：
 
-- 已确认旧 API 一步到位。
-- DDL 可以并行准备，但 API contract 会决定 repository/service/web 的目标形状。
-- API contract 完成后，再开始写 `000008` 起的 SQL migration，能减少返工。
+- `docs/api-contract-v1.md` 已产出。
+- `000008` 到 `000017` 已覆盖目标 schema、旧 MVP 分批回填、字典配置、未知设备治理和
+  demo seed v2。
+- 下一阶段应围绕目标 schema 改造 gateway ingest、repository、service、handler 和 web，
+  而不是继续扩展旧 `vehicles/fleets/devices/telemetry/alerts` 表模型。
 
-建议 API Contract v1 覆盖：
+建议代码切换计划覆盖：
 
 ```text
 认证与租户上下文
-组织/车队
-资产/车辆
-设备/设备身份/设备组件
-资产设备绑定
-telemetry 查询和最新状态
-事件与告警
-围栏和地图展示坐标
-未知设备治理
+repository 查询 tenant_id 约束
+gateway identity 解析与 unknown device 治理
+telemetry_observations 写入与 asset/device snapshots 更新
+events/alerts 状态机
+organizations/assets/devices API handlers
+web 页面从车辆/车队旧 API 切到 assets/organizations
+demo seed v2 驱动的 smoke/e2e 验证
 ```
 
 ---

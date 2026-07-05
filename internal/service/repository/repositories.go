@@ -3,6 +3,8 @@ package repository
 import "database/sql"
 
 type Repositories struct {
+	Tenants   TenantRepository
+	Orgs      OrganizationRepository
 	Devices   DeviceRepository
 	Vehicles  VehicleRepository
 	Fleets    FleetRepository
@@ -15,6 +17,8 @@ type Repositories struct {
 
 func NewRepositories(db *sql.DB) *Repositories {
 	return &Repositories{
+		Tenants:   NewTenantRepository(db),
+		Orgs:      NewOrganizationRepository(db),
 		Devices:   NewDeviceRepository(db),
 		Vehicles:  NewVehicleRepository(db),
 		Fleets:    NewFleetRepository(db),

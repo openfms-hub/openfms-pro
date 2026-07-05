@@ -15,6 +15,8 @@ type Fleet struct {
 	Name        string
 	Description string
 	TenantID    string
+	Code        string
+	Path        string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
@@ -28,37 +30,52 @@ type FleetRepository interface {
 }
 
 type pgFleetRepository struct {
-	db *sql.DB
+	db   *sql.DB
+	orgs OrganizationRepository
 }
 
 func NewFleetRepository(db *sql.DB) FleetRepository {
-	return &pgFleetRepository{db: db}
+	return &pgFleetRepository{db: db, orgs: NewOrganizationRepository(db)}
 }
 
 func (r *pgFleetRepository) Create(ctx context.Context, f *Fleet) error {
 	if f.ID == uuid.Nil {
 		f.ID = uuid.New()
 	}
-	if f.TenantID == "" {
-		f.TenantID = "default"
-	}
-	now := time.Now().UTC()
-	f.CreatedAt = now
-	f.UpdatedAt = now
-
-	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO fleets (id, name, description, tenant_id, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6)`,
-		f.ID, f.Name, f.Description, f.TenantID, f.CreatedAt, f.UpdatedAt,
-	)
+	tenantID, err := r.resolveTenantID(ctx, f.TenantID)
 	if err != nil {
-		return fmt.Errorf("insert fleet: %w", err)
+		return err
 	}
+
+	org := &Organization{
+		ID:       f.ID,
+		TenantID: tenantID,
+		Name:     f.Name,
+		Code:     f.Code,
+		Status:   "active",
+	}
+	if err := r.orgs.CreateFleet(ctx, org); err != nil {
+		return err
+	}
+	f.TenantID = tenantID.String()
+	f.Code = org.Code
+	f.Path = org.Path
 	return nil
 }
 
 func (r *pgFleetRepository) GetByID(ctx context.Context, id uuid.UUID) (*Fleet, error) {
-	f, err := r.scanFleet(ctx, `SELECT id, name, description, tenant_id, created_at, updated_at FROM fleets WHERE id = $1`, id)
+	f, err := r.scanFleet(ctx, `
+		SELECT
+			org.id,
+			org.name,
+			COALESCE(org.metadata->>'description', ''),
+			org.tenant_id::text,
+			org.code,
+			org.path,
+			org.created_at,
+			org.updated_at
+		FROM organizations org
+		WHERE org.id = $1 AND org.type = 'fleet'`, id)
 	if err != nil {
 		return nil, fmt.Errorf("get fleet by id: %w", err)
 	}
@@ -66,9 +83,23 @@ func (r *pgFleetRepository) GetByID(ctx context.Context, id uuid.UUID) (*Fleet, 
 }
 
 func (r *pgFleetRepository) List(ctx context.Context, tenantID string) ([]*Fleet, error) {
+	resolvedTenantID, err := r.resolveTenantID(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, name, description, tenant_id, created_at, updated_at
-		FROM fleets WHERE tenant_id = $1 ORDER BY created_at DESC`, tenantID)
+		SELECT
+			org.id,
+			org.name,
+			COALESCE(org.metadata->>'description', ''),
+			org.tenant_id::text,
+			org.code,
+			org.path,
+			org.created_at,
+			org.updated_at
+		FROM organizations org
+		WHERE org.tenant_id = $1 AND org.type = 'fleet'
+		ORDER BY org.path ASC, org.created_at DESC`, resolvedTenantID)
 	if err != nil {
 		return nil, fmt.Errorf("list fleets: %w", err)
 	}
@@ -86,11 +117,17 @@ func (r *pgFleetRepository) List(ctx context.Context, tenantID string) ([]*Fleet
 }
 
 func (r *pgFleetRepository) Update(ctx context.Context, f *Fleet) error {
-	f.UpdatedAt = time.Now().UTC()
+	tenantID, err := r.resolveTenantID(ctx, f.TenantID)
+	if err != nil {
+		return err
+	}
 	res, err := r.db.ExecContext(ctx, `
-		UPDATE fleets SET name = $1, description = $2, tenant_id = $3, updated_at = $4
-		WHERE id = $5`,
-		f.Name, f.Description, f.TenantID, f.UpdatedAt, f.ID,
+		UPDATE organizations
+		SET name = $1,
+		    metadata = jsonb_set(metadata, '{description}', to_jsonb($2::text), true),
+		    updated_at = $3
+		WHERE tenant_id = $4 AND id = $5 AND type = 'fleet'`,
+		f.Name, f.Description, time.Now().UTC(), tenantID, f.ID,
 	)
 	if err != nil {
 		return fmt.Errorf("update fleet: %w", err)
@@ -99,7 +136,10 @@ func (r *pgFleetRepository) Update(ctx context.Context, f *Fleet) error {
 }
 
 func (r *pgFleetRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	res, err := r.db.ExecContext(ctx, `DELETE FROM fleets WHERE id = $1`, id)
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE organizations
+		SET status = 'archived', updated_at = $1
+		WHERE id = $2 AND type = 'fleet'`, time.Now().UTC(), id)
 	if err != nil {
 		return fmt.Errorf("delete fleet: %w", err)
 	}
@@ -115,7 +155,7 @@ func scanFleetRow(scanner interface {
 	Scan(dest ...any) error
 }) (*Fleet, error) {
 	var f Fleet
-	err := scanner.Scan(&f.ID, &f.Name, &f.Description, &f.TenantID, &f.CreatedAt, &f.UpdatedAt)
+	err := scanner.Scan(&f.ID, &f.Name, &f.Description, &f.TenantID, &f.Code, &f.Path, &f.CreatedAt, &f.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
@@ -123,4 +163,18 @@ func scanFleetRow(scanner interface {
 		return nil, err
 	}
 	return &f, nil
+}
+
+func (r *pgFleetRepository) resolveTenantID(ctx context.Context, tenantID string) (uuid.UUID, error) {
+	if tenantID == "" {
+		tenantID = "default"
+	}
+	if parsed, err := uuid.Parse(tenantID); err == nil {
+		return parsed, nil
+	}
+	tenant, err := NewTenantRepository(r.db).GetBySlug(ctx, tenantID)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("resolve fleet tenant: %w", err)
+	}
+	return tenant.ID, nil
 }
