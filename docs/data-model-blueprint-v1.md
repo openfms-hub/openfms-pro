@@ -57,7 +57,30 @@ Telemetry 应尽量追加写入，不在原记录上修改业务含义。实时�
 
 资产类型、设备类型、告警类型、单位、地图、语言、字典项、规则模板都应数据化。平台应允许租户级配置，而不是把所有业务枚举硬编码在前端或后端。
 
-### 2.8 MVP 简化但不破坏目标模型
+配置数据化不等于所有枚举都交给租户自由维护。影响平台核心行为的状态值应由代码和数据库约束共同保护；影响展示、分类、客户习惯和多语言的值可以进入字典或翻译表。
+
+推荐分层：
+
+| 类型 | 例子 | 建议 |
+|---|---|---|
+| 核心状态机 | `device.status`、`device.lifecycle_status`、`asset.status`、`alert.status`、`command.status`、`identity.status` | 代码枚举 + DB CHECK；字典/翻译只负责显示 |
+| 平台 canonical 类型 | `device_models.device_type`、`asset_types.code`、`alert.type` | 平台内置稳定编码，可通过字典扩展展示和映射 |
+| 租户业务分类 | `fuel_type`、`license_class`、`vehicle_usage_type`、颜色、证件类型 | 字典表 |
+| 展示配置 | 文案、颜色、排序、图标、多语言 | 字典表或 translations |
+
+例如 `device.status = active / inactive / suspended / retired` 会驱动业务逻辑，不应允许租户任意新增状态；但这些状态的显示名称、颜色和多语言文本可以通过字典或翻译配置。
+
+### 2.8 复合设备按主机和子组件建模
+
+真实车载 IoT 中，一个 MDVR 主机可能同时具备 GPS 定位、多路视频、ADAS/DMS、IO 输入、RS232/RS485 外接油感和门磁。平台不应默认把所有外设都登记成独立设备。
+
+推荐规则：
+
+- 有独立通信、独立身份、独立生命周期和独立资产管理需求的硬件，登记为 `device`。
+- 通过主机 IO、串口、CAN、视频通道接入且不直接与平台通信的外设，登记为主机的通道或子组件。
+- Telemetry 的数据来源仍是主机设备，外设数据通过 `sensor_payload`、事件和告警表达。
+
+### 2.9 MVP 简化但不破坏目标模型
 
 第一阶段可以只实现车辆、GPS 设备、基础告警和单租户 `default`，但表设计和服务边界不应阻断未来多资产、多组织、多协议和多媒体扩展。
 
@@ -71,7 +94,7 @@ OpenFMS 建议划分为 14 个数据域：
 |---|---|---|
 | 租户与组织 | 租户、组织树、账号、角色、权限、审计 | P0 |
 | 资产中心 | 多形态资产、资产类型、资产分组、扩展档案 | P0 |
-| IoT 设备中心 | 设备、厂商、型号、身份、能力、会话、SIM | P0 |
+| IoT 设备中心 | 设备、厂商、型号、身份、能力、子组件、会话、SIM | P0 |
 | 资产设备绑定 | 资产与设备的历史绑定关系 | P0 |
 | 实时状态 | 资产状态快照、设备状态快照 | P0 |
 | Telemetry 与轨迹 | 位置、传感器、原始报文、行程、统计 | P0/P1 |
@@ -520,6 +543,55 @@ remote_command
 firmware_upgrade
 ```
 
+`device_capabilities` 是具体设备的能力覆盖。型号默认能力来自 `device_models.capabilities`；如果某台设备因为授权、安装方式、固件版本或硬件批次不同，需要增减能力，可在这里记录实例级差异。
+
+#### device_components
+
+设备子组件或外设通道，用于管理 MDVR、网关、采集器这类复合设备下的摄像头、IO、串口传感器、CAN 输入等。
+
+设备子组件不是完整 IoT 设备。它们通常没有自己的协议会话、SIM、网关连接和独立身份，而是通过主机设备一并上报数据。
+
+核心字段：
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 子组件 ID |
+| `tenant_id` | 租户 |
+| `device_id` | 所属主设备 |
+| `component_type` | media_channel / io_channel / sensor_channel / can_channel / algorithm |
+| `channel_no` | 通道号或端口号 |
+| `name` | 名称 |
+| `semantic_type` | front_camera / cabin_camera / door_open / fuel_level / adas / dms 等 |
+| `bus_type` | video / io / rs232 / rs485 / can / analog / algorithm |
+| `direction` | input / output，可为空 |
+| `unit` | 单位，可为空 |
+| `calibration` | 标定参数 |
+| `status` | active / inactive / faulty |
+| `metadata` | 扩展属性 |
+
+MDVR 示例：
+
+```text
+device: MDVR 主机
+  - component: CH1 前向摄像头，media_channel，front_camera
+  - component: CH2 驾驶室摄像头，media_channel，cabin_camera
+  - component: DI1 门磁，io_channel，door_open
+  - component: RS232-1 油量传感器，sensor_channel，fuel_level
+  - component: ADAS 算法，algorithm，adas
+  - component: DMS 算法，algorithm，dms
+```
+
+是否登记为独立 `device` 的判断标准：
+
+| 场景 | 建议 |
+|---|---|
+| 普通门磁接入 MDVR DI1 | `device_components` |
+| RS232 油感探头接入 MDVR | `device_components` |
+| 摄像头接入 MDVR CH1 | `media_channels` 或 `device_components` |
+| 独立蓝牙温度记录仪，有自己的 MAC 或 SN | `devices` |
+| 独立电子铅封，有自己的通信身份 | `devices` |
+| 独立油量采集网关，直接接入平台 | `devices` |
+
 #### device_sessions
 
 设备连接会话记录，用于在线状态、排障和审计。
@@ -691,7 +763,40 @@ asset -> active asset_device_binding -> device -> active device_sim_binding -> s
 
 - `ts` 是业务时间，`received_at` 是平台接收时间，二者都必须保留。
 - `asset_id` 是写入时根据绑定关系得到的快照，后续资产换绑不应改变历史记录含义。
+- `asset_type` 是写入时资产类型快照，权威来源仍是 `assets.asset_type_id`。
+- `device_type` 是写入时设备类型快照，权威来源仍是 `device_models.device_type`。
+- `asset_type` 和 `device_type` 用于高频时序查询、报表聚合、数据源分析和历史语义稳定，避免每次大范围 telemetry 查询都 join 主数据表。
 - `sensor_payload` 用 JSONB 承载多设备类型扩展数据，但常用字段应显式列化。
+
+MDVR 上报位置并携带扩展传感器数据时，可在同一条 telemetry 中表达：
+
+```json
+{
+  "io": {
+    "di1": {
+      "component_id": "door-channel-id",
+      "semantic": "door_open",
+      "value": true
+    }
+  },
+  "sensors": {
+    "rs232_1": {
+      "component_id": "fuel-sensor-channel-id",
+      "semantic": "fuel_level",
+      "value": 62.5,
+      "unit": "percent"
+    }
+  },
+  "algorithms": {
+    "adas": {
+      "event": "lane_departure",
+      "confidence": 0.92
+    }
+  }
+}
+```
+
+ADAS/DMS、门开、油量异常等需要处理的结果应进一步进入 `events` 或 `alerts`；事件视频、截图和录像片段进入 `media_objects`，并关联对应 `event_id` 或 `alert_id`。
 
 #### telemetry_raw_messages
 
@@ -1119,6 +1224,8 @@ map_provider
 unit_type
 language
 ```
+
+字典表不应接管核心状态机。`asset_status`、`device_status`、`alert_status`、`command_status` 这类状态可以在字典中配置显示名称、颜色、排序和多语言，但合法状态编码仍由平台枚举和数据库约束控制。租户可自由维护的应主要是业务分类和展示配置，例如燃料类型、证件类型、车辆用途、颜色、单位、地图和语言偏好。
 
 #### translations
 
