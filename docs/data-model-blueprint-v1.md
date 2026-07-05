@@ -168,13 +168,16 @@ Tenant
 
 | 字段 | 说明 |
 |---|---|
-| `id` | 租户 ID，可使用短字符串或 UUID |
+| `id` | 租户内部主键，UUID |
+| `slug` | 租户可读标识，例如 `default`、`acme-logistics` |
 | `name` | 租户名称 |
 | `status` | active / suspended / archived |
 | `default_locale` | 默认语言 |
 | `default_timezone` | 默认时区 |
 | `metadata` | 扩展配置 |
 | `created_at` / `updated_at` | 时间戳 |
+
+业务表统一存储 `tenant_id UUID`。`slug` 用于 URL、配置、人类识别和单租户默认值，不作为外键。
 
 #### organizations
 
@@ -203,7 +206,7 @@ Tenant
 - 按区域、分公司、车队聚合在线数、告警数和运营指标。
 - 将告警规则、围栏或路线任务应用到某组织及其下级组织。
 
-PostgreSQL 可直接使用文本路径加前缀查询；如果组织树和权限查询变得更复杂，后续也可以升级为 `ltree` 类型。第一阶段不引入 `organization_closure`，避免过早增加维护成本。
+P0 阶段 `path` 使用普通文本实现。PostgreSQL 可直接使用文本路径加前缀查询；如果组织树和权限查询变得更复杂，后续也可以升级为 `ltree` 类型。第一阶段不引入 `organization_closure`，避免过早增加维护成本。
 
 #### accounts
 
@@ -696,7 +699,10 @@ asset -> active asset_device_binding -> device -> active device_sim_binding -> s
 | `asset_id` | 资产 |
 | `tenant_id` | 租户 |
 | `last_telemetry_at` | 最近遥测时间 |
-| `last_position` | PostGIS point |
+| `last_position` | 原始 GPS 坐标，PostGIS `geometry(Point, 4326)` |
+| `coord_system` | `last_position` 的坐标系，例如 wgs84 / gcj02 / bd09 |
+| `display_position` | 可选展示坐标，PostGIS `geometry(Point, 4326)` |
+| `display_coord_system` | `display_position` 的坐标系，例如 gcj02 / bd09 |
 | `speed` / `heading` / `altitude` | 运动状态 |
 | `online_status` | online / offline / unknown |
 | `motion_status` | moving / stopped / idle / unknown |
@@ -749,6 +755,12 @@ asset -> active asset_device_binding -> device -> active device_sim_binding -> s
 | `observed_device_id` | 原始或归一化上报身份 |
 | `ts` | 设备事件时间 |
 | `received_at` | 平台接收时间 |
+| `ingest_seq` | 同一设备同一时间内的摄入序号或批次内序号 |
+| `observation_id` | 可选 UUID，用于外部引用，不作为 TimescaleDB 主键依赖 |
+| `position` | 原始 GPS 坐标，PostGIS `geometry(Point, 4326)`，通常为 WGS84 |
+| `coord_system` | `position` 的坐标系，例如 wgs84 / gcj02 / bd09 |
+| `display_position` | 可选展示坐标，PostGIS `geometry(Point, 4326)`，用于国内地图纠偏后展示 |
+| `display_coord_system` | `display_position` 的坐标系，例如 gcj02 / bd09 |
 | `lat` / `lng` / `altitude` | 位置 |
 | `speed` / `heading` / `accuracy` | 运动数据 |
 | `satellites` | 卫星数 |
@@ -762,10 +774,12 @@ asset -> active asset_device_binding -> device -> active device_sim_binding -> s
 设计要点：
 
 - `ts` 是业务时间，`received_at` 是平台接收时间，二者都必须保留。
+- 主键/唯一约束遵循 TimescaleDB 原则，必须包含时间分区字段。推荐使用 `tenant_id + device_id + ts + ingest_seq` 作为去重和排序基础；如需业务引用，可使用非主键的 `observation_id UUID`。
 - `asset_id` 是写入时根据绑定关系得到的快照，后续资产换绑不应改变历史记录含义。
 - `asset_type` 是写入时资产类型快照，权威来源仍是 `assets.asset_type_id`。
 - `device_type` 是写入时设备类型快照，权威来源仍是 `device_models.device_type`。
 - `asset_type` 和 `device_type` 用于高频时序查询、报表聚合、数据源分析和历史语义稳定，避免每次大范围 telemetry 查询都 join 主数据表。
+- 位置查询和围栏判断使用 PostGIS 点位字段。原始定位建议存 WGS84 `position`；国内地图展示可存或实时计算 `display_position`，例如高德/腾讯使用 GCJ-02，百度使用 BD-09。
 - `sensor_payload` 用 JSONB 承载多设备类型扩展数据，但常用字段应显式列化。
 
 MDVR 上报位置并携带扩展传感器数据时，可在同一条 telemetry 中表达：
@@ -885,6 +899,8 @@ command_ack
 #### events
 
 事实事件流。
+
+P0 阶段 `events` 使用普通 PostgreSQL 表。未来如果 ADAS/DMS、视频事件、设备状态事件量显著增大，可再拆分高频事件或将部分事件 Timescale 化。
 
 核心字段：
 
@@ -1227,6 +1243,14 @@ language
 
 字典表不应接管核心状态机。`asset_status`、`device_status`、`alert_status`、`command_status` 这类状态可以在字典中配置显示名称、颜色、排序和多语言，但合法状态编码仍由平台枚举和数据库约束控制。租户可自由维护的应主要是业务分类和展示配置，例如燃料类型、证件类型、车辆用途、颜色、单位、地图和语言偏好。
 
+推荐采用“系统字典 + 租户覆盖”：
+
+- `tenant_id IS NULL` 表示系统内置字典或字典项。
+- 租户可以新增自己的业务分类项。
+- 租户可以覆盖显示名称、颜色、排序和图标。
+- 核心状态机编码不允许新增非法值。
+- 自定义类型通过 `canonical_code` 映射回平台 canonical 类型。
+
 #### translations
 
 后端可配置多语言文本。
@@ -1407,7 +1431,7 @@ audit_logs
 |---|---|---|
 | `devices` | `devices` + `device_identities` | 拆分设备资产和 IMEI/phone/protocol 身份 |
 | `vehicles` | `assets` + `vehicle_profiles` + `asset_device_bindings` | 车辆升级为一种资产类型 |
-| `fleets` | `asset_groups` 或 `organizations` | 取决于语义是组织车队还是业务分组 |
+| `fleets` | `organizations` | 当前 MVP 中 fleet 优先视为组织型车队，目标模型中 `organizations.type = fleet` |
 | `telemetry` | `telemetry_observations` | 增加 tenant、asset、device、identity、observed id 和 raw 引用 |
 | `alerts` | `alerts` + `alert_events` + `alert_rules` | 增加状态机、规则和生命周期 |
 | `geofences` | `geofences` + `geofence_scopes` | 增加作用范围 |
