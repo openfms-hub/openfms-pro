@@ -276,24 +276,43 @@ func newAlertResponses(alerts []*repository.Alert) []alertResponse {
 }
 
 type geofenceResponse struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	Geometry    string    `json:"geometry"`
-	TenantID    string    `json:"tenant_id"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID                 string                  `json:"id"`
+	Name               string                  `json:"name"`
+	Description        string                  `json:"description"`
+	Type               string                  `json:"type"`
+	Status             string                  `json:"status"`
+	Geometry           string                  `json:"geometry"`
+	CoordSystem        string                  `json:"coord_system"`
+	DisplayGeometry    *string                 `json:"display_geometry"`
+	DisplayCoordSystem string                  `json:"display_coord_system"`
+	TenantID           string                  `json:"tenant_id"`
+	Scopes             []geofenceScopeResponse `json:"scopes"`
+	CreatedAt          time.Time               `json:"created_at"`
+	UpdatedAt          time.Time               `json:"updated_at"`
+}
+
+type geofenceScopeResponse struct {
+	ID                 string `json:"id"`
+	ScopeType          string `json:"scope_type"`
+	ScopeID            string `json:"scope_id"`
+	IncludeDescendants bool   `json:"include_descendants"`
 }
 
 func newGeofenceResponse(g *repository.Geofence) geofenceResponse {
 	return geofenceResponse{
-		ID:          g.ID.String(),
-		Name:        g.Name,
-		Description: "",
-		Geometry:    g.Geometry,
-		TenantID:    g.TenantID,
-		CreatedAt:   g.CreatedAt,
-		UpdatedAt:   g.UpdatedAt,
+		ID:                 g.ID.String(),
+		Name:               g.Name,
+		Description:        "",
+		Type:               g.Type,
+		Status:             g.Status,
+		Geometry:           g.Geometry,
+		CoordSystem:        firstNonEmpty(g.CoordSystem, "wgs84"),
+		DisplayGeometry:    g.DisplayGeometry,
+		DisplayCoordSystem: firstNonEmpty(g.DisplayCoordSystem, "gcj02"),
+		TenantID:           g.TenantID,
+		Scopes:             newGeofenceScopeResponses(g.Scopes),
+		CreatedAt:          g.CreatedAt,
+		UpdatedAt:          g.UpdatedAt,
 	}
 }
 
@@ -301,6 +320,19 @@ func newGeofenceResponses(geofences []*repository.Geofence) []geofenceResponse {
 	out := make([]geofenceResponse, 0, len(geofences))
 	for _, g := range geofences {
 		out = append(out, newGeofenceResponse(g))
+	}
+	return out
+}
+
+func newGeofenceScopeResponses(scopes []*repository.GeofenceScope) []geofenceScopeResponse {
+	out := make([]geofenceScopeResponse, 0, len(scopes))
+	for _, scope := range scopes {
+		out = append(out, geofenceScopeResponse{
+			ID:                 scope.ID.String(),
+			ScopeType:          scope.ScopeType,
+			ScopeID:            scope.ScopeID.String(),
+			IncludeDescendants: scope.IncludeDescendants,
+		})
 	}
 	return out
 }

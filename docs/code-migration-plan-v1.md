@@ -848,7 +848,7 @@ git commit -m "feat: use target events and alerts"
 - Test: `internal/service/repository/geofence_test.go`
 - Test: `internal/api/handler/geofence_test.go`
 
-- [ ] **Step 1: 写目标 geofence repository 测试**
+- [x] **Step 1: 写目标 geofence repository 测试**
 
 测试目标：
 
@@ -868,7 +868,7 @@ go test ./internal/service/repository -run TestGeofence -count=1
 
 Expected: FAIL。
 
-- [ ] **Step 2: 重写 geofence SQL**
+- [x] **Step 2: 重写 geofence SQL**
 
 必须访问目标：
 
@@ -879,7 +879,7 @@ geofence_scopes
 
 不得访问 `legacy_geofences`。
 
-- [ ] **Step 3: 输出 display coordinate 约定**
+- [x] **Step 3: 输出 display coordinate 约定**
 
 API 返回：
 
@@ -894,7 +894,7 @@ API 返回：
 
 P0 可以暂不做纠偏计算，但响应字段要稳定。
 
-- [ ] **Step 4: 跑测试**
+- [x] **Step 4: 跑测试**
 
 Run:
 
@@ -904,7 +904,7 @@ go test ./internal/service/repository ./internal/api/handler -run TestGeofence -
 
 Expected: PASS。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal/service/repository/geofence.go internal/api/handler/alert_geofence.go internal/api/handler/response.go internal/service/repository/geofence_test.go internal/api/handler/geofence_test.go
