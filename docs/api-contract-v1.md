@@ -4,6 +4,11 @@
 
 本文档不修改当前 `docs/api.md`。当前 `docs/api.md` 仍表示 MVP 旧 API 参考；本文档表示目标 v1 API。
 
+当前 P0 runtime 已经围绕目标数据模型运行，但仍保留少量 demo 友好路径和响应兼容层。本文档同时标注：
+
+- **P0 runtime contract:** 当前后端和 Web 实际遵循的接口契约。
+- **Target resource contract:** 目标模型成熟后建议收敛到的资源边界。
+
 ---
 
 ## 1. 设计目标
@@ -61,7 +66,37 @@ X-Tenant-Slug: default
 - 未来多租户管理后台可通过 slug 选择租户。
 - 普通用户不可通过 header 越权切换租户。
 
-### 2.4 分页
+### 2.4 响应 Envelope
+
+P0 runtime 统一使用响应 envelope。所有 JSON 成功响应外层为：
+
+```json
+{
+  "data": {},
+  "request_id": "request-id"
+}
+```
+
+所有 JSON 错误响应外层为：
+
+```json
+{
+  "error": {
+    "code": "asset.not_found",
+    "message": "Asset not found"
+  },
+  "request_id": "request-id"
+}
+```
+
+约定：
+
+- `request_id` 与响应头 `X-Request-ID` 一致。
+- 本文后续资源章节中的 `Response` 或 `Response item` 默认描述 `data` 内的 payload，不重复展示 envelope。
+- `204 No Content` 不返回 body，也不返回 envelope。
+- Web client 当前按 `res.data.data` 解包业务 payload；后端 handler/middleware 不应返回裸 payload。
+
+### 2.5 分页
 
 列表接口统一支持：
 
@@ -71,7 +106,7 @@ X-Tenant-Slug: default
 | `page_size` | integer | 20 | 每页数量，最大 200 |
 | `sort` | string | 资源默认 | 例如 `created_at:desc` |
 
-响应：
+分页 payload：
 
 ```json
 {
@@ -82,15 +117,34 @@ X-Tenant-Slug: default
 }
 ```
 
-### 2.5 错误格式
+完整响应示例：
 
 ```json
 {
-  "error": "asset.not_found",
-  "message": "Asset not found",
-  "details": {
-    "id": "uuid"
-  }
+  "data": {
+    "data": [],
+    "page": 1,
+    "page_size": 20,
+    "total": 0
+  },
+  "request_id": "request-id"
+}
+```
+
+### 2.6 错误格式
+
+错误语义由 `error.code` 表达，错误说明由 `error.message` 表达。P0 runtime 暂不统一返回 `details` 字段；需要字段级校验错误时，可在后续扩展为：
+
+```json
+{
+  "error": {
+    "code": "asset.not_found",
+    "message": "Asset not found",
+    "details": {
+      "id": "uuid"
+    }
+  },
+  "request_id": "request-id"
 }
 ```
 
@@ -110,7 +164,7 @@ X-Tenant-Slug: default
 | 422 | 业务规则校验失败 |
 | 500 | 服务端错误 |
 
-### 2.6 坐标对象
+### 2.7 坐标对象
 
 接口中点位统一使用 GeoJSON Point 风格，坐标顺序为 `[lng, lat]`。
 
@@ -132,7 +186,7 @@ X-Tenant-Slug: default
 }
 ```
 
-### 2.7 时间
+### 2.8 时间
 
 所有时间字段使用 ISO 8601/RFC3339：
 
@@ -1369,15 +1423,19 @@ ws://localhost:8080/api/ws?token=<access_token>
 
 ## 26. 与 MVP API 的差异
 
+P0 runtime 采用“目标数据模型内核 + demo 友好 API 路径”的过渡策略。也就是说，部分路径名称仍保留 MVP/demo 的用户语言，但内部 repository 已切到目标表。
+
 | MVP API | v1 API |
 |---|---|
-| `/devices` 中直接管理 imei/phone/protocol | `/devices` 管主设备，`/device-identities` 管身份 |
-| `/vehicles` 是根模型 | `/assets` 是根模型，`/vehicles` 是车辆视图 |
-| `/fleets` 是根模型 | `/organizations?type=fleet` |
-| `/devices/{id}/location` | `/assets/{id}/state` 或 `/devices/{id}/state` |
-| `/devices/{id}/track` | `/assets/{id}/track` 和 `/devices/{id}/track` |
-| `/alerts/{id}/ack` | `/alerts/{id}/acknowledge`，并写 alert event |
-| WebSocket `location` | WebSocket `asset_state` |
+| `/devices` 中直接管理 imei/phone/protocol | Target：`/devices` 管主设备，`/device-identities` 管身份；P0 runtime 仍在 `/devices` payload 中兼容 `imei/device_id/phone/protocol` 视图字段 |
+| `/vehicles` 是根模型 | Target：`/assets` 是根模型，`/vehicles` 是车辆视图；P0 runtime 保留 `/vehicles`，内部读写 `assets + vehicle_profiles` |
+| `/fleets` 是根模型 | Target：`/organizations?type=fleet`；P0 runtime 保留 `/fleets` wrapper，内部读写 `organizations(type='fleet')` |
+| `/devices/{id}/location` | Target：`/assets/{id}/state` 或 `/devices/{id}/state`；P0 runtime 保留 `/devices/{id}/location` 作为 Web 地图兼容读口 |
+| `/devices/{id}/track` | Target：`/assets/{id}/track` 和 `/devices/{id}/track`；P0 runtime 已保留 `/devices/{id}/track` |
+| `/alerts/{id}/ack` | Target：`/alerts/{id}/acknowledge` 并写 alert event；P0 runtime 保留 `/alerts/{id}/ack` |
+| WebSocket `location/status` | Target：`asset_state/device_state/alert/unknown_device`；P0 runtime 当前仍输出 `location/status/alert` 兼容消息 |
+
+P0 不再追求旧 MVP 数据无损迁移；后续 cleanup 以“空库 + 目标 schema + demo seed v2”为基线验证。
 
 ---
 
@@ -1390,8 +1448,9 @@ ws://localhost:8080/api/ws?token=<access_token>
 3. 实现 telemetry 写入、状态快照和 track 查询。
 4. 实现 alerts/events/alert-rules。
 5. 改 WebSocket 为 `asset_state/device_state/alert/unknown_device`。
-6. web 切换到目标 API。
-7. 移除旧 API handler 和旧 repository。
+6. 将 `/fleets`、`/alerts/{id}/ack`、`/devices/{id}/location` 等 wrapper 标记为 compatibility endpoints，并在 Web 切换后逐步收敛。
+7. web 切换到目标 API。
+8. 移除旧 API handler、旧 repository 和旧 MVP 表。
 
 ---
 

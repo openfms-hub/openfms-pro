@@ -17,11 +17,11 @@
 - 后端业务 SQL 没有发现对旧 `vehicles`、`fleets`、旧 `telemetry`、`legacy_devices`、
   `legacy_alerts`、`legacy_geofences` 的直接读写。
 - 账号/角色域已切到 `accounts`、`account_roles`、`roles.tenant_uuid`。
-- API contract v1 与当前 runtime envelope 仍有差异，需要后续统一“实现态”和“目标态”。
+- API contract v1 已标注当前 P0 runtime envelope、错误格式和 compatibility endpoints。
 
 当前项目仍处于 MVP/demo 阶段，旧 MVP 数据不作为正式迁移资产保留。后续基线应以“空库 + 目标 schema + demo seed v2”为准；旧表删除任务关注 runtime 依赖清理和空库重建验证，而不是旧数据无损迁移。
 
-因此，`000019` 的前置任务不再包含账号/角色 runtime 切换；后续重点是 API contract 校准、最终旧表扫描和 cleanup migration 设计。
+因此，`000019` 的前置任务不再包含账号/角色 runtime 切换或 API envelope 决策；后续重点是最终旧表扫描、完整验证和 cleanup migration 设计。
 
 ---
 
@@ -105,9 +105,9 @@ rg -n "FROM (users|user_roles)|INTO (users|user_roles)|UPDATE (users|user_roles)
 
 ---
 
-## 6. API Contract 差异
+## 6. API Contract 校准状态
 
-`docs/api-contract-v1.md` 是目标契约草案；当前 runtime 实现仍使用统一 envelope：
+`docs/api-contract-v1.md` 已校准为“P0 runtime contract + Target resource contract”双层表达。当前 runtime 明确保留统一 envelope：
 
 ```json
 {
@@ -128,13 +128,24 @@ rg -n "FROM (users|user_roles)|INTO (users|user_roles)|UPDATE (users|user_roles)
 }
 ```
 
-目标契约中部分示例仍是裸对象或 `{ error, message, details }` 风格。合并前无需立即改 runtime，
-但需要在下一轮 contract 校准中明确：
+错误响应当前实现：
 
-- P0 是否统一保留 `{ data, request_id }` envelope。
-- 分页列表是否升级为 `{ data, page, page_size, total, request_id }`。
-- 错误体是否继续使用 nested `error.code/error.message`。
-- `/users` 是否在文档中改称 account compatibility API。
+```json
+{
+  "error": {
+    "code": "common.not_found",
+    "message": "..."
+  },
+  "request_id": "..."
+}
+```
+
+文档约定：
+
+- 后续资源章节的 `Response` 或 `Response item` 默认描述 `data` 内 payload。
+- P0 runtime 保留 `{ data, request_id }` envelope，Web client 按 `res.data.data` 解包。
+- 错误体继续使用 nested `error.code/error.message`。
+- `/users`、`/roles`、`/fleets`、`/alerts/{id}/ack`、`/devices/{id}/location` 等路径作为 compatibility endpoints 标注。
 
 ---
 
@@ -164,7 +175,7 @@ rg -n "FROM (users|user_roles)|INTO (users|user_roles)|UPDATE (users|user_roles)
 - [x] `RoleRepository.Create/List/GetByID` 已切到目标 tenant UUID 字段。
 - [x] `RoleRepository.GetUserPermissions` 已切到 `account_roles`。
 - [x] `/users` handler 的 tenant 比较统一封装为 UUID 优先比较。
-- [ ] API contract v1 标注当前 envelope，或 runtime 调整到目标 envelope。
+- [x] API contract v1 标注当前 envelope、错误格式和 compatibility endpoints。
 - [ ] 完整验证通过：`go test ./...`、`npm run test:unit`、`npm run build`、`npm run test:e2e`。
 - [ ] 对旧表做最终精确扫描，确认 runtime 不再读写。
 - [ ] 如存在真实历史数据，先设计离线备份/导出策略。
@@ -189,6 +200,8 @@ rg -n "FROM (users|user_roles)|INTO (users|user_roles)|UPDATE (users|user_roles)
 - 将 `docs/api-contract-v1.md` 从目标草案校准为“当前实现态 + 后续目标态”。
 - 明确 envelope、分页、错误格式、兼容路径命名。
 
+状态：已完成。
+
 ### Task 13C：Draft PR Preparation
 
 目标：
@@ -197,4 +210,4 @@ rg -n "FROM (users|user_roles)|INTO (users|user_roles)|UPDATE (users|user_roles)
 - 创建 Draft PR。
 - 在 PR 描述中引用 `target-model-runtime-closure-v1.md` 和本文件。
 
-建议下一步优先做 Task 13B，再设计旧表删除 migration。
+建议下一步优先设计旧表删除 migration，并在空库重建验证后再决定是否进入 Draft PR。
