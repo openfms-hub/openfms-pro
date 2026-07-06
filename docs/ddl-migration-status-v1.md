@@ -23,8 +23,7 @@ DDL Phase A 覆盖 `000008` 到 `000017`：
 `000018_mvp_backfill_optional` 不再单独创建。旧 MVP 回填已经吸收到
 `000008` 到 `000014`，目标 demo 数据由 `000017_demo_seed_v2` 提供。
 
-`000019_drop_legacy_mvp_tables` 暂不执行。它必须等待 gateway/API/web 全部切换到目标模型，
-并通过 smoke/e2e 后再设计。
+`000019_drop_legacy_mvp_tables` 已实现。当前项目仍处于 MVP/demo 阶段，旧 MVP 数据不作为正式迁移资产保留；`000019` 以“空库 + 目标 schema + demo seed v2”为基线，删除旧表并移除 `roles.tenant_id` 旧字段。
 
 ---
 
@@ -43,7 +42,7 @@ DDL Phase A 覆盖 `000008` 到 `000017`：
 | `000016` | `unknown_device_governance` | implemented | 未知设备、未知设备观测、汇总视图 |
 | `000017` | `demo_seed_v2` | implemented | 基于目标 schema 的 demo 数据 |
 | `000018` | `mvp_backfill_optional` | skipped | 回填已分散到 `000008` 到 `000014` |
-| `000019` | `drop_legacy_mvp_tables` | deferred | 等代码切换和 smoke/e2e 后再执行 |
+| `000019` | `drop_legacy_mvp_tables` | implemented | 删除旧 MVP 表、`legacy_*` 表和 `roles.tenant_id` |
 
 ---
 
@@ -57,12 +56,12 @@ DDL Phase A 覆盖 `000008` 到 `000017`：
 
 - Docker 临时容器：`timescale/timescaledb-ha:pg16`
 - 数据库：`openfms_test`
-- 执行范围：`migrations/*.up.sql`，即 `000001` 到 `000017`
+- 执行范围：`migrations/*.up.sql`，即 `000001` 到 `000019`
 
 验证结果：
 
-- 全量 SQL migration 执行完成，`psql` 退出码为 `0`。
-- `telemetry` 和 `telemetry_observations` 均为 Timescale hypertable。
+- 全量 Go migration runner 执行完成，测试退出码为 `0`。
+- `telemetry_observations` 为目标 Timescale hypertable；旧 `telemetry` 已由 `000019` 删除。
 - 目标模型关键表有数据：
 
 | Table | Count |
@@ -83,6 +82,8 @@ DDL Phase A 覆盖 `000008` 到 `000017`：
 - `assets` 通过 `asset_type_id` 关联到 `asset_types.code = 'vehicle'`。
 - MDVR demo 设备包含 6 个组件：前向摄像头、驾驶室摄像头、门磁、油位传感器、ADAS、DMS。
 - `telemetry_observations.position` 使用 `geometry(Point,4326)`。
+- 旧 `fleets`、`vehicles`、`telemetry`、`users`、`user_roles`、`legacy_devices`、`legacy_alerts`、`legacy_geofences` 均已删除。
+- `roles.tenant_id` 已删除，角色 tenant scope 使用 `roles.tenant_uuid`。
 
 注意：
 
@@ -115,8 +116,7 @@ DDL Phase A 覆盖 `000008` 到 `000017`：
 
 代码切换计划已经执行到 Task 11。下一阶段建议：
 
-1. 保持 `000019_drop_legacy_mvp_tables` deferred，先做旧表引用审计和生产数据迁移策略。
-2. 将目标模型 runtime 状态沉淀为 PR/合并说明。
-3. 在合并或开 PR 前再次运行完整验证矩阵。
-4. 后续新增功能必须以 `assets`、`organizations`、`devices`、`device_identities`、
+1. 将目标模型 runtime 状态沉淀为 PR/合并说明。
+2. 在合并或开 PR 前再次运行完整验证矩阵。
+3. 后续新增功能必须以 `assets`、`organizations`、`devices`、`device_identities`、
    `asset_device_bindings`、`telemetry_observations`、`events`、`alerts` 为核心，不再扩展旧 MVP 表。

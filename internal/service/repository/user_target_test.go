@@ -102,12 +102,18 @@ func TestUserRepositoryCreateUpdateDeleteUsesAccounts(t *testing.T) {
 		t.Fatalf("expected account row, got %d", accountCount)
 	}
 
-	var legacyCount int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE id = $1`, accountID).Scan(&legacyCount); err != nil {
-		t.Fatalf("count legacy user: %v", err)
+	var legacyUsersTableExists bool
+	if err := db.QueryRowContext(ctx, `SELECT to_regclass('public.users') IS NOT NULL`).Scan(&legacyUsersTableExists); err != nil {
+		t.Fatalf("check legacy users table: %v", err)
 	}
-	if legacyCount != 0 {
-		t.Fatalf("expected no legacy users row, got %d", legacyCount)
+	if legacyUsersTableExists {
+		var legacyCount int
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE id = $1`, accountID).Scan(&legacyCount); err != nil {
+			t.Fatalf("count legacy user: %v", err)
+		}
+		if legacyCount != 0 {
+			t.Fatalf("expected no legacy users row, got %d", legacyCount)
+		}
 	}
 
 	user.Email = "updated@example.com"

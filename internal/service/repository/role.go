@@ -56,8 +56,8 @@ func (r *pgRoleRepository) Create(ctx context.Context, role *Role) error {
 	role.CreatedAt = time.Now().UTC()
 
 	_, err = r.db.ExecContext(ctx, `
-		INSERT INTO roles (id, name, code, tenant_uuid, tenant_id, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $4::text, $5, $5)`,
+		INSERT INTO roles (id, name, code, tenant_uuid, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $5)`,
 		role.ID, role.Name, role.Code, tenantID, role.CreatedAt,
 	)
 	if err != nil {
@@ -70,7 +70,7 @@ func (r *pgRoleRepository) Create(ctx context.Context, role *Role) error {
 
 func (r *pgRoleRepository) GetByID(ctx context.Context, id uuid.UUID) (*Role, error) {
 	row := r.db.QueryRowContext(ctx, `
-		SELECT id, name, COALESCE(tenant_uuid::text, tenant_id), tenant_uuid, COALESCE(code, name), created_at
+		SELECT id, name, tenant_uuid::text, tenant_uuid, COALESCE(code, name), created_at
 		FROM roles
 		WHERE id = $1`, id)
 	var role Role
@@ -90,7 +90,7 @@ func (r *pgRoleRepository) List(ctx context.Context, tenantID string) ([]*Role, 
 		return nil, err
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, name, COALESCE(tenant_uuid::text, tenant_id), tenant_uuid, COALESCE(code, name), created_at
+		SELECT id, name, tenant_uuid::text, tenant_uuid, COALESCE(code, name), created_at
 		FROM roles
 		WHERE tenant_uuid = $1
 		ORDER BY created_at DESC`, resolvedTenantID)

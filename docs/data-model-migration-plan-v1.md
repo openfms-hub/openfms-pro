@@ -586,19 +586,21 @@ geofences:
 - demo seed v2 可从空库启动。
 - smoke/e2e 通过。
 
-建议操作：
+实际操作：
 
 ```text
-DROP TABLE legacy_alerts;
-DROP TABLE legacy_geofences;
-DROP TABLE telemetry;
-DROP TABLE vehicles;
-DROP TABLE fleets;
-DROP TABLE users;
 DROP TABLE user_roles;
+DROP TABLE vehicles;
+DROP TABLE legacy_alerts;
+DROP TABLE fleets;
+DROP TABLE telemetry;
+DROP TABLE users;
+DROP TABLE legacy_geofences;
+DROP TABLE legacy_devices;
+ALTER TABLE roles DROP COLUMN tenant_id;
 ```
 
-是否删除旧 `devices` 取决于 `000010` 是否原地目标化。如果选择新建目标设备表并将旧表改名，则在此阶段删除 `legacy_devices`。
+`000010` 已采用“旧 `devices` 改名为 `legacy_devices`，新建目标 `devices`”策略，因此 `000019` 删除 `legacy_devices`。当前项目仍处于 MVP/demo 阶段，旧数据不作为正式迁移资产保留；down migration 只恢复空兼容表结构，不恢复旧数据。
 
 ---
 

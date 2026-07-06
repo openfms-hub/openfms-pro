@@ -53,8 +53,8 @@ func TestRoleRepositoryUsesTenantUUIDAndAccountRoles(t *testing.T) {
 		t.Fatalf("seed account: %v", err)
 	}
 	_, err = db.ExecContext(ctx, `
-		INSERT INTO roles (id, name, tenant_id, tenant_uuid, code, created_at)
-		VALUES ($1, 'Target Admin', 'legacy-slug-that-should-not-match', $2, 'target-admin', NOW())`,
+		INSERT INTO roles (id, name, tenant_uuid, code, created_at)
+		VALUES ($1, 'Target Admin', $2, 'target-admin', NOW())`,
 		roleID, tenantID,
 	)
 	if err != nil {

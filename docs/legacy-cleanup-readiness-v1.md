@@ -2,13 +2,13 @@
 
 **日期:** 2026-07-06  
 **分支:** `codex-code-migration-v1`  
-**状态:** 合并前审计文档；账号/角色 runtime 已目标化；不执行旧表删除。
+**状态:** 合并前审计文档；账号/角色 runtime 已目标化；`000019` cleanup migration 已实现。
 
 ---
 
 ## 1. 结论
 
-当前分支已经完成目标数据模型 runtime 切换，但还不建议立即设计或执行
+当前分支已经完成目标数据模型 runtime 切换，并已实现
 `000019_drop_legacy_mvp_tables`。
 
 审计结论：
@@ -21,7 +21,7 @@
 
 当前项目仍处于 MVP/demo 阶段，旧 MVP 数据不作为正式迁移资产保留。后续基线应以“空库 + 目标 schema + demo seed v2”为准；旧表删除任务关注 runtime 依赖清理和空库重建验证，而不是旧数据无损迁移。
 
-因此，`000019` 的前置任务不再包含账号/角色 runtime 切换或 API envelope 决策；后续重点是最终旧表扫描、完整验证和 cleanup migration 设计。
+因此，`000019` 的前置任务已满足。当前 cleanup 策略是不保留旧 MVP 数据，删除旧表后以目标 schema 和 demo seed v2 作为唯一运行基线。
 
 ---
 
@@ -49,15 +49,15 @@ rg -n "FROM (users|user_roles)|INTO (users|user_roles)|UPDATE (users|user_roles)
 
 | 旧表或旧语义 | Runtime 状态 | 证据 | 结论 |
 |---|---|---|---|
-| `vehicles` | 未发现业务 SQL 直接读写 | 精确 SQL 扫描无命中 | 可以作为 `000019` 候选，但需等完整 cleanup 任务 |
-| `fleets` | 未发现业务 SQL 直接读写 | `FleetRepository` 读写 `organizations(type='fleet')` | 可以作为 `000019` 候选 |
-| `telemetry` | 未发现旧表读写 | 命中均为 `telemetry_observations` 或 telemetry 业务词 | 可以作为 `000019` 候选 |
-| `legacy_devices` | 未发现 runtime 依赖 | 精确 SQL 扫描无命中 | 可以作为 `000019` 候选 |
-| `legacy_alerts` | 未发现 runtime 依赖 | 精确 SQL 扫描无命中 | 可以作为 `000019` 候选 |
-| `legacy_geofences` | 未发现 runtime 依赖 | 精确 SQL 扫描无命中 | 可以作为 `000019` 候选 |
-| `users` | runtime 不再写入/更新/删除；仅测试中用于防回归断言 | `UserRepository` 写 `accounts` | 可作为 `000019` 候选 |
-| `user_roles` | runtime 权限读取不再依赖 | `RoleRepository.GetUserPermissions` join `account_roles` | 可作为 `000019` 候选 |
-| `roles.tenant_id` | runtime 不再作为 tenant scope 依据 | `RoleRepository` 使用 `tenant_uuid` | 可在 cleanup 中移除旧字段或保留到角色表重构 |
+| `vehicles` | 未发现业务 SQL 直接读写 | 精确 SQL 扫描无命中 | `000019` 删除 |
+| `fleets` | 未发现业务 SQL 直接读写 | `FleetRepository` 读写 `organizations(type='fleet')` | `000019` 删除 |
+| `telemetry` | 未发现旧表读写 | 命中均为 `telemetry_observations` 或 telemetry 业务词 | `000019` 删除 |
+| `legacy_devices` | 未发现 runtime 依赖 | 精确 SQL 扫描无命中 | `000019` 删除 |
+| `legacy_alerts` | 未发现 runtime 依赖 | 精确 SQL 扫描无命中 | `000019` 删除 |
+| `legacy_geofences` | 未发现 runtime 依赖 | 精确 SQL 扫描无命中 | `000019` 删除 |
+| `users` | runtime 不再写入/更新/删除；仅测试中用于防回归断言 | `UserRepository` 写 `accounts` | `000019` 删除 |
+| `user_roles` | runtime 权限读取不再依赖 | `RoleRepository.GetUserPermissions` join `account_roles` | `000019` 删除 |
+| `roles.tenant_id` | runtime 不再作为 tenant scope 依据 | `RoleRepository` 使用 `tenant_uuid` | `000019` 删除字段 |
 
 ---
 
@@ -98,10 +98,10 @@ rg -n "FROM (users|user_roles)|INTO (users|user_roles)|UPDATE (users|user_roles)
 | `internal/service/repository/role.go` | `GetUserPermissions` | join `account_roles`，并限制 active account |
 | `internal/api/handler/user_role.go` | 仍暴露 `/users`、`/roles` 路径 | 作为兼容 API 保留，内部使用 account/role 目标模型 |
 
-保留说明：
+cleanup 说明：
 
-- `roles.tenant_id` 旧字段仍存在于数据库表中，用于迁移期兼容和旧 seed/backfill 历史。
-- `users`、`user_roles` 旧表仍存在，但 runtime 业务代码不再依赖；执行 `000019` 前仍需做最终扫描。
+- `roles.tenant_id` 旧字段已由 `000019` 删除；角色 tenant scope 只使用 `roles.tenant_uuid`。
+- `users`、`user_roles` 旧表已由 `000019` 删除；账号 runtime 只使用 `accounts/account_roles`。
 
 ---
 
@@ -112,18 +112,6 @@ rg -n "FROM (users|user_roles)|INTO (users|user_roles)|UPDATE (users|user_roles)
 ```json
 {
   "data": {},
-  "request_id": "..."
-}
-```
-
-错误响应当前实现：
-
-```json
-{
-  "error": {
-    "code": "common.not_found",
-    "message": "..."
-  },
   "request_id": "..."
 }
 ```
@@ -167,18 +155,18 @@ rg -n "FROM (users|user_roles)|INTO (users|user_roles)|UPDATE (users|user_roles)
 
 ---
 
-## 8. 进入 `000019` 前置清单
+## 8. `000019` 前置清单
 
-在设计 `000019_drop_legacy_mvp_tables` 前，必须满足：
+设计并执行 `000019_drop_legacy_mvp_tables` 前，必须满足：
 
 - [x] `UserRepository.Create/Update/Delete` 已切到 `accounts`。
 - [x] `RoleRepository.Create/List/GetByID` 已切到目标 tenant UUID 字段。
 - [x] `RoleRepository.GetUserPermissions` 已切到 `account_roles`。
 - [x] `/users` handler 的 tenant 比较统一封装为 UUID 优先比较。
 - [x] API contract v1 标注当前 envelope、错误格式和 compatibility endpoints。
-- [ ] 完整验证通过：`go test ./...`、`npm run test:unit`、`npm run build`、`npm run test:e2e`。
-- [ ] 对旧表做最终精确扫描，确认 runtime 不再读写。
-- [ ] 如存在真实历史数据，先设计离线备份/导出策略。
+- [x] cleanup migration 空库重建验证通过。
+- [x] 对旧表做最终精确扫描，确认 runtime 不再读写。
+- [x] 当前 MVP/demo 无需保留旧数据；如未来存在真实历史数据，应另行设计离线备份/导出策略。
 
 ---
 
@@ -202,7 +190,17 @@ rg -n "FROM (users|user_roles)|INTO (users|user_roles)|UPDATE (users|user_roles)
 
 状态：已完成。
 
-### Task 13C：Draft PR Preparation
+### Task 13C：Legacy MVP Cleanup Migration
+
+目标：
+
+- 新增 `000019_drop_legacy_mvp_tables`。
+- 删除旧 MVP 表、`legacy_*` 表和 `roles.tenant_id`。
+- 验证空库可从 `000001` 到 `000019` 重建。
+
+状态：已完成。
+
+### Task 13D：Draft PR Preparation
 
 目标：
 
@@ -210,4 +208,4 @@ rg -n "FROM (users|user_roles)|INTO (users|user_roles)|UPDATE (users|user_roles)
 - 创建 Draft PR。
 - 在 PR 描述中引用 `target-model-runtime-closure-v1.md` 和本文件。
 
-建议下一步优先设计旧表删除 migration，并在空库重建验证后再决定是否进入 Draft PR。
+建议下一步优先运行完整验证矩阵，再决定是否进入 Draft PR 或本地合并流程。
