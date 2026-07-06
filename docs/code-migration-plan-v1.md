@@ -989,7 +989,7 @@ git commit -m "feat: add unknown device governance API"
 - Modify: `web/src/test/api/client.test.ts`
 - Modify: `web/src/test/api/client-2.test.ts`
 
-- [ ] **Step 1: 更新类型测试**
+- [x] **Step 1: 更新类型测试**
 
 当前 API client 测试会锁定旧路径和旧字段。先调整测试期望：
 
@@ -1007,7 +1007,7 @@ npm run test:unit -- src/test/api/client.test.ts src/test/api/client-2.test.ts
 
 Expected: FAIL。
 
-- [ ] **Step 2: 更新 `types/index.ts`**
+- [x] **Step 2: 更新 `types/index.ts`**
 
 新增核心类型：
 
@@ -1019,7 +1019,7 @@ export interface DeviceComponent { id: string; component_type: string; channel_n
 export interface TelemetryObservation { device_id: string; asset_id?: string; ts: string; latitude: number; longitude: number }
 ```
 
-- [ ] **Step 3: 更新 API client**
+- [x] **Step 3: 更新 API client**
 
 保持现有函数名时，函数内部类型改为目标类型：
 
@@ -1028,7 +1028,7 @@ export interface TelemetryObservation { device_id: string; asset_id?: string; ts
 - `getDevices(): Device[]` 但 `Device` 类型升级
 - `acknowledgeAlert()` 继续 `PATCH /alerts/:id/ack`
 
-- [ ] **Step 4: 跑 web API client 测试**
+- [x] **Step 4: 跑 web API client 测试**
 
 Run:
 
@@ -1039,7 +1039,7 @@ npm run test:unit -- src/test/api/client.test.ts src/test/api/client-2.test.ts
 
 Expected: PASS。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add web/src/types/index.ts web/src/api/client.ts web/src/test/api/client.test.ts web/src/test/api/client-2.test.ts

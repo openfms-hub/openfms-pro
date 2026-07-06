@@ -81,6 +81,12 @@ let requestInterceptor: (config: any) => any
 let responseSuccess: (res: any) => any
 let responseError: (err: any) => any
 
+type MockRequestConfig = {
+  url?: string
+  headers: Record<string, string>
+  _retry?: boolean
+}
+
 beforeAll(() => {
   const reqCalls = mocks.apiInstance.interceptors.request.use.mock.calls
   const resCalls = mocks.apiInstance.interceptors.response.use.mock.calls
@@ -125,7 +131,7 @@ describe('request interceptor — token injection', () => {
   it('attaches Authorization header when access_token is in localStorage', () => {
     localStorage.setItem('access_token', 'secret-token')
 
-    const config = { headers: {} }
+    const config: MockRequestConfig = { headers: {} }
     const result = requestInterceptor(config)
 
     expect(result).toBe(config)
@@ -133,7 +139,7 @@ describe('request interceptor — token injection', () => {
   })
 
   it('does not attach Authorization header when no access_token is stored', () => {
-    const config = { headers: {} }
+    const config: MockRequestConfig = { headers: {} }
     const result = requestInterceptor(config)
 
     expect(result).toBe(config)
@@ -142,7 +148,7 @@ describe('request interceptor — token injection', () => {
 
   it('returns the config unchanged (same reference)', () => {
     localStorage.setItem('access_token', 't')
-    const config = { headers: { foo: 'bar' } }
+    const config: MockRequestConfig = { headers: { foo: 'bar' } }
     const result = requestInterceptor(config)
     expect(result).toBe(config)
     // existing headers preserved
@@ -174,7 +180,7 @@ describe('response interceptor — 401 refresh flow', () => {
     // The retried request `api(original)` resolves to a normal response.
     mocks.apiInstance.mockResolvedValue({ data: { data: 'retried-body' } })
 
-    const original = { url: '/devices', headers: {} }
+    const original: MockRequestConfig = { url: '/devices', headers: {} }
     const error = { config: original, response: { status: 401 } }
 
     const result = await responseError(error)
@@ -210,7 +216,7 @@ describe('response interceptor — 401 refresh flow', () => {
 
     mocks.axiosPost.mockRejectedValue(new Error('refresh expired'))
 
-    const original = { url: '/devices', headers: {} }
+    const original: MockRequestConfig = { url: '/devices', headers: {} }
     const error = { config: original, response: { status: 401 } }
 
     await expect(responseError(error)).rejects.toBe(error)
@@ -230,7 +236,7 @@ describe('response interceptor — 401 refresh flow', () => {
     // access_token present but no refresh_token
     localStorage.setItem('access_token', 'old-access')
 
-    const original = { url: '/devices', headers: {} }
+    const original: MockRequestConfig = { url: '/devices', headers: {} }
     const error = { config: original, response: { status: 401 } }
 
     await expect(responseError(error)).rejects.toBe(error)
@@ -246,7 +252,7 @@ describe('response interceptor — 401 refresh flow', () => {
   it('does not attempt refresh when the request was already retried (_retry)', async () => {
     localStorage.setItem('refresh_token', 'old-refresh')
 
-    const original = { url: '/devices', headers: {}, _retry: true }
+    const original: MockRequestConfig = { url: '/devices', headers: {}, _retry: true }
     const error = { config: original, response: { status: 401 } }
 
     await expect(responseError(error)).rejects.toBe(error)
@@ -257,7 +263,7 @@ describe('response interceptor — 401 refresh flow', () => {
   })
 
   it('rejects without redirect for non-401 errors', async () => {
-    const error = { config: { headers: {} }, response: { status: 500 } }
+    const error = { config: { headers: {} } as MockRequestConfig, response: { status: 500 } }
 
     await expect(responseError(error)).rejects.toBe(error)
 
@@ -268,7 +274,7 @@ describe('response interceptor — 401 refresh flow', () => {
 
   it('rejects without redirect for network errors (no response object)', async () => {
     // A network/timeout error in axios has no `response` property.
-    const error = { config: { headers: {} } }
+    const error = { config: { headers: {} } as MockRequestConfig }
 
     await expect(responseError(error)).rejects.toBe(error)
 

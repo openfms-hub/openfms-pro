@@ -1,74 +1,148 @@
 export interface Device {
   id: string
   name: string
-  imei: string
+  imei?: string
   device_id: string
-  phone: string
-  protocol: string
+  phone?: string
+  protocol?: string
+  protocol_hint?: string
+  model_code?: string
+  device_type?: string
+  serial_no?: string
   status: string
-  vehicle_id: string | null
-  tenant_id: string
-  created_at: string
-  updated_at: string
+  lifecycle_status?: string
+  vehicle_id?: string | null
+  tenant_id?: string
+  identities?: DeviceIdentity[]
+  components?: DeviceComponent[]
+  bound_asset?: BoundAsset | null
+  created_at?: string
+  updated_at?: string
 }
 
-export interface Vehicle {
+export interface DeviceIdentity {
   id: string
-  plate: string
-  model: string
-  brand: string
-  color: string
-  year: number
-  device_id: string | null
-  fleet_id: string | null
-  tenant_id: string
-  created_at: string
-  updated_at: string
+  protocol: string
+  identity_type: string
+  raw_value: string
+  normalized_value?: string
+  status: string
 }
 
-export interface Fleet {
+export interface DeviceComponent {
   id: string
+  component_type: string
+  channel_no?: string
+  name?: string
+  semantic_type?: string
+  bus_type?: string
+  direction?: string
+  unit?: string
+  status: string
+}
+
+export interface BoundAsset {
+  id: string
+  asset_type: string
+  code: string
   name: string
-  description: string
-  tenant_id: string
-  created_at: string
-  updated_at: string
 }
+
+export interface VehicleAsset {
+  id: string
+  code?: string
+  name?: string
+  plate_no?: string
+  fleet_id?: string | null
+  model?: string
+  brand?: string
+  color?: string
+  year?: number
+  device_id?: string | null
+  tenant_id?: string
+  status?: string
+  lifecycle_status?: string
+  created_at?: string
+  updated_at?: string
+  plate?: string
+}
+
+export type Vehicle = VehicleAsset
+
+export interface OrganizationFleet {
+  id: string
+  code?: string
+  name: string
+  path?: string
+  type?: 'fleet'
+  description?: string
+  tenant_id?: string
+  status?: string
+  created_at?: string
+  updated_at?: string
+}
+
+export type Fleet = OrganizationFleet
 
 export interface Alert {
   id: string
-  device_id: string
+  asset_id?: string | null
+  event_id?: string | null
+  device_id?: string
   type: string
   severity: string
+  status?: string
+  title?: string
   detail: string
   acknowledged: boolean
-  tenant_id: string
+  acknowledged_by?: string | null
+  acknowledged_at?: string | null
+  ts?: string
+  tenant_id?: string
   created_at: string
 }
 
 export interface Geofence {
   id: string
   name: string
-  description: string
-  geometry: any
-  tenant_id: string
-  created_at: string
-  updated_at: string
+  description?: string
+  type?: string
+  status?: string
+  geometry?: any
+  coord_system?: string
+  display_geometry?: any
+  display_coord_system?: string
+  tenant_id?: string
+  created_at?: string
+  updated_at?: string
 }
 
-export interface TelemetryRecord {
+export interface GeoPosition {
+  latitude: number
+  longitude: number
+  coord_system?: string
+}
+
+export interface TelemetryObservation {
   device_id: string
+  asset_id?: string | null
   ts: string
   latitude: number
   longitude: number
-  altitude: number
+  position?: GeoPosition
+  display_position?: GeoPosition | null
+  altitude?: number
   speed: number
   heading: number
-  ignition: boolean
-  odometer: number
-  fuel_level: number | null
-  temperature: number | null
+  ignition?: boolean
+  odometer?: number
+  fuel_level?: number | null
+  temperature?: number | null
+  satellites?: number
+  raw_protocol?: string
 }
+
+export type TelemetryRecord = TelemetryObservation
 
 export interface TelemetryStats {
   device_id: string
@@ -109,6 +183,7 @@ export interface PaginatedResponse<T> {
 
 export interface DevicePosition {
   device_id: string
+  asset_id?: string | null
   latitude: number
   longitude: number
   speed: number

@@ -38,6 +38,12 @@ import {
   getUsers, createUser, deleteUser,
   getRoles, assignPermissions,
 } from '../../api/client'
+import type {
+  Device,
+  OrganizationFleet,
+  TelemetryObservation,
+  VehicleAsset,
+} from '../../types'
 
 const api = mocks.apiInstance
 
@@ -57,10 +63,17 @@ beforeEach(() => {
 
 describe('Devices API helpers', () => {
   it('getDevices() calls GET /devices and unwraps the array', async () => {
-    const devices = [{ id: 'd1', device_id: 'DEV1', name: 'Truck A' }]
+    const devices = [{
+      id: 'd1',
+      device_id: 'DEV1',
+      name: 'Truck A',
+      identities: [{ id: 'i1', protocol: 'jtt808', identity_type: 'terminal_id', raw_value: 'DEV1', normalized_value: 'DEV1', status: 'active' }],
+      components: [{ id: 'c1', component_type: 'camera', channel_no: '1', name: 'Front', semantic_type: 'road', status: 'active' }],
+      bound_asset: { id: 'a1', asset_type: 'vehicle', code: 'VH-001', name: 'Truck A' },
+    }]
     api.get.mockResolvedValue(envelope(devices))
 
-    const result = await getDevices()
+    const result: Device[] = await getDevices()
 
     expect(api.get).toHaveBeenCalledTimes(1)
     expect(api.get).toHaveBeenCalledWith('/devices', { params: undefined })
@@ -118,10 +131,20 @@ describe('Devices API helpers', () => {
   })
 
   it('getDeviceLocation(deviceId) calls GET /devices/:id/location', async () => {
-    const loc = { device_id: 'd1', latitude: 1, longitude: 2, speed: 0, heading: 0, ts: 't', status: 'online' }
+    const loc = {
+      device_id: 'd1',
+      asset_id: 'a1',
+      ts: 't',
+      latitude: 1,
+      longitude: 2,
+      speed: 0,
+      heading: 0,
+      position: { latitude: 1, longitude: 2, coord_system: 'wgs84' },
+      display_position: { latitude: 1.001, longitude: 2.001, coord_system: 'gcj02' },
+    } satisfies TelemetryObservation
     api.get.mockResolvedValue(envelope(loc))
 
-    const result = await getDeviceLocation('d1')
+    const result: TelemetryObservation = await getDeviceLocation('d1')
 
     expect(api.get).toHaveBeenCalledWith('/devices/d1/location')
     expect(result).toEqual(loc)
@@ -162,10 +185,16 @@ describe('Devices API helpers', () => {
 
 describe('Vehicles API helpers', () => {
   it('getVehicles() calls GET /vehicles', async () => {
-    const vehicles = [{ id: 'v1', plate: 'ABC123' }]
+    const vehicles = [{
+      id: 'v1',
+      code: 'VH-001',
+      name: '沪A12345',
+      plate_no: '沪A12345',
+      fleet_id: 'f1',
+    }] satisfies VehicleAsset[]
     api.get.mockResolvedValue(envelope(vehicles))
 
-    const result = await getVehicles()
+    const result: VehicleAsset[] = await getVehicles()
 
     expect(api.get).toHaveBeenCalledWith('/vehicles', { params: undefined })
     expect(result).toEqual(vehicles)
@@ -180,10 +209,10 @@ describe('Vehicles API helpers', () => {
   })
 
   it('getVehicle(id) calls GET /vehicles/:id', async () => {
-    const vehicle = { id: 'v9', plate: 'ZZZ' }
+    const vehicle = { id: 'v9', code: 'VH-009', name: 'ZZZ', plate_no: 'ZZZ' } satisfies VehicleAsset
     api.get.mockResolvedValue(envelope(vehicle))
 
-    const result = await getVehicle('v9')
+    const result: VehicleAsset = await getVehicle('v9')
 
     expect(api.get).toHaveBeenCalledWith('/vehicles/v9')
     expect(result).toEqual(vehicle)
@@ -220,20 +249,20 @@ describe('Vehicles API helpers', () => {
 
 describe('Fleets API helpers', () => {
   it('getFleets() calls GET /fleets', async () => {
-    const fleets = [{ id: 'f1', name: 'Fleet One' }]
+    const fleets = [{ id: 'f1', code: 'east', name: 'Fleet One', path: 'east', type: 'fleet' }] satisfies OrganizationFleet[]
     api.get.mockResolvedValue(envelope(fleets))
 
-    const result = await getFleets()
+    const result: OrganizationFleet[] = await getFleets()
 
     expect(api.get).toHaveBeenCalledWith('/fleets')
     expect(result).toEqual(fleets)
   })
 
   it('getFleet(id) calls GET /fleets/:id', async () => {
-    const fleet = { id: 'f9', name: 'Solo' }
+    const fleet = { id: 'f9', code: 'solo', name: 'Solo', path: 'solo', type: 'fleet' } satisfies OrganizationFleet
     api.get.mockResolvedValue(envelope(fleet))
 
-    const result = await getFleet('f9')
+    const result: OrganizationFleet = await getFleet('f9')
 
     expect(api.get).toHaveBeenCalledWith('/fleets/f9')
     expect(result).toEqual(fleet)
