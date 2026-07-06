@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { apiGet } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/login')
@@ -30,6 +31,21 @@ test.describe('Real-time Map Flow', () => {
     await page.goto('/')
 
     await expect(page.locator('.position-count')).toBeVisible()
+  })
+
+  test('telemetry API exposes asset position data for map markers', async ({ page }) => {
+    const devicesResponse = await apiGet(page, '/api/devices')
+    expect(devicesResponse.ok()).toBeTruthy()
+    const devicesBody = await devicesResponse.json()
+    const mdvr = devicesBody.data.find((device: any) => device.model_code === 'demo-mdvr')
+    expect(mdvr).toBeTruthy()
+
+    const locationResponse = await apiGet(page, `/api/devices/${mdvr.id}/location`)
+    expect(locationResponse.ok()).toBeTruthy()
+    const locationBody = await locationResponse.json()
+    expect(locationBody.data.asset_id).toBeTruthy()
+    expect(locationBody.data.latitude).toBeGreaterThan(0)
+    expect(locationBody.data.longitude).toBeGreaterThan(0)
   })
 
   test('simulator vehicles appear on map within 60s', async ({ page }) => {

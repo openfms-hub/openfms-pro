@@ -1106,8 +1106,12 @@ git commit -m "feat: update web pages for target data model"
 - Modify: `web/e2e/*.spec.ts`
 - Modify: `docs/testing.md`
 - Modify: `docs/dev-environment.md`
+- Modify: `web/src/api/client.ts`
+- Modify: `web/src/test/api/client.test.ts`
+- Modify: `internal/service/repository/role.go`
+- Add: `internal/service/repository/role_test.go`
 
-- [ ] **Step 1: 启动 Docker stack**
+- [x] **Step 1: 启动 Docker stack**
 
 Run:
 
@@ -1122,7 +1126,7 @@ Expected:
 - Backend ready
 - Web ready
 
-- [ ] **Step 2: 验证 migrations 到 `000017`**
+- [x] **Step 2: 验证 migrations 到 `000017`**
 
 Run:
 
@@ -1132,7 +1136,7 @@ docker compose exec postgres psql -U postgres -d openfms -c "SELECT COUNT(*) FRO
 
 Expected: query succeeds and count is greater than `0` for demo seed v2.
 
-- [ ] **Step 3: 更新 E2E 断言**
+- [x] **Step 3: 更新 E2E 断言**
 
 核心断言：
 
@@ -1143,7 +1147,7 @@ Expected: query succeeds and count is greater than `0` for demo seed v2.
 - 告警页面可 acknowledge。
 - 围栏页面显示目标 geofence。
 
-- [ ] **Step 4: 跑完整验证**
+- [x] **Step 4: 跑完整验证**
 
 Run:
 
@@ -1157,10 +1161,10 @@ npm run test:e2e
 
 Expected: PASS。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
-git add web/e2e docs/testing.md docs/dev-environment.md
+git add web/e2e docs/testing.md docs/dev-environment.md web/src/api/client.ts web/src/test/api/client.test.ts internal/service/repository/role.go internal/service/repository/role_test.go docs/code-migration-plan-v1.md
 git commit -m "test: verify target data model runtime"
 ```
 

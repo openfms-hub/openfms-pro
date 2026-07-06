@@ -17,6 +17,7 @@ test.describe('User Login Flow', () => {
     await page.click('a[href="/devices"]')
     await expect(page).toHaveURL('/devices')
     await expect(page.locator('h2')).toBeVisible()
+    await expect(page.locator('tbody')).toContainText(/demo-mdvr|demo-jtt808-tracker/)
   })
 
   test('login fails with wrong credentials', async ({ page }) => {

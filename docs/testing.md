@@ -60,11 +60,21 @@ npm run test:e2e:ui
 npx playwright test e2e/01-login.spec.ts
 ```
 
+For target data model verification, start the demo profile so seed v2 and simulators are available:
+
+```bash
+docker compose -f ../deploy/docker-compose.yml --profile demo up -d --build
+docker compose -f ../deploy/docker-compose.yml exec -T timescale \
+  psql -U openfms -d openfms -c "SELECT COUNT(*) FROM telemetry_observations;"
+```
+
+The count should be greater than `0`; demo seed v2 provides vehicle assets, an MDVR device with components, geofences, alerts, and telemetry points used by the E2E assertions.
+
 The E2E test suite covers 5 key user flows:
 1. **Login** — authentication, redirect, logout
-2. **Device Detail** — device list, search, detail view
-3. **Real-time Map** — map rendering, WebSocket, simulated vehicles
-4. **Geofence & Alerts** — geofence CRUD, alert acknowledgement
+2. **Device Detail** — target device fields, identities, components, bound asset, location API
+3. **Real-time Map** — map rendering, WebSocket, asset-aware telemetry points
+4. **Geofence & Alerts** — target geofence fields, alert status, alert acknowledgement
 5. **User Roles & Permissions** — admin access, API authorization
 
 ## Writing Tests
@@ -196,8 +206,10 @@ Coverage is enforced in CI via Vitest thresholds in `vitest.config.ts`.
 
 ## Test Data
 
-- **Login credentials:** `admin` / `admin123` (seeded by `migrations/000004_seed_data.up.sql`)
-- **E2E test data:** Created by test scripts, uses the demo simulator profile for vehicle positions
+- **Login credentials:** `admin` / `admin123` (seeded by migrations)
+- **E2E target model data:** `migrations/000017_demo_seed_v2.up.sql`
+- **Demo examples:** vehicle assets, `demo-mdvr`, device components, `telemetry_observations`, active geofences, alerts, and unknown device samples
+- **Live updates:** demo simulator profile can add fresh telemetry while E2E runs
 - **Unit test mocks:** Defined per-test in `vi.mock()` calls
 
 ## Troubleshooting

@@ -262,6 +262,17 @@ describe('response interceptor — 401 refresh flow', () => {
     expect(window.location.href).toBe('')
   })
 
+  it('rejects login 401 without global redirect so the login page can show its error', async () => {
+    const original: MockRequestConfig = { url: '/auth/login', headers: {} }
+    const error = { config: original, response: { status: 401 } }
+
+    await expect(responseError(error)).rejects.toBe(error)
+
+    expect(mocks.axiosPost).not.toHaveBeenCalled()
+    expect(mocks.apiInstance).not.toHaveBeenCalled()
+    expect(window.location.href).toBe('')
+  })
+
   it('rejects without redirect for non-401 errors', async () => {
     const error = { config: { headers: {} } as MockRequestConfig, response: { status: 500 } }
 

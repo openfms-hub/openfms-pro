@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { apiGet, apiPost } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/login')
@@ -18,7 +19,6 @@ test.describe('Geofence and Alert Flow', () => {
     await expect(page.locator('.modal')).toBeVisible()
 
     await page.fill('.modal input', 'E2E Test Geofence')
-    await page.fill('.modal textarea', 'Created by E2E test')
 
     await page.click('.modal-actions button.btn-primary')
 
@@ -31,6 +31,10 @@ test.describe('Geofence and Alert Flow', () => {
 
     const headers = page.locator('thead th')
     await expect(headers.nth(0)).toContainText(/Name|名称/)
+    await expect(headers.nth(1)).toContainText(/Type|类型/)
+    await expect(headers.nth(2)).toContainText(/Status|状态/)
+
+    await expect(page.locator('tbody')).toContainText(/polygon/)
   })
 
   test('alerts page loads and shows table', async ({ page }) => {
@@ -39,11 +43,13 @@ test.describe('Geofence and Alert Flow', () => {
 
     const headers = page.locator('thead th')
     await expect(headers.nth(0)).toContainText(/Type|类型/)
-    await expect(headers.nth(1)).toContainText(/Severity|严重/)
+    await expect(headers.nth(1)).toContainText(/Status|状态/)
+    await expect(headers.nth(2)).toContainText(/Severity|严重/)
+    await expect(page.locator('tbody')).toContainText(/active|acknowledged/)
   })
 
   test('can acknowledge an alert', async ({ page }) => {
-    const alertsResponse = await page.request.get('/api/alerts')
+    const alertsResponse = await apiGet(page, '/api/alerts')
     const alertsBody = await alertsResponse.json()
 
     if (alertsBody.data && alertsBody.data.length > 0) {
@@ -64,14 +70,9 @@ test.describe('Geofence and Alert Flow', () => {
   })
 
   test('can create geofence via API', async ({ page }) => {
-    const response = await page.request.post('/api/geofences', {
-      data: {
-        name: 'API Test Geofence',
-        geometry: JSON.stringify({
-          type: 'Polygon',
-          coordinates: [[[116.4, 39.9], [116.41, 39.9], [116.41, 39.91], [116.4, 39.91], [116.4, 39.9]]],
-        }),
-      },
+    const response = await apiPost(page, '/api/geofences', {
+      name: 'API Test Geofence',
+      geometry: 'POLYGON((116.4 39.9,116.41 39.9,116.41 39.91,116.4 39.91,116.4 39.9))',
     })
 
     if (response.ok()) {

@@ -30,6 +30,9 @@ api.interceptors.response.use(
   (res) => res,
   async (error) => {
     const original = error.config
+    if (original?.url === '/auth/login') {
+      return Promise.reject(error)
+    }
     if (error.response?.status === 401 && !original._retry) {
       original._retry = true
       const refresh = localStorage.getItem('refresh_token')

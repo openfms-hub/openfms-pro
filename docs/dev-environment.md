@@ -25,7 +25,7 @@ cp .env.example .env
 ### 2. Run the full stack with Docker Compose
 
 ```bash
-docker compose -f deploy/docker-compose.yml up --build -d
+docker compose -f deploy/docker-compose.yml --profile demo up --build -d
 ```
 
 This starts:
@@ -34,19 +34,26 @@ This starts:
 - Protocol Gateway (ports 7611, 1078, 8201)
 - Backend API (port 8080)
 - Web Frontend (port 80)
+- Demo simulators for JT/T 808 and Teltonika FMB telemetry
 
-To also start vehicle simulators (generates demo data on the map):
+To run without simulators:
 ```bash
-docker compose -f deploy/docker-compose.yml --profile demo up -d simulator simulator-teltonika
+docker compose -f deploy/docker-compose.yml up --build -d
 ```
 
 Verify:
 ```bash
 curl http://localhost:8080/health
 # → {"status":"ok"}
+
+docker compose -f deploy/docker-compose.yml exec -T timescale \
+  psql -U openfms -d openfms -c "SELECT COUNT(*) FROM telemetry_observations;"
+# count should be greater than 0 after demo seed v2
 ```
 
 Open http://localhost in your browser. Login: `admin` / `admin123`.
+
+Demo seed v2 drives the target data model pages: vehicle assets, fleets as organizations, an MDVR device with components, telemetry observations, geofences, alerts, media/event samples, and unknown device governance samples.
 
 ### 3. Run services individually (for development)
 

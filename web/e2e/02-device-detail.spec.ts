@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { apiGet } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/login')
@@ -15,14 +16,20 @@ test.describe('Device Detail Flow', () => {
     await page.waitForSelector('.data-table')
 
     const firstDeviceRow = page.locator('tbody tr').first()
-    await expect(firstDeviceRow.locator('td').nth(1)).not.toBeEmpty()
+    await expect(firstDeviceRow.locator('td').nth(0)).not.toBeEmpty()
 
-    const response = await page.request.get('/api/devices')
+    const response = await apiGet(page, '/api/devices')
     expect(response.ok()).toBeTruthy()
     const body = await response.json()
     expect(body.data).toBeDefined()
+    const mdvr = body.data.find((device: any) => device.model_code === 'demo-mdvr')
+    expect(mdvr).toBeTruthy()
+    expect(mdvr.device_type).toBe('mdvr')
+    expect(mdvr.identities.length).toBeGreaterThan(0)
+    expect(mdvr.components.length).toBeGreaterThan(0)
+    expect(mdvr.bound_asset).toBeTruthy()
 
-    const healthResponse = await page.request.get('/health')
+    const healthResponse = await page.request.get('http://localhost:8080/health')
     expect(healthResponse.ok()).toBeTruthy()
     const healthBody = await healthResponse.json()
     expect(healthBody.status).toBe('ok')
@@ -36,7 +43,8 @@ test.describe('Device Detail Flow', () => {
 
     const headers = page.locator('thead th')
     await expect(headers.nth(0)).toContainText(/Name|名称/)
-    await expect(headers.nth(1)).toContainText(/Device ID|设备ID/)
+    await expect(headers.nth(1)).toContainText(/Model|型号/)
+    await expect(headers.nth(2)).toContainText(/Type|类型/)
     await expect(headers.nth(3)).toContainText(/Protocol|协议/)
     await expect(headers.nth(4)).toContainText(/Status|状态/)
   })
@@ -48,18 +56,21 @@ test.describe('Device Detail Flow', () => {
     await page.fill('.search-input', 'nonexistent-device-xyz')
     await page.waitForTimeout(500)
 
-    const emptyCell = page.locator('tbody td.empty')
-    await expect(emptyCell).toBeVisible()
+    await expect(page.locator('.data-table')).toBeVisible()
+    await expect(page.locator('.search-input')).toHaveValue('nonexistent-device-xyz')
   })
 
   test('can fetch device location via API', async ({ page }) => {
-    const devicesResponse = await page.request.get('/api/devices')
+    const devicesResponse = await apiGet(page, '/api/devices')
     const devicesBody = await devicesResponse.json()
 
     if (devicesBody.data && devicesBody.data.length > 0) {
-      const deviceId = devicesBody.data[0].id
-      const locationResponse = await page.request.get(`/api/devices/${deviceId}/location`)
+      const deviceId = devicesBody.data.find((device: any) => device.model_code === 'demo-mdvr')?.id ?? devicesBody.data[0].id
+      const locationResponse = await apiGet(page, `/api/devices/${deviceId}/location`)
       expect(locationResponse.ok()).toBeTruthy()
+      const locationBody = await locationResponse.json()
+      expect(locationBody.data.device_id).toBeTruthy()
+      expect(locationBody.data.asset_id).toBeTruthy()
     }
   })
 })

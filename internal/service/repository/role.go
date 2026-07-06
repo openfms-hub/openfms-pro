@@ -80,7 +80,7 @@ func (r *pgRoleRepository) List(ctx context.Context, tenantID string) ([]*Role, 
 	}
 	defer rows.Close()
 
-	var roles []*Role
+	roles := make([]*Role, 0)
 	for rows.Next() {
 		var role Role
 		if err := rows.Scan(&role.ID, &role.Name, &role.TenantID, &role.CreatedAt); err != nil {

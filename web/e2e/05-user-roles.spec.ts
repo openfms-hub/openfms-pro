@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { apiGet } from './helpers'
 
 test.describe('User Permissions and Roles Flow', () => {
   test('admin user can access all pages', async ({ page }) => {
@@ -25,7 +26,7 @@ test.describe('User Permissions and Roles Flow', () => {
     await page.click('button[type="submit"]')
     await page.waitForURL('/')
 
-    const response = await page.request.get('/api/users')
+    const response = await apiGet(page, '/api/users')
     expect(response.ok()).toBeTruthy()
 
     const body = await response.json()
@@ -40,7 +41,7 @@ test.describe('User Permissions and Roles Flow', () => {
     await page.click('button[type="submit"]')
     await page.waitForURL('/')
 
-    const response = await page.request.get('/api/roles')
+    const response = await apiGet(page, '/api/roles')
     expect(response.ok()).toBeTruthy()
 
     const body = await response.json()
