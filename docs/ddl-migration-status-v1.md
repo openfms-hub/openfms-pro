@@ -50,7 +50,7 @@ DDL Phase A 覆盖 `000008` 到 `000017`：
 
 最近一次 DDL 验证：2026-07-05。
 
-最近一次 runtime 验证：2026-07-06。
+最近一次 runtime 验证：2026-07-07。
 
 验证环境：
 
@@ -96,9 +96,9 @@ DDL Phase A 覆盖 `000008` 到 `000017`：
 
 ## 4. 进入代码改造前的边界
 
-> 状态更新：截至 2026-07-06，gateway/API/web 已按
+> 状态更新：截至 2026-07-07，gateway/API/web 已按
 > [OpenFMS Code Migration Plan v1](./code-migration-plan-v1.md) 切换到目标模型，并通过
-> Docker demo runtime 与 E2E 验证。以下边界从“进入代码改造前要求”转为后续维护约束。
+> Docker demo runtime 与 E2E 验证；`000019` 已删除旧 MVP 表。以下边界从“进入代码改造前要求”转为后续维护约束。
 
 代码改造应以目标表为唯一写入模型：
 
@@ -114,9 +114,9 @@ DDL Phase A 覆盖 `000008` 到 `000017`：
 
 ## 5. 后续建议
 
-代码切换计划已经执行到 Task 11。下一阶段建议：
+代码切换计划已经完成目标模型 runtime 闭环与 legacy cleanup。下一阶段建议：
 
 1. 将目标模型 runtime 状态沉淀为 PR/合并说明。
-2. 在合并或开 PR 前再次运行完整验证矩阵。
+2. 在合并或开 PR 前如有新增代码变更，再次运行完整验证矩阵。
 3. 后续新增功能必须以 `assets`、`organizations`、`devices`、`device_identities`、
    `asset_device_bindings`、`telemetry_observations`、`events`、`alerts` 为核心，不再扩展旧 MVP 表。

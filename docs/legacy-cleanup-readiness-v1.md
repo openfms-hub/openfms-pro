@@ -1,8 +1,8 @@
 # OpenFMS Legacy Cleanup Readiness v1
 
-**日期:** 2026-07-06  
+**日期:** 2026-07-07
 **分支:** `codex-code-migration-v1`  
-**状态:** 合并前审计文档；账号/角色 runtime 已目标化；`000019` cleanup migration 已实现。
+**状态:** 合并前审计文档；账号/角色 runtime 已目标化；`000019` cleanup migration 已实现并通过完整验证矩阵。
 
 ---
 
@@ -208,4 +208,15 @@ cleanup 说明：
 - 创建 Draft PR。
 - 在 PR 描述中引用 `target-model-runtime-closure-v1.md` 和本文件。
 
-建议下一步优先运行完整验证矩阵，再决定是否进入 Draft PR 或本地合并流程。
+状态：待用户确认集成方式。
+
+2026-07-07 已完成 `000019` 后完整验证矩阵：
+
+- Docker demo stack 已启动，backend/gateway/timescale/redis healthy，frontend 与 simulators running。
+- `telemetry_observations` demo count 为 `4`。
+- Go tests pass。
+- Web unit tests：`14 files / 132 tests` pass。
+- Web build pass，保留 Vite large chunk warning。
+- Playwright E2E：`24 passed`。
+
+建议下一步在本地合并到 `main` 与推送 Draft PR 之间二选一。按当前协作约定，本分支暂不推送远程。

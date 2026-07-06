@@ -1,6 +1,6 @@
 # OpenFMS Target Model Runtime Closure v1
 
-**日期:** 2026-07-06  
+**日期:** 2026-07-07
 **分支:** `codex-code-migration-v1`  
 **状态:** 本地分支已完成目标数据模型 runtime 闭环验证，尚未推送远程，尚未合并主分支。
 
@@ -38,6 +38,7 @@ OpenFMS 已从单租户 MVP/demo 的旧表模型推进到目标数据模型驱�
 | `e3f9c4d` | 旧 MVP 表 cleanup readiness 审计 |
 | `24a424c` | 账号/角色 runtime 切到 `accounts/account_roles/roles.tenant_uuid` |
 | `b7a235a` | API contract 对齐 P0 runtime envelope 与 compatibility endpoints |
+| `9e4f82c` | 删除旧 MVP 表、`legacy_*` 表和 `roles.tenant_id` |
 
 ---
 
@@ -57,7 +58,7 @@ OpenFMS 已从单租户 MVP/demo 的旧表模型推进到目标数据模型驱�
 
 ## 4. 已验证命令
 
-Task 11 本地验证记录：
+2026-07-07 `000019` 后完整验证矩阵：
 
 ```bash
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
@@ -66,6 +67,8 @@ docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /works
 cd web && npm run test:unit
 cd web && npm run build
 cd web && npm run test:e2e
+git status --short
+docker compose -f deploy/docker-compose.yml ps
 ```
 
 结果：
@@ -75,6 +78,8 @@ cd web && npm run test:e2e
 - Web unit tests：`14 files / 132 tests` pass
 - Web build：pass，存在 Vite large chunk warning
 - Playwright E2E：`24 passed`
+- Git worktree：clean
+- Docker demo stack：backend/gateway/timescale/redis healthy，frontend 与 simulators running
 
 ---
 
@@ -93,7 +98,7 @@ cd web && npm run test:e2e
 1. 已产出 [legacy-cleanup-readiness-v1.md](./legacy-cleanup-readiness-v1.md)，作为 `000019` 前置审计清单。
 2. 已补齐账号/角色域目标模型：`accounts/account_roles/roles.tenant_uuid`。
 3. 已校准 API contract v1 的当前实现态与目标态差异。
-4. 已实现旧 MVP 表删除 migration，并通过空库重建验证。
+4. 已实现旧 MVP 表删除 migration，并通过空库重建与 runtime 验证。
 5. 决定集成方式：本地合并到 `main`，或推送分支并开 Draft PR。
-6. 集成前重新运行完整验证矩阵。
+6. 集成前如有新增代码变更，再重新运行完整验证矩阵。
 7. 合并后再设计下一阶段能力：组织权限范围、资产状态页面、设备治理页面、轨迹查询、告警规则配置。
