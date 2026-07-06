@@ -755,7 +755,7 @@ git commit -m "feat: write telemetry observations and snapshots"
 - Test: `internal/service/alert/engine_test.go`
 - Test: `internal/api/handler/alert_test.go`
 
-- [ ] **Step 1: 写目标告警状态机测试**
+- [x] **Step 1: 写目标告警状态机测试**
 
 测试目标：
 
@@ -778,7 +778,7 @@ go test ./internal/service/repository ./internal/service/alert -run 'TestAlert|T
 
 Expected: FAIL。
 
-- [ ] **Step 2: 实现 `EventRepository`**
+- [x] **Step 2: 实现 `EventRepository`**
 
 最低方法：
 
@@ -787,7 +787,7 @@ Create(ctx context.Context, event *Event) error
 List(ctx context.Context, tenantID uuid.UUID, filter EventFilter) ([]*Event, error)
 ```
 
-- [ ] **Step 3: 重写 `AlertRepository` 到目标表**
+- [x] **Step 3: 重写 `AlertRepository` 到目标表**
 
 `List` 过滤：
 
@@ -802,7 +802,7 @@ List(ctx context.Context, tenantID uuid.UUID, filter EventFilter) ([]*Event, err
 - `status = 'acknowledged'`
 - 写 `alert_events(event_type='acknowledged')`
 
-- [ ] **Step 4: alert engine 写 target**
+- [x] **Step 4: alert engine 写 target**
 
 telemetry alarms 映射：
 
@@ -817,11 +817,11 @@ telemetry alarms 映射：
 - upsert/insert `alerts`
 - insert `alert_events(triggered|repeated)`
 
-- [ ] **Step 5: handler 响应切换**
+- [x] **Step 5: handler 响应切换**
 
 `acknowledged` 布尔兼容字段可由 `status == 'acknowledged'` 派生。
 
-- [ ] **Step 6: 跑测试**
+- [x] **Step 6: 跑测试**
 
 Run:
 

@@ -102,8 +102,7 @@ func main() {
 
 	wsHandler := ws.NewWSHandler(hub, jwtSvc)
 
-	alertRepo := newAlertRepoAdapter(repos.Alerts)
-	alertEngine := alert.NewEngine(alertRepo, rdb, slog.Default())
+	alertEngine := alert.NewEngineWithEvents(repos.Alerts, repos.Events, rdb, slog.Default())
 	alertEngine.AddRule(alert.NewOverspeedRule(120))
 	workers.Add(1)
 	go func() {

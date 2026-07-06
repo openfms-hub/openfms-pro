@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
+	"github.com/openfms-hub/open-fms/internal/service/repository"
 	goredis "github.com/redis/go-redis/v9"
 )
 
@@ -27,5 +30,80 @@ func TestEngineRunReturnsSubscribeError(t *testing.T) {
 	err := engine.Run(context.Background())
 	if !errors.Is(err, want) {
 		t.Fatalf("expected subscribe error %v, got %v", want, err)
+	}
+}
+
+type mockTargetAlertRepository struct {
+	created []*repository.Alert
+}
+
+func (m *mockTargetAlertRepository) Create(_ context.Context, alert *repository.Alert) error {
+	copied := *alert
+	m.created = append(m.created, &copied)
+	return nil
+}
+
+func (m *mockTargetAlertRepository) GetByID(context.Context, uuid.UUID) (*repository.Alert, error) {
+	return nil, nil
+}
+
+func (m *mockTargetAlertRepository) List(context.Context, string, *string, *bool) ([]*repository.Alert, error) {
+	return nil, nil
+}
+
+func (m *mockTargetAlertRepository) Acknowledge(context.Context, uuid.UUID, uuid.UUID) error {
+	return nil
+}
+
+type mockTargetEventRepository struct {
+	created []*repository.Event
+}
+
+func (m *mockTargetEventRepository) Create(_ context.Context, event *repository.Event) error {
+	copied := *event
+	m.created = append(m.created, &copied)
+	return nil
+}
+
+func (m *mockTargetEventRepository) List(context.Context, uuid.UUID, repository.EventFilter) ([]*repository.Event, error) {
+	return nil, nil
+}
+
+func TestEnginePersistsTargetEventAndAlert(t *testing.T) {
+	alerts := &mockTargetAlertRepository{}
+	events := &mockTargetEventRepository{}
+	engine := NewEngineWithEvents(alerts, events, nil, nil)
+	engine.AddRule(NewOverspeedRule(120))
+
+	ts := time.Date(2026, 7, 6, 10, 0, 0, 0, time.UTC)
+	deviceID := uuid.New()
+	payload := []byte(`{
+		"device_id":"` + deviceID.String() + `",
+		"timestamp":"` + ts.Format(time.RFC3339) + `",
+		"speed":130,
+		"latitude":31.23,
+		"longitude":121.47
+	}`)
+
+	engine.handleTelemetry(context.Background(), "telemetry:"+deviceID.String(), payload)
+
+	if len(events.created) != 1 {
+		t.Fatalf("expected 1 event, got %d", len(events.created))
+	}
+	if events.created[0].EventType != repository.EventTypeOverspeed || events.created[0].Severity != repository.SeverityWarning {
+		t.Fatalf("unexpected event: %#v", events.created[0])
+	}
+	if events.created[0].DeviceID == nil || *events.created[0].DeviceID != deviceID {
+		t.Fatalf("expected event device id %s, got %#v", deviceID, events.created[0].DeviceID)
+	}
+
+	if len(alerts.created) != 1 {
+		t.Fatalf("expected 1 alert, got %d", len(alerts.created))
+	}
+	if alerts.created[0].Type != repository.EventTypeOverspeed || alerts.created[0].Status != "active" {
+		t.Fatalf("unexpected alert: %#v", alerts.created[0])
+	}
+	if alerts.created[0].EventID == nil || *alerts.created[0].EventID != events.created[0].ID {
+		t.Fatalf("expected alert event id %s, got %#v", events.created[0].ID, alerts.created[0].EventID)
 	}
 }

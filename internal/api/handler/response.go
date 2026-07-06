@@ -216,9 +216,13 @@ func newVehicleResponses(vehicles []*repository.Vehicle) []vehicleResponse {
 
 type alertResponse struct {
 	ID             string     `json:"id"`
+	AssetID        *string    `json:"asset_id,omitempty"`
+	EventID        *string    `json:"event_id,omitempty"`
 	DeviceID       string     `json:"device_id"`
 	Type           string     `json:"type"`
 	Severity       string     `json:"severity"`
+	Status         string     `json:"status"`
+	Title          string     `json:"title"`
 	Detail         string     `json:"detail"`
 	Ts             time.Time  `json:"ts"`
 	Acknowledged   bool       `json:"acknowledged"`
@@ -234,14 +238,28 @@ func newAlertResponse(a *repository.Alert) alertResponse {
 		s := a.AcknowledgedBy.String()
 		acknowledgedBy = &s
 	}
+	var assetID *string
+	if a.AssetID != nil {
+		s := a.AssetID.String()
+		assetID = &s
+	}
+	var eventID *string
+	if a.EventID != nil {
+		s := a.EventID.String()
+		eventID = &s
+	}
 	return alertResponse{
 		ID:             a.ID.String(),
+		AssetID:        assetID,
+		EventID:        eventID,
 		DeviceID:       a.DeviceID,
 		Type:           a.Type,
 		Severity:       a.Severity,
+		Status:         a.Status,
+		Title:          a.Title,
 		Detail:         a.Detail,
 		Ts:             a.Ts,
-		Acknowledged:   a.Acknowledged,
+		Acknowledged:   a.Acknowledged || a.Status == "acknowledged",
 		AcknowledgedBy: acknowledgedBy,
 		AcknowledgedAt: a.AcknowledgedAt,
 		TenantID:       a.TenantID,

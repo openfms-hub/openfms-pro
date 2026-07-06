@@ -68,7 +68,11 @@ func (h *AlertHandler) Acknowledge(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to acknowledge alert")
 		return
 	}
-	alert.Acknowledged = true
+	alert, err = h.repos.Alerts.GetByID(r.Context(), id)
+	if err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to reload alert")
+		return
+	}
 	middleware.JSON(w, http.StatusOK, newAlertResponse(alert))
 }
 

@@ -11,6 +11,7 @@ type Repositories struct {
 	Vehicles  VehicleRepository
 	Fleets    FleetRepository
 	Telemetry TelemetryRepository
+	Events    EventRepository
 	Alerts    AlertRepository
 	Geofences GeofenceRepository
 	Users     UserRepository
@@ -27,6 +28,7 @@ func NewRepositories(db *sql.DB) *Repositories {
 		Vehicles:  NewVehicleRepository(db),
 		Fleets:    NewFleetRepository(db),
 		Telemetry: NewTelemetryRepository(db),
+		Events:    NewEventRepository(db),
 		Alerts:    NewAlertRepository(db),
 		Geofences: NewGeofenceRepository(db),
 		Users:     NewUserRepository(db),

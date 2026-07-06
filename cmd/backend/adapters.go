@@ -2,10 +2,8 @@ package main
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
-	"github.com/openfms-hub/open-fms/internal/service/alert"
 	"github.com/openfms-hub/open-fms/internal/service/auth"
 	"github.com/openfms-hub/open-fms/internal/service/repository"
 )
@@ -76,24 +74,4 @@ func (c *dbPermChecker) GetPermissions(ctx context.Context, userID string) ([]st
 		return nil, err
 	}
 	return perms, nil
-}
-
-type alertRepoAdapter struct {
-	repo repository.AlertRepository
-}
-
-func newAlertRepoAdapter(repo repository.AlertRepository) *alertRepoAdapter {
-	return &alertRepoAdapter{repo: repo}
-}
-
-func (a *alertRepoAdapter) Create(ctx context.Context, al *alert.Alert) error {
-	return a.repo.Create(ctx, &repository.Alert{
-		DeviceID:  al.DeviceID,
-		Type:      al.Type,
-		Severity:  al.Severity,
-		Detail:    al.Detail,
-		Ts:        al.Timestamp,
-		TenantID:  al.TenantID,
-		CreatedAt: time.Now().UTC(),
-	})
 }
