@@ -24,7 +24,7 @@ export default function Alerts() {
 
   const load = () => {
     setLoading(true)
-    getAlerts({ acknowledged: filter === 'unacknowledged' ? false : undefined }).then(res => {
+    getAlerts({ status: filter || undefined }).then(res => {
       setAlerts(Array.isArray(res) ? res : [])
     }).catch(() => {}).finally(() => setLoading(false))
   }
@@ -50,8 +50,9 @@ export default function Alerts() {
         <table className="data-table">
           <thead><tr>
             <th>{t('alert.type')}</th>
+            <th>{t('alert.status')}</th>
             <th>{t('alert.severity')}</th>
-            <th>{t('alert.detail')}</th>
+            <th>{t('alert.title_text')}</th>
             <th>{t('alert.time')}</th>
             <th>{t('common.action')}</th>
           </tr></thead>
@@ -59,13 +60,14 @@ export default function Alerts() {
             {alerts.length === 0 ? (
               <tr><td colSpan={5} className="empty">{t('alert.no_data')}</td></tr>
             ) : alerts.map(a => (
-              <tr key={a.id} className={a.acknowledged ? 'row-dim' : ''}>
+              <tr key={a.id} className={a.status === 'acknowledged' || a.acknowledged ? 'row-dim' : ''}>
                 <td>{t(TYPE_LABELS[a.type] || a.type)}</td>
+                <td><span className={`badge badge-${a.status || 'alert'}`}>{a.status || '-'}</span></td>
                 <td><span className={`badge ${SEVERITY_CLASS[a.severity]}`}>{t(`alert.severities.${a.severity}`)}</span></td>
-                <td>{a.detail}</td>
-                <td>{new Date(a.created_at).toLocaleString()}</td>
+                <td>{a.title || a.detail}</td>
+                <td>{new Date(a.ts || a.created_at).toLocaleString()}</td>
                 <td>
-                  {!a.acknowledged && (
+                  {a.status !== 'acknowledged' && !a.acknowledged && (
                     <button className="btn-primary" onClick={() => handleAck(a.id)}>{t('alert.acknowledge')}</button>
                   )}
                 </td>

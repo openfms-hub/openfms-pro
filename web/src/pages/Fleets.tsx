@@ -50,8 +50,10 @@ export default function Fleets() {
             <h3>{editing?.id ? t('fleet.edit') : t('fleet.create')}</h3>
             <input placeholder={t('fleet.name')} value={editing?.name || ''}
               onChange={e => setEditing(prev => ({ ...prev, name: e.target.value }))} />
-            <textarea placeholder={t('fleet.description')} value={editing?.description || ''}
-              onChange={e => setEditing(prev => ({ ...prev, description: e.target.value }))} />
+            <input placeholder={t('fleet.code')} value={editing?.code || ''}
+              onChange={e => setEditing(prev => ({ ...prev, code: e.target.value }))} />
+            <input placeholder={t('fleet.path')} value={editing?.path || ''}
+              onChange={e => setEditing(prev => ({ ...prev, path: e.target.value }))} />
             <div className="modal-actions">
               <button onClick={() => setShowForm(false)}>{t('common.cancel')}</button>
               <button className="btn-primary" onClick={handleSave}>{t('common.save')}</button>
@@ -64,8 +66,9 @@ export default function Fleets() {
         <table className="data-table">
           <thead><tr>
             <th>{t('fleet.name')}</th>
-            <th>{t('fleet.description')}</th>
-            <th>{t('fleet.vehicle_count')}</th>
+            <th>{t('fleet.code')}</th>
+            <th>{t('fleet.path')}</th>
+            <th>{t('fleet.status')}</th>
             <th>{t('common')}</th>
           </tr></thead>
           <tbody>
@@ -74,8 +77,9 @@ export default function Fleets() {
             ) : fleets.map(f => (
               <tr key={f.id}>
                 <td>{f.name}</td>
-                <td>{f.description}</td>
-                <td>-</td>
+                <td>{f.code || '-'}</td>
+                <td>{f.path || '-'}</td>
+                <td><span className={`badge badge-${f.status || 'offline'}`}>{f.status || '-'}</span></td>
                 <td>
                   <button className="btn-secondary" onClick={() => { setEditing(f); setShowForm(true) }}>{t('fleet.edit')}</button>
                   <button className="btn-danger" onClick={() => handleDelete(f.id)}>{t('fleet.delete')}</button>

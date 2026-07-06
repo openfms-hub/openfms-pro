@@ -18,7 +18,16 @@ import Devices from '../../pages/Devices'
 import { getDevices } from '../../api/client'
 
 const deviceRows = [
-  { id: '1', name: 'Test Device', device_id: 'DEV001', phone: '123456789', protocol: 'JT/T808', status: 'online', vehicle_id: null },
+  {
+    id: '1',
+    name: 'MDVR-001',
+    device_id: 'DEV001',
+    model_code: 'demo-mdvr',
+    device_type: 'mdvr',
+    protocol_hint: 'jtt808',
+    status: 'active',
+    bound_asset: { id: 'a1', asset_type: 'vehicle', code: 'VH-001', name: '沪A12345' },
+  },
 ]
 
 describe('Devices', () => {
@@ -47,13 +56,19 @@ describe('Devices', () => {
   it('renders device table headers', async () => {
     renderWithProviders(<Devices />)
     expect(await screen.findByText('device.name')).toBeInTheDocument()
-    expect(screen.getByText('device.device_id')).toBeInTheDocument()
+    expect(screen.getByText('device.model')).toBeInTheDocument()
+    expect(screen.getByText('device.type')).toBeInTheDocument()
+    expect(screen.getByText('device.protocol')).toBeInTheDocument()
     expect(screen.getByText('device.status')).toBeInTheDocument()
   })
 
   it('renders device rows after loading', async () => {
     renderWithProviders(<Devices />)
-    expect(await screen.findByText('DEV001')).toBeInTheDocument()
+    expect(await screen.findByText('MDVR-001')).toBeInTheDocument()
+    expect(screen.getByText('demo-mdvr')).toBeInTheDocument()
+    expect(screen.getByText('mdvr')).toBeInTheDocument()
+    expect(screen.getByText('jtt808')).toBeInTheDocument()
+    expect(screen.getByText('沪A12345')).toBeInTheDocument()
   })
 
   it('renders pagination controls', async () => {

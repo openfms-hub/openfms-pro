@@ -47,8 +47,6 @@ export default function Geofences() {
             <h3>{editing?.id ? t('geofence.edit') : t('geofence.create')}</h3>
             <input placeholder={t('geofence.name')} value={editing?.name || ''}
               onChange={e => setEditing(p => ({ ...p, name: e.target.value }))} />
-            <textarea placeholder={t('geofence.description')} value={editing?.description || ''}
-              onChange={e => setEditing(p => ({ ...p, description: e.target.value }))} />
             <div className="modal-actions">
               <button onClick={() => setShowForm(false)}>{t('common.cancel')}</button>
               <button className="btn-primary" onClick={handleSave}>{t('common.save')}</button>
@@ -61,16 +59,20 @@ export default function Geofences() {
         <table className="data-table">
           <thead><tr>
             <th>{t('geofence.name')}</th>
-            <th>{t('geofence.description')}</th>
+            <th>{t('geofence.type')}</th>
+            <th>{t('geofence.status')}</th>
+            <th>{t('geofence.scope')}</th>
             <th>{t('common')}</th>
           </tr></thead>
           <tbody>
             {geofences.length === 0 ? (
-              <tr><td colSpan={3} className="empty">{t('geofence.no_data')}</td></tr>
+              <tr><td colSpan={5} className="empty">{t('geofence.no_data')}</td></tr>
             ) : geofences.map(g => (
               <tr key={g.id}>
                 <td>{g.name}</td>
-                <td>{g.description}</td>
+                <td>{g.type || '-'}</td>
+                <td><span className={`badge badge-${g.status || 'offline'}`}>{g.status || '-'}</span></td>
+                <td>{g.scopes?.map(scope => scope.scope_type).join(', ') || '-'}</td>
                 <td>
                   <button className="btn-danger" onClick={() => handleDelete(g.id)}>{t('geofence.delete')}</button>
                 </td>

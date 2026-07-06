@@ -49,14 +49,12 @@ export default function Vehicles() {
         <div className="modal-overlay" onClick={() => setShowForm(false)}>
           <div className="modal" onClick={e => e.stopPropagation()}>
             <h3>{editing?.id ? t('vehicle.edit') : t('vehicle.create')}</h3>
-            <input placeholder={t('vehicle.plate')} value={editing?.plate || ''}
-              onChange={e => setEditing(p => ({ ...p, plate: e.target.value }))} />
+            <input placeholder={t('vehicle.plate')} value={editing?.plate_no || editing?.plate || ''}
+              onChange={e => setEditing(p => ({ ...p, plate_no: e.target.value, plate: e.target.value }))} />
+            <input placeholder={t('vehicle.name')} value={editing?.name || ''}
+              onChange={e => setEditing(p => ({ ...p, name: e.target.value }))} />
             <input placeholder={t('vehicle.model')} value={editing?.model || ''}
               onChange={e => setEditing(p => ({ ...p, model: e.target.value }))} />
-            <input placeholder={t('vehicle.brand')} value={editing?.brand || ''}
-              onChange={e => setEditing(p => ({ ...p, brand: e.target.value }))} />
-            <input placeholder={t('vehicle.color')} value={editing?.color || ''}
-              onChange={e => setEditing(p => ({ ...p, color: e.target.value }))} />
             <select value={editing?.fleet_id || ''}
               onChange={e => setEditing(p => ({ ...p, fleet_id: e.target.value || null }))}>
               <option value="">{t('fleet')} — {t('common.select')}</option>
@@ -74,22 +72,24 @@ export default function Vehicles() {
         <table className="data-table">
           <thead><tr>
             <th>{t('vehicle.plate')}</th>
-            <th>{t('vehicle.brand')}</th>
+            <th>{t('vehicle.name')}</th>
             <th>{t('vehicle.model')}</th>
-            <th>{t('vehicle.color')}</th>
             <th>{t('vehicle.fleet')}</th>
+            <th>{t('vehicle.status')}</th>
+            <th>{t('vehicle.lifecycle')}</th>
             <th>{t('common.action')}</th>
           </tr></thead>
           <tbody>
             {vehicles.length === 0 ? (
-              <tr><td colSpan={6} className="empty">{t('vehicle.no_data')}</td></tr>
+              <tr><td colSpan={7} className="empty">{t('vehicle.no_data')}</td></tr>
             ) : vehicles.map(v => (
               <tr key={v.id}>
-                <td><strong>{v.plate}</strong></td>
-                <td>{v.brand}</td>
+                <td><strong>{v.plate_no || v.plate || '-'}</strong></td>
+                <td>{v.name || '-'}</td>
                 <td>{v.model}</td>
-                <td>{v.color}</td>
                 <td>{fleets.find(f => f.id === v.fleet_id)?.name || '-'}</td>
+                <td><span className={`badge badge-${v.status || 'offline'}`}>{v.status || '-'}</span></td>
+                <td>{v.lifecycle_status || '-'}</td>
                 <td>
                   <button className="btn-secondary" onClick={() => { setEditing(v); setShowForm(true) }}>{t('vehicle.edit')}</button>
                   <button className="btn-danger" onClick={() => handleDelete(v.id)}>{t('vehicle.delete')}</button>

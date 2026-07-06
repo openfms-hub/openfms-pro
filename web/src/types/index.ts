@@ -112,9 +112,17 @@ export interface Geofence {
   coord_system?: string
   display_geometry?: any
   display_coord_system?: string
+  scopes?: GeofenceScope[]
   tenant_id?: string
   created_at?: string
   updated_at?: string
+}
+
+export interface GeofenceScope {
+  id: string
+  scope_type: string
+  scope_id: string
+  include_descendants: boolean
 }
 
 export interface GeoPosition {

@@ -32,12 +32,13 @@ export default function MapPage() {
     if (!mapReady || !map || positions.length === 0) return
 
     positions.forEach(pos => {
-      const existing = markersRef.current.get(pos.device_id)
+      const markerKey = pos.asset_id ?? pos.device_id
+      const existing = markersRef.current.get(markerKey)
       const color = STATUS_COLORS[pos.status] || STATUS_COLORS.online
       if (existing) {
         existing.setLngLat([pos.longitude, pos.latitude])
         existing.getElement().style.backgroundColor = color
-        existing.getElement().title = `${pos.device_id} - ${pos.speed.toFixed(1)} km/h`
+        existing.getElement().title = `${markerKey} - ${pos.speed.toFixed(1)} km/h`
       } else {
         const el = document.createElement('div')
         el.className = 'vehicle-marker'
@@ -48,20 +49,20 @@ export default function MapPage() {
         el.style.border = '3px solid white'
         el.style.boxShadow = '0 2px 6px rgba(0,0,0,0.3)'
         el.style.cursor = 'pointer'
-        el.title = `${pos.device_id} - ${pos.speed.toFixed(1)} km/h`
+        el.title = `${markerKey} - ${pos.speed.toFixed(1)} km/h`
 
         el.addEventListener('click', () => {
           popupRef.current?.remove()
           popupRef.current = new maplibregl.Popup({ offset: 25 })
             .setLngLat([pos.longitude, pos.latitude])
-            .setHTML(`<strong>${pos.device_id}</strong><br/>Speed: ${pos.speed.toFixed(1)} km/h<br/>Status: ${pos.status}`)
+            .setHTML(`<strong>${markerKey}</strong><br/>Speed: ${pos.speed.toFixed(1)} km/h<br/>Status: ${pos.status}`)
             .addTo(map)
         })
 
         const marker = new maplibregl.Marker({ element: el })
           .setLngLat([pos.longitude, pos.latitude])
           .addTo(map)
-        markersRef.current.set(pos.device_id, marker)
+        markersRef.current.set(markerKey, marker)
       }
     })
 
@@ -91,6 +92,7 @@ export default function MapPage() {
               const status: DevicePosition['status'] = device.status === 'offline' ? 'offline' : 'online'
               return {
                 device_id: loc.device_id,
+                asset_id: loc.asset_id,
                 latitude: loc.latitude,
                 longitude: loc.longitude,
                 speed: loc.speed,

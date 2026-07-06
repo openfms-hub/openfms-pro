@@ -18,7 +18,7 @@ import Alerts from '../../pages/Alerts'
 import { getAlerts } from '../../api/client'
 
 const alertRows = [
-  { id: '1', type: 'overspeed', severity: 'warning', detail: 'Speed 150km/h', acknowledged: false, created_at: '2026-01-01T00:00:00Z' },
+  { id: '1', type: 'overspeed', severity: 'warning', status: 'active', title: 'Overspeed', detail: 'Speed 150km/h', acknowledged: false, ts: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z' },
 ]
 
 describe('Alerts', () => {
@@ -47,13 +47,15 @@ describe('Alerts', () => {
   it('renders alert table headers', async () => {
     renderWithProviders(<Alerts />)
     expect(await screen.findByText('alert.type')).toBeInTheDocument()
+    expect(screen.getByText('alert.status')).toBeInTheDocument()
     expect(screen.getByText('alert.severity')).toBeInTheDocument()
-    expect(screen.getByText('alert.detail')).toBeInTheDocument()
+    expect(screen.getByText('alert.title_text')).toBeInTheDocument()
   })
 
   it('renders alert rows with details', async () => {
     renderWithProviders(<Alerts />)
-    expect(await screen.findByText('Speed 150km/h')).toBeInTheDocument()
+    expect(await screen.findByText('Overspeed')).toBeInTheDocument()
+    expect(screen.getByText('active')).toBeInTheDocument()
   })
 
   it('renders acknowledge button for unacknowledged alerts', async () => {

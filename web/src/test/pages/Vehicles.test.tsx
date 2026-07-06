@@ -21,10 +21,10 @@ import Vehicles from '../../pages/Vehicles'
 import { getFleets, getVehicles } from '../../api/client'
 
 const vehicleRows = [
-  { id: '1', plate: 'ABC-123', brand: 'Toyota', model: 'Camry', color: 'White', fleet_id: 'f1' },
+  { id: '1', code: 'VH-001', name: '沪A12345', plate_no: '沪A12345', model: 'Camry', fleet_id: 'f1', status: 'active', lifecycle_status: 'in_service' },
 ]
 const fleetRows = [
-  { id: 'f1', name: 'Fleet A', description: 'Test fleet' },
+  { id: 'f1', code: 'east', name: 'Fleet A', path: 'east', type: 'fleet' as const, status: 'active' },
 ]
 
 describe('Vehicles', () => {
@@ -54,18 +54,21 @@ describe('Vehicles', () => {
   it('renders vehicle table headers', async () => {
     renderWithProviders(<Vehicles />)
     expect(await screen.findByText('vehicle.plate')).toBeInTheDocument()
-    expect(screen.getByText('vehicle.brand')).toBeInTheDocument()
+    expect(screen.getByText('vehicle.name')).toBeInTheDocument()
     expect(screen.getByText('vehicle.model')).toBeInTheDocument()
+    expect(screen.getByText('vehicle.status')).toBeInTheDocument()
   })
 
   it('renders vehicle rows after loading', async () => {
     renderWithProviders(<Vehicles />)
-    expect(await screen.findByText('ABC-123')).toBeInTheDocument()
+    expect(await screen.findAllByText('沪A12345')).toHaveLength(2)
+    expect(screen.getByText('Camry')).toBeInTheDocument()
+    expect(screen.getByText('active')).toBeInTheDocument()
   })
 
   it('renders fleet name in vehicle row', async () => {
     renderWithProviders(<Vehicles />)
-    await screen.findByText('ABC-123')
+    await screen.findAllByText('沪A12345')
     expect(screen.getByText('Fleet A')).toBeInTheDocument()
   })
 })

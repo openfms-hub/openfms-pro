@@ -72,11 +72,13 @@ export function useRealtimePositions(onPositions?: (positions: DevicePosition[])
     if (msg.type === 'location') {
       const raw = msg.data
       const deviceID = raw.device_id ?? raw.DeviceID ?? msg.data?.deviceID
+      const assetID = raw.asset_id ?? raw.AssetID ?? raw.assetID
       const latitude = raw.latitude ?? raw.Latitude ?? raw.lat ?? raw.Lat
       const longitude = raw.longitude ?? raw.Longitude ?? raw.lng ?? raw.Lng
       if (!deviceID || latitude == null || longitude == null) return
       const pos: DevicePosition = {
         device_id: deviceID,
+        asset_id: assetID,
         latitude,
         longitude,
         speed: raw.speed ?? raw.Speed ?? 0,
@@ -84,7 +86,7 @@ export function useRealtimePositions(onPositions?: (positions: DevicePosition[])
         ts: raw.ts ?? raw.Ts ?? raw.Timestamp ?? new Date().toISOString(),
         status: raw.status ?? 'online',
       }
-      positionsRef.current.set(pos.device_id, pos)
+      positionsRef.current.set(pos.asset_id ?? pos.device_id, pos)
       onPositions?.(Array.from(positionsRef.current.values()))
     }
   }, [onPositions])

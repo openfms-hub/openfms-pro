@@ -1058,7 +1058,7 @@ git commit -m "feat: align web client types with target model"
 - Modify: `web/src/pages/Geofences.tsx`
 - Modify: `web/src/test/pages/*.test.tsx`
 
-- [ ] **Step 1: 更新页面测试期望**
+- [x] **Step 1: 更新页面测试期望**
 
 Run:
 
@@ -1069,7 +1069,7 @@ npm run test:unit -- src/test/pages
 
 Expected: FAIL。
 
-- [ ] **Step 2: 更新页面字段**
+- [x] **Step 2: 更新页面字段**
 
 页面映射：
 
@@ -1080,7 +1080,7 @@ Expected: FAIL。
 - `Alerts`：`status/severity/type/title/triggered_at`
 - `Geofences`：`type/status/scope`
 
-- [ ] **Step 3: 跑页面测试和 build**
+- [x] **Step 3: 跑页面测试和 build**
 
 Run:
 
@@ -1092,7 +1092,7 @@ npm run build
 
 Expected: PASS。
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add web/src/pages web/src/test/pages

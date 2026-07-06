@@ -36,11 +36,11 @@ export default function Devices() {
           <thead>
             <tr>
               <th>{t('device.name')}</th>
-              <th>{t('device.device_id')}</th>
-              <th>{t('device.phone')}</th>
+              <th>{t('device.model')}</th>
+              <th>{t('device.type')}</th>
               <th>{t('device.protocol')}</th>
               <th>{t('device.status')}</th>
-              <th>{t('device.vehicle')}</th>
+              <th>{t('device.asset')}</th>
               <th>{t('common.action')}</th>
             </tr>
           </thead>
@@ -50,11 +50,11 @@ export default function Devices() {
             ) : devices.map(d => (
               <tr key={d.id}>
                 <td>{d.name}</td>
-                <td><code>{d.device_id}</code></td>
-                <td>{d.phone}</td>
-                <td>{d.protocol}</td>
+                <td>{d.model_code || '-'}</td>
+                <td>{d.device_type || '-'}</td>
+                <td>{d.protocol_hint || d.protocol || '-'}</td>
                 <td><span className={`badge badge-${d.status}`}>{d.status}</span></td>
-                <td>{d.vehicle_id || '-'}</td>
+                <td>{d.bound_asset?.name || d.bound_asset?.code || '-'}</td>
                 <td><button className="btn-danger" onClick={() => handleDelete(d.id)}>{t('device.delete')}</button></td>
               </tr>
             ))}

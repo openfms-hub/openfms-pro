@@ -20,7 +20,13 @@ import Geofences from '../../pages/Geofences'
 import { getGeofences } from '../../api/client'
 
 const geofenceRows = [
-  { id: '1', name: 'Test Zone', description: 'A test geofence' },
+  {
+    id: '1',
+    name: 'Test Zone',
+    type: 'polygon',
+    status: 'active',
+    scopes: [{ id: 's1', scope_type: 'organization', scope_id: 'org1', include_descendants: true }],
+  },
 ]
 
 describe('Geofences', () => {
@@ -49,7 +55,9 @@ describe('Geofences', () => {
   it('renders geofence table headers', async () => {
     renderWithProviders(<Geofences />)
     expect(await screen.findByText('geofence.name')).toBeInTheDocument()
-    expect(screen.getByText('geofence.description')).toBeInTheDocument()
+    expect(screen.getByText('geofence.type')).toBeInTheDocument()
+    expect(screen.getByText('geofence.status')).toBeInTheDocument()
+    expect(screen.getByText('geofence.scope')).toBeInTheDocument()
   })
 
   it('renders geofence rows after loading', async () => {
@@ -57,9 +65,11 @@ describe('Geofences', () => {
     expect(await screen.findByText('Test Zone')).toBeInTheDocument()
   })
 
-  it('renders geofence description', async () => {
+  it('renders geofence type status and scope', async () => {
     renderWithProviders(<Geofences />)
     await screen.findByText('Test Zone')
-    expect(screen.getByText('A test geofence')).toBeInTheDocument()
+    expect(screen.getByText('polygon')).toBeInTheDocument()
+    expect(screen.getByText('active')).toBeInTheDocument()
+    expect(screen.getByText('organization')).toBeInTheDocument()
   })
 })

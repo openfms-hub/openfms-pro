@@ -20,7 +20,7 @@ import Fleets from '../../pages/Fleets'
 import { getFleets } from '../../api/client'
 
 const fleetRows = [
-  { id: '1', name: 'Fleet A', description: 'Test fleet' },
+  { id: '1', name: 'Fleet A', code: 'east', path: 'east/shanghai', type: 'fleet' as const, status: 'active' },
 ]
 
 describe('Fleets', () => {
@@ -49,7 +49,9 @@ describe('Fleets', () => {
   it('renders fleet table headers', async () => {
     renderWithProviders(<Fleets />)
     expect(await screen.findByText('fleet.name')).toBeInTheDocument()
-    expect(screen.getByText('fleet.description')).toBeInTheDocument()
+    expect(screen.getByText('fleet.code')).toBeInTheDocument()
+    expect(screen.getByText('fleet.path')).toBeInTheDocument()
+    expect(screen.getByText('fleet.status')).toBeInTheDocument()
   })
 
   it('renders fleet rows after loading', async () => {
@@ -57,9 +59,11 @@ describe('Fleets', () => {
     expect(await screen.findByText('Fleet A')).toBeInTheDocument()
   })
 
-  it('renders fleet description', async () => {
+  it('renders fleet code path and status', async () => {
     renderWithProviders(<Fleets />)
     await screen.findByText('Fleet A')
-    expect(screen.getByText('Test fleet')).toBeInTheDocument()
+    expect(screen.getByText('east')).toBeInTheDocument()
+    expect(screen.getByText('east/shanghai')).toBeInTheDocument()
+    expect(screen.getByText('active')).toBeInTheDocument()
   })
 })
