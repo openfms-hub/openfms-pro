@@ -80,7 +80,7 @@ cd web && npm run test:e2e
 |---|---|---|
 | 旧表尚未删除 | legacy 表仍存在，后续开发可能误用 | 执行 `000019` 前先做 `rg` 级别旧表引用审计 |
 | API contract 与当前 envelope 不完全一致 | `api-contract-v1.md` 是目标契约；当前 middleware envelope 仍为 `{ data, request_id }` | 下一阶段决定是否调整 envelope，或把 contract 标注为目标态 |
-| roles 仍有历史字段 | 旧 `roles.tenant_id` 与目标 `tenant_uuid/account_roles` 并存 | RBAC 深化时统一角色查询与权限范围模型 |
+| roles 仍有历史字段 | runtime 已使用 `roles.tenant_uuid/account_roles`，但旧 `roles.tenant_id` 字段仍存在 | cleanup migration 设计时移除或保留到角色表重构 |
 | RLS 暂未启用 | P0 依赖 repository 显式 tenant filter | 多租户正式化前补跨租户测试与 RLS/策略评审 |
 | 中国地图纠偏未实现 | 数据结构已有 `display_position/display_coord_system`，但 P0 未做纠偏计算 | 接入地图 provider 时补坐标转换服务 |
 
@@ -89,10 +89,11 @@ cd web && npm run test:e2e
 ## 6. 推荐下一步
 
 1. 已产出 [legacy-cleanup-readiness-v1.md](./legacy-cleanup-readiness-v1.md)，作为 `000019` 前置审计清单。
-2. 优先补齐账号/角色域目标模型：`accounts/account_roles/roles.tenant_uuid`。
+2. 已补齐账号/角色域目标模型：`accounts/account_roles/roles.tenant_uuid`。
 3. 校准 API contract v1 的当前实现态与目标态差异。
-4. 决定集成方式：本地合并到 `main`，或推送分支并开 Draft PR。
-5. 集成前重新运行完整验证矩阵。
-6. 合并后再设计下一阶段能力：组织权限范围、资产状态页面、设备治理页面、轨迹查询、告警规则配置。
+4. 设计旧 MVP 表删除 migration，并在空库重建验证后再执行。
+5. 决定集成方式：本地合并到 `main`，或推送分支并开 Draft PR。
+6. 集成前重新运行完整验证矩阵。
+7. 合并后再设计下一阶段能力：组织权限范围、资产状态页面、设备治理页面、轨迹查询、告警规则配置。
 
 当前不建议立即删除旧 MVP 表；更稳妥的节奏是先把目标模型代码稳定在主分支，再单独做 cleanup 任务。

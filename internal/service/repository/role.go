@@ -11,10 +11,12 @@ import (
 )
 
 type Role struct {
-	ID        uuid.UUID
-	Name      string
-	TenantID  string
-	CreatedAt time.Time
+	ID         uuid.UUID
+	Name       string
+	TenantID   string
+	TenantUUID uuid.UUID
+	Code       string
+	CreatedAt  time.Time
 }
 
 type Permission struct {
@@ -44,26 +46,35 @@ func (r *pgRoleRepository) Create(ctx context.Context, role *Role) error {
 	if role.ID == uuid.Nil {
 		role.ID = uuid.New()
 	}
-	if role.TenantID == "" {
-		role.TenantID = "default"
+	tenantID, err := r.resolveRoleTenantID(ctx, role.TenantID)
+	if err != nil {
+		return err
+	}
+	if role.Code == "" {
+		role.Code = role.Name
 	}
 	role.CreatedAt = time.Now().UTC()
 
-	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO roles (id, name, tenant_id, created_at)
-		VALUES ($1, $2, $3, $4)`,
-		role.ID, role.Name, role.TenantID, role.CreatedAt,
+	_, err = r.db.ExecContext(ctx, `
+		INSERT INTO roles (id, name, code, tenant_uuid, tenant_id, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $4::text, $5, $5)`,
+		role.ID, role.Name, role.Code, tenantID, role.CreatedAt,
 	)
 	if err != nil {
 		return fmt.Errorf("insert role: %w", err)
 	}
+	role.TenantUUID = tenantID
+	role.TenantID = tenantID.String()
 	return nil
 }
 
 func (r *pgRoleRepository) GetByID(ctx context.Context, id uuid.UUID) (*Role, error) {
-	row := r.db.QueryRowContext(ctx, `SELECT id, name, tenant_id, created_at FROM roles WHERE id = $1`, id)
+	row := r.db.QueryRowContext(ctx, `
+		SELECT id, name, COALESCE(tenant_uuid::text, tenant_id), tenant_uuid, COALESCE(code, name), created_at
+		FROM roles
+		WHERE id = $1`, id)
 	var role Role
-	err := row.Scan(&role.ID, &role.Name, &role.TenantID, &role.CreatedAt)
+	err := row.Scan(&role.ID, &role.Name, &role.TenantID, &role.TenantUUID, &role.Code, &role.CreatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
@@ -74,7 +85,15 @@ func (r *pgRoleRepository) GetByID(ctx context.Context, id uuid.UUID) (*Role, er
 }
 
 func (r *pgRoleRepository) List(ctx context.Context, tenantID string) ([]*Role, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id, name, tenant_id, created_at FROM roles WHERE tenant_id = $1 ORDER BY created_at DESC`, tenantID)
+	resolvedTenantID, err := r.resolveRoleTenantID(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, name, COALESCE(tenant_uuid::text, tenant_id), tenant_uuid, COALESCE(code, name), created_at
+		FROM roles
+		WHERE tenant_uuid = $1
+		ORDER BY created_at DESC`, resolvedTenantID)
 	if err != nil {
 		return nil, fmt.Errorf("list roles: %w", err)
 	}
@@ -83,7 +102,7 @@ func (r *pgRoleRepository) List(ctx context.Context, tenantID string) ([]*Role, 
 	roles := make([]*Role, 0)
 	for rows.Next() {
 		var role Role
-		if err := rows.Scan(&role.ID, &role.Name, &role.TenantID, &role.CreatedAt); err != nil {
+		if err := rows.Scan(&role.ID, &role.Name, &role.TenantID, &role.TenantUUID, &role.Code, &role.CreatedAt); err != nil {
 			return nil, err
 		}
 		roles = append(roles, &role)
@@ -112,10 +131,12 @@ func (r *pgRoleRepository) AssignPermissions(ctx context.Context, roleID uuid.UU
 
 func (r *pgRoleRepository) GetUserPermissions(ctx context.Context, userID uuid.UUID) ([]string, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT DISTINCT p.name FROM permissions p
+		SELECT DISTINCT COALESCE(p.code, p.name) FROM permissions p
 		JOIN role_permissions rp ON rp.permission_id = p.id
-		JOIN user_roles ur ON ur.role_id = rp.role_id
-		WHERE ur.user_id = $1`, userID)
+		JOIN account_roles ar ON ar.role_id = rp.role_id
+		JOIN accounts account ON account.id = ar.account_id AND account.tenant_id = ar.tenant_id
+		WHERE ar.account_id = $1
+		  AND account.status = 'active'`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("get user permissions: %w", err)
 	}
@@ -130,4 +151,18 @@ func (r *pgRoleRepository) GetUserPermissions(ctx context.Context, userID uuid.U
 		perms = append(perms, name)
 	}
 	return perms, rows.Err()
+}
+
+func (r *pgRoleRepository) resolveRoleTenantID(ctx context.Context, tenantID string) (uuid.UUID, error) {
+	if tenantID == "" {
+		tenantID = "default"
+	}
+	if parsed, err := uuid.Parse(tenantID); err == nil {
+		return parsed, nil
+	}
+	tenant, err := NewTenantRepository(r.db).GetBySlug(ctx, tenantID)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("resolve role tenant: %w", err)
+	}
+	return tenant.ID, nil
 }

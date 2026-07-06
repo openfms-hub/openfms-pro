@@ -43,21 +43,24 @@ func (r *pgUserRepository) Create(ctx context.Context, u *User) error {
 	if u.ID == uuid.Nil {
 		u.ID = uuid.New()
 	}
-	if u.TenantID == "" {
-		u.TenantID = "default"
+	tenantID, err := r.resolveUserTenantID(ctx, u.TenantID)
+	if err != nil {
+		return err
 	}
 	now := time.Now().UTC()
 	u.CreatedAt = now
 	u.UpdatedAt = now
 
-	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO users (id, username, password_hash, email, display_name, tenant_id, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		u.ID, u.Username, u.PasswordHash, u.Email, u.DisplayName, u.TenantID, u.CreatedAt, u.UpdatedAt,
+	_, err = r.db.ExecContext(ctx, `
+		INSERT INTO accounts (id, tenant_id, username, password_hash, email, display_name, status, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8)`,
+		u.ID, tenantID, u.Username, u.PasswordHash, u.Email, u.DisplayName, u.CreatedAt, u.UpdatedAt,
 	)
 	if err != nil {
-		return fmt.Errorf("insert user: %w", err)
+		return fmt.Errorf("insert account: %w", err)
 	}
+	u.TenantUUID = tenantID
+	u.TenantID = tenantID.String()
 	return nil
 }
 
@@ -138,22 +141,36 @@ func (r *pgUserRepository) List(ctx context.Context, tenantID string) ([]*User, 
 }
 
 func (r *pgUserRepository) Update(ctx context.Context, u *User) error {
+	tenantID, err := r.resolveUserTenantID(ctx, u.TenantID)
+	if err != nil {
+		return err
+	}
 	u.UpdatedAt = time.Now().UTC()
 	res, err := r.db.ExecContext(ctx, `
-		UPDATE users SET username = $1, password_hash = $2, email = $3, display_name = $4, tenant_id = $5, updated_at = $6
-		WHERE id = $7`,
-		u.Username, u.PasswordHash, u.Email, u.DisplayName, u.TenantID, u.UpdatedAt, u.ID,
+		UPDATE accounts
+		SET username = $1,
+		    password_hash = $2,
+		    email = $3,
+		    display_name = $4,
+		    updated_at = $5
+		WHERE id = $6 AND tenant_id = $7`,
+		u.Username, u.PasswordHash, u.Email, u.DisplayName, u.UpdatedAt, u.ID, tenantID,
 	)
 	if err != nil {
-		return fmt.Errorf("update user: %w", err)
+		return fmt.Errorf("update account: %w", err)
 	}
 	return checkRowsAffected(res)
 }
 
 func (r *pgUserRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	res, err := r.db.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, id)
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE accounts
+		SET status = 'disabled', updated_at = $1
+		WHERE id = $2`,
+		time.Now().UTC(), id,
+	)
 	if err != nil {
-		return fmt.Errorf("delete user: %w", err)
+		return fmt.Errorf("disable account: %w", err)
 	}
 	return checkRowsAffected(res)
 }
@@ -175,4 +192,18 @@ func scanUserRow(scanner interface {
 		return nil, err
 	}
 	return &u, nil
+}
+
+func (r *pgUserRepository) resolveUserTenantID(ctx context.Context, tenantID string) (uuid.UUID, error) {
+	if tenantID == "" {
+		tenantID = "default"
+	}
+	if parsed, err := uuid.Parse(tenantID); err == nil {
+		return parsed, nil
+	}
+	tenant, err := NewTenantRepository(r.db).GetBySlug(ctx, tenantID)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("resolve account tenant: %w", err)
+	}
+	return tenant.ID, nil
 }

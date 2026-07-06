@@ -65,7 +65,7 @@ func (h *UserHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user, err := h.repos.Users.GetByID(r.Context(), id)
-	if err != nil || user.TenantID != claims.TenantID {
+	if err != nil || !userBelongsToTenant(user, claims.TenantID) {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "User not found")
 		return
 	}
@@ -96,7 +96,7 @@ func (h *UserHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user, err := h.repos.Users.GetByID(r.Context(), id)
-	if err != nil || user.TenantID != claims.TenantID {
+	if err != nil || !userBelongsToTenant(user, claims.TenantID) {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "User not found")
 		return
 	}
@@ -143,7 +143,7 @@ func (h *UserHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user, err := h.repos.Users.GetByID(r.Context(), id)
-	if err != nil || user.TenantID != claims.TenantID {
+	if err != nil || !userBelongsToTenant(user, claims.TenantID) {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "User not found")
 		return
 	}
@@ -153,6 +153,16 @@ func (h *UserHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func userBelongsToTenant(user *repository.User, claimTenantID string) bool {
+	if user == nil {
+		return false
+	}
+	if user.TenantUUID != uuid.Nil && user.TenantUUID.String() == claimTenantID {
+		return true
+	}
+	return user.TenantID == claimTenantID
 }
 
 type RoleHandler struct {
