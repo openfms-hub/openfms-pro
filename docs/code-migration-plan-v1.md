@@ -26,6 +26,24 @@ Vitest, Playwright.
 - `docs/ddl-migration-status-v1.md` 已记录 DDL Phase A 状态。
 - `000018_mvp_backfill_optional` 已跳过，旧数据回填已吸收到 `000008` 到 `000014`。
 
+### 1.1.1 当前执行状态
+
+截至 2026-07-06，本计划已经在本地分支 `codex-code-migration-v1` 执行到 Task 11，并通过
+Docker runtime、Go 测试、Web 单测、Web build 和 Playwright E2E 验证。
+
+| 范围 | 本地提交 | 状态 |
+|---|---|---|
+| Task 1-2 | `e2a221b` | 已完成，认证租户上下文与 fleet/organization wrapper 已切换 |
+| Task 3-5 | `f2c75c5` | 已完成，资产、设备、telemetry 目标模型写入与查询已切换 |
+| Task 6 | `01f299f` | 已完成，events/alerts 目标模型已切换 |
+| Task 7 | `30e3bc1` | 已完成，geofence 目标模型已切换 |
+| Task 8 | `f2aafb8` | 已完成，unknown device governance API 已加入 |
+| Task 9 | `fae09b0` | 已完成，Web client types/API helper 已对齐目标模型 |
+| Task 10 | `7017ce2` | 已完成，Web 页面已对齐目标模型 |
+| Task 11 | `24aacd1` | 已完成，runtime E2E 验证通过 |
+
+计划中的部分 commit 命令示例与实际提交拆分不完全一一对应；本节以本地 git 提交为准。
+
 ### 1.2 不做的事
 
 - 不执行 `000019_drop_legacy_mvp_tables`。
@@ -293,7 +311,7 @@ go test ./internal/service/auth ./internal/service/repository -count=1
 
 Expected: PASS。
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add internal/service/repository/tenant.go internal/service/repository/repositories.go internal/service/auth/service.go internal/service/auth/jwt.go internal/service/repository/tenant_test.go internal/service/auth/auth_test.go
@@ -393,7 +411,7 @@ go test ./internal/service/repository ./internal/api/handler -run 'TestOrganizat
 
 Expected: PASS。
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add internal/service/repository/organization.go internal/service/repository/fleet.go internal/service/repository/repositories.go internal/api/handler/vehicle.go internal/api/handler/response.go internal/service/repository/organization_test.go internal/api/handler/fleet_test.go
@@ -493,7 +511,7 @@ go test ./internal/service/repository ./internal/api/handler -run 'TestAsset|Tes
 
 Expected: PASS。
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add internal/service/repository/asset.go internal/service/repository/vehicle.go internal/service/repository/repositories.go internal/api/handler/vehicle.go internal/api/handler/response.go internal/service/repository/asset_test.go internal/api/handler/vehicle_test.go
@@ -628,7 +646,7 @@ go test ./internal/service/repository ./internal/api/handler -run 'TestDevice|Te
 
 Expected: PASS。
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add internal/service/repository/device.go internal/service/repository/binding.go internal/service/repository/repositories.go internal/api/handler/device.go internal/api/handler/response.go internal/service/repository/device_test.go internal/service/repository/binding_test.go internal/api/handler/device_test.go
@@ -734,7 +752,7 @@ go test ./internal/service/repository ./internal/service/telemetry ./internal/ap
 
 Expected: PASS。
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add internal/core/protocol/types.go internal/service/repository/telemetry.go internal/service/telemetry/ingest.go internal/infra/redis/client.go internal/api/handler/device.go internal/api/handler/response.go internal/service/repository/telemetry_test.go internal/service/telemetry/ingest_test.go internal/api/handler/device_telemetry_test.go
@@ -831,7 +849,7 @@ go test ./internal/service/repository ./internal/service/alert ./internal/api/ha
 
 Expected: PASS。
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add internal/service/repository/event.go internal/service/repository/alert.go internal/service/alert/engine.go internal/api/handler/alert_geofence.go internal/api/handler/response.go internal/service/repository/event_test.go internal/service/repository/alert_test.go internal/service/alert/engine_test.go internal/api/handler/alert_test.go

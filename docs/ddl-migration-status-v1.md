@@ -49,7 +49,9 @@ DDL Phase A 覆盖 `000008` 到 `000017`：
 
 ## 3. 验证记录
 
-最近一次验证：2026-07-05。
+最近一次 DDL 验证：2026-07-05。
+
+最近一次 runtime 验证：2026-07-06。
 
 验证环境：
 
@@ -93,6 +95,10 @@ DDL Phase A 覆盖 `000008` 到 `000017`：
 
 ## 4. 进入代码改造前的边界
 
+> 状态更新：截至 2026-07-06，gateway/API/web 已按
+> [OpenFMS Code Migration Plan v1](./code-migration-plan-v1.md) 切换到目标模型，并通过
+> Docker demo runtime 与 E2E 验证。以下边界从“进入代码改造前要求”转为后续维护约束。
+
 代码改造应以目标表为唯一写入模型：
 
 - gateway ingest 通过 `device_identities` 解析正式设备；解析失败写入未知设备治理表。
@@ -107,11 +113,10 @@ DDL Phase A 覆盖 `000008` 到 `000017`：
 
 ## 5. 后续建议
 
-下一阶段建议按 [OpenFMS Code Migration Plan v1](./code-migration-plan-v1.md) 执行：
+代码切换计划已经执行到 Task 11。下一阶段建议：
 
-1. gateway/API/web 从旧表切到目标 schema 的分步计划。
-2. repository/service 层目标查询接口。
-3. gateway identity resolver、unknown device writer、telemetry writer。
-4. API handlers 按 `docs/api-contract-v1.md` 切换。
-5. web 页面和测试数据切到 demo seed v2。
-6. smoke/e2e 后再评估 `000019_drop_legacy_mvp_tables`。
+1. 保持 `000019_drop_legacy_mvp_tables` deferred，先做旧表引用审计和生产数据迁移策略。
+2. 将目标模型 runtime 状态沉淀为 PR/合并说明。
+3. 在合并或开 PR 前再次运行完整验证矩阵。
+4. 后续新增功能必须以 `assets`、`organizations`、`devices`、`device_identities`、
+   `asset_device_bindings`、`telemetry_observations`、`events`、`alerts` 为核心，不再扩展旧 MVP 表。
