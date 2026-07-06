@@ -8,32 +8,76 @@ import (
 )
 
 type deviceResponse struct {
-	ID        string    `json:"id"`
-	IMEI      string    `json:"imei"`
-	DeviceID  string    `json:"device_id"`
-	Phone     string    `json:"phone"`
-	Protocol  string    `json:"protocol"`
-	Name      string    `json:"name"`
-	Status    string    `json:"status"`
-	VehicleID *string   `json:"vehicle_id"`
-	TenantID  string    `json:"tenant_id"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID              string                    `json:"id"`
+	IMEI            string                    `json:"imei"`
+	DeviceID        string                    `json:"device_id"`
+	Phone           string                    `json:"phone"`
+	Protocol        string                    `json:"protocol"`
+	ProtocolHint    string                    `json:"protocol_hint"`
+	ModelCode       string                    `json:"model_code"`
+	DeviceType      string                    `json:"device_type"`
+	SerialNo        string                    `json:"serial_no"`
+	Name            string                    `json:"name"`
+	Status          string                    `json:"status"`
+	LifecycleStatus string                    `json:"lifecycle_status"`
+	VehicleID       *string                   `json:"vehicle_id"`
+	TenantID        string                    `json:"tenant_id"`
+	Identities      []deviceIdentityResponse  `json:"identities"`
+	Components      []deviceComponentResponse `json:"components"`
+	BoundAsset      *boundAssetResponse       `json:"bound_asset"`
+	CreatedAt       time.Time                 `json:"created_at"`
+	UpdatedAt       time.Time                 `json:"updated_at"`
+}
+
+type deviceIdentityResponse struct {
+	ID              string `json:"id"`
+	Protocol        string `json:"protocol"`
+	IdentityType    string `json:"identity_type"`
+	RawValue        string `json:"raw_value"`
+	NormalizedValue string `json:"normalized_value"`
+	Status          string `json:"status"`
+}
+
+type deviceComponentResponse struct {
+	ID            string `json:"id"`
+	ComponentType string `json:"component_type"`
+	ChannelNo     string `json:"channel_no"`
+	Name          string `json:"name"`
+	SemanticType  string `json:"semantic_type"`
+	BusType       string `json:"bus_type"`
+	Direction     string `json:"direction"`
+	Unit          string `json:"unit"`
+	Status        string `json:"status"`
+}
+
+type boundAssetResponse struct {
+	ID        string `json:"id"`
+	AssetType string `json:"asset_type"`
+	Code      string `json:"code"`
+	Name      string `json:"name"`
 }
 
 func newDeviceResponse(d *repository.Device) deviceResponse {
 	return deviceResponse{
-		ID:        d.ID.String(),
-		IMEI:      d.IMEI,
-		DeviceID:  d.IMEI,
-		Phone:     d.Phone,
-		Protocol:  d.Protocol,
-		Name:      d.Name,
-		Status:    d.Status,
-		VehicleID: nil,
-		TenantID:  d.TenantID,
-		CreatedAt: d.CreatedAt,
-		UpdatedAt: d.UpdatedAt,
+		ID:              d.ID.String(),
+		IMEI:            d.IMEI,
+		DeviceID:        firstNonEmpty(d.IMEI, d.SerialNo, d.ID.String()),
+		Phone:           d.Phone,
+		Protocol:        firstNonEmpty(d.Protocol, d.ProtocolHint),
+		ProtocolHint:    d.ProtocolHint,
+		ModelCode:       d.ModelCode,
+		DeviceType:      d.DeviceType,
+		SerialNo:        d.SerialNo,
+		Name:            d.Name,
+		Status:          d.Status,
+		LifecycleStatus: d.LifecycleStatus,
+		VehicleID:       nil,
+		TenantID:        d.TenantID,
+		Identities:      newDeviceIdentityResponses(d.Identities),
+		Components:      newDeviceComponentResponses(d.Components),
+		BoundAsset:      newBoundAssetResponse(d.BoundAsset),
+		CreatedAt:       d.CreatedAt,
+		UpdatedAt:       d.UpdatedAt,
 	}
 }
 
@@ -43,6 +87,51 @@ func newDeviceResponses(devices []*repository.Device) []deviceResponse {
 		out = append(out, newDeviceResponse(d))
 	}
 	return out
+}
+
+func newDeviceIdentityResponses(identities []*repository.DeviceIdentity) []deviceIdentityResponse {
+	out := make([]deviceIdentityResponse, 0, len(identities))
+	for _, identity := range identities {
+		out = append(out, deviceIdentityResponse{
+			ID:              identity.ID.String(),
+			Protocol:        identity.Protocol,
+			IdentityType:    identity.IdentityType,
+			RawValue:        identity.RawValue,
+			NormalizedValue: identity.NormalizedValue,
+			Status:          identity.Status,
+		})
+	}
+	return out
+}
+
+func newDeviceComponentResponses(components []*repository.DeviceComponent) []deviceComponentResponse {
+	out := make([]deviceComponentResponse, 0, len(components))
+	for _, component := range components {
+		out = append(out, deviceComponentResponse{
+			ID:            component.ID.String(),
+			ComponentType: component.ComponentType,
+			ChannelNo:     component.ChannelNo,
+			Name:          component.Name,
+			SemanticType:  component.SemanticType,
+			BusType:       component.BusType,
+			Direction:     component.Direction,
+			Unit:          component.Unit,
+			Status:        component.Status,
+		})
+	}
+	return out
+}
+
+func newBoundAssetResponse(asset *repository.BoundAssetSummary) *boundAssetResponse {
+	if asset == nil {
+		return nil
+	}
+	return &boundAssetResponse{
+		ID:        asset.ID.String(),
+		AssetType: asset.AssetType,
+		Code:      asset.Code,
+		Name:      asset.Name,
+	}
 }
 
 type fleetResponse struct {
@@ -200,6 +289,7 @@ func newGeofenceResponses(geofences []*repository.Geofence) []geofenceResponse {
 
 type telemetryResponse struct {
 	DeviceID    string          `json:"device_id"`
+	AssetID     *string         `json:"asset_id,omitempty"`
 	Ts          time.Time       `json:"ts"`
 	Latitude    float64         `json:"latitude"`
 	Longitude   float64         `json:"longitude"`
@@ -217,8 +307,14 @@ type telemetryResponse struct {
 }
 
 func newTelemetryResponse(t *repository.TelemetryRecord) telemetryResponse {
+	var assetID *string
+	if t.AssetID != nil {
+		value := t.AssetID.String()
+		assetID = &value
+	}
 	return telemetryResponse{
 		DeviceID:    t.DeviceID,
+		AssetID:     assetID,
 		Ts:          t.Ts,
 		Latitude:    t.Lat,
 		Longitude:   t.Lng,
@@ -262,4 +358,13 @@ func newTelemetryStatsResponse(s *repository.TelemetryStats) telemetryStatsRespo
 		OnlineSeconds: int64(s.OnlineTime.Seconds()),
 		AlertCount:    s.AlertCount,
 	}
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
 }

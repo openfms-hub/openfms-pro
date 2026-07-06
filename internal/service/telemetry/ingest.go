@@ -21,10 +21,10 @@ type deviceResolver interface {
 }
 
 type IngestService struct {
-	repo     repository.TelemetryRepository
-	devices  deviceResolver
-	rdb      pubSubClient
-	logger   *slog.Logger
+	repo    repository.TelemetryRepository
+	devices deviceResolver
+	rdb     pubSubClient
+	logger  *slog.Logger
 }
 
 func NewIngestService(repo repository.TelemetryRepository, rdb pubSubClient, logger *slog.Logger) *IngestService {
@@ -81,6 +81,12 @@ func (s *IngestService) handleMessage(ctx context.Context, channel string, paylo
 	}
 	if tel.DeviceID == "" {
 		tel.DeviceID = deviceID
+	}
+	if tel.ObservedDeviceID == "" {
+		tel.ObservedDeviceID = deviceID
+	}
+	if tel.Protocol == "" {
+		tel.Protocol = "jtt808"
 	}
 	s.normalizeDeviceID(ctx, &tel)
 

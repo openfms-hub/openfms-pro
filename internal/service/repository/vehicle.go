@@ -30,90 +30,92 @@ type VehicleRepository interface {
 }
 
 type pgVehicleRepository struct {
-	db *sql.DB
+	db     *sql.DB
+	assets AssetRepository
 }
 
 func NewVehicleRepository(db *sql.DB) VehicleRepository {
-	return &pgVehicleRepository{db: db}
+	return &pgVehicleRepository{db: db, assets: NewAssetRepository(db)}
 }
 
 func (r *pgVehicleRepository) Create(ctx context.Context, v *Vehicle) error {
 	if v.ID == uuid.Nil {
 		v.ID = uuid.New()
 	}
-	if v.TenantID == "" {
-		v.TenantID = "default"
-	}
-	now := time.Now().UTC()
-	v.CreatedAt = now
-	v.UpdatedAt = now
-
-	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO vehicles (id, device_id, plate, model, fleet_id, tenant_id, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		v.ID, v.DeviceID, v.Plate, v.Model, v.FleetID, v.TenantID, v.CreatedAt, v.UpdatedAt,
-	)
+	tenantID, err := r.resolveVehicleTenantID(ctx, v.TenantID)
 	if err != nil {
-		return fmt.Errorf("insert vehicle: %w", err)
+		return err
 	}
+
+	asset := &VehicleAsset{
+		ID:       v.ID,
+		TenantID: tenantID,
+		OrgID:    v.FleetID,
+		Name:     v.Plate,
+		PlateNo:  v.Plate,
+		Model:    v.Model,
+	}
+	if err := r.assets.CreateVehicle(ctx, asset); err != nil {
+		return err
+	}
+	if v.DeviceID != nil {
+		if err := r.createPrimaryBinding(ctx, tenantID, v.ID, *v.DeviceID); err != nil {
+			return err
+		}
+	}
+	v.TenantID = tenantID.String()
+	v.CreatedAt = asset.CreatedAt
+	v.UpdatedAt = asset.UpdatedAt
 	return nil
 }
 
 func (r *pgVehicleRepository) GetByID(ctx context.Context, id uuid.UUID) (*Vehicle, error) {
-	v, err := r.scanVehicle(ctx, `SELECT id, device_id, plate, model, fleet_id, tenant_id, created_at, updated_at FROM vehicles WHERE id = $1`, id)
+	tenantID, err := r.resolveVehicleTenantID(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	asset, err := r.assets.GetVehicleByID(ctx, tenantID, id)
 	if err != nil {
 		return nil, fmt.Errorf("get vehicle by id: %w", err)
 	}
-	return v, nil
+	return vehicleFromAsset(asset), nil
 }
 
 func (r *pgVehicleRepository) List(ctx context.Context, tenantID string, fleetID *uuid.UUID) ([]*Vehicle, error) {
-	var rows *sql.Rows
-	var err error
-	if fleetID != nil {
-		rows, err = r.db.QueryContext(ctx, `
-			SELECT id, device_id, plate, model, fleet_id, tenant_id, created_at, updated_at
-			FROM vehicles WHERE tenant_id = $1 AND fleet_id = $2 ORDER BY created_at DESC`, tenantID, fleetID)
-	} else {
-		rows, err = r.db.QueryContext(ctx, `
-			SELECT id, device_id, plate, model, fleet_id, tenant_id, created_at, updated_at
-			FROM vehicles WHERE tenant_id = $1 ORDER BY created_at DESC`, tenantID)
+	resolvedTenantID, err := r.resolveVehicleTenantID(ctx, tenantID)
+	if err != nil {
+		return nil, err
 	}
+	assets, err := r.assets.ListVehicles(ctx, resolvedTenantID, fleetID)
 	if err != nil {
 		return nil, fmt.Errorf("list vehicles: %w", err)
 	}
-	defer rows.Close()
 
-	var vehicles []*Vehicle
-	for rows.Next() {
-		v, err := scanVehicleRow(rows)
-		if err != nil {
-			return nil, err
-		}
-		vehicles = append(vehicles, v)
+	vehicles := make([]*Vehicle, 0, len(assets))
+	for _, asset := range assets {
+		vehicles = append(vehicles, vehicleFromAsset(asset))
 	}
-	return vehicles, rows.Err()
+	return vehicles, nil
 }
 
 func (r *pgVehicleRepository) Update(ctx context.Context, v *Vehicle) error {
-	v.UpdatedAt = time.Now().UTC()
-	res, err := r.db.ExecContext(ctx, `
-		UPDATE vehicles SET device_id = $1, plate = $2, model = $3, fleet_id = $4, tenant_id = $5, updated_at = $6
-		WHERE id = $7`,
-		v.DeviceID, v.Plate, v.Model, v.FleetID, v.TenantID, v.UpdatedAt, v.ID,
-	)
+	tenantID, err := r.resolveVehicleTenantID(ctx, v.TenantID)
 	if err != nil {
-		return fmt.Errorf("update vehicle: %w", err)
+		return err
 	}
-	return checkRowsAffected(res)
+	asset := &VehicleAsset{
+		ID:       v.ID,
+		TenantID: tenantID,
+		OrgID:    v.FleetID,
+		Name:     v.Plate,
+		PlateNo:  v.Plate,
+		Model:    v.Model,
+	}
+	return r.assets.UpdateVehicle(ctx, asset)
 }
 
 func (r *pgVehicleRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	res, err := r.db.ExecContext(ctx, `DELETE FROM vehicles WHERE id = $1`, id)
-	if err != nil {
-		return fmt.Errorf("delete vehicle: %w", err)
-	}
-	return checkRowsAffected(res)
+	return r.assets.ArchiveVehicle(ctx, id)
 }
 
 func (r *pgVehicleRepository) scanVehicle(ctx context.Context, query string, args ...any) (*Vehicle, error) {
@@ -133,4 +135,47 @@ func scanVehicleRow(scanner interface {
 		return nil, err
 	}
 	return &v, nil
+}
+
+func (r *pgVehicleRepository) resolveVehicleTenantID(ctx context.Context, tenantID string) (uuid.UUID, error) {
+	if tenantID == "" {
+		tenantID = "default"
+	}
+	if parsed, err := uuid.Parse(tenantID); err == nil {
+		return parsed, nil
+	}
+	tenant, err := NewTenantRepository(r.db).GetBySlug(ctx, tenantID)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("resolve vehicle tenant: %w", err)
+	}
+	return tenant.ID, nil
+}
+
+func vehicleFromAsset(asset *VehicleAsset) *Vehicle {
+	if asset == nil {
+		return nil
+	}
+	return &Vehicle{
+		ID:        asset.ID,
+		DeviceID:  asset.CurrentDeviceID,
+		Plate:     asset.PlateNo,
+		Model:     asset.Model,
+		FleetID:   asset.OrgID,
+		TenantID:  asset.TenantID.String(),
+		CreatedAt: asset.CreatedAt,
+		UpdatedAt: asset.UpdatedAt,
+	}
+}
+
+func (r *pgVehicleRepository) createPrimaryBinding(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID, deviceID uuid.UUID) error {
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO asset_device_bindings (tenant_id, asset_id, device_id, binding_role, status, effective_from, installed_at)
+		VALUES ($1, $2, $3, 'primary_tracker', 'active', NOW(), NOW())
+		ON CONFLICT DO NOTHING`,
+		tenantID, assetID, deviceID,
+	)
+	if err != nil {
+		return fmt.Errorf("create vehicle device binding: %w", err)
+	}
+	return nil
 }

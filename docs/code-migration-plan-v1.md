@@ -412,7 +412,7 @@ git commit -m "feat: map fleets to organizations"
 - Test: `internal/service/repository/asset_test.go`
 - Test: `internal/api/handler/vehicle_test.go`
 
-- [ ] **Step 1: 写 vehicle asset repository 测试**
+- [x] **Step 1: 写 vehicle asset repository 测试**
 
 测试目标：
 
@@ -432,7 +432,7 @@ go test ./internal/service/repository -run 'TestAsset|TestVehicle' -count=1
 
 Expected: FAIL。
 
-- [ ] **Step 2: 实现 `AssetRepository`**
+- [x] **Step 2: 实现 `AssetRepository`**
 
 最低车辆视图：
 
@@ -465,12 +465,12 @@ LEFT JOIN vehicle_profiles vp ON vp.asset_id = a.id
 LEFT JOIN asset_state_snapshots s ON s.asset_id = a.id
 ```
 
-- [ ] **Step 3: 让旧 `VehicleRepository` 变成 wrapper**
+- [x] **Step 3: 让旧 `VehicleRepository` 变成 wrapper**
 
 旧 handler 可继续传 `repository.Vehicle`，但 SQL 不得访问旧 `vehicles` 表。`device_id` 映射为
 `asset_state_snapshots.current_device_id` 或当前 `asset_device_bindings`。
 
-- [ ] **Step 4: 更新 create/update/delete**
+- [x] **Step 4: 更新 create/update/delete**
 
 创建车辆：
 
@@ -483,7 +483,7 @@ LEFT JOIN asset_state_snapshots s ON s.asset_id = a.id
 - P0 使用软删除：`assets.status = 'archived'`、`assets.lifecycle_status = 'retired'`。
 - 不删除历史 telemetry。
 
-- [ ] **Step 5: 跑测试**
+- [x] **Step 5: 跑测试**
 
 Run:
 
@@ -513,7 +513,7 @@ git commit -m "feat: map vehicles to assets"
 - Test: `internal/service/repository/binding_test.go`
 - Test: `internal/api/handler/device_test.go`
 
-- [ ] **Step 1: 写 identity resolver 测试**
+- [x] **Step 1: 写 identity resolver 测试**
 
 测试目标：
 
@@ -533,7 +533,7 @@ go test ./internal/service/repository -run 'TestDevice|TestBinding' -count=1
 
 Expected: FAIL。
 
-- [ ] **Step 2: 重写 `DeviceRepository` 到目标表**
+- [x] **Step 2: 重写 `DeviceRepository` 到目标表**
 
 新核心类型：
 
@@ -578,7 +578,7 @@ P0 normalization：
 - `phone/msisdn` 去左侧 `0`。
 - `imei/terminal_id/client_id/vendor_device_id` trim 后原样。
 
-- [ ] **Step 3: 实现 `DeviceComponent` 查询**
+- [x] **Step 3: 实现 `DeviceComponent` 查询**
 
 用于 MDVR：
 
@@ -588,7 +588,7 @@ ListComponents(ctx, tenantID, deviceID)
 
 返回 camera/channel/sensor/algorithm。
 
-- [ ] **Step 4: 实现 `AssetDeviceBindingRepository`**
+- [x] **Step 4: 实现 `AssetDeviceBindingRepository`**
 
 最低方法：
 
@@ -599,7 +599,7 @@ Bind(ctx context.Context, binding *AssetDeviceBinding) error
 End(ctx context.Context, tenantID, bindingID uuid.UUID, endedAt time.Time) error
 ```
 
-- [ ] **Step 5: 更新 `/devices` 响应**
+- [x] **Step 5: 更新 `/devices` 响应**
 
 设备列表至少返回：
 
@@ -618,7 +618,7 @@ End(ctx context.Context, tenantID, bindingID uuid.UUID, endedAt time.Time) error
 }
 ```
 
-- [ ] **Step 6: 跑测试**
+- [x] **Step 6: 跑测试**
 
 Run:
 
@@ -649,7 +649,7 @@ git commit -m "feat: use target device identities and bindings"
 - Test: `internal/service/telemetry/ingest_test.go`
 - Test: `internal/api/handler/device_telemetry_test.go`
 
-- [ ] **Step 1: 写 telemetry repository 插入测试**
+- [x] **Step 1: 写 telemetry repository 插入测试**
 
 测试目标：
 
@@ -672,7 +672,7 @@ go test ./internal/service/repository -run TestTelemetry -count=1
 
 Expected: FAIL。
 
-- [ ] **Step 2: 扩展 `NormalizedTelemetry`**
+- [x] **Step 2: 扩展 `NormalizedTelemetry`**
 
 新增字段：
 
@@ -685,7 +685,7 @@ Quality       map[string]any
 
 保持旧字段不删除。
 
-- [ ] **Step 3: 实现目标 telemetry 写入**
+- [x] **Step 3: 实现目标 telemetry 写入**
 
 插入顺序：
 
@@ -698,7 +698,7 @@ Quality       map[string]any
 
 未知设备不得插入 `telemetry_observations`。
 
-- [ ] **Step 4: 查询改为目标表**
+- [x] **Step 4: 查询改为目标表**
 
 `GetLatestWithTenant`：
 
@@ -715,7 +715,7 @@ Quality       map[string]any
 - 里程优先 `MAX(odometer)-MIN(odometer)`。
 - 告警数量查询目标 `alerts`。
 
-- [ ] **Step 5: ingest 处理未知设备**
+- [x] **Step 5: ingest 处理未知设备**
 
 如果 identity resolver 找不到：
 
@@ -724,7 +724,7 @@ Quality       map[string]any
 - 不写正式 telemetry。
 - log 使用 `protocol/identity_type/raw_value/tenant_hint`。
 
-- [ ] **Step 6: 跑测试**
+- [x] **Step 6: 跑测试**
 
 Run:
 

@@ -25,6 +25,10 @@ func (m *mockTelemetryRepo) InsertWithTenant(context.Context, *protocol.Normaliz
 	return nil
 }
 
+func (m *mockTelemetryRepo) InsertObservation(context.Context, *repository.TelemetryObservation) error {
+	return nil
+}
+
 func (m *mockTelemetryRepo) GetLatest(context.Context, string) (*repository.TelemetryRecord, error) {
 	return nil, nil
 }
@@ -103,5 +107,22 @@ func TestIngestServiceKeepsProtocolDeviceIDWhenResolverMisses(t *testing.T) {
 	}
 	if repo.inserted[0].DeviceID != "013800001001" {
 		t.Fatalf("expected protocol device ID to be preserved, got %s", repo.inserted[0].DeviceID)
+	}
+}
+
+func TestIngestServiceSetsProtocolAndObservedDeviceID(t *testing.T) {
+	repo := &mockTelemetryRepo{}
+	svc := NewIngestServiceWithDevices(repo, nil, nil, nil)
+
+	svc.handleMessage(context.Background(), "telemetry:013800001001", []byte(`{"latitude":31.23,"longitude":121.47}`))
+
+	if len(repo.inserted) != 1 {
+		t.Fatalf("expected 1 telemetry insert, got %d", len(repo.inserted))
+	}
+	if repo.inserted[0].ObservedDeviceID != "013800001001" {
+		t.Fatalf("expected observed device ID from channel, got %s", repo.inserted[0].ObservedDeviceID)
+	}
+	if repo.inserted[0].Protocol != "jtt808" {
+		t.Fatalf("expected default protocol jtt808, got %s", repo.inserted[0].Protocol)
 	}
 }

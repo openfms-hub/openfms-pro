@@ -1,9 +1,11 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -51,6 +53,10 @@ func (h *DeviceHandler) Create(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to create device")
 		return
 	}
+	if err := h.enrichDeviceResponse(r.Context(), dev); err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
+		return
+	}
 	middleware.JSON(w, http.StatusCreated, newDeviceResponse(dev))
 }
 
@@ -67,6 +73,10 @@ func (h *DeviceHandler) Get(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Device not found")
 		return
 	}
+	if err := h.enrichDeviceResponse(r.Context(), dev); err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
+		return
+	}
 	middleware.JSON(w, http.StatusOK, newDeviceResponse(dev))
 }
 
@@ -76,6 +86,10 @@ func (h *DeviceHandler) List(w http.ResponseWriter, r *http.Request) {
 	devices, err := h.repos.Devices.List(r.Context(), claims.TenantID)
 	if err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list devices")
+		return
+	}
+	if err := h.enrichDeviceResponses(r.Context(), devices); err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
 		return
 	}
 	middleware.JSON(w, http.StatusOK, newDeviceResponses(devices))
@@ -121,6 +135,10 @@ func (h *DeviceHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.repos.Devices.Update(r.Context(), dev); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to update device")
+		return
+	}
+	if err := h.enrichDeviceResponse(r.Context(), dev); err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
 		return
 	}
 	middleware.JSON(w, http.StatusOK, newDeviceResponse(dev))
@@ -229,4 +247,44 @@ func (h *DeviceHandler) loadTenantDevice(w http.ResponseWriter, r *http.Request)
 		return nil, false
 	}
 	return dev, true
+}
+
+func (h *DeviceHandler) enrichDeviceResponses(ctx context.Context, devices []*repository.Device) error {
+	for _, dev := range devices {
+		if err := h.enrichDeviceResponse(ctx, dev); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (h *DeviceHandler) enrichDeviceResponse(ctx context.Context, dev *repository.Device) error {
+	if dev == nil {
+		return nil
+	}
+	tenantID := dev.TenantUUID
+	if tenantID == uuid.Nil {
+		parsedTenantID, err := uuid.Parse(dev.TenantID)
+		if err != nil {
+			return err
+		}
+		tenantID = parsedTenantID
+	}
+
+	identities, err := h.repos.Devices.ListIdentities(ctx, tenantID, dev.ID)
+	if err != nil {
+		return err
+	}
+	components, err := h.repos.Devices.ListComponents(ctx, tenantID, dev.ID)
+	if err != nil {
+		return err
+	}
+	boundAsset, err := h.repos.Devices.GetBoundAsset(ctx, tenantID, dev.ID, time.Now().UTC())
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
+		return err
+	}
+	dev.Identities = identities
+	dev.Components = components
+	dev.BoundAsset = boundAsset
+	return nil
 }

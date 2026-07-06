@@ -1,0 +1,259 @@
+package repository
+
+import (
+	"context"
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+func TestAssetRepositoryListVehicles(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	fleetID := uuid.New()
+	assetID := uuid.New()
+	slug := "asset-test-" + tenantID.String()
+
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Asset Test Tenant', 'active')`,
+		tenantID, slug,
+	)
+	if err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO organizations (id, tenant_id, name, code, type, status, path, depth)
+		VALUES ($1, $2, 'Fleet For Assets', 'asset-fleet', 'fleet', 'active', '/root/asset-fleet', 1)`,
+		fleetID, tenantID,
+	)
+	if err != nil {
+		t.Fatalf("seed fleet organization: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO assets (id, tenant_id, org_id, asset_type_id, name, code, status, lifecycle_status)
+		SELECT $1, $2, $3, id, '沪A9001', 'vehicle-asset-test', 'active', 'operating'
+		FROM asset_types
+		WHERE code = 'vehicle'`,
+		assetID, tenantID, fleetID,
+	)
+	if err != nil {
+		t.Fatalf("seed vehicle asset: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO vehicle_profiles (asset_id, tenant_id, plate_no, model, color)
+		VALUES ($1, $2, '沪A9001', '冷链车', 'white')`,
+		assetID, tenantID,
+	)
+	if err != nil {
+		t.Fatalf("seed vehicle profile: %v", err)
+	}
+
+	repo := NewAssetRepository(db)
+	vehicles, err := repo.ListVehicles(ctx, tenantID, &fleetID)
+	if err != nil {
+		t.Fatalf("ListVehicles returned error: %v", err)
+	}
+
+	if len(vehicles) != 1 {
+		t.Fatalf("expected 1 vehicle, got %d", len(vehicles))
+	}
+	if vehicles[0].ID != assetID {
+		t.Fatalf("expected asset id %s, got %s", assetID, vehicles[0].ID)
+	}
+	if vehicles[0].OrgID == nil || *vehicles[0].OrgID != fleetID {
+		t.Fatalf("expected fleet org id %s, got %v", fleetID, vehicles[0].OrgID)
+	}
+	if vehicles[0].PlateNo != "沪A9001" {
+		t.Fatalf("expected plate 沪A9001, got %q", vehicles[0].PlateNo)
+	}
+	if vehicles[0].Model != "冷链车" {
+		t.Fatalf("expected model 冷链车, got %q", vehicles[0].Model)
+	}
+}
+
+func TestVehicleRepositoryListUsesAssets(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	fleetID := uuid.New()
+	assetID := uuid.New()
+	slug := "vehicle-wrapper-test-" + tenantID.String()
+
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Vehicle Wrapper Test Tenant', 'active')`,
+		tenantID, slug,
+	)
+	if err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO organizations (id, tenant_id, name, code, type, status, path, depth)
+		VALUES ($1, $2, 'Wrapper Fleet', 'vehicle-wrapper-fleet', 'fleet', 'active', '/root/vehicle-wrapper-fleet', 1)`,
+		fleetID, tenantID,
+	)
+	if err != nil {
+		t.Fatalf("seed fleet organization: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO assets (id, tenant_id, org_id, asset_type_id, name, code, status, lifecycle_status)
+		SELECT $1, $2, $3, id, '京B9001', 'vehicle-wrapper-test', 'active', 'operating'
+		FROM asset_types
+		WHERE code = 'vehicle'`,
+		assetID, tenantID, fleetID,
+	)
+	if err != nil {
+		t.Fatalf("seed vehicle asset: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO vehicle_profiles (asset_id, tenant_id, plate_no, model)
+		VALUES ($1, $2, '京B9001', '牵引车')`,
+		assetID, tenantID,
+	)
+	if err != nil {
+		t.Fatalf("seed vehicle profile: %v", err)
+	}
+
+	repo := NewVehicleRepository(db)
+	vehicles, err := repo.List(ctx, tenantID.String(), &fleetID)
+	if err != nil {
+		t.Fatalf("VehicleRepository.List returned error: %v", err)
+	}
+
+	if len(vehicles) != 1 {
+		t.Fatalf("expected 1 vehicle, got %d", len(vehicles))
+	}
+	if vehicles[0].ID != assetID {
+		t.Fatalf("expected asset id %s, got %s", assetID, vehicles[0].ID)
+	}
+	if vehicles[0].FleetID == nil || *vehicles[0].FleetID != fleetID {
+		t.Fatalf("expected fleet id %s, got %v", fleetID, vehicles[0].FleetID)
+	}
+	if vehicles[0].Plate != "京B9001" {
+		t.Fatalf("expected plate 京B9001, got %q", vehicles[0].Plate)
+	}
+	if vehicles[0].Model != "牵引车" {
+		t.Fatalf("expected model 牵引车, got %q", vehicles[0].Model)
+	}
+}
+
+func TestVehicleRepositoryCreateWritesAssetsAndVehicleProfile(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	fleetID := uuid.New()
+	slug := "vehicle-create-test-" + tenantID.String()
+
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Vehicle Create Test Tenant', 'active')`,
+		tenantID, slug,
+	)
+	if err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO organizations (id, tenant_id, name, code, type, status, path, depth)
+		VALUES ($1, $2, 'Create Fleet', 'vehicle-create-fleet', 'fleet', 'active', '/root/vehicle-create-fleet', 1)`,
+		fleetID, tenantID,
+	)
+	if err != nil {
+		t.Fatalf("seed fleet organization: %v", err)
+	}
+
+	repo := NewVehicleRepository(db)
+	vehicle := &Vehicle{
+		Plate:    "粤C9001",
+		Model:    "厢式货车",
+		FleetID:  &fleetID,
+		TenantID: tenantID.String(),
+	}
+	if err := repo.Create(ctx, vehicle); err != nil {
+		t.Fatalf("Create returned error: %v", err)
+	}
+
+	var assetCount int
+	err = db.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM assets a
+		JOIN asset_types at ON at.id = a.asset_type_id
+		WHERE a.id = $1
+		  AND a.tenant_id = $2
+		  AND a.org_id = $3
+		  AND at.code = 'vehicle'
+		  AND a.status = 'active'`,
+		vehicle.ID, tenantID, fleetID,
+	).Scan(&assetCount)
+	if err != nil {
+		t.Fatalf("query created asset: %v", err)
+	}
+	if assetCount != 1 {
+		t.Fatalf("expected created vehicle asset, got count %d", assetCount)
+	}
+
+	var plateNo, model string
+	err = db.QueryRowContext(ctx, `
+		SELECT plate_no, model
+		FROM vehicle_profiles
+		WHERE asset_id = $1 AND tenant_id = $2`,
+		vehicle.ID, tenantID,
+	).Scan(&plateNo, &model)
+	if err != nil {
+		t.Fatalf("query vehicle profile: %v", err)
+	}
+	if plateNo != "粤C9001" || model != "厢式货车" {
+		t.Fatalf("unexpected profile: plate=%q model=%q", plateNo, model)
+	}
+}
+
+func TestVehicleRepositoryDeleteArchivesAsset(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	assetID := uuid.New()
+	slug := "vehicle-delete-test-" + tenantID.String()
+
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Vehicle Delete Test Tenant', 'active')`,
+		tenantID, slug,
+	)
+	if err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO assets (id, tenant_id, asset_type_id, name, code, status, lifecycle_status)
+		SELECT $1, $2, id, 'Delete Me', 'vehicle-delete-test', 'active', 'operating'
+		FROM asset_types
+		WHERE code = 'vehicle'`,
+		assetID, tenantID,
+	)
+	if err != nil {
+		t.Fatalf("seed vehicle asset: %v", err)
+	}
+
+	repo := NewVehicleRepository(db)
+	if err := repo.Delete(ctx, assetID); err != nil {
+		t.Fatalf("Delete returned error: %v", err)
+	}
+
+	var status, lifecycleStatus string
+	err = db.QueryRowContext(ctx, `
+		SELECT status, lifecycle_status
+		FROM assets
+		WHERE id = $1`,
+		assetID,
+	).Scan(&status, &lifecycleStatus)
+	if err != nil {
+		t.Fatalf("query archived asset: %v", err)
+	}
+	if status != "archived" || lifecycleStatus != "retired" {
+		t.Fatalf("expected archived/retired, got %s/%s", status, lifecycleStatus)
+	}
+}

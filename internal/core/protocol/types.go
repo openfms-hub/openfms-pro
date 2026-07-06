@@ -14,22 +14,26 @@ type Frame struct {
 
 // NormalizedTelemetry is the canonical telemetry event produced by every codec.
 type NormalizedTelemetry struct {
-	DeviceID    string
-	Timestamp   time.Time
-	Latitude    float64
-	Longitude   float64
-	Altitude    float64
-	Speed       float64
-	Heading     float64
-	Satellites  int
-	Accuracy    float64
-	Ignition    bool
-	Odometer    float64
-	FuelLevel   *float64
-	Temperature *float64
-	Alarms      []AlarmEvent
-	RawProtocol string
-	ReceivedAt  time.Time
+	DeviceID         string
+	Protocol         string
+	ObservedDeviceID string
+	Timestamp        time.Time
+	Latitude         float64
+	Longitude        float64
+	Altitude         float64
+	Speed            float64
+	Heading          float64
+	Satellites       int
+	Accuracy         float64
+	Ignition         bool
+	Odometer         float64
+	FuelLevel        *float64
+	Temperature      *float64
+	Alarms           []AlarmEvent
+	SensorPayload    map[string]any
+	Quality          map[string]any
+	RawProtocol      string
+	ReceivedAt       time.Time
 }
 
 // AlarmEvent is a normalized alert from the device.

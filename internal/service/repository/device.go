@@ -5,21 +5,71 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 )
 
 type Device struct {
+	ID              uuid.UUID
+	TenantUUID      uuid.UUID
+	OrgID           *uuid.UUID
+	VendorID        *uuid.UUID
+	ModelID         *uuid.UUID
+	ModelCode       string
+	DeviceType      string
+	SerialNo        string
+	ProtocolHint    string
+	LifecycleStatus string
+	IMEI            string
+	Phone           string
+	Protocol        string
+	Name            string
+	Status          string
+	TenantID        string
+	Identities      []*DeviceIdentity
+	Components      []*DeviceComponent
+	BoundAsset      *BoundAssetSummary
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type DeviceIdentity struct {
+	ID              uuid.UUID
+	TenantID        uuid.UUID
+	DeviceID        uuid.UUID
+	Protocol        string
+	IdentityType    string
+	RawValue        string
+	NormalizedValue string
+	Status          string
+}
+
+type DeviceIdentityResolution struct {
+	Device   *Device
+	Identity *DeviceIdentity
+}
+
+type DeviceComponent struct {
+	ID            uuid.UUID
+	TenantID      uuid.UUID
+	DeviceID      uuid.UUID
+	ComponentType string
+	ChannelNo     string
+	Name          string
+	SemanticType  string
+	BusType       string
+	Direction     string
+	Unit          string
+	Status        string
+}
+
+type BoundAssetSummary struct {
 	ID        uuid.UUID
-	IMEI      string
-	Phone     string
-	Protocol  string
+	AssetType string
+	Code      string
 	Name      string
-	Status    string
-	TenantID  string
-	CreatedAt time.Time
-	UpdatedAt time.Time
 }
 
 type DeviceRepository interface {
@@ -27,6 +77,10 @@ type DeviceRepository interface {
 	GetByID(ctx context.Context, id uuid.UUID) (*Device, error)
 	GetByIMEI(ctx context.Context, imei string) (*Device, error)
 	GetByDeviceID(ctx context.Context, deviceID string) (*Device, error)
+	ResolveIdentity(ctx context.Context, tenantID uuid.UUID, protocol string, identityType string, rawValue string) (*DeviceIdentityResolution, error)
+	ListIdentities(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*DeviceIdentity, error)
+	ListComponents(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*DeviceComponent, error)
+	GetBoundAsset(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID, ts time.Time) (*BoundAssetSummary, error)
 	List(ctx context.Context, tenantID string) ([]*Device, error)
 	Update(ctx context.Context, d *Device) error
 	UpdateStatusByIMEI(ctx context.Context, imei string, status string) error
@@ -46,26 +100,79 @@ func (r *pgDeviceRepository) Create(ctx context.Context, d *Device) error {
 	if d.ID == uuid.Nil {
 		d.ID = uuid.New()
 	}
-	if d.TenantID == "" {
-		d.TenantID = "default"
+	tenantID, err := r.resolveDeviceTenantID(ctx, d.TenantID)
+	if err != nil {
+		return err
 	}
 	now := time.Now().UTC()
 	d.CreatedAt = now
 	d.UpdatedAt = now
 
-	_, err := r.db.ExecContext(ctx, `
-		INSERT INTO devices (id, imei, phone, protocol, name, status, tenant_id, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-		d.ID, d.IMEI, d.Phone, d.Protocol, d.Name, d.Status, d.TenantID, d.CreatedAt, d.UpdatedAt,
+	protocol := d.ProtocolHint
+	if protocol == "" {
+		protocol = d.Protocol
+	}
+	if protocol == "" {
+		protocol = "jtt808"
+	}
+	status := d.Status
+	if status == "" || status == "offline" || status == "online" {
+		status = "active"
+	}
+	lifecycleStatus := d.LifecycleStatus
+	if lifecycleStatus == "" {
+		lifecycleStatus = "installed"
+	}
+
+	var modelID *uuid.UUID
+	if d.ModelID != nil {
+		modelID = d.ModelID
+	} else {
+		modelCode := "demo-jtt808-tracker"
+		if protocol == "teltonika_fmb" || protocol == "teltonika" {
+			modelCode = "demo-teltonika-fmb"
+			protocol = "teltonika_fmb"
+		}
+		var resolvedModelID uuid.UUID
+		if err := r.db.QueryRowContext(ctx, `SELECT id FROM device_models WHERE model_code = $1`, modelCode).Scan(&resolvedModelID); err == nil {
+			modelID = &resolvedModelID
+		}
+	}
+
+	_, err = r.db.ExecContext(ctx, `
+		INSERT INTO devices (id, tenant_id, org_id, vendor_id, model_id, name, serial_no, protocol_hint, status, lifecycle_status, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8, $9, $10, $11, $12)`,
+		d.ID, tenantID, d.OrgID, d.VendorID, modelID, d.Name, d.SerialNo, protocol, status, lifecycleStatus, d.CreatedAt, d.UpdatedAt,
 	)
 	if err != nil {
 		return fmt.Errorf("insert device: %w", err)
 	}
+	if d.IMEI != "" {
+		if err := r.upsertIdentity(ctx, tenantID, d.ID, protocol, "imei", d.IMEI); err != nil {
+			return err
+		}
+	}
+	if d.Phone != "" {
+		if err := r.upsertIdentity(ctx, tenantID, d.ID, protocol, "phone", d.Phone); err != nil {
+			return err
+		}
+		if protocol == "jtt808" || protocol == "jtt1078" {
+			if err := r.upsertIdentity(ctx, tenantID, d.ID, protocol, "terminal_id", d.Phone); err != nil {
+				return err
+			}
+		}
+	}
+	d.TenantUUID = tenantID
+	d.TenantID = tenantID.String()
+	d.ProtocolHint = protocol
+	d.Protocol = protocol
+	d.Status = status
+	d.LifecycleStatus = lifecycleStatus
 	return nil
 }
 
 func (r *pgDeviceRepository) GetByID(ctx context.Context, id uuid.UUID) (*Device, error) {
-	d, err := r.scanDevice(ctx, `SELECT id, imei, phone, protocol, name, status, tenant_id, created_at, updated_at FROM devices WHERE id = $1`, id)
+	d, err := r.scanDevice(ctx, deviceSelect()+` WHERE d.id = $1`, id)
 	if err != nil {
 		return nil, fmt.Errorf("get device by id: %w", err)
 	}
@@ -73,31 +180,200 @@ func (r *pgDeviceRepository) GetByID(ctx context.Context, id uuid.UUID) (*Device
 }
 
 func (r *pgDeviceRepository) GetByIMEI(ctx context.Context, imei string) (*Device, error) {
-	d, err := r.scanDevice(ctx, `SELECT id, imei, phone, protocol, name, status, tenant_id, created_at, updated_at FROM devices WHERE imei = $1`, imei)
+	resolved, err := r.resolveAnyIdentity(ctx, "imei", imei)
 	if err != nil {
 		return nil, fmt.Errorf("get device by imei: %w", err)
 	}
-	return d, nil
+	return resolved.Device, nil
 }
 
 func (r *pgDeviceRepository) GetByDeviceID(ctx context.Context, deviceID string) (*Device, error) {
-	d, err := r.scanDevice(ctx, `
-		SELECT id, imei, phone, protocol, name, status, tenant_id, created_at, updated_at
-		FROM devices
-		WHERE imei = $1
-		   OR phone = $1
-		   OR CASE WHEN length($1) > 1 THEN ltrim($1, '0') ELSE $1 END = phone
-		LIMIT 1`, deviceID)
+	resolved, err := r.resolveAnyIdentity(ctx, "", deviceID)
 	if err != nil {
 		return nil, fmt.Errorf("get device by device id: %w", err)
 	}
-	return d, nil
+	return resolved.Device, nil
+}
+
+func (r *pgDeviceRepository) ResolveIdentity(ctx context.Context, tenantID uuid.UUID, protocol string, identityType string, rawValue string) (*DeviceIdentityResolution, error) {
+	normalized := normalizeDeviceIdentity(identityType, rawValue)
+	row := r.db.QueryRowContext(ctx, `
+		SELECT
+			identity.id,
+			identity.tenant_id,
+			identity.device_id,
+			identity.protocol,
+			identity.identity_type,
+			identity.raw_value,
+			identity.normalized_value,
+			identity.status,
+			device.id,
+			device.tenant_id,
+			device.org_id,
+			device.vendor_id,
+			device.model_id,
+			COALESCE(model.model_code, ''),
+			COALESCE(model.device_type, ''),
+			COALESCE(device.name, ''),
+			COALESCE(device.serial_no, ''),
+			COALESCE(device.protocol_hint, ''),
+			device.status,
+			device.lifecycle_status,
+			device.created_at,
+			device.updated_at
+		FROM device_identities identity
+		JOIN devices device ON device.id = identity.device_id
+		LEFT JOIN device_models model ON model.id = device.model_id
+		WHERE identity.tenant_id = $1
+		  AND identity.protocol = $2
+		  AND identity.identity_type = $3
+		  AND identity.normalized_value = $4
+		  AND identity.status NOT IN ('released', 'blocked')
+		LIMIT 1`,
+		tenantID, protocol, identityType, normalized,
+	)
+
+	var identity DeviceIdentity
+	var device Device
+	if err := row.Scan(
+		&identity.ID,
+		&identity.TenantID,
+		&identity.DeviceID,
+		&identity.Protocol,
+		&identity.IdentityType,
+		&identity.RawValue,
+		&identity.NormalizedValue,
+		&identity.Status,
+		&device.ID,
+		&device.TenantUUID,
+		&device.OrgID,
+		&device.VendorID,
+		&device.ModelID,
+		&device.ModelCode,
+		&device.DeviceType,
+		&device.Name,
+		&device.SerialNo,
+		&device.ProtocolHint,
+		&device.Status,
+		&device.LifecycleStatus,
+		&device.CreatedAt,
+		&device.UpdatedAt,
+	); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	device.TenantID = device.TenantUUID.String()
+	device.Protocol = device.ProtocolHint
+	setDeviceCompatibilityFields(&device, &identity)
+
+	return &DeviceIdentityResolution{
+		Device:   &device,
+		Identity: &identity,
+	}, nil
+}
+
+func (r *pgDeviceRepository) ListIdentities(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*DeviceIdentity, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, tenant_id, device_id, protocol, identity_type, raw_value, normalized_value, status
+		FROM device_identities
+		WHERE tenant_id = $1
+		  AND device_id = $2
+		  AND status NOT IN ('released', 'blocked')
+		ORDER BY identity_type ASC, protocol ASC, created_at ASC`, tenantID, deviceID)
+	if err != nil {
+		return nil, fmt.Errorf("list device identities: %w", err)
+	}
+	defer rows.Close()
+
+	var identities []*DeviceIdentity
+	for rows.Next() {
+		var identity DeviceIdentity
+		if err := rows.Scan(
+			&identity.ID,
+			&identity.TenantID,
+			&identity.DeviceID,
+			&identity.Protocol,
+			&identity.IdentityType,
+			&identity.RawValue,
+			&identity.NormalizedValue,
+			&identity.Status,
+		); err != nil {
+			return nil, err
+		}
+		identities = append(identities, &identity)
+	}
+	return identities, rows.Err()
+}
+
+func (r *pgDeviceRepository) ListComponents(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*DeviceComponent, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, tenant_id, device_id, component_type, channel_no, COALESCE(name, ''), semantic_type,
+		       COALESCE(bus_type, ''), COALESCE(direction, ''), COALESCE(unit, ''), status
+		FROM device_components
+		WHERE tenant_id = $1 AND device_id = $2
+		ORDER BY component_type ASC, channel_no ASC`, tenantID, deviceID)
+	if err != nil {
+		return nil, fmt.Errorf("list device components: %w", err)
+	}
+	defer rows.Close()
+
+	var components []*DeviceComponent
+	for rows.Next() {
+		var component DeviceComponent
+		if err := rows.Scan(
+			&component.ID,
+			&component.TenantID,
+			&component.DeviceID,
+			&component.ComponentType,
+			&component.ChannelNo,
+			&component.Name,
+			&component.SemanticType,
+			&component.BusType,
+			&component.Direction,
+			&component.Unit,
+			&component.Status,
+		); err != nil {
+			return nil, err
+		}
+		components = append(components, &component)
+	}
+	return components, rows.Err()
+}
+
+func (r *pgDeviceRepository) GetBoundAsset(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID, ts time.Time) (*BoundAssetSummary, error) {
+	row := r.db.QueryRowContext(ctx, `
+		SELECT asset.id, asset_type.code, asset.code, asset.name
+		FROM asset_device_bindings binding
+		JOIN assets asset ON asset.id = binding.asset_id
+		JOIN asset_types asset_type ON asset_type.id = asset.asset_type_id
+		WHERE binding.tenant_id = $1
+		  AND binding.device_id = $2
+		  AND binding.status = 'active'
+		  AND binding.effective_from <= $3
+		  AND (binding.effective_to IS NULL OR binding.effective_to > $3)
+		ORDER BY binding.effective_from DESC
+		LIMIT 1`, tenantID, deviceID, ts)
+
+	var asset BoundAssetSummary
+	if err := row.Scan(&asset.ID, &asset.AssetType, &asset.Code, &asset.Name); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, fmt.Errorf("get bound asset: %w", err)
+	}
+	return &asset, nil
 }
 
 func (r *pgDeviceRepository) List(ctx context.Context, tenantID string) ([]*Device, error) {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, imei, phone, protocol, name, status, tenant_id, created_at, updated_at
-		FROM devices WHERE tenant_id = $1 ORDER BY created_at DESC`, tenantID)
+	resolvedTenantID, err := r.resolveDeviceTenantID(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.db.QueryContext(ctx, deviceSelect()+`
+		WHERE d.tenant_id = $1
+		ORDER BY d.created_at DESC`, resolvedTenantID)
 	if err != nil {
 		return nil, fmt.Errorf("list devices: %w", err)
 	}
@@ -115,16 +391,47 @@ func (r *pgDeviceRepository) List(ctx context.Context, tenantID string) ([]*Devi
 }
 
 func (r *pgDeviceRepository) Update(ctx context.Context, d *Device) error {
+	tenantID, err := r.resolveDeviceTenantID(ctx, d.TenantID)
+	if err != nil {
+		return err
+	}
 	d.UpdatedAt = time.Now().UTC()
+	protocol := d.ProtocolHint
+	if protocol == "" {
+		protocol = d.Protocol
+	}
 	res, err := r.db.ExecContext(ctx, `
-		UPDATE devices SET imei = $1, phone = $2, protocol = $3, name = $4, status = $5, tenant_id = $6, updated_at = $7
-		WHERE id = $8`,
-		d.IMEI, d.Phone, d.Protocol, d.Name, d.Status, d.TenantID, d.UpdatedAt, d.ID,
+		UPDATE devices
+		SET name = $1,
+		    protocol_hint = COALESCE(NULLIF($2, ''), protocol_hint),
+		    status = $3,
+		    updated_at = $4
+		WHERE id = $5 AND tenant_id = $6`,
+		d.Name, protocol, d.Status, d.UpdatedAt, d.ID, tenantID,
 	)
 	if err != nil {
 		return fmt.Errorf("update device: %w", err)
 	}
-	return checkRowsAffected(res)
+	if err := checkRowsAffected(res); err != nil {
+		return err
+	}
+	if protocol == "" {
+		protocol = d.Protocol
+	}
+	if protocol == "" {
+		protocol = "jtt808"
+	}
+	if d.IMEI != "" {
+		if err := r.upsertIdentity(ctx, tenantID, d.ID, protocol, "imei", d.IMEI); err != nil {
+			return err
+		}
+	}
+	if d.Phone != "" {
+		if err := r.upsertIdentity(ctx, tenantID, d.ID, protocol, "phone", d.Phone); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *pgDeviceRepository) UpdateStatusByIMEI(ctx context.Context, imei string, status string) error {
@@ -132,13 +439,13 @@ func (r *pgDeviceRepository) UpdateStatusByIMEI(ctx context.Context, imei string
 }
 
 func (r *pgDeviceRepository) UpdateStatusByDeviceID(ctx context.Context, deviceID string, status string) error {
+	resolved, err := r.resolveAnyIdentity(ctx, "", deviceID)
+	if err != nil {
+		return fmt.Errorf("update device status: %w", err)
+	}
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE devices SET status = $1, updated_at = $2
-		WHERE imei = $3
-		   OR phone = $3
-		   OR CASE WHEN length($3) > 1 THEN ltrim($3, '0') ELSE $3 END = phone`,
-		status, time.Now().UTC(), deviceID,
-	)
+		WHERE id = $3`, status, time.Now().UTC(), resolved.Device.ID)
 	if err != nil {
 		return fmt.Errorf("update device status: %w", err)
 	}
@@ -146,7 +453,10 @@ func (r *pgDeviceRepository) UpdateStatusByDeviceID(ctx context.Context, deviceI
 }
 
 func (r *pgDeviceRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	res, err := r.db.ExecContext(ctx, `DELETE FROM devices WHERE id = $1`, id)
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE devices
+		SET status = 'retired', lifecycle_status = 'retired', updated_at = $1
+		WHERE id = $2`, time.Now().UTC(), id)
 	if err != nil {
 		return fmt.Errorf("delete device: %w", err)
 	}
@@ -162,12 +472,193 @@ func scanDeviceRow(scanner interface {
 	Scan(dest ...any) error
 }) (*Device, error) {
 	var d Device
-	err := scanner.Scan(&d.ID, &d.IMEI, &d.Phone, &d.Protocol, &d.Name, &d.Status, &d.TenantID, &d.CreatedAt, &d.UpdatedAt)
+	err := scanner.Scan(
+		&d.ID,
+		&d.TenantUUID,
+		&d.OrgID,
+		&d.VendorID,
+		&d.ModelID,
+		&d.ModelCode,
+		&d.DeviceType,
+		&d.Name,
+		&d.SerialNo,
+		&d.ProtocolHint,
+		&d.Status,
+		&d.LifecycleStatus,
+		&d.IMEI,
+		&d.Phone,
+		&d.CreatedAt,
+		&d.UpdatedAt,
+	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
+	d.TenantID = d.TenantUUID.String()
+	d.Protocol = d.ProtocolHint
 	return &d, nil
+}
+
+func deviceSelect() string {
+	return `
+		SELECT
+			d.id,
+			d.tenant_id,
+			d.org_id,
+			d.vendor_id,
+			d.model_id,
+			COALESCE(m.model_code, ''),
+			COALESCE(m.device_type, ''),
+			COALESCE(d.name, ''),
+			COALESCE(d.serial_no, ''),
+			COALESCE(d.protocol_hint, ''),
+			d.status,
+			d.lifecycle_status,
+			COALESCE(imei_identity.raw_value, ''),
+			COALESCE(phone_identity.raw_value, ''),
+			d.created_at,
+			d.updated_at
+		FROM devices d
+		LEFT JOIN device_models m ON m.id = d.model_id
+		LEFT JOIN LATERAL (
+			SELECT raw_value
+			FROM device_identities identity
+			WHERE identity.tenant_id = d.tenant_id
+			  AND identity.device_id = d.id
+			  AND identity.identity_type = 'imei'
+			  AND identity.status NOT IN ('released', 'blocked')
+			ORDER BY identity.verified_at DESC NULLS LAST, identity.created_at DESC
+			LIMIT 1
+		) imei_identity ON TRUE
+		LEFT JOIN LATERAL (
+			SELECT raw_value
+			FROM device_identities identity
+			WHERE identity.tenant_id = d.tenant_id
+			  AND identity.device_id = d.id
+			  AND identity.identity_type IN ('phone', 'msisdn', 'terminal_id')
+			  AND identity.status NOT IN ('released', 'blocked')
+			ORDER BY
+				CASE identity.identity_type WHEN 'phone' THEN 0 WHEN 'msisdn' THEN 1 ELSE 2 END,
+				identity.verified_at DESC NULLS LAST,
+				identity.created_at DESC
+			LIMIT 1
+		) phone_identity ON TRUE`
+}
+
+func (r *pgDeviceRepository) resolveAnyIdentity(ctx context.Context, preferredType string, rawValue string) (*DeviceIdentityResolution, error) {
+	identityTypes := []string{preferredType}
+	if preferredType == "" {
+		identityTypes = []string{"imei", "terminal_id", "phone", "msisdn", "client_id", "vendor_device_id"}
+	}
+	protocols := []string{"jtt808", "jtt1078", "teltonika_fmb"}
+	for _, identityType := range identityTypes {
+		if identityType == "" {
+			continue
+		}
+		for _, protocol := range protocols {
+			normalized := normalizeDeviceIdentity(identityType, rawValue)
+			row := r.db.QueryRowContext(ctx, `
+				SELECT tenant_id
+				FROM device_identities
+				WHERE protocol = $1
+				  AND identity_type = $2
+				  AND normalized_value = $3
+				  AND status NOT IN ('released', 'blocked')
+				ORDER BY last_seen_at DESC NULLS LAST, created_at DESC
+				LIMIT 1`, protocol, identityType, normalized)
+			var tenantID uuid.UUID
+			if err := row.Scan(&tenantID); err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					continue
+				}
+				return nil, err
+			}
+			return r.ResolveIdentity(ctx, tenantID, protocol, identityType, rawValue)
+		}
+	}
+	return nil, ErrNotFound
+}
+
+func normalizeDeviceIdentity(identityType string, value string) string {
+	normalized := strings.TrimSpace(value)
+	switch identityType {
+	case "phone", "msisdn":
+		if len(normalized) > 1 {
+			normalized = strings.TrimLeft(normalized, "0")
+			if normalized == "" {
+				return "0"
+			}
+		}
+	}
+	return normalized
+}
+
+func setDeviceCompatibilityFields(device *Device, identity *DeviceIdentity) {
+	if identity == nil {
+		return
+	}
+	switch identity.IdentityType {
+	case "imei":
+		device.IMEI = identity.RawValue
+	case "phone", "msisdn", "terminal_id":
+		device.Phone = identity.RawValue
+	}
+}
+
+func (r *pgDeviceRepository) resolveDeviceTenantID(ctx context.Context, tenantID string) (uuid.UUID, error) {
+	if tenantID == "" {
+		tenantID = "default"
+	}
+	if parsed, err := uuid.Parse(tenantID); err == nil {
+		return parsed, nil
+	}
+	tenant, err := NewTenantRepository(r.db).GetBySlug(ctx, tenantID)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("resolve device tenant: %w", err)
+	}
+	return tenant.ID, nil
+}
+
+func (r *pgDeviceRepository) upsertIdentity(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID, protocol string, identityType string, rawValue string) error {
+	rawValue = strings.TrimSpace(rawValue)
+	if rawValue == "" {
+		return nil
+	}
+	normalized := normalizeDeviceIdentity(identityType, rawValue)
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO device_identities (
+			tenant_id,
+			device_id,
+			protocol,
+			identity_type,
+			raw_value,
+			normalized_value,
+			status,
+			first_seen_at,
+			last_seen_at,
+			verified_at
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, 'verified', NOW(), NOW(), NOW())
+		ON CONFLICT (tenant_id, protocol, identity_type, normalized_value)
+		WHERE tenant_id IS NOT NULL
+		DO UPDATE
+		SET device_id = EXCLUDED.device_id,
+		    raw_value = EXCLUDED.raw_value,
+		    status = 'verified',
+		    last_seen_at = NOW(),
+		    verified_at = COALESCE(device_identities.verified_at, NOW()),
+		    updated_at = NOW()`,
+		tenantID,
+		deviceID,
+		protocol,
+		identityType,
+		rawValue,
+		normalized,
+	)
+	if err != nil {
+		return fmt.Errorf("upsert device identity: %w", err)
+	}
+	return nil
 }
