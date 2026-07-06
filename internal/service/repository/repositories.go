@@ -14,6 +14,7 @@ type Repositories struct {
 	Events    EventRepository
 	Alerts    AlertRepository
 	Geofences GeofenceRepository
+	Unknowns  UnknownDeviceRepository
 	Users     UserRepository
 	Roles     RoleRepository
 }
@@ -31,6 +32,7 @@ func NewRepositories(db *sql.DB) *Repositories {
 		Events:    NewEventRepository(db),
 		Alerts:    NewAlertRepository(db),
 		Geofences: NewGeofenceRepository(db),
+		Unknowns:  NewUnknownDeviceRepository(db),
 		Users:     NewUserRepository(db),
 		Roles:     NewRoleRepository(db),
 	}

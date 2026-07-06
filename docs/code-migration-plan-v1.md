@@ -922,7 +922,7 @@ git commit -m "feat: use target geofence model"
 - Test: `internal/service/repository/unknown_device_test.go`
 - Test: `internal/api/handler/unknown_device_test.go`
 
-- [ ] **Step 1: 写 unknown device upsert 测试**
+- [x] **Step 1: 写 unknown device upsert 测试**
 
 测试目标：
 
@@ -942,7 +942,7 @@ go test ./internal/service/repository -run TestUnknownDevice -count=1
 
 Expected: FAIL。
 
-- [ ] **Step 2: 实现 repository**
+- [x] **Step 2: 实现 repository**
 
 方法：
 
@@ -954,7 +954,7 @@ Block(ctx context.Context, id uuid.UUID) error
 Claim(ctx context.Context, id uuid.UUID, deviceID uuid.UUID, identityID uuid.UUID, actorID uuid.UUID) error
 ```
 
-- [ ] **Step 3: 实现 API**
+- [x] **Step 3: 实现 API**
 
 路由：
 
@@ -963,7 +963,7 @@ Claim(ctx context.Context, id uuid.UUID, deviceID uuid.UUID, identityID uuid.UUI
 - `POST /api/unknown-devices/{id}/block`
 - `POST /api/unknown-devices/{id}/claim`
 
-- [ ] **Step 4: 跑测试**
+- [x] **Step 4: 跑测试**
 
 Run:
 
@@ -973,7 +973,7 @@ go test ./internal/service/repository ./internal/api/handler -run TestUnknownDev
 
 Expected: PASS。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add internal/service/repository/unknown_device.go internal/api/handler/unknown_device.go internal/service/repository/repositories.go internal/api/router/router.go internal/service/repository/unknown_device_test.go internal/api/handler/unknown_device_test.go

@@ -138,6 +138,20 @@ func New(deps *Deps) http.Handler {
 				})
 			})
 
+			unknownDeviceH := handler.NewUnknownDeviceHandler(deps.Repos, deps.Msgs)
+			r.Route("/unknown-devices", func(r chi.Router) {
+				r.With(auth.RequirePermission("unknown_device:read")).
+					Get("/", unknownDeviceH.List)
+				r.Route("/{id}", func(r chi.Router) {
+					r.With(auth.RequirePermission("unknown_device:write")).
+						Post("/ignore", unknownDeviceH.Ignore)
+					r.With(auth.RequirePermission("unknown_device:write")).
+						Post("/block", unknownDeviceH.Block)
+					r.With(auth.RequirePermission("unknown_device:write")).
+						Post("/claim", unknownDeviceH.Claim)
+				})
+			})
+
 			userH := handler.NewUserHandler(deps.Repos, deps.Msgs)
 			r.Route("/users", func(r chi.Router) {
 				r.With(auth.RequirePermission("user:read")).

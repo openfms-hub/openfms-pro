@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/openfms-hub/open-fms/internal/service/repository"
 )
 
@@ -337,6 +338,64 @@ func newGeofenceScopeResponses(scopes []*repository.GeofenceScope) []geofenceSco
 	return out
 }
 
+type unknownDeviceResponse struct {
+	ID                  string     `json:"id"`
+	TenantHint          *string    `json:"tenant_hint"`
+	TenantHintSlug      string     `json:"tenant_hint_slug"`
+	Protocol            string     `json:"protocol"`
+	IdentityType        string     `json:"identity_type"`
+	RawValue            string     `json:"raw_value"`
+	NormalizedValue     string     `json:"normalized_value"`
+	FirstSeenAt         time.Time  `json:"first_seen_at"`
+	LastSeenAt          time.Time  `json:"last_seen_at"`
+	SeenCount           int64      `json:"seen_count"`
+	Status              string     `json:"status"`
+	ClaimedDeviceID     *string    `json:"claimed_device_id"`
+	ClaimedIdentityID   *string    `json:"claimed_identity_id"`
+	ClaimedBy           *string    `json:"claimed_by"`
+	ClaimedAt           *time.Time `json:"claimed_at"`
+	LatestObservationID *string    `json:"latest_observation_id"`
+	LatestObservationAt *time.Time `json:"latest_observation_at"`
+	LatestGatewayID     string     `json:"latest_gateway_id"`
+	LatestRemoteAddr    string     `json:"latest_remote_addr"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+}
+
+func newUnknownDeviceResponse(device *repository.UnknownDevice) unknownDeviceResponse {
+	return unknownDeviceResponse{
+		ID:                  device.ID.String(),
+		TenantHint:          uuidStringPtr(device.TenantHint),
+		TenantHintSlug:      device.TenantHintSlug,
+		Protocol:            device.Protocol,
+		IdentityType:        device.IdentityType,
+		RawValue:            device.RawValue,
+		NormalizedValue:     device.NormalizedValue,
+		FirstSeenAt:         device.FirstSeenAt,
+		LastSeenAt:          device.LastSeenAt,
+		SeenCount:           device.SeenCount,
+		Status:              device.Status,
+		ClaimedDeviceID:     uuidStringPtr(device.ClaimedDeviceID),
+		ClaimedIdentityID:   uuidStringPtr(device.ClaimedIdentityID),
+		ClaimedBy:           uuidStringPtr(device.ClaimedBy),
+		ClaimedAt:           device.ClaimedAt,
+		LatestObservationID: uuidStringPtr(device.LatestObservationID),
+		LatestObservationAt: device.LatestObservationAt,
+		LatestGatewayID:     device.LatestGatewayID,
+		LatestRemoteAddr:    device.LatestRemoteAddr,
+		CreatedAt:           device.CreatedAt,
+		UpdatedAt:           device.UpdatedAt,
+	}
+}
+
+func newUnknownDeviceResponses(devices []*repository.UnknownDevice) []unknownDeviceResponse {
+	out := make([]unknownDeviceResponse, 0, len(devices))
+	for _, device := range devices {
+		out = append(out, newUnknownDeviceResponse(device))
+	}
+	return out
+}
+
 type telemetryResponse struct {
 	DeviceID    string          `json:"device_id"`
 	AssetID     *string         `json:"asset_id,omitempty"`
@@ -417,4 +476,12 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func uuidStringPtr(id *uuid.UUID) *string {
+	if id == nil {
+		return nil
+	}
+	value := id.String()
+	return &value
 }
