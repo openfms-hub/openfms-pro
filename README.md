@@ -1,12 +1,12 @@
 # OpenFMS
 
-**Open-source fleet management platform.**
-Real-time GPS tracking, alerts, and fleet management for SMB fleets (100-3000 vehicles).
+**Open-source IoT asset management platform.**
+Real-time GPS/BeiDou tracking, alerts, device identity governance, and fleet-oriented asset management for a Docker-runnable MVP/demo.
 
 ## Architecture
 
 ```
-Devices (JT/T 808 / Teltonika FMB)
+Devices (JT/T 808 / JT/T 1078 / Teltonika FMB)
         │ TCP
         ▼
    Protocol Gateway  ─── Redis Pub/Sub ─── Backend Services
@@ -25,8 +25,8 @@ Devices (JT/T 808 / Teltonika FMB)
 
 ```bash
 # 1. Clone
-git clone https://github.com/openfms-hub/open-fms.git
-cd open-fms
+git clone https://github.com/openfms-hub/openfms-pro.git
+cd openfms-pro
 
 # 2. Start the full stack
 docker compose -f deploy/docker-compose.yml up --build -d
@@ -35,7 +35,7 @@ docker compose -f deploy/docker-compose.yml up --build -d
 open http://localhost
 ```
 
-**That's it.** The backend auto-runs database migrations and seeds the admin account on first start.
+**That's it.** The backend auto-runs database migrations and seeds the admin account plus target data model demo data on first start.
 
 **Login:** `admin` / `admin123` (default admin credentials)
 
@@ -97,9 +97,12 @@ docker compose -f deploy/docker-compose.yml down -v
 
 ## Documentation
 
+- [Documentation Index](docs/README.md) — Active docs and historical archive
+- [Project Charter](charter.md) — Current product direction and development baseline
 - [Architecture](docs/architecture.md) — System design, data flow, multi-tenant
 - [Protocol Abstraction](docs/protocol-abstraction.md) — Codec interface and implementations
-- [API Reference](docs/api.md) — REST + WebSocket endpoints
+- [API Contract v1](docs/api-contract-v1.md) — Target model API contract
+- [Legacy API Reference](docs/api.md) — MVP compatibility API reference
 - [Development Setup](docs/dev-environment.md) — Local development guide
 - [Contributing](CONTRIBUTING.md) — How to contribute
 

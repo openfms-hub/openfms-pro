@@ -28,8 +28,8 @@ Vitest, Playwright.
 
 ### 1.1.1 当前执行状态
 
-截至 2026-07-06，本计划已经在本地分支 `codex-code-migration-v1` 执行到 Task 11，并通过
-Docker runtime、Go 测试、Web 单测、Web build 和 Playwright E2E 验证。
+截至 2026-07-07，本计划已经完成目标数据模型 runtime 闭环，相关提交已合并并推送到
+`main`，里程碑 tag 为 `v0.2.0-target-model-runtime`。
 
 | 范围 | 本地提交 | 状态 |
 |---|---|---|

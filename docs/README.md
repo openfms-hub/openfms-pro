@@ -1,0 +1,62 @@
+# OpenFMS Documentation Index
+
+This index separates active project documents from historical AI-generated milestone documents.
+
+---
+
+## Active Entry Points
+
+- [Project Charter](../charter.md)
+  Current product direction, architecture baseline, and development principles.
+
+- [Contributing Guide](../CONTRIBUTING.md)
+  Development workflow, verification expectations, and commit guidance.
+
+- [Development Environment](dev-environment.md)
+  Docker and local development setup.
+
+- [Testing Guide](testing.md)
+  Unit, build, and E2E verification commands.
+
+---
+
+## Current Data Model And Runtime
+
+- [Data Model Blueprint v1](data-model-blueprint-v1.md)
+- [Data Model ERD v1](data-model-erd-v1.md)
+- [Data Model Schema v1](data-model-schema-v1.md)
+- [Data Model Migration Plan v1](data-model-migration-plan-v1.md)
+- [DDL Migration Status v1](ddl-migration-status-v1.md)
+- [Legacy Cleanup Readiness v1](legacy-cleanup-readiness-v1.md)
+- [Target Model Runtime Closure v1](target-model-runtime-closure-v1.md)
+
+These documents supersede the old MVP table model.
+
+---
+
+## API And Architecture
+
+- [API Contract v1](api-contract-v1.md)
+  Target model API contract and P0 runtime compatibility notes.
+
+- [Legacy API Reference](api.md)
+  Older MVP API reference. Use it for compatibility context only.
+
+- [Architecture](architecture.md)
+- [Protocol Abstraction](protocol-abstraction.md)
+
+---
+
+## Next Phase
+
+- [Product Runtime v1 Implementation Plan](superpowers/plans/2026-07-07-product-runtime-v1.md)
+
+---
+
+## Historical Archive
+
+- [Legacy AI Milestones Summary](archive/legacy-ai-milestones/README.md)
+- Dispatch briefs: `archive/legacy-ai-milestones/dispatch/`
+- Completion reports: `archive/legacy-ai-milestones/completion/`
+
+The archived M0-M5 documents were produced during earlier AI-assisted MVP development. They are retained for traceability, but the active source of truth is the target data model documentation and Product Runtime v1 plan.

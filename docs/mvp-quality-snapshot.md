@@ -179,7 +179,7 @@ GitHub Actions (`.github/workflows/ci.yml`) 三阶段：
 | CONTRIBUTING.md | ✅ | 代码规范、提交规范、PR 流程 |
 | .env.example | ✅ | 所有环境变量已文档化 |
 | LICENSE | ✅ | Apache 2.0 |
-| M0-M4 完成报告 | ✅ | 各里程碑交付记录 |
+| M0-M5 历史归档 | ✅ | 旧 AI 里程碑文档已归档到 `docs/archive/legacy-ai-milestones/` |
 | CI 工作流 | ✅ | GitHub Actions 配置 |
 
 **缺失文档（非 blocker）：**

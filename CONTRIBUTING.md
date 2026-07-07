@@ -1,90 +1,114 @@
 # Contributing to OpenFMS
 
-Thank you for your interest in OpenFMS! This document outlines the development workflow and contribution guidelines.
+Thank you for contributing to OpenFMS. This repository is currently a Docker-runnable MVP/demo that has been migrated to the target IoT asset data model.
+
+The current source of truth for implementation direction is:
+
+- [Project Charter](charter.md)
+- [Documentation Index](docs/README.md)
+- [Product Runtime v1 Plan](docs/superpowers/plans/2026-07-07-product-runtime-v1.md)
+
+---
 
 ## Quick Start
 
 ```bash
-# Clone & start all services
-git clone https://github.com/openfms-hub/open-fms.git
-cd open-fms
-docker compose -f deploy/docker-compose.yml up -d
+git clone https://github.com/openfms-hub/openfms-pro.git
+cd openfms-pro
+docker compose -f deploy/docker-compose.yml --profile demo up --build -d
+```
 
-# Or for local development with hot-reload:
-# (start timescale + redis containers, then run Go/services natively)
-docker compose -f deploy/docker-compose.yml up -d timescale redis
-go run ./cmd/backend &
-go run ./cmd/gateway &
-cd web && npm install && npm run dev
+Open http://localhost and log in with:
+
+```text
+admin / admin123
 ```
 
 See [docs/dev-environment.md](docs/dev-environment.md) for detailed setup.
 
-## Project Structure
+---
 
-```
-openfms/
-├── cmd/              # Entry points (gateway, backend, simulator)
-├── internal/
-│   ├── core/         # Domain entities + interfaces
-│   ├── gateway/      # Protocol gateway runtime + codecs
-│   ├── service/      # Application services
-│   ├── api/          # REST handlers + WebSocket
-│   └── infra/        # DB, Redis, config adapters
-├── web/              # React + TypeScript frontend
-├── migrations/       # SQL migrations (versioned)
-├── deploy/           # Docker Compose + Dockerfiles
-└── docs/             # Architecture, protocol, API docs
-```
+## Current Development Baseline
+
+- The old MVP tables have been removed by `000019_drop_legacy_mvp_tables`.
+- New work should use the target model: `assets`, `organizations`, `devices`, `device_identities`, `device_components`, `asset_device_bindings`, `telemetry_observations`, `events`, and `alerts`.
+- Compatibility endpoints such as `/vehicles` and `/fleets` may remain for P0 runtime, but new backend behavior should be implemented against the target model.
+- Every repository query that reads or writes tenant data must apply explicit tenant scoping.
+
+---
 
 ## Code Standards
 
 ### Go
 
-- `go vet ./...` and `go test ./...` must pass before committing
-- Use `slog` for structured logging
-- Dependency rule: `cmd → internal/*`, service → core + infra, codec → core/protocol
-- New protocol codecs self-register via `init()` — no gateway core changes needed
+- Prefer existing repository, handler, and service patterns.
+- Keep tenant filtering explicit.
+- Use `context.Context` in repository/service methods.
+- Use structured errors and existing response helpers.
+- Run Go tests before committing:
+
+```bash
+docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...
+```
 
 ### Frontend
 
-- TypeScript strict mode, run `npm run build` before committing
-- i18n: all user-facing strings go through `useTranslation()` with zh/en keys
-- Components in `src/pages/`, shared components in `src/components/`
-- API calls through `src/api/client.ts` (typed helpers with axios)
+- Use TypeScript types from `web/src/types/index.ts`.
+- API access should go through typed helpers in `web/src/api/client.ts`.
+- Keep UI consistent with the current operational dashboard style.
+- Add or update Vitest tests for changed pages, hooks, or API helpers.
 
-### Testing
+```bash
+cd web
+npm run test:unit
+npm run build
+```
 
-- **Unit tests are required for all new frontend code.** Use Vitest + React Testing Library.
-- Run `npm run test:unit` in `web/` before committing. Coverage must stay ≥ 80%.
-- New E2E tests go in `web/e2e/` — add coverage for new user-facing flows.
-- See [docs/testing.md](docs/testing.md) for the full testing guide.
+### E2E
 
-### Commits
+Add Playwright coverage for new user-facing flows:
 
-Follow conventional commits format: `type(scope): description`
+```bash
+cd web
+npm run test:e2e
+```
 
-Examples:
-- `feat(gateway): add JT/T 1078 audio codec`
-- `fix(backend): handle nil session on heartbeat`
-- `docs: update API reference`
+---
 
-## Adding a Protocol Codec
+## Commit Workflow
 
-1. Create `internal/gateway/codec/<name>/codec.go`
-2. Implement `protocol.Codec` interface (see `docs/protocol-abstraction.md`)
-3. Self-register via `init()` → `protocol.Register()`
-4. Add blank import in `cmd/gateway/main.go`
-5. Add port to `deploy/docker-compose.yml` + simulator support
-6. Write unit tests with real captures in `testdata/`
+Use focused commits and conventional commit messages:
 
-## PR Workflow
+```text
+feat: add asset detail API
+fix: enforce tenant scope in telemetry query
+docs: update product runtime status
+test: cover unknown device claim flow
+```
 
-1. Fork the repo and create a feature branch
-2. Make changes with tests
-3. Run `go vet ./... && go test ./... && cd web && npm run test && npm run build`
-4. Open a PR with a clear description and test plan
+For the current collaboration workflow:
+
+- Complete one task at a time.
+- Run the relevant verification commands before committing.
+- Commit locally after each task.
+- Push only after the user confirms.
+
+---
+
+## Documentation
+
+When changing behavior, update the closest active document:
+
+- API behavior: `docs/api-contract-v1.md`
+- Data model behavior: `docs/data-model-*.md`
+- Runtime status: `docs/product-runtime-v1-status.md` when that phase starts
+- Testing commands: `docs/testing.md`
+- Development setup: `docs/dev-environment.md`
+
+Historical M0-M5 AI-generated milestone documents are archived under `docs/archive/legacy-ai-milestones/` and are not the current source of truth.
+
+---
 
 ## License
 
-By contributing, you agree that your contributions will be licensed under Apache 2.0.
+By contributing, you agree that your contributions are licensed under Apache 2.0.

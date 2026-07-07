@@ -1,146 +1,101 @@
-# OpenFMS — 项目章程
+# OpenFMS Project Charter
 
-> 面向中小车队（100–3000 台）的开源、现代化车队管理平台。
-> 核心功能免费，靠私有化授权 + 云托管 + 硬件销售变现。
+**Status:** Active project governance document
+**Repository:** `openfms-hub/openfms-pro`
+**Current milestone:** `v0.2.0-target-model-runtime`
+**Updated:** 2026-07-07
 
-## 定位
+OpenFMS is an extensible IoT asset management platform. The current runnable product is a Docker-based MVP/demo, and the data model has been redesigned around multi-tenant asset management rather than the original single-tenant fleet-only tables.
 
-- **对标**：Traccar（开源但技术栈老、UI 过时）、Wialon（商业全能但贵）
-- **目标**：Traccar 的开放 + Wialon 的平台能力 + 现代技术栈和体验
-- **目标客户**：中小物流、电商配送、网约车、共享租赁、环卫、烟草配送等
+---
 
-## 核心原则
+## 1. Product Direction
 
-1. **核心免费**：基础功能（实时跟踪、告警、报表、角色权限、地图）完全免费开源
-2. **私有化优先**：单条 Docker 命令起步，离线环境也能装
-3. **现代化体验**：前端美观大方，符合海外客户审美，移动端友好
-4. **可扩展**：平台提供基础能力，业务场景（环卫任务编排、烟草配送路线规划等）以插件/模块方式扩展
-5. **多语言 / 多地图 / 多租户**：第一天就设计好，私有化即单租户实例
+OpenFMS aims to become a modern, extensible platform for managing many forms of IoT-connected assets.
 
-## 设备接入
+The first product stage focuses on vehicle and fleet management:
 
-- **协议抽象层**：统一接入接口，每家/每种协议一个 codec 模块，便于后续扩展
-- **优先协议**：中国 JT/T 808（车辆终端通信）、JT/T 1078（音视频）为主流，首批实现
-- **厂家适配**：国内设备基本遵循 JT/T 808/1078 标准，无需单独适配；后续按需扩展厂家私有扩展
-- **海外协议**：Teltonika FMB 纳入 MVP，作为第一个海外协议，验证抽象层可扩展性
-- **设备类型**：GPS Tracker、4G Dashcam、4G/5G MDVR
-- **社区扩展**：贡献接口留给社区，协议库可持续滚动
+- Real-time GPS/BeiDou position monitoring
+- Historical track query
+- Alarm and event management
+- Device and device identity management
+- Asset profiles and vehicle profiles
+- Driver and account management
+- Role and permission management
+- Organization and tenant scoping
+- Multi-language, multi-unit, and multi-map support
 
-## 商业模式
+Future stages should support additional asset types such as vessels, pets, people, drones, equipment, and other mobile or fixed IoT assets.
 
-| 层级 | 形态 | 定价 |
-|------|------|------|
-| 核心 | 开源（Apache 2.0） | 免费 |
-| 私有化授权 | 企业版（高级报表、SSO、审计、SLA） | 授权费 |
-| 云托管 | SaaS，按车/月 | 订阅 |
-| 硬件 | 软件免费 + 硬件销售（后期） | 一次性 |
+---
 
-## 技术栈倾向
+## 2. Product Principles
 
-| 层 | 技术 | 理由 |
-|----|------|------|
-| 网关 / 协议层 | Go | 高并发、低内存、适合协议解析；Traccar 用 Java 是代际差 |
-| 业务服务 | Go | 与网关统一语言，降低复杂度；IO 密集 + 高并发场景最合适 |
-| 前端 | React + TypeScript | 组件生态强、好招人、可扩展 |
-| 地图 | MapLibre GL JS | 开源 Mapbox GL，可接 OSM / Google / 百度 / 高德多源瓦片 |
-| 时序遥测 | TimescaleDB | PG 扩展，时序 + 关系一体 |
-| 业务数据 | PostgreSQL + PostGIS | 地理查询原生支持 |
-| 缓存 / 实时 | Redis | 设备状态、在线列表、推送 |
-| 实时推送 | WebSocket / MQTT | 地图实时点、事件告警 |
-| 部署（小客户） | Docker Compose | 一条命令起，简单私有化 |
-| 部署（云托管） | Kubernetes | 多租户、弹性、运维成熟 |
+1. **Asset-first model**
+   Vehicles are one asset type, not the whole system boundary. New functionality should prefer `assets`, `organizations`, `devices`, `device_identities`, `asset_device_bindings`, `telemetry_observations`, `events`, and `alerts` as the core model.
 
-## 前端架构（可扩展设计）
+2. **Protocol and vendor extensibility**
+   Device protocols are integrated through gateway codecs and normalized telemetry. JT/T 808, JT/T 1078, and Teltonika FMB are the current demo protocols.
 
-平台 = 基础能力壳 + 业务插件
+3. **Private deployment first**
+   The MVP should remain easy to run with Docker Compose. Enterprise and cloud deployment concerns can evolve later without breaking the local demo.
 
-**基础能力（平台内置）**：
-- 角色权限管理（RBAC）
-- 地图能力（实时跟踪、轨迹回放、地理围栏）
-- 视频能力（MDVR 直播 / 回放，二期）
-- 基础报表（里程、油耗、告警、在线率）
-- 设备与车辆管理
-- 告警中心
+4. **Multi-tenant design, simple runtime**
+   Schema and APIs should keep tenant boundaries explicit. P0 runtime may use repository-level tenant filtering before introducing stricter RLS policies.
 
-**业务扩展点**：
-- 环卫任务编排
-- 烟草配送路线规划
-- 网约车调度
-- 共享租赁计费
-- 每个业务场景 = 一个独立模块/插件，不侵入核心
+5. **Operational usability**
+   Features should map to real asset operations: location, tracks, alerts, geofences, driver behavior, mileage, fuel, MDVR/video, unknown device governance, and account/permission control.
 
-**设计原则**：
-- 模块注册机制：插件声明路由、菜单、权限、API
-- 核心不依赖业务模块，业务模块依赖核心接口
-- 主题可定制，海外审美优先（简洁、留白、克制的配色）
+6. **Current demo data can be reset**
+   This repository is still an MVP/demo. Old MVP table data is not treated as production history. The current baseline is empty DB + target schema + demo seed v2.
 
-## 模拟终端
+---
 
-- 内置设备模拟器：可模拟 GPS Tracker、Dashcam、MDVR
-- 支持 JT/T 808 / 1078 + Teltonika FMB 协议报文生成
-- 用于：开发测试、Demo 演示、CI 回归
-- 可配置：车辆数量、上报频率、路线轨迹、告警事件
-- 独立工具，不依赖真实硬件即可跑通全链路
+## 3. Current Architecture Baseline
 
-## MVP 范围
+The current baseline is documented in:
 
-**目标**：单租户 + JT/T 808/1078 + Teltonika FMB 协议 + 实时跟踪 + 基础告警 + Web 后台 + 模拟终端
+- [Data Model Blueprint v1](docs/data-model-blueprint-v1.md)
+- [Data Model ERD v1](docs/data-model-erd-v1.md)
+- [Data Model Schema v1](docs/data-model-schema-v1.md)
+- [DDL Migration Status v1](docs/ddl-migration-status-v1.md)
+- [Target Model Runtime Closure v1](docs/target-model-runtime-closure-v1.md)
+- [Product Runtime v1 Plan](docs/superpowers/plans/2026-07-07-product-runtime-v1.md)
 
-### MVP 交付物
+Runtime components:
 
-1. **协议网关（Go）**
-   - JT/T 808 协议解析（注册、鉴权、位置上报、心跳、告警）
-   - Teltonika FMB 协议解析（作为海外协议 + 验证抽象层扩展性）
-   - 协议抽象层设计，便于后续扩展厂家协议和海外协议
-   - 设备模拟器（Go CLI，可模拟 JT/T 808 + Teltonika FMB 终端）
+- Go protocol gateway
+- Go backend API and WebSocket service
+- PostgreSQL/TimescaleDB/PostGIS
+- Redis
+- React + TypeScript web console
+- Docker Compose demo stack
+- Device simulators for demo telemetry
 
-2. **后端服务**
-   - 设备/车辆 CRUD
-   - 实时位置推送（WebSocket）
-   - 轨迹存储与回放查询（TimescaleDB）
-   - 基础告警（超速、围栏进出、离线）
-   - 用户/角色/权限（RBAC）
-   - 多语言 i18n 后端
+---
 
-3. **Web 前端（React + TS）**
-   - 实时地图（MapLibre GL，默认 OSM 瓦片）
-   - 车辆列表与详情
-   - 轨迹回放
-   - 告警中心
-   - 设备管理
-   - 基础报表（在线率、里程、告警统计）
-   - 中/英双语，框架支持扩展更多语言
+## 4. Active Development Priorities
 
-4. **部署**
-   - Docker Compose 一键起（PG + Redis + 网关 + 后端 + 前端 + 模拟器）
-   - 开发环境文档
+The next phase is Product Runtime v1:
 
-### MVP 不做
+1. Organization scope and permission boundaries
+2. Target asset detail API
+3. Asset and device detail pages
+4. Unknown device governance UI
+5. Track history by asset
+6. Alert rule configuration
+7. Coordinate display strategy for map providers
+8. Product runtime verification and status documentation
 
-- 视频能力（二期）
-- 业务扩展插件（二期，但架构预留）
-- K8s 多租户云托管（二期）
-- 硬件销售（后期）
-- 移动端 App（先 Web 响应式）
+Each task should be implemented with tests and committed locally before moving to the next task.
 
-## 里程碑（草案）
+---
 
-| 里程碑 | 范围 | 周期估计 |
-|--------|------|----------|
-| M0 | 架构设计、协议抽象层、仓库初始化 | 1–2 周 |
-| M1 | 协议网关 + JT/T 808/1078 + Teltonika FMB + 设备模拟器 + 协议抽象层 | 3–4 周 |
-| M2 | 后端核心服务 + 数据层 | 3–4 周 |
-| M3 | Web 前端基础功能 | 3–4 周 |
-| M4 | MVP 打通 + Docker Compose 部署 + 文档 | 2 周 |
-| — | MVP 发布 | 约 3–4 个月 |
+## 5. Historical Notes
 
-二期方向（MVP 之后）：视频、业务插件框架、K8s 云托管、更多协议、移动端。
+The original M0-M5 AI-generated milestone briefs and completion reports are archived under:
 
-## 已确认决定
+- `docs/archive/legacy-ai-milestones/dispatch/`
+- `docs/archive/legacy-ai-milestones/completion/`
 
-1. **开源协议**：Apache 2.0
-2. **业务服务语言**：Go（网关 + 业务服务统一）
-3. **设备协议**：MVP 实现 JT/T 808/1078 + Teltonika FMB；国内厂家无需单独适配；协议抽象层保证可扩展
-4. **工程承载**：组建工程部门承载开发
-5. **仓库形态**：monorepo（网关 + 后端 + 前端 + 模拟器一个仓库）
-6. **GitHub 仓库**：`openfms-hub/open-fms`
+Those documents are useful as historical context only. They predate the target data model migration and should not be treated as the current source of truth.

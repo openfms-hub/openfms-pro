@@ -1,8 +1,8 @@
 # OpenFMS Legacy Cleanup Readiness v1
 
 **日期:** 2026-07-07
-**分支:** `codex-code-migration-v1`  
-**状态:** 合并前审计文档；账号/角色 runtime 已目标化；`000019` cleanup migration 已实现并通过完整验证矩阵。
+**分支:** `main`
+**状态:** 账号/角色 runtime 已目标化；`000019` cleanup migration 已实现，已合并并推送到 `main`。
 
 ---
 

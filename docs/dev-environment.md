@@ -16,8 +16,8 @@
 ### 1. Clone and configure
 
 ```bash
-git clone https://github.com/openfms-hub/open-fms.git
-cd open-fms
+git clone https://github.com/openfms-hub/openfms-pro.git
+cd openfms-pro
 cp .env.example .env
 # Edit .env with your local passwords/secrets
 ```
@@ -122,7 +122,7 @@ npm run build
 ## Project Structure
 
 ```
-open-fms/
+openfms-pro/
 ├── cmd/
 │   ├── gateway/         # Protocol gateway entry point
 │   ├── backend/         # Backend API + WebSocket entry point
@@ -151,6 +151,9 @@ open-fms/
 │   ├── docker-compose.yml
 │   └── docker/          # Dockerfiles + nginx config
 ├── docs/
+│   ├── README.md
+│   ├── data-model-blueprint-v1.md
+│   ├── target-model-runtime-closure-v1.md
 │   ├── architecture.md
 │   └── protocol-abstraction.md
 ├── .github/workflows/   # CI
