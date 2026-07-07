@@ -722,4 +722,4 @@ internal/gateway/codec/jtt808/
 │   └── heartbeat_0x0002.bin
 ```
 
-Tests use real protocol captures stored as binary files in `testdata/`. Round-trip tests verify `Encode`→`Decode`→`Normalize` produces the expected `NormalizedTelemetry`.
+Tests should store real protocol captures as binary files in the codec-local `testdata/` directory, for example `internal/gateway/codec/jtt808/testdata/`. Round-trip tests verify `Encode`→`Decode`→`Normalize` produces the expected `NormalizedTelemetry`.

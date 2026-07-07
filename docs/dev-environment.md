@@ -169,7 +169,7 @@ openfms-pro/
 3. Self-register via `init()` calling `protocol.Register(&Codec{})`
 4. Add blank import in `cmd/gateway/main.go`
 5. Add port to `deploy/docker-compose.yml`
-6. Write unit tests with real protocol captures in `testdata/`
+6. Write unit tests with real protocol captures in the codec-local `internal/gateway/codec/<protocol-name>/testdata/` directory when binary fixtures are needed.
 
 No gateway core changes needed — the codec is a drop-in.
 
