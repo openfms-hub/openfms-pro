@@ -9,6 +9,8 @@
 - **P0 runtime contract:** 当前后端和 Web 实际遵循的接口契约。
 - **Target resource contract:** 目标模型成熟后建议收敛到的资源边界。
 
+Product Runtime v1 Web 页面遵循 `docs/product-workspace-ux-baseline-v1.md`。当 API 响应结构变化时，应同时更新本文档和 UX baseline 的字段需求，确保后端、Web 与产品工作流保持一致。
+
 ---
 
 ## 1. 设计目标
