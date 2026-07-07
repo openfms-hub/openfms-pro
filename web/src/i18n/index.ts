@@ -5,7 +5,7 @@ const resources = {
   en: {
     translation: {
       app: { title: 'OpenFMS', subtitle: 'Fleet Management' },
-      nav: { map: 'Map', devices: 'Devices', vehicles: 'Vehicles', fleets: 'Fleets', alerts: 'Alerts', geofences: 'Geofences', unknown_devices: 'Unknown Devices', users: 'Users' },
+      nav: { map: 'Map', devices: 'Devices', vehicles: 'Vehicles', fleets: 'Fleets', alerts: 'Alerts', geofences: 'Geofences', unknown_devices: 'Unknown Devices', tracks: 'Track History', users: 'Users' },
       status: { online: 'Online', offline: 'Offline', alert: 'Alert', online_count: 'Online', alert_count: 'Alerts' },
       device: {
         title: 'Devices', name: 'Name', device_id: 'Device ID', phone: 'Phone', protocol: 'Protocol', status: 'Status', vehicle: 'Vehicle',
@@ -61,6 +61,12 @@ const resources = {
         status_blocked: 'Blocked', status_claimed: 'Claimed', claim: 'Claim', ignore: 'Ignore', block: 'Block',
         device_id: 'Device ID', identity_id: 'Identity ID', no_data: 'No unknown devices',
       },
+      track_history: {
+        title: 'Track History', asset: 'Asset', select_asset: 'Select asset', from: 'From', to: 'To',
+        query: 'Query', view_asset: 'View Asset', points: 'Track Points', point_count: 'Point count',
+        time: 'Time', speed: 'Speed', heading: 'Heading', longitude: 'Longitude', latitude: 'Latitude',
+        coord_system: 'Coord System', no_data: 'No track points',
+      },
       auth: {
         login: 'Login', logout: 'Logout', username: 'Username', password: 'Password', submit: 'Sign In',
         error: 'Invalid username or password',
@@ -75,7 +81,7 @@ const resources = {
   zh: {
     translation: {
       app: { title: 'OpenFMS', subtitle: '车队管理系统' },
-      nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', alerts: '告警', geofences: '围栏', unknown_devices: '未知设备', users: '用户' },
+      nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', alerts: '告警', geofences: '围栏', unknown_devices: '未知设备', tracks: '历史轨迹', users: '用户' },
       status: { online: '在线', offline: '离线', alert: '告警', online_count: '在线设备', alert_count: '告警数' },
       device: {
         title: '设备管理', name: '名称', device_id: '设备ID', phone: '电话号码', protocol: '协议', status: '状态', vehicle: '绑定车辆',
@@ -129,6 +135,12 @@ const resources = {
         count: '次数', status_filter: '状态筛选', status_new: '新增', status_ignored: '已忽略',
         status_blocked: '已阻断', status_claimed: '已认领', claim: '认领', ignore: '忽略', block: '阻断',
         device_id: '设备ID', identity_id: '设备身份ID', no_data: '暂无未知设备',
+      },
+      track_history: {
+        title: '历史轨迹', asset: '资产', select_asset: '请选择资产', from: '开始时间', to: '结束时间',
+        query: '查询', view_asset: '查看资产', points: '轨迹点', point_count: '轨迹点数',
+        time: '时间', speed: '速度', heading: '方向', longitude: '经度', latitude: '纬度',
+        coord_system: '坐标系', no_data: '暂无轨迹点',
       },
       auth: {
         login: '登录', logout: '退出', username: '用户名', password: '密码', submit: '登录',

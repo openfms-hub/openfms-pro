@@ -87,8 +87,13 @@
 /* === Search === */
 .search-input { padding: 0.5rem 0.75rem; border: 1px solid #ddd; border-radius: 6px; font-size: 0.85rem; width: 280px; }
 .field-inline { display: flex; align-items: center; gap: 0.5rem; color: #6b7280; font-size: 0.85rem; }
-.field-inline select { padding: 0.5rem 0.75rem; border: 1px solid #ddd; border-radius: 6px; font-size: 0.85rem; background: #fff; }
+.field-inline select,
+.field-inline input { padding: 0.5rem 0.75rem; border: 1px solid #ddd; border-radius: 6px; font-size: 0.85rem; background: #fff; }
 .modal-context { color: #6b7280; font-size: 0.85rem; margin: -0.25rem 0 0.75rem; overflow-wrap: anywhere; }
+.track-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.section-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
+.section-toolbar h3 { margin: 0; }
+.muted-count { color: #6b7280; font-size: 0.85rem; font-weight: 600; }
 
 /* === Modal === */
 .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 100; }
