@@ -60,7 +60,7 @@ npm run test:e2e:ui
 npx playwright test e2e/01-login.spec.ts
 ```
 
-For target data model verification, start the demo profile so seed v2 and simulators are available:
+For target data model and Product Runtime v1 verification, start the demo profile so seed v2 and simulators are available:
 
 ```bash
 docker compose -f ../deploy/docker-compose.yml --profile demo up -d --build
@@ -68,14 +68,28 @@ docker compose -f ../deploy/docker-compose.yml exec -T timescale \
   psql -U openfms -d openfms -c "SELECT COUNT(*) FROM telemetry_observations;"
 ```
 
-The count should be greater than `0`; demo seed v2 provides vehicle assets, an MDVR device with components, geofences, alerts, and telemetry points used by the E2E assertions.
+The count should be greater than `0`; demo seed v2 provides vehicle assets, an MDVR device with components, geofences, alerts, alert rules, unknown device samples, and telemetry points used by the E2E assertions.
 
-The E2E test suite covers 5 key user flows:
+For a full Product Runtime v1 verification run:
+
+```bash
+docker compose -f ../deploy/docker-compose.yml --profile demo up -d --build
+docker compose -f ../deploy/docker-compose.yml exec -T timescale \
+  psql -U openfms -d openfms -c "SELECT COUNT(*) FROM assets; SELECT COUNT(*) FROM devices; SELECT COUNT(*) FROM telemetry_observations;"
+npm run test:unit
+npm run build
+npm run test:e2e
+```
+
+The E2E test suite covers 8 key user flows:
 1. **Login** — authentication, redirect, logout
 2. **Device Detail** — target device fields, identities, components, bound asset, location API
 3. **Real-time Map** — map rendering, WebSocket, asset-aware telemetry points
 4. **Geofence & Alerts** — target geofence fields, alert status, alert acknowledgement
 5. **User Roles & Permissions** — admin access, API authorization
+6. **Asset And Device Detail** — asset profile, current state, bound devices, open alerts, and device detail navigation
+7. **Unknown Device Governance** — unknown reporting identities, status filtering, ignore, and block actions
+8. **Track History And Alert Rules** — asset track query plus alert rule creation and update
 
 ## Writing Tests
 
@@ -160,7 +174,10 @@ web/e2e/
 ├── 02-device-detail.spec.ts
 ├── 03-realtime-map.spec.ts
 ├── 04-geofence-alerts.spec.ts
-└── 05-user-roles.spec.ts
+├── 05-user-roles.spec.ts
+├── 06-asset-device-detail.spec.ts
+├── 07-unknown-device-governance.spec.ts
+└── 08-track-and-alert-rules.spec.ts
 ```
 
 #### Example: Writing an E2E Test

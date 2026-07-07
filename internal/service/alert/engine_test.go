@@ -55,6 +55,18 @@ func (m *mockTargetAlertRepository) Acknowledge(context.Context, uuid.UUID, uuid
 	return nil
 }
 
+func (m *mockTargetAlertRepository) ListRules(context.Context, string) ([]*repository.AlertRule, error) {
+	return nil, nil
+}
+
+func (m *mockTargetAlertRepository) CreateRule(context.Context, string, repository.AlertRuleInput) (*repository.AlertRule, error) {
+	return nil, nil
+}
+
+func (m *mockTargetAlertRepository) UpdateRule(context.Context, string, string, repository.AlertRuleInput) (*repository.AlertRule, error) {
+	return nil, nil
+}
+
 type mockTargetEventRepository struct {
 	created []*repository.Event
 }

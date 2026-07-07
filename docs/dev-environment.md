@@ -47,8 +47,8 @@ curl http://localhost:8080/health
 # → {"status":"ok"}
 
 docker compose -f deploy/docker-compose.yml exec -T timescale \
-  psql -U openfms -d openfms -c "SELECT COUNT(*) FROM telemetry_observations;"
-# count should be greater than 0 after demo seed v2
+  psql -U openfms -d openfms -c "SELECT COUNT(*) FROM assets; SELECT COUNT(*) FROM devices; SELECT COUNT(*) FROM telemetry_observations;"
+# counts should be greater than 0 after demo seed v2
 ```
 
 Open http://localhost in your browser. Login: `admin` / `admin123`.
@@ -105,6 +105,9 @@ go run ./cmd/simulator -host localhost -port 8201 -protocol teltonika -vehicles 
 go vet ./...
 go test ./... -v
 
+# Go in the pinned container used by Product Runtime v1 verification
+docker run --rm -v "$PWD":/workspace -w /workspace golang:1.26 go test ./...
+
 # Frontend unit tests
 cd web
 npm run test:unit
@@ -118,6 +121,8 @@ npm run test:e2e
 # Frontend build
 npm run build
 ```
+
+Product Runtime v1 verification status is recorded in `docs/product-runtime-v1-status.md`.
 
 ## Project Structure
 
