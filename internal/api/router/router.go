@@ -64,6 +64,18 @@ func New(deps *Deps) http.Handler {
 			r.With(auth.RequirePermission("organization:read")).
 				Get("/organization-scope", scopeH.Get)
 
+			assetH := handler.NewAssetHandler(deps.Repos, deps.Msgs)
+			r.Route("/assets", func(r chi.Router) {
+				r.With(auth.RequirePermission("vehicle:read")).
+					Get("/", assetH.List)
+				r.Route("/{id}", func(r chi.Router) {
+					r.With(auth.RequirePermission("vehicle:read")).
+						Get("/", assetH.Get)
+					r.With(auth.RequirePermission("telemetry:read")).
+						Get("/track", assetH.GetTrack)
+				})
+			})
+
 			deviceH := handler.NewDeviceHandler(deps.Repos, deps.Msgs)
 			r.Route("/devices", func(r chi.Router) {
 				r.With(auth.RequirePermission("device:read")).

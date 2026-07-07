@@ -1,0 +1,254 @@
+package handler
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	apimiddleware "github.com/openfms-hub/open-fms/internal/api/middleware"
+	"github.com/openfms-hub/open-fms/internal/core/protocol"
+	"github.com/openfms-hub/open-fms/internal/service/auth"
+	"github.com/openfms-hub/open-fms/internal/service/repository"
+)
+
+func TestAssetHandlerGetDetail(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	assetID := uuid.New()
+	deviceID := uuid.New()
+	speed := 42.5
+	now := time.Now().UTC()
+	repo := &fakeAssetRepository{
+		detail: &repository.AssetDetail{
+			Asset: repository.VehicleAsset{
+				ID:              assetID,
+				TenantID:        tenantID,
+				Code:            "vehicle-demo",
+				Name:            "沪F9001",
+				Status:          "active",
+				LifecycleStatus: "operating",
+				PlateNo:         "沪F9001",
+				Model:           "MDVR Demo Truck",
+				CreatedAt:       now,
+				UpdatedAt:       now,
+			},
+			CurrentState: &repository.AssetStateSnapshot{
+				AssetID:      assetID,
+				TenantID:     tenantID,
+				Speed:        &speed,
+				OnlineStatus: "online",
+				MotionStatus: "moving",
+				UpdatedAt:    now,
+			},
+			BoundDevices: []repository.BoundDeviceSummary{
+				{
+					Device: repository.Device{
+						ID:              deviceID,
+						TenantUUID:      tenantID,
+						Name:            "MDVR",
+						Status:          "active",
+						LifecycleStatus: "installed",
+						ProtocolHint:    "jtt808",
+					},
+				},
+			},
+		},
+	}
+	rec := serveAssetRequest(t, repo, nil, tenantID, accountID, http.MethodGet, "/api/assets/"+assetID.String())
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	data := body["data"].(map[string]any)
+	asset := data["asset"].(map[string]any)
+	if asset["id"] != assetID.String() || asset["plate_no"] != "沪F9001" {
+		t.Fatalf("unexpected asset payload: %#v", asset)
+	}
+	if _, ok := data["current_state"].(map[string]any); !ok {
+		t.Fatalf("expected current_state payload, got %#v", data["current_state"])
+	}
+	if len(data["bound_devices"].([]any)) != 1 {
+		t.Fatalf("expected one bound device, got %#v", data["bound_devices"])
+	}
+	if body["request_id"] == "" {
+		t.Fatalf("expected request_id, got %#v", body)
+	}
+}
+
+func TestAssetHandlerList(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	assetID := uuid.New()
+	now := time.Now().UTC()
+	repo := &fakeAssetRepository{
+		vehicles: []*repository.VehicleAsset{
+			{
+				ID:              assetID,
+				TenantID:        tenantID,
+				Code:            "vehicle-list",
+				Name:            "沪F9002",
+				Status:          "active",
+				LifecycleStatus: "operating",
+				PlateNo:         "沪F9002",
+				CreatedAt:       now,
+				UpdatedAt:       now,
+			},
+		},
+	}
+	rec := serveAssetRequest(t, repo, nil, tenantID, accountID, http.MethodGet, "/api/assets")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	data := body["data"].([]any)
+	if len(data) != 1 {
+		t.Fatalf("expected one asset, got %#v", data)
+	}
+}
+
+func TestAssetHandlerGetTrack(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	assetID := uuid.New()
+	deviceID := uuid.New()
+	from := time.Date(2026, 7, 6, 8, 0, 0, 0, time.UTC)
+	telemetry := &fakeTelemetryRepository{
+		assetTrack: []repository.TelemetryRecord{
+			{
+				AssetID:    &assetID,
+				DeviceUUID: &deviceID,
+				DeviceID:   "013800001004",
+				TenantID:   tenantID.String(),
+				Ts:         from.Add(10 * time.Minute),
+				Lat:        31.2304,
+				Lng:        121.4737,
+				Speed:      36.5,
+				Heading:    88,
+			},
+		},
+	}
+	rec := serveAssetRequest(t, &fakeAssetRepository{}, telemetry, tenantID, accountID, http.MethodGet, "/api/assets/"+assetID.String()+"/track?from="+from.Format(time.RFC3339)+"&to="+from.Add(time.Hour).Format(time.RFC3339))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	points := body["data"].([]any)
+	if len(points) != 1 {
+		t.Fatalf("expected one track point, got %#v", points)
+	}
+}
+
+func serveAssetRequest(t *testing.T, assets repository.AssetRepository, telemetry repository.TelemetryRepository, tenantID uuid.UUID, accountID uuid.UUID, method string, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	jwtSvc := auth.NewJWTService("test-secret")
+	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "asset-user", tenantID.String(), []string{"admin"})
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	h := NewAssetHandler(&repository.Repositories{Assets: assets, Telemetry: telemetry}, nil)
+	req := httptest.NewRequest(method, path, nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("X-Request-ID", "asset-test-request-id")
+	rec := httptest.NewRecorder()
+
+	router := chi.NewRouter()
+	router.Get("/api/assets", h.List)
+	router.Get("/api/assets/{id}", h.Get)
+	router.Get("/api/assets/{id}/track", h.GetTrack)
+	handler := apimiddleware.RequestID(auth.AuthMiddleware(jwtSvc)(router))
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+type fakeAssetRepository struct {
+	vehicles []*repository.VehicleAsset
+	detail   *repository.AssetDetail
+}
+
+func (r *fakeAssetRepository) ListVehicles(ctx context.Context, tenantID uuid.UUID, fleetID *uuid.UUID) ([]*repository.VehicleAsset, error) {
+	return r.vehicles, nil
+}
+
+func (r *fakeAssetRepository) GetVehicleByID(ctx context.Context, tenantID uuid.UUID, id uuid.UUID) (*repository.VehicleAsset, error) {
+	if r.detail == nil {
+		return nil, repository.ErrNotFound
+	}
+	return &r.detail.Asset, nil
+}
+
+func (r *fakeAssetRepository) GetDetail(ctx context.Context, tenantID uuid.UUID, id uuid.UUID) (*repository.AssetDetail, error) {
+	return r.detail, nil
+}
+
+func (r *fakeAssetRepository) CreateVehicle(ctx context.Context, vehicle *repository.VehicleAsset) error {
+	return nil
+}
+
+func (r *fakeAssetRepository) UpdateVehicle(ctx context.Context, vehicle *repository.VehicleAsset) error {
+	return nil
+}
+
+func (r *fakeAssetRepository) ArchiveVehicle(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+
+type fakeTelemetryRepository struct {
+	assetTrack []repository.TelemetryRecord
+}
+
+func (r *fakeTelemetryRepository) Insert(ctx context.Context, tel *protocol.NormalizedTelemetry) error {
+	return nil
+}
+
+func (r *fakeTelemetryRepository) InsertWithTenant(ctx context.Context, tel *protocol.NormalizedTelemetry, tenantID string) error {
+	return nil
+}
+
+func (r *fakeTelemetryRepository) InsertObservation(ctx context.Context, observation *repository.TelemetryObservation) error {
+	return nil
+}
+
+func (r *fakeTelemetryRepository) GetLatest(ctx context.Context, deviceID string) (*repository.TelemetryRecord, error) {
+	return nil, repository.ErrNotFound
+}
+
+func (r *fakeTelemetryRepository) GetLatestWithTenant(ctx context.Context, deviceID, tenantID string) (*repository.TelemetryRecord, error) {
+	return nil, repository.ErrNotFound
+}
+
+func (r *fakeTelemetryRepository) GetTrack(ctx context.Context, deviceID string, from, to time.Time) ([]repository.TelemetryRecord, error) {
+	return nil, nil
+}
+
+func (r *fakeTelemetryRepository) GetTrackWithTenant(ctx context.Context, deviceID, tenantID string, from, to time.Time) ([]repository.TelemetryRecord, error) {
+	return nil, nil
+}
+
+func (r *fakeTelemetryRepository) ListAssetTrack(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID, from, to time.Time) ([]repository.TelemetryRecord, error) {
+	return r.assetTrack, nil
+}
+
+func (r *fakeTelemetryRepository) GetStats(ctx context.Context, deviceID string, from, to time.Time) (*repository.TelemetryStats, error) {
+	return nil, repository.ErrNotFound
+}
+
+func (r *fakeTelemetryRepository) GetStatsWithTenant(ctx context.Context, deviceID, tenantID string, from, to time.Time) (*repository.TelemetryStats, error) {
+	return nil, repository.ErrNotFound
+}

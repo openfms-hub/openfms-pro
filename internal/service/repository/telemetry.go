@@ -81,6 +81,7 @@ type TelemetryRepository interface {
 	GetLatestWithTenant(ctx context.Context, deviceID, tenantID string) (*TelemetryRecord, error)
 	GetTrack(ctx context.Context, deviceID string, from, to time.Time) ([]TelemetryRecord, error)
 	GetTrackWithTenant(ctx context.Context, deviceID, tenantID string, from, to time.Time) ([]TelemetryRecord, error)
+	ListAssetTrack(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID, from, to time.Time) ([]TelemetryRecord, error)
 	GetStats(ctx context.Context, deviceID string, from, to time.Time) (*TelemetryStats, error)
 	GetStatsWithTenant(ctx context.Context, deviceID, tenantID string, from, to time.Time) (*TelemetryStats, error)
 }
@@ -349,6 +350,30 @@ func (r *pgTelemetryRepository) GetTrackWithTenant(ctx context.Context, deviceID
 		ORDER BY observation.ts ASC, observation.ingest_seq ASC`, tenantUUID, deviceUUID, from, to)
 	if err != nil {
 		return nil, fmt.Errorf("get track: %w", err)
+	}
+	defer rows.Close()
+
+	var records []TelemetryRecord
+	for rows.Next() {
+		rec, err := scanTelemetryRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		records = append(records, *rec)
+	}
+	return records, rows.Err()
+}
+
+func (r *pgTelemetryRepository) ListAssetTrack(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID, from, to time.Time) ([]TelemetryRecord, error) {
+	rows, err := r.db.QueryContext(ctx, telemetryObservationSelect()+`
+		WHERE observation.tenant_id = $1
+		  AND observation.asset_id = $2
+		  AND observation.ts >= $3
+		  AND observation.ts <= $4
+		ORDER BY observation.ts ASC, observation.ingest_seq ASC
+		LIMIT 5000`, tenantID, assetID, from, to)
+	if err != nil {
+		return nil, fmt.Errorf("list asset track: %w", err)
 	}
 	defer rows.Close()
 

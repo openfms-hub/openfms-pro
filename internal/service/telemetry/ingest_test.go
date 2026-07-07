@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/openfms-hub/open-fms/internal/core/protocol"
 	"github.com/openfms-hub/open-fms/internal/service/repository"
 	goredis "github.com/redis/go-redis/v9"
@@ -42,6 +43,10 @@ func (m *mockTelemetryRepo) GetTrack(context.Context, string, time.Time, time.Ti
 }
 
 func (m *mockTelemetryRepo) GetTrackWithTenant(context.Context, string, string, time.Time, time.Time) ([]repository.TelemetryRecord, error) {
+	return nil, nil
+}
+
+func (m *mockTelemetryRepo) ListAssetTrack(context.Context, uuid.UUID, uuid.UUID, time.Time, time.Time) ([]repository.TelemetryRecord, error) {
 	return nil, nil
 }
 

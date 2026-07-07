@@ -28,9 +28,44 @@ type VehicleAsset struct {
 	UpdatedAt       time.Time
 }
 
+type AssetStateSnapshot struct {
+	AssetID            uuid.UUID
+	TenantID           uuid.UUID
+	LastTelemetryAt    *time.Time
+	Lat                *float64
+	Lng                *float64
+	CoordSystem        string
+	DisplayLat         *float64
+	DisplayLng         *float64
+	DisplayCoordSystem string
+	Speed              *float64
+	Heading            *float64
+	Altitude           *float64
+	OnlineStatus       string
+	MotionStatus       string
+	Ignition           *bool
+	FuelLevel          *float64
+	BatteryLevel       *float64
+	Odometer           *float64
+	CurrentDeviceID    *uuid.UUID
+	UpdatedAt          time.Time
+}
+
+type BoundDeviceSummary struct {
+	Binding AssetDeviceBinding
+	Device  Device
+}
+
+type AssetDetail struct {
+	Asset        VehicleAsset
+	CurrentState *AssetStateSnapshot
+	BoundDevices []BoundDeviceSummary
+}
+
 type AssetRepository interface {
 	ListVehicles(ctx context.Context, tenantID uuid.UUID, fleetID *uuid.UUID) ([]*VehicleAsset, error)
 	GetVehicleByID(ctx context.Context, tenantID uuid.UUID, id uuid.UUID) (*VehicleAsset, error)
+	GetDetail(ctx context.Context, tenantID uuid.UUID, id uuid.UUID) (*AssetDetail, error)
 	CreateVehicle(ctx context.Context, vehicle *VehicleAsset) error
 	UpdateVehicle(ctx context.Context, vehicle *VehicleAsset) error
 	ArchiveVehicle(ctx context.Context, id uuid.UUID) error
@@ -83,6 +118,31 @@ func (r *pgAssetRepository) GetVehicleByID(ctx context.Context, tenantID uuid.UU
 		return nil, fmt.Errorf("get vehicle asset by id: %w", err)
 	}
 	return vehicle, nil
+}
+
+func (r *pgAssetRepository) GetDetail(ctx context.Context, tenantID uuid.UUID, id uuid.UUID) (*AssetDetail, error) {
+	asset, err := r.GetVehicleByID(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	detail := &AssetDetail{Asset: *asset, BoundDevices: []BoundDeviceSummary{}}
+
+	state, err := r.getAssetState(ctx, tenantID, id)
+	if err != nil {
+		if !errors.Is(err, ErrNotFound) {
+			return nil, err
+		}
+	} else {
+		detail.CurrentState = state
+	}
+
+	boundDevices, err := r.listBoundDevices(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	detail.BoundDevices = boundDevices
+
+	return detail, nil
 }
 
 func (r *pgAssetRepository) CreateVehicle(ctx context.Context, vehicle *VehicleAsset) error {
@@ -156,6 +216,160 @@ func (r *pgAssetRepository) CreateVehicle(ctx context.Context, vehicle *VehicleA
 		return fmt.Errorf("commit create vehicle asset: %w", err)
 	}
 	return nil
+}
+
+func (r *pgAssetRepository) getAssetState(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID) (*AssetStateSnapshot, error) {
+	row := r.db.QueryRowContext(ctx, `
+		SELECT
+			asset_id,
+			tenant_id,
+			last_telemetry_at,
+			ST_Y(last_position),
+			ST_X(last_position),
+			COALESCE(coord_system, ''),
+			ST_Y(display_position),
+			ST_X(display_position),
+			COALESCE(display_coord_system, ''),
+			speed,
+			heading,
+			altitude,
+			online_status,
+			motion_status,
+			ignition,
+			fuel_level,
+			battery_level,
+			odometer,
+			current_device_id,
+			updated_at
+		FROM asset_state_snapshots
+		WHERE tenant_id = $1 AND asset_id = $2`, tenantID, assetID)
+	var state AssetStateSnapshot
+	if err := row.Scan(
+		&state.AssetID,
+		&state.TenantID,
+		&state.LastTelemetryAt,
+		&state.Lat,
+		&state.Lng,
+		&state.CoordSystem,
+		&state.DisplayLat,
+		&state.DisplayLng,
+		&state.DisplayCoordSystem,
+		&state.Speed,
+		&state.Heading,
+		&state.Altitude,
+		&state.OnlineStatus,
+		&state.MotionStatus,
+		&state.Ignition,
+		&state.FuelLevel,
+		&state.BatteryLevel,
+		&state.Odometer,
+		&state.CurrentDeviceID,
+		&state.UpdatedAt,
+	); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, fmt.Errorf("get asset state: %w", err)
+	}
+	return &state, nil
+}
+
+func (r *pgAssetRepository) listBoundDevices(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID) ([]BoundDeviceSummary, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT
+			binding.id,
+			binding.tenant_id,
+			binding.asset_id,
+			binding.device_id,
+			binding.binding_role,
+			binding.status,
+			binding.effective_from,
+			binding.effective_to,
+			binding.installed_at,
+			binding.removed_at,
+			COALESCE(binding.notes, ''),
+			binding.created_at,
+			binding.updated_at,
+			device.id,
+			device.tenant_id,
+			device.org_id,
+			device.vendor_id,
+			device.model_id,
+			COALESCE(model.model_code, ''),
+			COALESCE(model.device_type, ''),
+			COALESCE(device.name, ''),
+			COALESCE(device.serial_no, ''),
+			COALESCE(device.protocol_hint, ''),
+			device.status,
+			device.lifecycle_status,
+			COALESCE(imei_identity.raw_value, ''),
+			COALESCE(phone_identity.raw_value, ''),
+			device.created_at,
+			device.updated_at
+		FROM asset_device_bindings binding
+		JOIN devices device ON device.id = binding.device_id AND device.tenant_id = binding.tenant_id
+		LEFT JOIN device_models model ON model.id = device.model_id
+		LEFT JOIN device_identities imei_identity
+			ON imei_identity.device_id = device.id
+			AND imei_identity.tenant_id = device.tenant_id
+			AND imei_identity.identity_type = 'imei'
+			AND imei_identity.status NOT IN ('released', 'blocked')
+		LEFT JOIN device_identities phone_identity
+			ON phone_identity.device_id = device.id
+			AND phone_identity.tenant_id = device.tenant_id
+			AND phone_identity.identity_type IN ('phone', 'terminal_id')
+			AND phone_identity.status NOT IN ('released', 'blocked')
+		WHERE binding.tenant_id = $1
+		  AND binding.asset_id = $2
+		  AND binding.status = 'active'
+		  AND binding.effective_to IS NULL
+		ORDER BY binding.effective_from DESC`, tenantID, assetID)
+	if err != nil {
+		return nil, fmt.Errorf("list bound devices: %w", err)
+	}
+	defer rows.Close()
+
+	out := []BoundDeviceSummary{}
+	for rows.Next() {
+		var summary BoundDeviceSummary
+		if err := rows.Scan(
+			&summary.Binding.ID,
+			&summary.Binding.TenantID,
+			&summary.Binding.AssetID,
+			&summary.Binding.DeviceID,
+			&summary.Binding.BindingRole,
+			&summary.Binding.Status,
+			&summary.Binding.EffectiveFrom,
+			&summary.Binding.EffectiveTo,
+			&summary.Binding.InstalledAt,
+			&summary.Binding.RemovedAt,
+			&summary.Binding.Notes,
+			&summary.Binding.CreatedAt,
+			&summary.Binding.UpdatedAt,
+			&summary.Device.ID,
+			&summary.Device.TenantUUID,
+			&summary.Device.OrgID,
+			&summary.Device.VendorID,
+			&summary.Device.ModelID,
+			&summary.Device.ModelCode,
+			&summary.Device.DeviceType,
+			&summary.Device.Name,
+			&summary.Device.SerialNo,
+			&summary.Device.ProtocolHint,
+			&summary.Device.Status,
+			&summary.Device.LifecycleStatus,
+			&summary.Device.IMEI,
+			&summary.Device.Phone,
+			&summary.Device.CreatedAt,
+			&summary.Device.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		summary.Device.TenantID = summary.Device.TenantUUID.String()
+		summary.Device.Protocol = summary.Device.ProtocolHint
+		out = append(out, summary)
+	}
+	return out, rows.Err()
 }
 
 func (r *pgAssetRepository) UpdateVehicle(ctx context.Context, vehicle *VehicleAsset) error {

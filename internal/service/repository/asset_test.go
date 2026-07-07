@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -255,5 +256,89 @@ func TestVehicleRepositoryDeleteArchivesAsset(t *testing.T) {
 	}
 	if status != "archived" || lifecycleStatus != "retired" {
 		t.Fatalf("expected archived/retired, got %s/%s", status, lifecycleStatus)
+	}
+}
+
+func TestAssetRepositoryGetDetail(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	fleetID := uuid.New()
+	assetID := uuid.New()
+	deviceID := uuid.New()
+	bindingID := uuid.New()
+	slug := "asset-detail-test-" + tenantID.String()
+	lastSeenAt := time.Date(2026, 7, 6, 9, 30, 0, 0, time.UTC)
+
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Asset Detail Test Tenant', 'active')`,
+		tenantID, slug,
+	)
+	if err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO organizations (id, tenant_id, name, code, type, status, path, depth)
+		VALUES ($1, $2, 'Detail Fleet', 'asset-detail-fleet', 'fleet', 'active', '/root/asset-detail-fleet', 1)`,
+		fleetID, tenantID,
+	)
+	if err != nil {
+		t.Fatalf("seed fleet: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO assets (id, tenant_id, org_id, asset_type_id, name, code, status, lifecycle_status)
+		SELECT $1, $2, $3, id, '沪D9001', 'asset-detail-vehicle', 'active', 'operating'
+		FROM asset_types
+		WHERE code = 'vehicle'`,
+		assetID, tenantID, fleetID,
+	)
+	if err != nil {
+		t.Fatalf("seed asset: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO vehicle_profiles (asset_id, tenant_id, plate_no, brand, model, color)
+		VALUES ($1, $2, '沪D9001', 'OpenFMS', 'MDVR Demo Truck', 'white')`,
+		assetID, tenantID,
+	)
+	if err != nil {
+		t.Fatalf("seed profile: %v", err)
+	}
+	seedTargetDevice(t, db, tenantID, deviceID, slug, "Detail MDVR", "demo-jtt808-tracker", "jtt808")
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO asset_device_bindings (id, tenant_id, asset_id, device_id, binding_role, status, effective_from, installed_at)
+		VALUES ($1, $2, $3, $4, 'primary_tracker', 'active', $5, $5)`,
+		bindingID, tenantID, assetID, deviceID, lastSeenAt.Add(-time.Hour),
+	)
+	if err != nil {
+		t.Fatalf("seed binding: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO asset_state_snapshots (
+			asset_id, tenant_id, last_telemetry_at, last_position, coord_system,
+			speed, heading, online_status, motion_status, ignition, current_device_id
+		)
+		VALUES ($1, $2, $3, ST_SetSRID(ST_MakePoint(121.4737, 31.2304), 4326), 'wgs84',
+			42.5, 88, 'online', 'moving', true, $4)`,
+		assetID, tenantID, lastSeenAt, deviceID,
+	)
+	if err != nil {
+		t.Fatalf("seed asset state: %v", err)
+	}
+
+	repo := NewAssetRepository(db)
+	detail, err := repo.GetDetail(ctx, tenantID, assetID)
+	if err != nil {
+		t.Fatalf("GetDetail returned error: %v", err)
+	}
+	if detail.Asset.ID != assetID || detail.Asset.PlateNo != "沪D9001" {
+		t.Fatalf("unexpected asset detail asset: %#v", detail.Asset)
+	}
+	if detail.CurrentState == nil || detail.CurrentState.Speed == nil || *detail.CurrentState.Speed != 42.5 {
+		t.Fatalf("expected current state speed 42.5, got %#v", detail.CurrentState)
+	}
+	if len(detail.BoundDevices) != 1 || detail.BoundDevices[0].Device.ID != deviceID {
+		t.Fatalf("expected bound device %s, got %#v", deviceID, detail.BoundDevices)
 	}
 }

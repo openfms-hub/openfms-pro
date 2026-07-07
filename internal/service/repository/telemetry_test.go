@@ -210,6 +210,104 @@ func TestTelemetryRepositoryQueriesTargetObservations(t *testing.T) {
 	}
 }
 
+func TestTelemetryRepositoryListAssetTrack(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	deviceID := uuid.New()
+	identityID := uuid.New()
+	assetID := uuid.New()
+	otherAssetID := uuid.New()
+	slug := "telemetry-asset-track-test-" + tenantID.String()
+	from := time.Date(2026, 7, 6, 8, 0, 0, 0, time.UTC)
+	firstTs := from.Add(15 * time.Minute)
+	secondTs := from.Add(30 * time.Minute)
+
+	seedTargetDevice(t, db, tenantID, deviceID, slug, "Asset Track Device", "demo-jtt808-tracker", "jtt808")
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO device_identities (id, tenant_id, device_id, protocol, identity_type, raw_value, normalized_value, status)
+		VALUES ($1, $2, $3, 'jtt808', 'terminal_id', '013800001003', '013800001003', 'verified')`,
+		identityID, tenantID, deviceID,
+	)
+	if err != nil {
+		t.Fatalf("seed identity: %v", err)
+	}
+	for _, asset := range []struct {
+		id   uuid.UUID
+		code string
+		name string
+	}{
+		{assetID, "asset-track-vehicle", "沪E9001"},
+		{otherAssetID, "asset-track-other", "沪E9002"},
+	} {
+		_, err = db.ExecContext(ctx, `
+			INSERT INTO assets (id, tenant_id, asset_type_id, name, code, status, lifecycle_status)
+			SELECT $1, $2, id, $3, $4, 'active', 'operating'
+			FROM asset_types
+			WHERE code = 'vehicle'`,
+			asset.id, tenantID, asset.name, asset.code,
+		)
+		if err != nil {
+			t.Fatalf("seed asset %s: %v", asset.code, err)
+		}
+	}
+
+	repo := NewTelemetryRepository(db)
+	for idx, ts := range []time.Time{secondTs, firstTs} {
+		err = repo.InsertObservation(ctx, &TelemetryObservation{
+			TenantID:         tenantID,
+			AssetID:          &assetID,
+			DeviceID:         deviceID,
+			IdentityID:       &identityID,
+			AssetType:        "vehicle",
+			DeviceType:       "gps_tracker",
+			Protocol:         "jtt808",
+			ObservedDeviceID: "013800001003",
+			Ts:               ts,
+			Lat:              31.0 + float64(idx),
+			Lng:              121.0 + float64(idx),
+			Speed:            20 + float64(idx),
+			Heading:          90 + float64(idx),
+		})
+		if err != nil {
+			t.Fatalf("InsertObservation %d returned error: %v", idx, err)
+		}
+	}
+	err = repo.InsertObservation(ctx, &TelemetryObservation{
+		TenantID:         tenantID,
+		AssetID:          &otherAssetID,
+		DeviceID:         deviceID,
+		IdentityID:       &identityID,
+		AssetType:        "vehicle",
+		DeviceType:       "gps_tracker",
+		Protocol:         "jtt808",
+		ObservedDeviceID: "013800001003",
+		Ts:               from.Add(45 * time.Minute),
+		Lat:              35,
+		Lng:              125,
+	})
+	if err != nil {
+		t.Fatalf("InsertObservation other asset returned error: %v", err)
+	}
+
+	track, err := repo.ListAssetTrack(ctx, tenantID, assetID, from, from.Add(time.Hour))
+	if err != nil {
+		t.Fatalf("ListAssetTrack returned error: %v", err)
+	}
+	if len(track) != 2 {
+		t.Fatalf("expected 2 track points, got %d", len(track))
+	}
+	if !track[0].Ts.Equal(firstTs) || !track[1].Ts.Equal(secondTs) {
+		t.Fatalf("expected ascending track order, got %s then %s", track[0].Ts, track[1].Ts)
+	}
+	for _, point := range track {
+		if point.AssetID == nil || *point.AssetID != assetID {
+			t.Fatalf("expected asset id %s, got %#v", assetID, point.AssetID)
+		}
+	}
+}
+
 func TestTelemetryRepositoryInsertWithTenantRecordsUnknownDevice(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()

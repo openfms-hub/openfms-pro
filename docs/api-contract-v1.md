@@ -487,9 +487,9 @@ Rules:
 
 | Method | Path | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/assets` | `asset:read` | 资产列表 |
+| GET | `/assets` | `vehicle:read` / target `asset:read` | 资产列表，P0 runtime 先返回车辆资产 |
 | POST | `/assets` | `asset:write` | 创建资产 |
-| GET | `/assets/{id}` | `asset:read` | 资产详情 |
+| GET | `/assets/{id}` | `vehicle:read` / target `asset:read` | 资产详情，P0 runtime 先支持车辆资产 |
 | PUT | `/assets/{id}` | `asset:write` | 更新资产 |
 | DELETE | `/assets/{id}` | `asset:write` | 归档资产 |
 | GET | `/assets/{id}/state` | `asset:read` | 当前状态 |
@@ -499,6 +499,12 @@ Rules:
 | GET | `/assets/{id}/alerts` | `alert:read` | 资产告警 |
 
 ### 7.2 GET /assets
+
+P0 runtime note:
+
+- 当前实现优先返回 `asset_type = vehicle` 的资产。
+- 查询参数先支持 `org_id`，后续再扩展 `asset_type`、`group_id`、`online_status` 和全文搜索。
+- 长期权限点应收敛到 `asset:read`；P0 为兼容现有权限体系，路由可暂用 `vehicle:read`。
 
 Query:
 
@@ -558,7 +564,90 @@ Response item:
 }
 ```
 
-### 7.3 POST /assets
+### 7.3 GET /assets/{id}
+
+P0 runtime response:
+
+```json
+{
+  "asset": {
+    "id": "asset-uuid",
+    "tenant_id": "tenant-uuid",
+    "org_id": "org-uuid",
+    "asset_type": "vehicle",
+    "code": "VH-SH-001",
+    "name": "沪A12345",
+    "status": "active",
+    "lifecycle_status": "operating",
+    "plate_no": "沪A12345",
+    "vin": "VIN001",
+    "brand": "Yutong",
+    "model": "Bus X",
+    "color": "white",
+    "current_device_id": "device-uuid",
+    "created_at": "2026-07-05T10:30:00+08:00",
+    "updated_at": "2026-07-05T10:30:00+08:00"
+  },
+  "current_state": {
+    "asset_id": "asset-uuid",
+    "last_telemetry_at": "2026-07-05T10:30:00+08:00",
+    "position": {
+      "type": "Point",
+      "coordinates": [121.4737, 31.2304],
+      "coord_system": "wgs84"
+    },
+    "display_position": null,
+    "speed": 48.5,
+    "heading": 180,
+    "online_status": "online",
+    "motion_status": "moving",
+    "ignition": true,
+    "fuel_level": 62.5,
+    "current_device_id": "device-uuid"
+  },
+  "bound_devices": [
+    {
+      "binding_role": "primary_tracker",
+      "status": "active",
+      "device": {
+        "id": "device-uuid",
+        "name": "MDVR",
+        "protocol_hint": "jtt808",
+        "status": "active",
+        "lifecycle_status": "installed"
+      }
+    }
+  ],
+  "open_alerts": []
+}
+```
+
+### 7.4 GET /assets/{id}/track
+
+Query:
+
+| 参数 | 说明 |
+|---|---|
+| `from` | 起始时间，RFC3339；默认最近 24 小时 |
+| `to` | 结束时间，RFC3339；默认当前时间 |
+
+P0 runtime response item:
+
+```json
+{
+  "ts": "2026-07-05T10:30:00+08:00",
+  "device_id": "013800001001",
+  "position": {
+    "type": "Point",
+    "coordinates": [121.4737, 31.2304],
+    "coord_system": "wgs84"
+  },
+  "speed": 48.5,
+  "heading": 180
+}
+```
+
+### 7.5 POST /assets
 
 Request:
 
