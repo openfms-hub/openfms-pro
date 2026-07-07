@@ -86,6 +86,9 @@
 
 /* === Search === */
 .search-input { padding: 0.5rem 0.75rem; border: 1px solid #ddd; border-radius: 6px; font-size: 0.85rem; width: 280px; }
+.field-inline { display: flex; align-items: center; gap: 0.5rem; color: #6b7280; font-size: 0.85rem; }
+.field-inline select { padding: 0.5rem 0.75rem; border: 1px solid #ddd; border-radius: 6px; font-size: 0.85rem; background: #fff; }
+.modal-context { color: #6b7280; font-size: 0.85rem; margin: -0.25rem 0 0.75rem; overflow-wrap: anywhere; }
 
 /* === Modal === */
 .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 100; }

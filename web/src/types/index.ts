@@ -198,6 +198,29 @@ export interface AssetTrackPoint {
   heading?: number
 }
 
+export interface UnknownDevice {
+  id: string
+  tenant_hint?: string | null
+  tenant_hint_slug?: string
+  protocol: string
+  identity_type: string
+  raw_value: string
+  normalized_value?: string
+  first_seen_at: string
+  last_seen_at: string
+  seen_count?: number
+  observation_count?: number
+  status: string
+  claimed_device_id?: string | null
+  claimed_identity_id?: string | null
+  latest_observation_id?: string | null
+  latest_observation_at?: string | null
+  latest_gateway_id?: string
+  latest_remote_addr?: string
+  created_at?: string
+  updated_at?: string
+}
+
 export type TelemetryRecord = TelemetryObservation
 
 export interface TelemetryStats {

@@ -11,6 +11,7 @@ import AssetDetail from './pages/AssetDetail'
 import Fleets from './pages/Fleets'
 import Alerts from './pages/Alerts'
 import Geofences from './pages/Geofences'
+import UnknownDevices from './pages/UnknownDevices'
 import './App.css'
 
 const queryClient = new QueryClient()
@@ -43,6 +44,7 @@ export default function App() {
               <Route path="/fleets" element={<Fleets />} />
               <Route path="/alerts" element={<Alerts />} />
               <Route path="/geofences" element={<Geofences />} />
+              <Route path="/unknown-devices" element={<UnknownDevices />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

@@ -5,7 +5,7 @@ const resources = {
   en: {
     translation: {
       app: { title: 'OpenFMS', subtitle: 'Fleet Management' },
-      nav: { map: 'Map', devices: 'Devices', vehicles: 'Vehicles', fleets: 'Fleets', alerts: 'Alerts', geofences: 'Geofences', users: 'Users' },
+      nav: { map: 'Map', devices: 'Devices', vehicles: 'Vehicles', fleets: 'Fleets', alerts: 'Alerts', geofences: 'Geofences', unknown_devices: 'Unknown Devices', users: 'Users' },
       status: { online: 'Online', offline: 'Offline', alert: 'Alert', online_count: 'Online', alert_count: 'Alerts' },
       device: {
         title: 'Devices', name: 'Name', device_id: 'Device ID', phone: 'Phone', protocol: 'Protocol', status: 'Status', vehicle: 'Vehicle',
@@ -54,6 +54,13 @@ const resources = {
         type: 'Type', status: 'Status', scope: 'Scope',
         create: 'Create Geofence', edit: 'Edit Geofence', delete: 'Delete', no_data: 'No geofences',
       },
+      unknown_device: {
+        title: 'Unknown Devices', protocol: 'Protocol', identity_type: 'Identity Type', raw_value: 'Raw Value',
+        normalized_value: 'Normalized Value', status: 'Status', first_seen: 'First Seen', last_seen: 'Last Seen',
+        count: 'Count', status_filter: 'Status Filter', status_new: 'New', status_ignored: 'Ignored',
+        status_blocked: 'Blocked', status_claimed: 'Claimed', claim: 'Claim', ignore: 'Ignore', block: 'Block',
+        device_id: 'Device ID', identity_id: 'Identity ID', no_data: 'No unknown devices',
+      },
       auth: {
         login: 'Login', logout: 'Logout', username: 'Username', password: 'Password', submit: 'Sign In',
         error: 'Invalid username or password',
@@ -68,7 +75,7 @@ const resources = {
   zh: {
     translation: {
       app: { title: 'OpenFMS', subtitle: '车队管理系统' },
-      nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', alerts: '告警', geofences: '围栏', users: '用户' },
+      nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', alerts: '告警', geofences: '围栏', unknown_devices: '未知设备', users: '用户' },
       status: { online: '在线', offline: '离线', alert: '告警', online_count: '在线设备', alert_count: '告警数' },
       device: {
         title: '设备管理', name: '名称', device_id: '设备ID', phone: '电话号码', protocol: '协议', status: '状态', vehicle: '绑定车辆',
@@ -115,6 +122,13 @@ const resources = {
         title: '地理围栏', name: '名称', description: '描述', geometry: '几何形状',
         type: '类型', status: '状态', scope: '范围',
         create: '创建围栏', edit: '编辑围栏', delete: '删除', no_data: '暂无围栏',
+      },
+      unknown_device: {
+        title: '未知设备治理', protocol: '协议', identity_type: '身份类型', raw_value: '原始值',
+        normalized_value: '归一化值', status: '状态', first_seen: '首次出现', last_seen: '最后出现',
+        count: '次数', status_filter: '状态筛选', status_new: '新增', status_ignored: '已忽略',
+        status_blocked: '已阻断', status_claimed: '已认领', claim: '认领', ignore: '忽略', block: '阻断',
+        device_id: '设备ID', identity_id: '设备身份ID', no_data: '暂无未知设备',
       },
       auth: {
         login: '登录', logout: '退出', username: '用户名', password: '密码', submit: '登录',

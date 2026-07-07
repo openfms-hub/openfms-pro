@@ -10,6 +10,7 @@ import type {
   OrganizationFleet,
   TelemetryObservation,
   TelemetryStats,
+  UnknownDevice,
   User,
   Vehicle,
   VehicleAsset,
@@ -167,6 +168,20 @@ export function updateGeofence(id: string, data: any) {
 }
 export function deleteGeofence(id: string) {
   return api.delete(`/geofences/${id}`).then(extractData)
+}
+
+// Unknown devices
+export function getUnknownDevices(params?: { status?: string }) {
+  return api.get<any, { data: { data: UnknownDevice[] } }>('/unknown-devices', { params }).then(r => r.data.data)
+}
+export function ignoreUnknownDevice(id: string) {
+  return api.post<any, { data: { data: UnknownDevice } }>(`/unknown-devices/${id}/ignore`).then(r => r.data.data)
+}
+export function blockUnknownDevice(id: string) {
+  return api.post<any, { data: { data: UnknownDevice } }>(`/unknown-devices/${id}/block`).then(r => r.data.data)
+}
+export function claimUnknownDevice(id: string, data: { device_id: string; identity_id: string }) {
+  return api.post<any, { data: { data: UnknownDevice } }>(`/unknown-devices/${id}/claim`, data).then(r => r.data.data)
 }
 
 // Users
