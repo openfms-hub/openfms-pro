@@ -101,8 +101,8 @@ docker compose -f deploy/docker-compose.yml down -v
 - [Project Charter](charter.md) — Current product direction and development baseline
 - [Architecture](docs/architecture.md) — System design, data flow, multi-tenant
 - [Protocol Abstraction](docs/protocol-abstraction.md) — Codec interface and implementations
-- [API Contract v1](docs/api-contract-v1.md) — Target model API contract
-- [Legacy API Reference](docs/api.md) — MVP compatibility API reference
+- [API Documentation](docs/api.md) — API documentation entry point
+- [API Contract v1](docs/api-contract-v1.md) — Current target model API contract
 - [Development Setup](docs/dev-environment.md) — Local development guide
 - [Contributing](CONTRIBUTING.md) — How to contribute
 

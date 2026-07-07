@@ -107,7 +107,7 @@ CORS 规范不允许 `*` origin 与 `AllowCredentials: true` 同时使用。浏�
 
 ### 🟡 P1 — Geofence geometry 类型不匹配
 
-API 文档 (`api.md:180-185`) 和前端类型定义 `geometry: any`（预期 GeoJSON 对象），但后端 handler (`alert_geofence.go:89-90`) 将 `geometry` 解码为 `string`。
+Legacy MVP API 文档（现已归档为 `docs/archive/legacy-mvp-api.md`）和前端类型定义 `geometry: any`（预期 GeoJSON 对象），但后端 handler (`alert_geofence.go:89-90`) 将 `geometry` 解码为 `string`。
 
 **影响：** 前端发送 GeoJSON 对象时后端无法正确解析。
 
@@ -172,7 +172,8 @@ GitHub Actions (`.github/workflows/ci.yml`) 三阶段：
 | 文档 | 状态 | 备注 |
 |------|------|------|
 | README.md | ✅ | 快速开始、架构图、端口表、技术栈、开发指南 |
-| docs/api.md | ✅ | 完整 API 参考（auth、WS、devices、vehicles、fleets、alerts、geofences、users、roles）|
+| docs/api.md | ✅ | API 文档入口，当前活跃契约指向 `docs/api-contract-v1.md` |
+| docs/archive/legacy-mvp-api.md | ✅ | 旧 MVP API 参考归档 |
 | docs/architecture.md | ✅ | 21KB，系统设计文档 |
 | docs/protocol-abstraction.md | ✅ | 23KB，协议编解码设计 |
 | docs/dev-environment.md | ✅ | 本地开发指南、项目结构、添加新协议指南 |

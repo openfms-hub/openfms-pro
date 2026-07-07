@@ -1,8 +1,8 @@
 # OpenFMS API Contract v1
 
-本文档定义 OpenFMS 目标数据模型下的 API 契约草案，用于指导后续 DDL、repository、handler、gateway 和 web 改造。
+本文档定义 OpenFMS 目标数据模型下的 API 契约，用于指导后续 DDL、repository、handler、gateway 和 web 改造。
 
-本文档不修改当前 `docs/api.md`。当前 `docs/api.md` 仍表示 MVP 旧 API 参考；本文档表示目标 v1 API。
+当前 `docs/api.md` 是 API 文档入口页；旧 MVP API 参考已归档到 `docs/archive/legacy-mvp-api.md`。本文档是当前活跃 API 契约。
 
 当前 P0 runtime 已经围绕目标数据模型运行，但仍保留少量 demo 友好路径和响应兼容层。本文档同时标注：
 

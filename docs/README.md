@@ -36,10 +36,13 @@ These documents supersede the old MVP table model.
 
 ## API And Architecture
 
+- [API Documentation](api.md)
+  API documentation entry point. New development should follow API Contract v1.
+
 - [API Contract v1](api-contract-v1.md)
   Target model API contract and P0 runtime compatibility notes.
 
-- [Legacy API Reference](api.md)
+- [Legacy MVP API Reference](archive/legacy-mvp-api.md)
   Older MVP API reference. Use it for compatibility context only.
 
 - [Architecture](architecture.md)
