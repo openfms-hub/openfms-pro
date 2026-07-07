@@ -1,8 +1,8 @@
 # OpenFMS Target Model Runtime Closure v1
 
 **日期:** 2026-07-07
-**分支:** `codex-code-migration-v1`  
-**状态:** 本地分支已完成目标数据模型 runtime 闭环验证，尚未推送远程，尚未合并主分支。
+**分支:** `main`
+**状态:** 目标数据模型 runtime 闭环已本地合并到 `main`，本地 tag `v0.2.0-target-model-runtime` 已创建；远程推送待 GitHub 凭证恢复后执行。
 
 ---
 
@@ -99,6 +99,7 @@ docker compose -f deploy/docker-compose.yml ps
 2. 已补齐账号/角色域目标模型：`accounts/account_roles/roles.tenant_uuid`。
 3. 已校准 API contract v1 的当前实现态与目标态差异。
 4. 已实现旧 MVP 表删除 migration，并通过空库重建与 runtime 验证。
-5. 决定集成方式：本地合并到 `main`，或推送分支并开 Draft PR。
-6. 集成前如有新增代码变更，再重新运行完整验证矩阵。
-7. 合并后再设计下一阶段能力：组织权限范围、资产状态页面、设备治理页面、轨迹查询、告警规则配置。
+5. 已本地合并到 `main`，并清理开发分支 `codex-code-migration-v1`。
+6. 已创建本地里程碑 tag：`v0.2.0-target-model-runtime`。
+7. 已产出下一阶段计划：[Product Runtime v1 Implementation Plan](./superpowers/plans/2026-07-07-product-runtime-v1.md)。
+8. 待 GitHub CLI 凭证恢复后，推送 `main` 和里程碑 tag。
