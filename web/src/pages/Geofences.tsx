@@ -62,7 +62,7 @@ export default function Geofences() {
             <th>{t('geofence.type')}</th>
             <th>{t('geofence.status')}</th>
             <th>{t('geofence.scope')}</th>
-            <th>{t('common')}</th>
+            <th>{t('common.action')}</th>
           </tr></thead>
           <tbody>
             {geofences.length === 0 ? (

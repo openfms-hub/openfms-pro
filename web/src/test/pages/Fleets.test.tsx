@@ -52,6 +52,7 @@ describe('Fleets', () => {
     expect(screen.getByText('fleet.code')).toBeInTheDocument()
     expect(screen.getByText('fleet.path')).toBeInTheDocument()
     expect(screen.getByText('fleet.status')).toBeInTheDocument()
+    expect(screen.getByText('common.action')).toBeInTheDocument()
   })
 
   it('renders fleet rows after loading', async () => {

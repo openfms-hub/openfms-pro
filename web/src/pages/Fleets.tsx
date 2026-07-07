@@ -69,7 +69,7 @@ export default function Fleets() {
             <th>{t('fleet.code')}</th>
             <th>{t('fleet.path')}</th>
             <th>{t('fleet.status')}</th>
-            <th>{t('common')}</th>
+            <th>{t('common.action')}</th>
           </tr></thead>
           <tbody>
             {fleets.length === 0 ? (

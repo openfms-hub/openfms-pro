@@ -42,4 +42,10 @@ describe('i18n configuration', () => {
     expect(i18n.getResource('en', 'translation', 'auth.logout')).toBe('Logout')
     expect(i18n.getResource('zh', 'translation', 'auth.logout')).toBe('退出')
   })
+
+  it('has common action translations for table headers', async () => {
+    const i18n = (await import('../../i18n')).default
+    expect(i18n.getResource('en', 'translation', 'common.action')).toBe('Action')
+    expect(i18n.getResource('zh', 'translation', 'common.action')).toBe('操作')
+  })
 })

@@ -58,6 +58,7 @@ describe('Geofences', () => {
     expect(screen.getByText('geofence.type')).toBeInTheDocument()
     expect(screen.getByText('geofence.status')).toBeInTheDocument()
     expect(screen.getByText('geofence.scope')).toBeInTheDocument()
+    expect(screen.getByText('common.action')).toBeInTheDocument()
   })
 
   it('renders geofence rows after loading', async () => {
