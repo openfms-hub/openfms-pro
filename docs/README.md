@@ -54,6 +54,7 @@ These documents supersede the old MVP table model.
 ## Next Phase
 
 - [Product Runtime v1 Implementation Plan](superpowers/plans/2026-07-07-product-runtime-v1.md)
+- [Product Runtime v1.1 Scope Enforcement Design](superpowers/specs/2026-07-07-product-runtime-v1.1-scope-enforcement-design.md)
 
 ---
 
