@@ -60,6 +60,10 @@ func New(deps *Deps) http.Handler {
 			r.Use(auth.AuthMiddleware(deps.JWTSvc))
 			r.Use(auth.PermissionMiddleware(deps.AuthSvc))
 
+			scopeH := handler.NewOrganizationScopeHandler(deps.Repos, deps.Msgs)
+			r.With(auth.RequirePermission("organization:read")).
+				Get("/organization-scope", scopeH.Get)
+
 			deviceH := handler.NewDeviceHandler(deps.Repos, deps.Msgs)
 			r.Route("/devices", func(r chi.Router) {
 				r.With(auth.RequirePermission("device:read")).

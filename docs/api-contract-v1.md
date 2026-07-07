@@ -249,7 +249,7 @@ role:write
 
 | 领域 | 资源 |
 |---|---|
-| 租户组织 | `/organizations`、`/accounts`、`/roles`、`/permissions` |
+| 租户组织 | `/organization-scope`、`/organizations`、`/accounts`、`/roles`、`/permissions` |
 | 资产 | `/assets`、`/vehicles`、`/asset-groups` |
 | 设备 | `/devices`、`/device-identities`、`/device-components`、`/device-sessions`、`/sims` |
 | 绑定状态 | `/asset-device-bindings`、`/assets/{id}/state`、`/devices/{id}/state` |
@@ -324,6 +324,76 @@ Response:
     ],
     "permissions": ["asset:read", "asset:write"]
   }
+}
+```
+
+### 5.3 GET /organization-scope
+
+`/organization-scope` 是 Product Runtime v1 的前后端共同业务范围边界。它返回当前账号在当前租户内的有效组织范围和 scope 摘要，不返回资产、设备、告警或 telemetry 列表。
+
+权限：
+
+```text
+organization:read
+```
+
+范围语义：
+
+- 所有 scope 都先受当前 token 的 `tenant_id` 限制，不能跨 tenant。
+- `tenant` scope 表示当前租户内全量可见，包含未归属组织的资产、设备和未知设备治理数据。
+- `organization` scope 表示该组织自身和所有子组织，使用 `organizations.path` materialized path 前缀匹配。
+- 同一账号多个 scope 按并集计算。
+- 无有效 scope 时返回 `200` 和空业务范围，不默认放权。
+- `asset_group`、`asset`、`device` scope 可进入摘要字段，具体资源 API 在后续任务中接入 enforcement。
+
+Response:
+
+```json
+{
+  "data": {
+    "tenant_id": "11111111-1111-1111-1111-111111111111",
+    "has_tenant_scope": true,
+    "direct_scopes": [
+      {
+        "scope_type": "tenant",
+        "scope_id": "11111111-1111-1111-1111-111111111111"
+      }
+    ],
+    "root_organization_ids": [
+      "22222222-2222-2222-2222-222222222222"
+    ],
+    "organization_ids": [
+      "22222222-2222-2222-2222-222222222222"
+    ],
+    "organizations": [
+      {
+        "id": "22222222-2222-2222-2222-222222222222",
+        "parent_id": null,
+        "code": "root",
+        "name": "Default Tenant",
+        "type": "company",
+        "path": "/root",
+        "status": "active"
+      }
+    ]
+  },
+  "request_id": "request-id"
+}
+```
+
+Empty scope response:
+
+```json
+{
+  "data": {
+    "tenant_id": "11111111-1111-1111-1111-111111111111",
+    "has_tenant_scope": false,
+    "direct_scopes": [],
+    "root_organization_ids": [],
+    "organization_ids": [],
+    "organizations": []
+  },
+  "request_id": "request-id"
 }
 ```
 
