@@ -5,7 +5,7 @@ const resources = {
   en: {
     translation: {
       app: { title: 'OpenFMS', subtitle: 'Fleet Management' },
-      nav: { map: 'Map', devices: 'Devices', vehicles: 'Vehicles', fleets: 'Fleets', alerts: 'Alerts', geofences: 'Geofences', unknown_devices: 'Unknown Devices', tracks: 'Track History', users: 'Users' },
+      nav: { map: 'Map', devices: 'Devices', vehicles: 'Vehicles', fleets: 'Fleets', alerts: 'Alerts', alert_rules: 'Alert Rules', geofences: 'Geofences', unknown_devices: 'Unknown Devices', tracks: 'Track History', users: 'Users' },
       status: { online: 'Online', offline: 'Offline', alert: 'Alert', online_count: 'Online', alert_count: 'Alerts' },
       device: {
         title: 'Devices', name: 'Name', device_id: 'Device ID', phone: 'Phone', protocol: 'Protocol', status: 'Status', vehicle: 'Vehicle',
@@ -49,6 +49,11 @@ const resources = {
         types: { overspeed: 'Overspeed', geofence_enter: 'Geofence Enter', geofence_exit: 'Geofence Exit', offline: 'Offline' },
         severities: { info: 'Info', warning: 'Warning', critical: 'Critical' },
       },
+      alert_rule: {
+        title: 'Alert Rules', create: 'Create Rule', edit: 'Edit', enabled: 'Enabled',
+        name: 'Name', type: 'Type', severity: 'Severity', condition: 'Condition JSON',
+        invalid_json: 'Invalid JSON condition', no_data: 'No alert rules',
+      },
       geofence: {
         title: 'Geofences', name: 'Name', description: 'Description', geometry: 'Geometry',
         type: 'Type', status: 'Status', scope: 'Scope',
@@ -81,7 +86,7 @@ const resources = {
   zh: {
     translation: {
       app: { title: 'OpenFMS', subtitle: '车队管理系统' },
-      nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', alerts: '告警', geofences: '围栏', unknown_devices: '未知设备', tracks: '历史轨迹', users: '用户' },
+      nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', alerts: '告警', alert_rules: '告警规则', geofences: '围栏', unknown_devices: '未知设备', tracks: '历史轨迹', users: '用户' },
       status: { online: '在线', offline: '离线', alert: '告警', online_count: '在线设备', alert_count: '告警数' },
       device: {
         title: '设备管理', name: '名称', device_id: '设备ID', phone: '电话号码', protocol: '协议', status: '状态', vehicle: '绑定车辆',
@@ -123,6 +128,11 @@ const resources = {
         acknowledge: '确认', acknowledged: '已确认', no_data: '暂无告警',
         types: { overspeed: '超速', geofence_enter: '驶入围栏', geofence_exit: '驶出围栏', offline: '离线' },
         severities: { info: '信息', warning: '警告', critical: '严重' },
+      },
+      alert_rule: {
+        title: '告警规则', create: '创建规则', edit: '编辑', enabled: '启用',
+        name: '名称', type: '类型', severity: '严重程度', condition: '条件 JSON',
+        invalid_json: '条件 JSON 格式错误', no_data: '暂无告警规则',
       },
       geofence: {
         title: '地理围栏', name: '名称', description: '描述', geometry: '几何形状',

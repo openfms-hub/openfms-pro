@@ -1,0 +1,109 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '../utils'
+
+vi.mock('../../api/client', () => ({
+  getAlertRules: vi.fn(),
+  createAlertRule: vi.fn(),
+  updateAlertRule: vi.fn(),
+}))
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: 'en', changeLanguage: vi.fn() },
+  }),
+}))
+
+import AlertRules from '../../pages/AlertRules'
+import { createAlertRule, getAlertRules, updateAlertRule } from '../../api/client'
+
+const rules = [
+  {
+    id: 'rule-1',
+    code: 'overspeed_default',
+    name: 'Default Overspeed',
+    type: 'overspeed',
+    severity: 'warning',
+    enabled: true,
+    condition: { speed_kph_gt: 120 },
+    dedup_window_seconds: 300,
+    created_at: '2026-07-07T08:00:00Z',
+    updated_at: '2026-07-07T08:00:00Z',
+  },
+]
+
+describe('AlertRules', () => {
+  beforeEach(() => {
+    vi.mocked(getAlertRules).mockResolvedValue(rules)
+    vi.mocked(createAlertRule).mockResolvedValue({ ...rules[0], id: 'rule-2', name: 'Door Open Rule', enabled: false })
+    vi.mocked(updateAlertRule).mockResolvedValue({ ...rules[0], name: 'Updated Overspeed', enabled: false })
+    localStorage.setItem('access_token', 'fake-token')
+    localStorage.setItem('user', JSON.stringify({
+      id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
+    }))
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('renders alert rule table and can toggle enabled state', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<AlertRules />)
+
+    expect(screen.getByText('alert_rule.title')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Default Overspeed')).toBeInTheDocument())
+    expect(screen.getByText('overspeed')).toBeInTheDocument()
+    expect(screen.getByText('warning')).toBeInTheDocument()
+    expect(screen.getByText(/"speed_kph_gt": 120/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('checkbox', { name: 'alert_rule.enabled' }))
+
+    expect(updateAlertRule).toHaveBeenCalledWith('rule-1', expect.objectContaining({
+      name: 'Default Overspeed',
+      type: 'overspeed',
+      severity: 'warning',
+      enabled: false,
+      condition: { speed_kph_gt: 120 },
+    }))
+  })
+
+  it('can create an alert rule with JSON condition', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<AlertRules />)
+
+    await user.click(screen.getByRole('button', { name: 'alert_rule.create' }))
+    await user.type(screen.getByPlaceholderText('alert_rule.name'), 'Door Open Rule')
+    await user.type(screen.getByPlaceholderText('alert_rule.type'), 'door_open')
+    await user.selectOptions(screen.getByLabelText('alert_rule.severity'), 'warning')
+    fireEvent.change(screen.getByLabelText('alert_rule.condition'), { target: { value: '{"door_open":true}' } })
+    await user.click(screen.getByRole('button', { name: 'common.save' }))
+
+    expect(createAlertRule).toHaveBeenCalledWith({
+      name: 'Door Open Rule',
+      type: 'door_open',
+      severity: 'warning',
+      enabled: false,
+      condition: { door_open: true },
+    })
+  })
+
+  it('can edit an existing alert rule', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<AlertRules />)
+
+    await waitFor(() => expect(screen.getByText('Default Overspeed')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'alert_rule.edit' }))
+    await user.clear(screen.getByPlaceholderText('alert_rule.name'))
+    await user.type(screen.getByPlaceholderText('alert_rule.name'), 'Updated Overspeed')
+    fireEvent.change(screen.getByLabelText('alert_rule.condition'), { target: { value: '{"speed_kph_gt":100}' } })
+    await user.click(screen.getByRole('button', { name: 'common.save' }))
+
+    expect(updateAlertRule).toHaveBeenCalledWith('rule-1', expect.objectContaining({
+      name: 'Updated Overspeed',
+      condition: { speed_kph_gt: 100 },
+    }))
+  })
+})

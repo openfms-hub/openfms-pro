@@ -105,6 +105,31 @@ export interface Alert {
   created_at: string
 }
 
+export interface AlertRule {
+  id: string
+  code?: string
+  name: string
+  type: string
+  severity: string
+  enabled: boolean
+  condition: Record<string, any>
+  schedule?: Record<string, any>
+  dedup_window_seconds?: number
+  metadata?: Record<string, any>
+  tenant_id?: string
+  created_at?: string
+  updated_at?: string
+}
+
+export interface AlertRuleInput {
+  code?: string
+  name: string
+  type: string
+  severity: string
+  enabled?: boolean
+  condition: Record<string, any>
+}
+
 export interface Geofence {
   id: string
   name: string

@@ -34,6 +34,7 @@ import {
   getVehicles, getVehicle, createVehicle, updateVehicle, deleteVehicle,
   getFleets, getFleet, createFleet, updateFleet, deleteFleet,
   getAlerts, acknowledgeAlert,
+  getAlertRules, createAlertRule, updateAlertRule,
   getGeofences, getGeofence, createGeofence, updateGeofence, deleteGeofence,
   getUsers, createUser, deleteUser,
   getRoles, assignPermissions,
@@ -326,6 +327,40 @@ describe('Alerts API helpers', () => {
     expect(api.patch).toHaveBeenCalledTimes(1)
     expect(api.patch).toHaveBeenCalledWith('/alerts/a1/ack')
     expect(result).toEqual(acked)
+  })
+})
+
+describe('Alert Rules API helpers', () => {
+  it('getAlertRules() calls GET /alert-rules', async () => {
+    const rules = [{ id: 'r1', name: 'Overspeed', enabled: true }]
+    api.get.mockResolvedValue(envelope(rules))
+
+    const result = await getAlertRules()
+
+    expect(api.get).toHaveBeenCalledWith('/alert-rules')
+    expect(result).toEqual(rules)
+  })
+
+  it('createAlertRule(data) calls POST /alert-rules', async () => {
+    const created = { id: 'r2', name: 'Door Open', enabled: false }
+    const input = { name: 'Door Open', type: 'door_open', severity: 'warning', condition: { door_open: true } }
+    api.post.mockResolvedValue(envelope(created))
+
+    const result = await createAlertRule(input)
+
+    expect(api.post).toHaveBeenCalledWith('/alert-rules', input)
+    expect(result).toEqual(created)
+  })
+
+  it('updateAlertRule(id, data) calls PUT /alert-rules/:id', async () => {
+    const updated = { id: 'r1', name: 'Overspeed Updated', enabled: true }
+    const input = { name: 'Overspeed Updated', type: 'overspeed', severity: 'critical', enabled: true, condition: { speed_kph_gt: 100 } }
+    api.put.mockResolvedValue(envelope(updated))
+
+    const result = await updateAlertRule('r1', input)
+
+    expect(api.put).toHaveBeenCalledWith('/alert-rules/r1', input)
+    expect(result).toEqual(updated)
   })
 })
 

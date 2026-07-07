@@ -34,11 +34,43 @@ type Alert struct {
 	UpdatedAt      time.Time
 }
 
+type AlertRule struct {
+	ID                 uuid.UUID
+	TenantUUID         uuid.UUID
+	Code               string
+	Name               string
+	Type               string
+	Severity           string
+	Enabled            bool
+	Condition          json.RawMessage
+	Schedule           json.RawMessage
+	DedupWindowSeconds int
+	Metadata           json.RawMessage
+	TenantID           string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+type AlertRuleInput struct {
+	Code               *string
+	Name               string
+	Type               string
+	Severity           string
+	Enabled            *bool
+	Condition          json.RawMessage
+	Schedule           json.RawMessage
+	DedupWindowSeconds *int
+	Metadata           json.RawMessage
+}
+
 type AlertRepository interface {
 	Create(ctx context.Context, a *Alert) error
 	GetByID(ctx context.Context, id uuid.UUID) (*Alert, error)
 	List(ctx context.Context, tenantID string, deviceID *string, acknowledged *bool) ([]*Alert, error)
 	Acknowledge(ctx context.Context, id uuid.UUID, userID uuid.UUID) error
+	ListRules(ctx context.Context, tenantID string) ([]*AlertRule, error)
+	CreateRule(ctx context.Context, tenantID string, input AlertRuleInput) (*AlertRule, error)
+	UpdateRule(ctx context.Context, tenantID string, id string, input AlertRuleInput) (*AlertRule, error)
 }
 
 type pgAlertRepository struct {
@@ -227,6 +259,113 @@ func (r *pgAlertRepository) Acknowledge(ctx context.Context, id uuid.UUID, userI
 	return nil
 }
 
+func (r *pgAlertRepository) ListRules(ctx context.Context, tenantID string) ([]*AlertRule, error) {
+	resolvedTenantID, err := r.resolveAlertTenantID(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.db.QueryContext(ctx, alertRuleSelect()+`
+		WHERE rule.tenant_id = $1
+		ORDER BY rule.updated_at DESC, rule.created_at DESC`, resolvedTenantID)
+	if err != nil {
+		return nil, fmt.Errorf("list alert rules: %w", err)
+	}
+	defer rows.Close()
+
+	var rules []*AlertRule
+	for rows.Next() {
+		rule, err := scanAlertRuleRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		rules = append(rules, rule)
+	}
+	return rules, rows.Err()
+}
+
+func (r *pgAlertRepository) CreateRule(ctx context.Context, tenantID string, input AlertRuleInput) (*AlertRule, error) {
+	resolvedTenantID, err := r.resolveAlertTenantID(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	input = normalizeAlertRuleInput(input)
+	id := uuid.New()
+	now := time.Now().UTC()
+
+	rule, err := scanAlertRuleRow(r.db.QueryRowContext(ctx, `
+		INSERT INTO alert_rules (
+			id, tenant_id, code, name, type, severity, enabled,
+			condition, schedule, dedup_window_seconds, metadata, created_at, updated_at
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10, $11::jsonb, $12, $12)
+		RETURNING
+			id, tenant_id, COALESCE(code, ''), name, type, severity, enabled,
+			condition, schedule, dedup_window_seconds, metadata, created_at, updated_at`,
+		id,
+		resolvedTenantID,
+		input.Code,
+		input.Name,
+		input.Type,
+		input.Severity,
+		enabledValue(input.Enabled),
+		string(input.Condition),
+		string(input.Schedule),
+		dedupWindowValue(input.DedupWindowSeconds),
+		string(input.Metadata),
+		now,
+	))
+	if err != nil {
+		return nil, fmt.Errorf("create alert rule: %w", err)
+	}
+	return rule, nil
+}
+
+func (r *pgAlertRepository) UpdateRule(ctx context.Context, tenantID string, id string, input AlertRuleInput) (*AlertRule, error) {
+	resolvedTenantID, err := r.resolveAlertTenantID(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	ruleID, err := uuid.Parse(id)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	input = normalizeAlertRuleInput(input)
+
+	rule, err := scanAlertRuleRow(r.db.QueryRowContext(ctx, `
+		UPDATE alert_rules
+		SET code = $3,
+		    name = $4,
+		    type = $5,
+		    severity = $6,
+		    enabled = $7,
+		    condition = $8::jsonb,
+		    schedule = $9::jsonb,
+		    dedup_window_seconds = $10,
+		    metadata = $11::jsonb,
+		    updated_at = $12
+		WHERE id = $1 AND tenant_id = $2
+		RETURNING
+			id, tenant_id, COALESCE(code, ''), name, type, severity, enabled,
+			condition, schedule, dedup_window_seconds, metadata, created_at, updated_at`,
+		ruleID,
+		resolvedTenantID,
+		input.Code,
+		input.Name,
+		input.Type,
+		input.Severity,
+		enabledValue(input.Enabled),
+		string(input.Condition),
+		string(input.Schedule),
+		dedupWindowValue(input.DedupWindowSeconds),
+		string(input.Metadata),
+		time.Now().UTC(),
+	))
+	if err != nil {
+		return nil, fmt.Errorf("update alert rule: %w", err)
+	}
+	return rule, nil
+}
+
 func (r *pgAlertRepository) scanAlert(ctx context.Context, query string, args ...any) (*Alert, error) {
 	row := r.db.QueryRowContext(ctx, query, args...)
 	return scanAlertRow(row)
@@ -301,6 +440,87 @@ func alertSelect() string {
 			alert.created_at,
 			alert.updated_at
 		FROM alerts alert`
+}
+
+func alertRuleSelect() string {
+	return `
+		SELECT
+			rule.id,
+			rule.tenant_id,
+			COALESCE(rule.code, ''),
+			rule.name,
+			rule.type,
+			rule.severity,
+			rule.enabled,
+			rule.condition,
+			rule.schedule,
+			rule.dedup_window_seconds,
+			rule.metadata,
+			rule.created_at,
+			rule.updated_at
+		FROM alert_rules rule`
+}
+
+func scanAlertRuleRow(scanner interface {
+	Scan(dest ...any) error
+}) (*AlertRule, error) {
+	var rule AlertRule
+	err := scanner.Scan(
+		&rule.ID,
+		&rule.TenantUUID,
+		&rule.Code,
+		&rule.Name,
+		&rule.Type,
+		&rule.Severity,
+		&rule.Enabled,
+		&rule.Condition,
+		&rule.Schedule,
+		&rule.DedupWindowSeconds,
+		&rule.Metadata,
+		&rule.CreatedAt,
+		&rule.UpdatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	rule.TenantID = rule.TenantUUID.String()
+	return &rule, nil
+}
+
+func normalizeAlertRuleInput(input AlertRuleInput) AlertRuleInput {
+	if input.Type == "" {
+		input.Type = "custom"
+	}
+	if input.Severity == "" {
+		input.Severity = "warning"
+	}
+	if len(input.Condition) == 0 {
+		input.Condition = json.RawMessage(`{}`)
+	}
+	if len(input.Schedule) == 0 {
+		input.Schedule = json.RawMessage(`{}`)
+	}
+	if len(input.Metadata) == 0 {
+		input.Metadata = json.RawMessage(`{}`)
+	}
+	return input
+}
+
+func enabledValue(value *bool) bool {
+	if value == nil {
+		return false
+	}
+	return *value
+}
+
+func dedupWindowValue(value *int) int {
+	if value == nil {
+		return 300
+	}
+	return *value
 }
 
 func (r *pgAlertRepository) resolveAlertTenantID(ctx context.Context, tenantID string) (uuid.UUID, error) {

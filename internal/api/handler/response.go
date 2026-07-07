@@ -276,6 +276,48 @@ func newAlertResponses(alerts []*repository.Alert) []alertResponse {
 	return out
 }
 
+type alertRuleResponse struct {
+	ID                 string          `json:"id"`
+	Code               string          `json:"code"`
+	Name               string          `json:"name"`
+	Type               string          `json:"type"`
+	Severity           string          `json:"severity"`
+	Enabled            bool            `json:"enabled"`
+	Condition          json.RawMessage `json:"condition"`
+	Schedule           json.RawMessage `json:"schedule"`
+	DedupWindowSeconds int             `json:"dedup_window_seconds"`
+	Metadata           json.RawMessage `json:"metadata"`
+	TenantID           string          `json:"tenant_id"`
+	CreatedAt          time.Time       `json:"created_at"`
+	UpdatedAt          time.Time       `json:"updated_at"`
+}
+
+func newAlertRuleResponse(rule *repository.AlertRule) alertRuleResponse {
+	return alertRuleResponse{
+		ID:                 rule.ID.String(),
+		Code:               rule.Code,
+		Name:               rule.Name,
+		Type:               rule.Type,
+		Severity:           rule.Severity,
+		Enabled:            rule.Enabled,
+		Condition:          rule.Condition,
+		Schedule:           rule.Schedule,
+		DedupWindowSeconds: rule.DedupWindowSeconds,
+		Metadata:           rule.Metadata,
+		TenantID:           rule.TenantID,
+		CreatedAt:          rule.CreatedAt,
+		UpdatedAt:          rule.UpdatedAt,
+	}
+}
+
+func newAlertRuleResponses(rules []*repository.AlertRule) []alertRuleResponse {
+	out := make([]alertRuleResponse, 0, len(rules))
+	for _, rule := range rules {
+		out = append(out, newAlertRuleResponse(rule))
+	}
+	return out
+}
+
 type geofenceResponse struct {
 	ID                 string                  `json:"id"`
 	Name               string                  `json:"name"`

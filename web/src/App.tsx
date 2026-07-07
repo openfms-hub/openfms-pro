@@ -10,6 +10,7 @@ import Vehicles from './pages/Vehicles'
 import AssetDetail from './pages/AssetDetail'
 import Fleets from './pages/Fleets'
 import Alerts from './pages/Alerts'
+import AlertRules from './pages/AlertRules'
 import Geofences from './pages/Geofences'
 import UnknownDevices from './pages/UnknownDevices'
 import TrackHistory from './pages/TrackHistory'
@@ -44,6 +45,7 @@ export default function App() {
               <Route path="/assets/:id" element={<AssetDetail />} />
               <Route path="/fleets" element={<Fleets />} />
               <Route path="/alerts" element={<Alerts />} />
+              <Route path="/alert-rules" element={<AlertRules />} />
               <Route path="/geofences" element={<Geofences />} />
               <Route path="/unknown-devices" element={<UnknownDevices />} />
               <Route path="/tracks" element={<TrackHistory />} />

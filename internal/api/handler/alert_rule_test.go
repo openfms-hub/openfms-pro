@@ -1,0 +1,170 @@
+package handler
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	apimiddleware "github.com/openfms-hub/open-fms/internal/api/middleware"
+	"github.com/openfms-hub/open-fms/internal/service/auth"
+	"github.com/openfms-hub/open-fms/internal/service/repository"
+)
+
+func TestAlertRuleHandlerListCreateUpdate(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	ruleID := uuid.New()
+	now := time.Now().UTC()
+	repo := &fakeAlertRuleRepository{
+		rules: []*repository.AlertRule{
+			{
+				ID:         ruleID,
+				TenantUUID: tenantID,
+				TenantID:   tenantID.String(),
+				Code:       "overspeed_default",
+				Name:       "Default Overspeed",
+				Type:       "overspeed",
+				Severity:   "warning",
+				Enabled:    true,
+				Condition:  json.RawMessage(`{"speed_kph_gt": 120}`),
+				CreatedAt:  now,
+				UpdatedAt:  now,
+			},
+		},
+	}
+
+	listRec := serveAlertRuleRequest(t, repo, tenantID, accountID, http.MethodGet, "/api/alert-rules", nil)
+	if listRec.Code != http.StatusOK {
+		t.Fatalf("expected list 200, got %d: %s", listRec.Code, listRec.Body.String())
+	}
+	var listBody map[string]any
+	if err := json.Unmarshal(listRec.Body.Bytes(), &listBody); err != nil {
+		t.Fatalf("unmarshal list: %v", err)
+	}
+	list := listBody["data"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["name"] != "Default Overspeed" {
+		t.Fatalf("unexpected list payload: %#v", listBody)
+	}
+
+	createRec := serveAlertRuleRequest(t, repo, tenantID, accountID, http.MethodPost, "/api/alert-rules", []byte(`{
+		"name":"Door Open Rule",
+		"type":"door_open",
+		"severity":"warning",
+		"condition":{"door_open":true}
+	}`))
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("expected create 201, got %d: %s", createRec.Code, createRec.Body.String())
+	}
+	if repo.created == nil || repo.created.Name != "Door Open Rule" || repo.created.Enabled != nil {
+		t.Fatalf("unexpected create input: %#v", repo.created)
+	}
+
+	updateRec := serveAlertRuleRequest(t, repo, tenantID, accountID, http.MethodPut, "/api/alert-rules/"+ruleID.String(), []byte(`{
+		"name":"Updated Rule",
+		"type":"overspeed",
+		"severity":"critical",
+		"enabled":true,
+		"condition":{"speed_kph_gt":100}
+	}`))
+	if updateRec.Code != http.StatusOK {
+		t.Fatalf("expected update 200, got %d: %s", updateRec.Code, updateRec.Body.String())
+	}
+	if repo.updatedID != ruleID.String() || repo.updated == nil || !*repo.updated.Enabled {
+		t.Fatalf("unexpected update input id=%s input=%#v", repo.updatedID, repo.updated)
+	}
+}
+
+func serveAlertRuleRequest(t *testing.T, alerts repository.AlertRepository, tenantID uuid.UUID, accountID uuid.UUID, method string, path string, body []byte) *httptest.ResponseRecorder {
+	t.Helper()
+	jwtSvc := auth.NewJWTService("test-secret")
+	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "alert-rule-user", tenantID.String(), []string{"admin"})
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	h := NewAlertRuleHandler(&repository.Repositories{Alerts: alerts}, nil)
+	req := httptest.NewRequest(method, path, bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Request-ID", "alert-rule-test-request-id")
+	rec := httptest.NewRecorder()
+
+	router := chi.NewRouter()
+	router.Get("/api/alert-rules", h.List)
+	router.Post("/api/alert-rules", h.Create)
+	router.Put("/api/alert-rules/{id}", h.Update)
+	handler := apimiddleware.RequestID(auth.AuthMiddleware(jwtSvc)(router))
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+type fakeAlertRuleRepository struct {
+	rules     []*repository.AlertRule
+	created   *repository.AlertRuleInput
+	updated   *repository.AlertRuleInput
+	updatedID string
+}
+
+func (r *fakeAlertRuleRepository) Create(ctx context.Context, a *repository.Alert) error {
+	return nil
+}
+
+func (r *fakeAlertRuleRepository) GetByID(ctx context.Context, id uuid.UUID) (*repository.Alert, error) {
+	return nil, repository.ErrNotFound
+}
+
+func (r *fakeAlertRuleRepository) List(ctx context.Context, tenantID string, deviceID *string, acknowledged *bool) ([]*repository.Alert, error) {
+	return nil, nil
+}
+
+func (r *fakeAlertRuleRepository) Acknowledge(ctx context.Context, id uuid.UUID, userID uuid.UUID) error {
+	return nil
+}
+
+func (r *fakeAlertRuleRepository) ListRules(ctx context.Context, tenantID string) ([]*repository.AlertRule, error) {
+	return r.rules, nil
+}
+
+func (r *fakeAlertRuleRepository) CreateRule(ctx context.Context, tenantID string, input repository.AlertRuleInput) (*repository.AlertRule, error) {
+	r.created = &input
+	enabled := false
+	if input.Enabled != nil {
+		enabled = *input.Enabled
+	}
+	return &repository.AlertRule{
+		ID:        uuid.New(),
+		TenantID:  tenantID,
+		Name:      input.Name,
+		Type:      input.Type,
+		Severity:  input.Severity,
+		Enabled:   enabled,
+		Condition: input.Condition,
+		CreatedAt: time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(),
+	}, nil
+}
+
+func (r *fakeAlertRuleRepository) UpdateRule(ctx context.Context, tenantID string, id string, input repository.AlertRuleInput) (*repository.AlertRule, error) {
+	r.updatedID = id
+	r.updated = &input
+	enabled := false
+	if input.Enabled != nil {
+		enabled = *input.Enabled
+	}
+	return &repository.AlertRule{
+		ID:        uuid.MustParse(id),
+		TenantID:  tenantID,
+		Name:      input.Name,
+		Type:      input.Type,
+		Severity:  input.Severity,
+		Enabled:   enabled,
+		Condition: input.Condition,
+		CreatedAt: time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(),
+	}, nil
+}

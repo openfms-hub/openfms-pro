@@ -12,6 +12,7 @@ export default function Layout() {
     { to: '/vehicles', label: t('nav.vehicles'), icon: '🚛' },
     { to: '/fleets', label: t('nav.fleets'), icon: '🚗' },
     { to: '/alerts', label: t('nav.alerts'), icon: '🔔' },
+    { to: '/alert-rules', label: t('nav.alert_rules'), icon: '⚙' },
     { to: '/geofences', label: t('nav.geofences'), icon: '📍' },
     { to: '/unknown-devices', label: t('nav.unknown_devices'), icon: '❓' },
     { to: '/tracks', label: t('nav.tracks'), icon: '↗' },

@@ -46,3 +46,46 @@ test.describe('Track History Flow', () => {
     expect(point.position.coord_system).toBeTruthy()
   })
 })
+
+test.describe('Alert Rule Configuration Flow', () => {
+  test('can open alert rules page from navigation', async ({ page }) => {
+    await page.click('a[href="/alert-rules"]')
+    await expect(page).toHaveURL('/alert-rules')
+    await expect(page.locator('.data-table')).toBeVisible()
+    await expect(page.locator('tbody')).toContainText(/Default Overspeed|Demo ADAS|默认|Rule/)
+  })
+
+  test('can create and update an alert rule via API', async ({ page }) => {
+    const token = await page.evaluate(() => localStorage.getItem('access_token'))
+    const headers = token ? { Authorization: `Bearer ${token}` } : undefined
+    const suffix = Date.now()
+
+    const createResponse = await page.request.post('/api/alert-rules', {
+      headers,
+      data: {
+        name: `E2E Door Open ${suffix}`,
+        type: 'door_open',
+        severity: 'warning',
+        condition: { door_open: true },
+      },
+    })
+    expect(createResponse.ok()).toBeTruthy()
+    const created = await createResponse.json()
+    expect(created.data.enabled).toBe(false)
+
+    const updateResponse = await page.request.put(`/api/alert-rules/${created.data.id}`, {
+      headers,
+      data: {
+        name: `E2E Door Open Updated ${suffix}`,
+        type: 'door_open',
+        severity: 'critical',
+        enabled: true,
+        condition: { door_open: true, duration_seconds_gt: 30 },
+      },
+    })
+    expect(updateResponse.ok()).toBeTruthy()
+    const updated = await updateResponse.json()
+    expect(updated.data.enabled).toBe(true)
+    expect(updated.data.severity).toBe('critical')
+  })
+})

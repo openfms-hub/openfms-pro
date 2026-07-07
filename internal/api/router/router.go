@@ -138,6 +138,16 @@ func New(deps *Deps) http.Handler {
 					Patch("/{id}/ack", alertH.Acknowledge)
 			})
 
+			alertRuleH := handler.NewAlertRuleHandler(deps.Repos, deps.Msgs)
+			r.Route("/alert-rules", func(r chi.Router) {
+				r.With(auth.RequirePermission("alert:read")).
+					Get("/", alertRuleH.List)
+				r.With(auth.RequirePermission("alert:write")).
+					Post("/", alertRuleH.Create)
+				r.With(auth.RequirePermission("alert:write")).
+					Put("/{id}", alertRuleH.Update)
+			})
+
 			geofenceH := handler.NewGeofenceHandler(deps.Repos, deps.Msgs)
 			r.Route("/geofences", func(r chi.Router) {
 				r.With(auth.RequirePermission("geofence:read")).

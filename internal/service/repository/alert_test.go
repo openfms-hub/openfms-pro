@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -82,4 +83,77 @@ func TestAlertRepositoryAcknowledgeCreatesAlertEvent(t *testing.T) {
 	if eventCount != 1 {
 		t.Fatalf("expected 1 acknowledged alert event, got %d", eventCount)
 	}
+}
+
+func TestAlertRepositoryRulesCRUD(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	otherTenantID := uuid.New()
+	slug := "alert-rule-test-" + tenantID.String()
+	otherSlug := "alert-rule-other-" + otherTenantID.String()
+	seedTenant(t, db, tenantID, slug)
+	seedTenant(t, db, otherTenantID, otherSlug)
+
+	repo := NewAlertRepository(db)
+	created, err := repo.CreateRule(ctx, tenantID.String(), AlertRuleInput{
+		Name:      "Night Overspeed",
+		Type:      "overspeed",
+		Severity:  "warning",
+		Condition: json.RawMessage(`{"speed_kph_gt":90}`),
+	})
+	if err != nil {
+		t.Fatalf("CreateRule returned error: %v", err)
+	}
+	if created.ID == uuid.Nil || created.TenantUUID != tenantID {
+		t.Fatalf("unexpected created rule ids: %#v", created)
+	}
+	if created.Enabled {
+		t.Fatalf("expected rule to be disabled by default")
+	}
+
+	_, err = repo.CreateRule(ctx, otherTenantID.String(), AlertRuleInput{
+		Name:      "Other Tenant Rule",
+		Type:      "offline",
+		Severity:  "critical",
+		Enabled:   boolPtr(true),
+		Condition: json.RawMessage(`{"offline_minutes_gt":15}`),
+	})
+	if err != nil {
+		t.Fatalf("CreateRule other tenant returned error: %v", err)
+	}
+
+	rules, err := repo.ListRules(ctx, tenantID.String())
+	if err != nil {
+		t.Fatalf("ListRules returned error: %v", err)
+	}
+	if len(rules) != 1 {
+		t.Fatalf("expected 1 tenant rule, got %d", len(rules))
+	}
+	if rules[0].Name != "Night Overspeed" || string(rules[0].Condition) != `{"speed_kph_gt": 90}` {
+		t.Fatalf("unexpected listed rule: %#v condition=%s", rules[0], rules[0].Condition)
+	}
+
+	enabled := true
+	updated, err := repo.UpdateRule(ctx, tenantID.String(), created.ID.String(), AlertRuleInput{
+		Name:      "Updated Overspeed",
+		Type:      "overspeed",
+		Severity:  "critical",
+		Enabled:   &enabled,
+		Condition: json.RawMessage(`{"speed_kph_gt":110}`),
+	})
+	if err != nil {
+		t.Fatalf("UpdateRule returned error: %v", err)
+	}
+	if updated.Name != "Updated Overspeed" || updated.Severity != "critical" || !updated.Enabled {
+		t.Fatalf("unexpected updated rule: %#v", updated)
+	}
+	if string(updated.Condition) != `{"speed_kph_gt": 110}` {
+		t.Fatalf("unexpected updated condition: %s", updated.Condition)
+	}
+}
+
+func boolPtr(value bool) *bool {
+	return &value
 }

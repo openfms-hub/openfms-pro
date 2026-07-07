@@ -1,6 +1,8 @@
 import axios from 'axios'
 import type {
   Alert,
+  AlertRule,
+  AlertRuleInput,
   AssetDetail,
   AssetTrackPoint,
   Device,
@@ -151,6 +153,17 @@ export function getAlerts(params?: Record<string, any>) {
 }
 export function acknowledgeAlert(id: string) {
   return api.patch<any, { data: { data: Alert } }>(`/alerts/${id}/ack`).then(r => r.data.data)
+}
+
+// Alert rules
+export function getAlertRules() {
+  return api.get<any, { data: { data: AlertRule[] } }>('/alert-rules').then(r => r.data.data)
+}
+export function createAlertRule(data: AlertRuleInput) {
+  return api.post<any, { data: { data: AlertRule } }>('/alert-rules', data).then(r => r.data.data)
+}
+export function updateAlertRule(id: string, data: AlertRuleInput) {
+  return api.put<any, { data: { data: AlertRule } }>(`/alert-rules/${id}`, data).then(r => r.data.data)
 }
 
 // Geofences
