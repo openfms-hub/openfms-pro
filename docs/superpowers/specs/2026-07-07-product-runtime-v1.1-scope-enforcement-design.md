@@ -46,6 +46,7 @@ Tenant-scoped accounts can see:
 - All active organizations in the tenant.
 - All tenant assets and devices.
 - Resources not assigned to an organization.
+- Devices not bound to assets.
 - Unknown device governance data.
 - Alert rules, geofences, alerts, and telemetry records in the tenant.
 
@@ -140,7 +141,7 @@ Every scoped query must include:
 | Telemetry / Track | Must require visible asset or visible device context. | Out of scope returns `404`. | Ingest path remains gateway-owned and tenant/device identity based. |
 | Alerts | Visible when linked asset or device is visible; tenant scope sees tenant alerts. | Out of scope returns `404`. | Acknowledge outside scope returns `403`. |
 | Geofences | Tenant scope sees all tenant geofences; organization scope sees geofences scoped to effective orgs. | Out of scope returns `404`. | Create/update/delete outside scope returns `403`. |
-| Alert Rules | Tenant scope sees all tenant rules; organization scope sees scoped rules when rule scope exists. P0 unscoped rules are tenant-admin only. | Out of scope returns `404`. | Organization users cannot modify tenant-wide rules unless explicitly scoped. |
+| Alert Rules | v1.1 keeps alert rule management tenant-level. Tenant scope sees all tenant rules; organization scope does not manage tenant-wide rules. | Out of scope returns `404`. | Organization users cannot modify tenant-wide rules. |
 | Unknown Devices | Tenant scope sees governance data; organization scope sees empty by default. | Organization scope returns `404`. | Organization scope returns `403`. |
 
 ### 5.4 Compatibility Endpoints
@@ -233,7 +234,7 @@ Add a scoped-account E2E suite:
 - Apply scope to alert list/acknowledge.
 - Apply scope to geofence list/create/update/delete.
 - Apply scope to alert rule list/create/update.
-- Define tenant-wide vs organization-scoped rule behavior.
+- Keep alert rule configuration tenant-level for v1.1; defer organization-scoped alert rules to a later phase.
 
 ### Task 4: Unknown Device Policy And Web Scope UX
 
@@ -247,11 +248,17 @@ Add a scoped-account E2E suite:
 - Run Go tests, Web unit tests, Web build, and E2E tests.
 - Write `docs/product-runtime-v1.1-status.md`.
 
-## 10. Open Decisions
+## 10. Decisions And Open Questions
 
-1. Whether v1.1 should introduce explicit organization-scoped alert rules, or keep alert rules tenant-admin only until v1.2.
-2. Whether organization-scoped users should see devices with no bound asset but with direct device scope.
-3. Whether geofence scope should be organization-owned immediately or remain tenant-wide until geofence scope data is expanded.
+Decisions:
+
+1. Alert rule management remains tenant-level in v1.1; organization-scoped alert rules are deferred.
+2. Tenant-scoped users can see devices not bound to assets.
+3. Organization-scoped users do not see unassigned or unbound devices by default in v1.1.
+
+Open question:
+
+1. Whether geofence scope should be organization-owned immediately or remain tenant-wide until geofence scope data is expanded.
 
 ## 11. Acceptance Criteria
 
