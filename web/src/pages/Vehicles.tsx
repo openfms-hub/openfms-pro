@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { getVehicles, createVehicle, updateVehicle, deleteVehicle, getFleets } from '../api/client'
 import type { Vehicle, Fleet } from '../types'
 
@@ -84,7 +85,7 @@ export default function Vehicles() {
               <tr><td colSpan={7} className="empty">{t('vehicle.no_data')}</td></tr>
             ) : vehicles.map(v => (
               <tr key={v.id}>
-                <td><strong>{v.plate_no || v.plate || '-'}</strong></td>
+                <td><strong><Link className="text-link" to={`/assets/${v.id}`}>{v.plate_no || v.plate || v.code || v.id}</Link></strong></td>
                 <td>{v.name || '-'}</td>
                 <td>{v.model}</td>
                 <td>{fleets.find(f => f.id === v.fleet_id)?.name || '-'}</td>

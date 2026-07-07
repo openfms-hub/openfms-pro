@@ -65,6 +65,9 @@ export interface VehicleAsset {
   created_at?: string
   updated_at?: string
   plate?: string
+  vin?: string
+  current_device_id?: string | null
+  asset_type?: string
 }
 
 export type Vehicle = VehicleAsset
@@ -131,6 +134,12 @@ export interface GeoPosition {
   coord_system?: string
 }
 
+export interface GeoJSONPoint {
+  type: 'Point'
+  coordinates: [number, number]
+  coord_system?: string
+}
+
 export interface TelemetryObservation {
   device_id: string
   asset_id?: string | null
@@ -148,6 +157,45 @@ export interface TelemetryObservation {
   temperature?: number | null
   satellites?: number
   raw_protocol?: string
+}
+
+export interface AssetState {
+  asset_id: string
+  last_telemetry_at?: string | null
+  position?: GeoJSONPoint | null
+  display_position?: GeoJSONPoint | null
+  speed?: number | null
+  heading?: number | null
+  altitude?: number | null
+  online_status?: string
+  motion_status?: string
+  ignition?: boolean | null
+  fuel_level?: number | null
+  battery_level?: number | null
+  odometer?: number | null
+  current_device_id?: string | null
+  updated_at?: string
+}
+
+export interface BoundDeviceDetail {
+  binding_role: string
+  status: string
+  device: Device
+}
+
+export interface AssetDetail {
+  asset: VehicleAsset
+  current_state?: AssetState | null
+  bound_devices: BoundDeviceDetail[]
+  open_alerts: Alert[]
+}
+
+export interface AssetTrackPoint {
+  ts: string
+  device_id: string
+  position: GeoJSONPoint
+  speed?: number
+  heading?: number
 }
 
 export type TelemetryRecord = TelemetryObservation

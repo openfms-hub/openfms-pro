@@ -5,7 +5,9 @@ import Layout from './components/Layout'
 import Login from './pages/Login'
 import MapPage from './pages/MapPage'
 import Devices from './pages/Devices'
+import DeviceDetail from './pages/DeviceDetail'
 import Vehicles from './pages/Vehicles'
+import AssetDetail from './pages/AssetDetail'
 import Fleets from './pages/Fleets'
 import Alerts from './pages/Alerts'
 import Geofences from './pages/Geofences'
@@ -35,7 +37,9 @@ export default function App() {
             <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
               <Route path="/" element={<MapPage />} />
               <Route path="/devices" element={<Devices />} />
+              <Route path="/devices/:id" element={<DeviceDetail />} />
               <Route path="/vehicles" element={<Vehicles />} />
+              <Route path="/assets/:id" element={<AssetDetail />} />
               <Route path="/fleets" element={<Fleets />} />
               <Route path="/alerts" element={<Alerts />} />
               <Route path="/geofences" element={<Geofences />} />

@@ -1,6 +1,8 @@
 import axios from 'axios'
 import type {
   Alert,
+  AssetDetail,
+  AssetTrackPoint,
   Device,
   Fleet,
   Geofence,
@@ -112,6 +114,17 @@ export function updateVehicle(id: string, data: any) {
 }
 export function deleteVehicle(id: string) {
   return api.delete(`/vehicles/${id}`).then(extractData)
+}
+
+// Assets
+export function getAssets(params?: Record<string, any>) {
+  return api.get<any, { data: { data: VehicleAsset[] } }>('/assets', { params }).then(r => r.data.data)
+}
+export function getAssetDetail(id: string) {
+  return api.get<any, { data: { data: AssetDetail } }>(`/assets/${id}`).then(r => r.data.data)
+}
+export function getAssetTrack(id: string, params?: { from?: string; to?: string }) {
+  return api.get<any, { data: { data: AssetTrackPoint[] } }>(`/assets/${id}/track`, { params }).then(r => r.data.data)
 }
 
 // Fleets

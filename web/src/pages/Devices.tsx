@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { getDevices, deleteDevice } from '../api/client'
 import type { Device } from '../types'
 
@@ -49,7 +50,7 @@ export default function Devices() {
               <tr><td colSpan={7} className="empty">{t('device.no_data')}</td></tr>
             ) : devices.map(d => (
               <tr key={d.id}>
-                <td>{d.name}</td>
+                <td><Link className="text-link" to={`/devices/${d.id}`}>{d.name || d.device_id}</Link></td>
                 <td>{d.model_code || '-'}</td>
                 <td>{d.device_type || '-'}</td>
                 <td>{d.protocol_hint || d.protocol || '-'}</td>

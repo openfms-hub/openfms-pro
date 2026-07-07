@@ -76,4 +76,10 @@ describe('Devices', () => {
     await screen.findByText('device.name')
     expect(screen.getAllByText(/common.page/).length).toBeGreaterThan(0)
   })
+
+  it('links device rows to device detail pages', async () => {
+    renderWithProviders(<Devices />)
+    const deviceLink = await screen.findByRole('link', { name: 'MDVR-001' })
+    expect(deviceLink).toHaveAttribute('href', '/devices/1')
+  })
 })

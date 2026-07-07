@@ -71,4 +71,10 @@ describe('Vehicles', () => {
     await screen.findAllByText('沪A12345')
     expect(screen.getByText('Fleet A')).toBeInTheDocument()
   })
+
+  it('links vehicle rows to asset detail pages', async () => {
+    renderWithProviders(<Vehicles />)
+    const assetLinks = await screen.findAllByRole('link', { name: '沪A12345' })
+    expect(assetLinks[0]).toHaveAttribute('href', '/assets/1')
+  })
 })

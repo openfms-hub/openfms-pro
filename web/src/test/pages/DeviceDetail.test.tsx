@@ -1,0 +1,109 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { screen } from '@testing-library/react'
+import { Route, Routes } from 'react-router-dom'
+import { renderWithProviders } from '../utils'
+
+vi.mock('../../api/client', () => ({
+  getDevice: vi.fn(),
+  getDeviceLocation: vi.fn(),
+}))
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: 'en', changeLanguage: vi.fn() },
+  }),
+}))
+
+import DeviceDetail from '../../pages/DeviceDetail'
+import { getDevice, getDeviceLocation } from '../../api/client'
+
+const device = {
+  id: 'device-1',
+  name: 'MDVR-001',
+  device_id: '013800001001',
+  model_code: 'demo-mdvr',
+  device_type: 'mdvr',
+  protocol_hint: 'jtt808',
+  status: 'online',
+  lifecycle_status: 'in_service',
+  identities: [
+    {
+      id: 'identity-1',
+      protocol: 'jtt808',
+      identity_type: 'terminal_phone',
+      raw_value: '013800001001',
+      normalized_value: '013800001001',
+      status: 'active',
+    },
+  ],
+  components: [
+    {
+      id: 'component-1',
+      component_type: 'camera',
+      channel_no: '1',
+      name: 'Front Camera',
+      semantic_type: 'front_view',
+      status: 'active',
+    },
+    {
+      id: 'component-2',
+      component_type: 'sensor',
+      name: 'Fuel Sensor',
+      semantic_type: 'fuel_level',
+      unit: '%',
+      status: 'active',
+    },
+  ],
+  bound_asset: {
+    id: 'asset-1',
+    asset_type: 'vehicle',
+    code: 'VH-001',
+    name: '沪A12345',
+  },
+}
+
+const latestTelemetry = {
+  device_id: 'device-1',
+  asset_id: 'asset-1',
+  ts: '2026-07-07T08:30:00Z',
+  latitude: 31.2304,
+  longitude: 121.4737,
+  speed: 36.2,
+  heading: 90,
+  ignition: true,
+  fuel_level: 65,
+}
+
+describe('DeviceDetail', () => {
+  beforeEach(() => {
+    vi.mocked(getDevice).mockResolvedValue(device)
+    vi.mocked(getDeviceLocation).mockResolvedValue(latestTelemetry)
+    localStorage.setItem('access_token', 'fake-token')
+    localStorage.setItem('user', JSON.stringify({
+      id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
+    }))
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('renders device profile, identities, components, bound asset, and latest telemetry', async () => {
+    renderWithProviders(
+      <Routes><Route path="/devices/:id" element={<DeviceDetail />} /></Routes>,
+      { initialEntries: ['/devices/device-1'] },
+    )
+
+    expect(await screen.findByText('MDVR-001')).toBeInTheDocument()
+    expect(screen.getAllByText('demo-mdvr').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('jtt808').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('013800001001').length).toBeGreaterThan(0)
+    expect(screen.getByText('terminal_phone')).toBeInTheDocument()
+    expect(screen.getByText('Front Camera')).toBeInTheDocument()
+    expect(screen.getByText('Fuel Sensor')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '沪A12345' })).toHaveAttribute('href', '/assets/asset-1')
+    expect(screen.getByText('36.2 km/h')).toBeInTheDocument()
+    expect(screen.getByText('121.473700, 31.230400')).toBeInTheDocument()
+  })
+})
