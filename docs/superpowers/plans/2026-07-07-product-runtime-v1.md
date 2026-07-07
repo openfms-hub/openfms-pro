@@ -4,7 +4,7 @@
 
 **Goal:** 在目标数据模型 runtime 已跑通的基础上，补齐 OpenFMS P0 到 P1 的核心产品运行能力，让 demo 从“数据结构可用”推进到“企业用户可试用的资产管理工作台”。
 
-**Architecture:** 本阶段继续以 `assets`、`organizations`、`devices`、`device_identities`、`device_components`、`asset_device_bindings`、`telemetry_observations`、`events`、`alerts` 为核心表。后端优先补目标资源 API 和 repository 能力，Web 逐步从列表页扩展到详情页、治理页和配置页；兼容路径 `/vehicles`、`/fleets` 可以保留，但新增能力应优先沉淀为目标模型语义。
+**Architecture:** 本阶段继续以 `assets`、`organizations`、`devices`、`device_identities`、`device_components`、`asset_device_bindings`、`telemetry_observations`、`events`、`alerts` 为核心表。执行策略采用“契约先行 + 垂直薄闭环 + 分流并行”：先校准 API/UX/权限契约，再用资产详情与设备详情形成端到端产品闭环，最后横向扩展未知设备治理、轨迹、告警规则和坐标策略；兼容路径 `/vehicles`、`/fleets` 可以保留，但新增能力应优先沉淀为目标模型语义。
 
 **Tech Stack:** Go 1.26, PostgreSQL 16, TimescaleDB, PostGIS, Redis, chi, React 18, Vite, Vitest, Playwright, Docker Compose.
 
@@ -25,7 +25,21 @@
 
 ---
 
-## 2. Product Scope
+## 2. Delivery Strategy
+
+Product Runtime v1 不采用“先把网关和模拟器做厚，再补 API/Web”的纯串行方式，也不采用多层完全同步自由开发。每个功能都必须能回答：设备或 seed 数据如何进入目标模型、API 如何读取、Web 如何呈现、测试如何证明闭环可用。
+
+本阶段执行原则：
+
+- **契约先行:** API contract、organization scope、页面信息架构和状态语义先明确，再进入页面和 handler 实现。
+- **垂直薄闭环:** 优先打通“资产/设备数据 -> API -> Web 工作台”的最小真实闭环，再扩展更多协议、页面和治理动作。
+- **分流并行:** 当契约和第一个闭环稳定后，gateway/模拟器、API/repository、Web 页面、E2E 可以按任务分流开发。
+- **目标模型优先:** 新能力围绕 `assets`、`devices`、`telemetry_observations`、`events`、`alerts` 等目标表实现，不再围绕旧 MVP 表补长期兼容。
+- **每任务本地提交:** 每个 Task 完成验证后创建一个本地 commit；push 只在用户明确要求时执行。
+
+---
+
+## 3. Product Scope
 
 本阶段目标是企业用户试用 OpenFMS 时最容易感知的七类能力：
 
@@ -39,7 +53,7 @@
 
 ---
 
-## 3. File Structure
+## 4. File Structure
 
 ### Backend
 
@@ -87,6 +101,9 @@
 
 ### Web
 
+- Create: `docs/product-workspace-ux-baseline-v1.md`
+  - 定义 Product Runtime v1 工作台信息架构、页面结构、基础 UI 状态和 API 字段需求。
+
 - Modify: `web/src/api/client.ts`
   - 增加 assets、asset track、alert rules、unknown device claim、organization scope API helper。
 
@@ -128,6 +145,9 @@
 
 ### Docs
 
+- Created: `docs/superpowers/specs/2026-07-07-organization-scope-design.md`
+  - 已确认的组织 scope 设计共识，是 Task 1 的输入规格。
+
 - Modify: `docs/api-contract-v1.md`
   - 补目标资源 API：`/assets`、`/assets/{id}/track`、`/alert-rules`、`/organization-scope`。
 
@@ -136,19 +156,133 @@
 
 ---
 
-## 4. Implementation Tasks
+## 5. Implementation Tasks
+
+### Task 0.5: Product Workspace UX Baseline
+
+**Files:**
+
+- Create: `docs/product-workspace-ux-baseline-v1.md`
+- Modify: `docs/api-contract-v1.md`
+
+- [ ] **Step 1: Write the workspace information architecture**
+
+Create `docs/product-workspace-ux-baseline-v1.md` with this structure:
+
+```markdown
+# OpenFMS Product Workspace UX Baseline v1
+
+## 1. Purpose
+
+Product Runtime v1 uses a workbench-style UI for fleet and IoT asset operations. This document defines the P0 page map, workflows, state handling, and API field needs before implementation of new pages.
+
+## 2. Primary Users
+
+- Fleet operations user: monitors assets, tracks, alerts, and current status.
+- Device operations user: checks devices, identities, components, and unknown-device governance.
+- Tenant administrator: manages organization scope, rules, and operational configuration.
+
+## 3. Page Map
+
+- Dashboard: operational summary and shortcuts.
+- Map: live asset position and alert context.
+- Assets: asset list and filters.
+- Asset Detail: profile, current state, bound devices, open alerts, track entry.
+- Devices: device list and filters.
+- Device Detail: model, identities, components, bound asset, latest telemetry.
+- Unknown Devices: observe, ignore, block, and claim unknown reporting identities.
+- Track History: asset selector, time range, track point table, map entry.
+- Alert Rules: rule list, enabled state, severity, condition JSON editor for P0.
+- Accounts And Roles: existing account and role management.
+
+## 4. Common UI States
+
+- loading: show a compact skeleton or spinner inside the active content region.
+- empty: explain that no records match the current filter.
+- error: show request failure and retry affordance.
+- no_scope: show that the account has no visible business scope.
+- unauthorized: show permission denial without exposing hidden resource details.
+
+## 5. Layout Rules
+
+- Keep the application as an operational workbench, not a landing page.
+- Use dense but readable tables for lists.
+- Use detail pages with clear sections or tabs instead of oversized cards.
+- Keep map/list and asset/alert context close together.
+- Prefer target model names: asset, device, organization, telemetry, event, alert.
+
+## 6. API Field Needs
+
+- Organization scope: `tenant_id`, `has_tenant_scope`, `direct_scopes`, `root_organization_ids`, `organization_ids`, `organizations`.
+- Asset detail: asset profile, current state, bound devices, open alerts, track link context.
+- Device detail: model, identities, components, bound asset, latest telemetry summary.
+- Unknown devices: protocol, identity type, raw value, normalized value, status, first seen, last seen, observation count.
+- Track history: observed time, position, display position, speed, heading, ignition, quality.
+- Alert rules: name, type, severity, enabled, condition JSON, scope summary.
+```
+
+- [ ] **Step 2: Add API contract note**
+
+In `docs/api-contract-v1.md`, add a short note near the target resource contract introduction:
+
+```markdown
+Product Runtime v1 Web pages follow `docs/product-workspace-ux-baseline-v1.md`. When API response shapes change, update both the API contract and the UX baseline field needs so backend and Web stay aligned.
+```
+
+- [ ] **Step 3: Review for UI/API consistency**
+
+Run:
+
+```bash
+rg -n "organization-scope|Asset Detail|Device Detail|Unknown Devices|Track History|Alert Rules" docs/product-workspace-ux-baseline-v1.md docs/api-contract-v1.md
+git diff --check
+```
+
+Expected:
+
+- The UX baseline mentions all Product Runtime v1 pages.
+- `docs/api-contract-v1.md` points readers to the UX baseline.
+- `git diff --check` exits successfully.
+
+- [ ] **Step 4: Commit**
+
+Run:
+
+```bash
+git add docs/product-workspace-ux-baseline-v1.md docs/api-contract-v1.md
+git commit -m "docs: add product workspace ux baseline"
+```
 
 ### Task 1: Organization Scope And Permission Boundary
 
 **Files:**
 
+- Read: `docs/superpowers/specs/2026-07-07-organization-scope-design.md`
 - Modify: `internal/service/repository/organization.go`
+- Modify: `internal/service/repository/organization_test.go`
 - Create: `internal/api/handler/organization_scope.go`
 - Create: `internal/api/handler/organization_scope_test.go`
 - Modify: `internal/api/router/router.go`
 - Modify: `docs/api-contract-v1.md`
 
-- [ ] **Step 1: Add repository tests for organization path scope**
+- [ ] **Step 1: Re-read the accepted scope design**
+
+Before editing code, read:
+
+```bash
+sed -n '1,260p' docs/superpowers/specs/2026-07-07-organization-scope-design.md
+```
+
+Implementation must preserve these semantics:
+
+- Every scope is bounded by authenticated `tenant_id`.
+- `tenant` scope means full visibility inside the current tenant, including unassigned resources.
+- `organization` scope includes itself and all descendants.
+- Multiple scopes are unioned.
+- No valid scope returns an empty business range, not default access.
+- `/api/organization-scope` returns organization scope plus summary fields; it does not return asset, device, alert, or telemetry lists.
+
+- [ ] **Step 2: Add repository tests for materialized path expansion**
 
 Add tests to `internal/service/repository/organization_test.go`:
 
@@ -173,6 +307,24 @@ func TestOrganizationRepositoryListByPathPrefix(t *testing.T) {
 }
 ```
 
+Also add a cross-tenant assertion:
+
+```go
+func TestOrganizationRepositoryListByPathPrefixFiltersTenant(t *testing.T) {
+	db := newTestDB(t)
+	repo := NewOrganizationRepository(db)
+	ctx := context.Background()
+
+	got, err := repo.ListByPathPrefix(ctx, "22222222-2222-2222-2222-222222222222", "/root/fleet-east/")
+	if err != nil {
+		t.Fatalf("ListByPathPrefix returned error: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("expected no cross-tenant organizations, got %d", len(got))
+	}
+}
+```
+
 Run:
 
 ```bash
@@ -181,11 +333,26 @@ docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /works
 
 Expected before implementation: FAIL with missing method.
 
-- [ ] **Step 2: Implement `ListByPathPrefix`**
+- [ ] **Step 3: Implement organization query helpers**
 
-Add this method to `internal/service/repository/organization.go`:
+Add these methods to `internal/service/repository/organization.go`:
 
 ```go
+func (r OrganizationRepository) ListAll(ctx context.Context, tenantID string) ([]Organization, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, tenant_id, parent_id, code, name, type, path, status, created_at, updated_at
+		FROM organizations
+		WHERE tenant_id = $1::uuid
+		  AND deleted_at IS NULL
+		ORDER BY path, name
+	`, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanOrganizations(rows)
+}
+
 func (r OrganizationRepository) ListByPathPrefix(ctx context.Context, tenantID string, pathPrefix string) ([]Organization, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, tenant_id, parent_id, code, name, type, path, status, created_at, updated_at
@@ -205,34 +372,138 @@ func (r OrganizationRepository) ListByPathPrefix(ctx context.Context, tenantID s
 
 If the existing file uses a different scan helper name, reuse the local helper instead of adding a second scanner.
 
-- [ ] **Step 3: Add `/organization-scope` handler**
+- [ ] **Step 4: Add scope resolver types and tests**
+
+Create or extend a focused repository/service file following the existing package structure. The resolver must expose this shape:
+
+```go
+type DirectScope struct {
+	ScopeType string `json:"scope_type"`
+	ScopeID   string `json:"scope_id"`
+}
+
+type AccountScope struct {
+	TenantID            string         `json:"tenant_id"`
+	HasTenantScope      bool           `json:"has_tenant_scope"`
+	DirectScopes        []DirectScope  `json:"direct_scopes"`
+	RootOrganizationIDs []string       `json:"root_organization_ids"`
+	OrganizationIDs     []string       `json:"organization_ids"`
+	Organizations       []Organization `json:"organizations"`
+	AssetGroupIDs       []string       `json:"asset_group_ids,omitempty"`
+	AssetIDs            []string       `json:"asset_ids,omitempty"`
+	DeviceIDs           []string       `json:"device_ids,omitempty"`
+}
+
+func (r OrganizationRepository) ResolveAccountScope(ctx context.Context, tenantID string, accountID string) (*AccountScope, error)
+```
+
+Add tests that cover:
+
+```go
+func TestOrganizationRepositoryResolveAccountScopeTenantScope(t *testing.T) {}
+func TestOrganizationRepositoryResolveAccountScopeOrganizationDescendants(t *testing.T) {}
+func TestOrganizationRepositoryResolveAccountScopeUnionsOrganizations(t *testing.T) {}
+func TestOrganizationRepositoryResolveAccountScopeEmptyWithoutValidScope(t *testing.T) {}
+func TestOrganizationRepositoryResolveAccountScopeIgnoresCrossTenantScope(t *testing.T) {}
+```
+
+Run:
+
+```bash
+docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestOrganizationRepositoryResolveAccountScope -count=1
+```
+
+Expected before implementation: FAIL with missing method or failing assertions.
+
+- [ ] **Step 5: Implement `ResolveAccountScope`**
+
+Implement the resolver so it:
+
+- Reads active account role assignments for `accountID`.
+- Filters every role, account-role, and scope lookup by `tenantID`.
+- Marks `HasTenantScope=true` if a valid `tenant` scope points to the authenticated tenant.
+- Loads all tenant organizations when tenant scope exists.
+- Expands valid organization scopes by `path` prefix.
+- Merges and de-duplicates organizations and direct resource IDs.
+- Ignores invalid, inactive, missing, or cross-tenant scopes without granting fallback access.
+- Orders organizations by `path` then `name`.
+
+The SQL must never rely on client-supplied tenant values other than the authenticated `tenantID` argument.
+
+- [ ] **Step 6: Add `/organization-scope` handler**
 
 Create `internal/api/handler/organization_scope.go` with a handler that:
 
 - Reads tenant id and account id from auth claims.
-- Returns current visible organization nodes.
-- Uses explicit tenant filter.
+- Calls `ResolveAccountScope`.
+- Returns current visible organization nodes and scope summary fields.
+- Uses explicit tenant filtering through the resolver.
 - Uses the existing response envelope.
 
 Response payload:
 
 ```json
 {
-  "root_org_id": "uuid",
+  "tenant_id": "11111111-1111-1111-1111-111111111111",
+  "has_tenant_scope": true,
+  "direct_scopes": [
+    {
+      "scope_type": "tenant",
+      "scope_id": "11111111-1111-1111-1111-111111111111"
+    }
+  ],
+  "root_organization_ids": ["22222222-2222-2222-2222-222222222222"],
+  "organization_ids": ["22222222-2222-2222-2222-222222222222"],
   "organizations": [
     {
-      "id": "uuid",
+      "id": "22222222-2222-2222-2222-222222222222",
       "parent_id": null,
-      "code": "fleet-east",
-      "name": "East Fleet",
-      "type": "fleet",
-      "path": "/root/fleet-east/"
+      "code": "root",
+      "name": "Default Tenant",
+      "type": "company",
+      "path": "/root/",
+      "status": "active"
     }
   ]
 }
 ```
 
-- [ ] **Step 4: Register route**
+Empty scope returns `200` with empty arrays:
+
+```json
+{
+  "tenant_id": "11111111-1111-1111-1111-111111111111",
+  "has_tenant_scope": false,
+  "direct_scopes": [],
+  "root_organization_ids": [],
+  "organization_ids": [],
+  "organizations": []
+}
+```
+
+- [ ] **Step 7: Add handler tests**
+
+Create `internal/api/handler/organization_scope_test.go` covering:
+
+```go
+func TestOrganizationScopeHandlerReturnsScopeSummary(t *testing.T) {}
+func TestOrganizationScopeHandlerReturnsEmptyScope(t *testing.T) {}
+func TestOrganizationScopeHandlerUsesEnvelope(t *testing.T) {}
+```
+
+Assertions must check JSON paths:
+
+```text
+data.tenant_id
+data.has_tenant_scope
+data.direct_scopes
+data.root_organization_ids
+data.organization_ids
+data.organizations
+request_id
+```
+
+- [ ] **Step 8: Register route**
 
 Modify `internal/api/router/router.go`:
 
@@ -242,14 +513,25 @@ r.With(auth.RequirePermission("organization:read")).
 	Get("/organization-scope", scopeH.Get)
 ```
 
-- [ ] **Step 5: Verify and commit**
+- [ ] **Step 9: Update API contract**
+
+Modify `docs/api-contract-v1.md` so `/organization-scope` documents:
+
+- Tenant-bound scope calculation.
+- Tenant scope full visibility inside the current tenant.
+- Organization scope descendant inheritance.
+- Union semantics.
+- Empty scope response.
+- The response payload fields shown in this task.
+
+- [ ] **Step 10: Verify and commit**
 
 Run:
 
 ```bash
 docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler ./internal/api/router
 git diff --check
-git add internal/service/repository/organization.go internal/api/handler/organization_scope.go internal/api/handler/organization_scope_test.go internal/api/router/router.go docs/api-contract-v1.md
+git add internal/service/repository/organization.go internal/service/repository/organization_test.go internal/api/handler/organization_scope.go internal/api/handler/organization_scope_test.go internal/api/router/router.go docs/api-contract-v1.md
 git commit -m "feat: add organization scope API"
 ```
 
@@ -741,11 +1023,13 @@ git commit -m "docs: record product runtime status"
 
 ---
 
-## 5. Acceptance Criteria
+## 6. Acceptance Criteria
 
 This stage is complete when:
 
-- `/api/organization-scope` returns tenant-scoped organization visibility.
+- `docs/product-workspace-ux-baseline-v1.md` defines the Product Runtime v1 workbench page map, UI states, and API field needs.
+- `/api/organization-scope` returns tenant-scoped organization visibility plus scope summary fields: `tenant_id`, `has_tenant_scope`, `direct_scopes`, `root_organization_ids`, `organization_ids`, and `organizations`.
+- Organization scope supports tenant boundary, organization descendant inheritance, union semantics, and empty-scope behavior.
 - `/api/assets` and `/api/assets/{id}` expose target asset detail without relying on old MVP tables.
 - Web has usable asset detail and device detail pages.
 - Web has usable unknown device governance page.
@@ -756,17 +1040,18 @@ This stage is complete when:
 
 ---
 
-## 6. Execution Recommendation
+## 7. Execution Recommendation
 
 Recommended execution order:
 
-1. Task 1: Organization Scope And Permission Boundary
-2. Task 2: Target Asset Detail API
-3. Task 3: Asset And Device Detail Pages
-4. Task 4: Unknown Device Governance UI
-5. Task 5: Track History By Asset
-6. Task 6: Alert Rule Configuration
-7. Task 7: Coordinate Display Strategy
-8. Task 8: Product Runtime Verification And Status
+1. Task 0.5: Product Workspace UX Baseline
+2. Task 1: Organization Scope And Permission Boundary
+3. Task 2: Target Asset Detail API
+4. Task 3: Asset And Device Detail Pages
+5. Task 4: Unknown Device Governance UI
+6. Task 5: Track History By Asset
+7. Task 6: Alert Rule Configuration
+8. Task 7: Coordinate Display Strategy
+9. Task 8: Product Runtime Verification And Status
 
 Each task should end with one local commit. Push only after the user confirms.
