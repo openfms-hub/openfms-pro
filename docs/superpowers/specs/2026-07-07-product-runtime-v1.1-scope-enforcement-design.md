@@ -140,7 +140,7 @@ Every scoped query must include:
 | Devices | Tenant scope sees all tenant devices; organization scope sees devices bound to visible assets plus direct device scopes. | Out of scope returns `404`. | Out of scope returns `403`. |
 | Telemetry / Track | Must require visible asset or visible device context. | Out of scope returns `404`. | Ingest path remains gateway-owned and tenant/device identity based. |
 | Alerts | Visible when linked asset or device is visible; tenant scope sees tenant alerts. | Out of scope returns `404`. | Acknowledge outside scope returns `403`. |
-| Geofences | Tenant scope sees all tenant geofences; organization scope sees geofences scoped to effective orgs. | Out of scope returns `404`. | Create/update/delete outside scope returns `403`. |
+| Geofences | v1.1 keeps geofence management tenant-level. Tenant scope sees all tenant geofences; organization scope does not manage tenant-wide geofences. | Out of scope returns `404`. | Organization users cannot modify tenant-wide geofences. |
 | Alert Rules | v1.1 keeps alert rule management tenant-level. Tenant scope sees all tenant rules; organization scope does not manage tenant-wide rules. | Out of scope returns `404`. | Organization users cannot modify tenant-wide rules. |
 | Unknown Devices | Tenant scope sees governance data; organization scope sees empty by default. | Organization scope returns `404`. | Organization scope returns `403`. |
 
@@ -232,7 +232,7 @@ Add a scoped-account E2E suite:
 ### Task 3: Alert, Geofence, And Alert Rule Enforcement
 
 - Apply scope to alert list/acknowledge.
-- Apply scope to geofence list/create/update/delete.
+- Keep geofence management tenant-level for v1.1; defer organization-owned geofence management to a later phase.
 - Apply scope to alert rule list/create/update.
 - Keep alert rule configuration tenant-level for v1.1; defer organization-scoped alert rules to a later phase.
 
@@ -255,10 +255,7 @@ Decisions:
 1. Alert rule management remains tenant-level in v1.1; organization-scoped alert rules are deferred.
 2. Tenant-scoped users can see devices not bound to assets.
 3. Organization-scoped users do not see unassigned or unbound devices by default in v1.1.
-
-Open question:
-
-1. Whether geofence scope should be organization-owned immediately or remain tenant-wide until geofence scope data is expanded.
+4. Geofence management remains tenant-level in v1.1; organization-owned geofences are deferred.
 
 ## 11. Acceptance Criteria
 
