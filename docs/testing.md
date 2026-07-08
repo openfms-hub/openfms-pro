@@ -68,7 +68,7 @@ docker compose -f ../deploy/docker-compose.yml exec -T timescale \
   psql -U openfms -d openfms -c "SELECT COUNT(*) FROM telemetry_observations;"
 ```
 
-The count should be greater than `0`; demo seed v2 provides vehicle assets, an MDVR device with components, geofences, alerts, alert rules, unknown device samples, and telemetry points used by the E2E assertions.
+The count should be greater than `0`; demo seed v2 provides vehicle assets, an MDVR device with components, geofences, alerts, alert rules, unknown device samples, map settings, and telemetry points used by the E2E assertions.
 
 For a full Product Runtime v1 verification run:
 
@@ -81,15 +81,15 @@ npm run build
 npm run test:e2e
 ```
 
-The E2E test suite covers 9 key user flows:
+The E2E test suite covers 9 key user-flow files:
 1. **Login** — authentication, redirect, logout
 2. **Device Detail** — target device fields, identities, components, bound asset, location API
-3. **Real-time Map** — map rendering, WebSocket, asset-aware telemetry points
+3. **Real-time Map** — map rendering, WebSocket, asset-aware telemetry points, and `/api/map-settings`
 4. **Geofence & Alerts** — target geofence fields, alert status, alert acknowledgement
 5. **User Roles & Permissions** — admin access, API authorization
 6. **Asset And Device Detail** — asset profile, current state, bound devices, open alerts, and device detail navigation
-7. **Unknown Device Governance** — unknown reporting identities, status filtering, ignore, and block actions
-8. **Track History And Alert Rules** — asset track query plus alert rule creation and update
+7. **Unknown Device Governance** — unknown reporting identities, status filtering, ignore, block, and guided claim actions
+8. **Track History And Alert Rules** — asset track query plus Alert Policy Builder creation and alert rule update
 9. **Scope Enforcement** — tenant, organization, and no-scope Web states for Product Runtime v1.1
 
 ## Writing Tests
@@ -112,6 +112,8 @@ src/test/
 ├── pages/Vehicles.test.tsx
 ├── pages/Fleets.test.tsx
 ├── pages/Geofences.test.tsx
+├── utils/alertPolicyBuilder.test.ts
+├── utils/coordinates.test.ts
 ├── i18n/i18n.test.ts           # i18n configuration tests
 └── plugins/registry.test.ts    # Plugin registry tests
 ```
@@ -228,7 +230,10 @@ Coverage is enforced in CI via Vitest thresholds in `vitest.config.ts`.
 - **Primary login credentials:** `admin` / `admin123` (tenant admin, seeded by migrations)
 - **Scoped demo users:** `east_ops` / `admin123`, `west_ops` / `admin123`, and `noscope` / `admin123`
 - **E2E target model data:** `migrations/000017_demo_seed_v2.up.sql`
-- **Demo examples:** vehicle assets, `demo-mdvr`, device components, `telemetry_observations`, active geofences, alerts, and unknown device samples
+- **Demo examples:** vehicle assets, `demo-mdvr`, device components, `telemetry_observations`, active geofences, alerts, map settings, and unknown device samples
+- **Guided claim sample:** `UNKNOWN-CLAIM-001` is intended for the v1.2 unknown-device guided claim flow on fresh demo databases.
+- **Map settings:** `/api/map-settings` returns tenant map runtime. P0 falls back to OSM/WGS84 when a configured provider has no renderable tile/style URL.
+- **Alert Policy Builder:** unit tests cover typed condition construction, dedup window, and notification metadata; E2E covers overspeed policy creation.
 - **Live updates:** demo simulator profile can add fresh telemetry while E2E runs
 - **Unit test mocks:** Defined per-test in `vi.mock()` calls
 

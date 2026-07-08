@@ -53,7 +53,9 @@ docker compose -f deploy/docker-compose.yml exec -T timescale \
 
 Open http://localhost in your browser. Login with the default tenant admin: `admin` / `admin123`.
 
-Demo seed v2 drives the target data model pages: vehicle assets, fleets as organizations, an MDVR device with components, telemetry observations, geofences, alerts, media/event samples, and unknown device governance samples.
+Demo seed v2 drives the target data model pages: vehicle assets, fleets as organizations, an MDVR device with components, telemetry observations, geofences, alerts, media/event samples, map settings, and unknown device governance samples. The guided unknown-device claim E2E flow uses `UNKNOWN-CLAIM-001` on fresh demo databases.
+
+Map settings are available at `GET /api/map-settings`. In P0, the runtime falls back to OSM/WGS84 if a configured provider does not expose a renderable tile URL or style URL; this avoids drawing China-corrected coordinates over the wrong base map.
 
 Additional Product Runtime v1.1 scoped demo users:
 
@@ -134,6 +136,7 @@ Product Runtime verification status is recorded in:
 
 - `docs/product-runtime-v1-status.md`
 - `docs/product-runtime-v1.1-status.md`
+- `docs/product-runtime-v1.2-status.md`
 
 ## Project Structure
 
