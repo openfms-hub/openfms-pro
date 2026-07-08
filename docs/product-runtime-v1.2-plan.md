@@ -9,7 +9,7 @@
 Product Runtime v1 and v1.1 moved OpenFMS from a Docker demo into a target-model workbench with scoped backend APIs and Web states. Product Runtime v1.2 should harden the highest-value operator workflows that remain rough:
 
 1. Unknown device governance from observation to claimed managed device.
-2. Alert rule configuration from JSON editing to typed rule building.
+2. Alert rule configuration from JSON editing to a lightweight alert policy builder.
 3. Map and coordinate strategy for provider selection and China coordinate correction.
 
 v1.2 is still an MVP/demo-friendly phase. It should improve real operational usability without trying to finish every enterprise platform capability at once.
@@ -104,18 +104,24 @@ Acceptance criteria:
 - Organization-scoped users still cannot manage unknown devices.
 - E2E covers the guided claim path.
 
-### 4.2 Alert Rule Builder
+### 4.2 Alert Policy Builder
 
-Goal: replace raw JSON condition editing for common rule types with typed form controls while preserving the existing condition JSON payload internally.
+Goal: replace raw JSON condition editing with a lightweight policy builder that lets business users define trigger conditions, notification actions, and basic deduplication/suppression while preserving the existing JSON-backed storage model internally.
 
 Current pain:
 
 - Alert Rules page works for technical users.
 - Operators must know the exact JSON condition shape.
 - Validation errors are limited to invalid JSON or missing top-level fields.
+- Notification behavior is not visible in the rule form, so users cannot tell whether a rule should create only an in-app alert or also notify people through other channels.
 
 Target v1.2 behavior:
 
+- The builder presents each rule as a policy with four sections:
+  - Basic information: name, type, severity, enabled state.
+  - Trigger condition: typed fields for the selected rule type.
+  - Notification actions: Web sound reminder, email notification, SMS notification.
+  - Deduplication/suppression: dedup window in seconds or minutes.
 - Rule modal uses a rule type selector:
   - overspeed
   - offline
@@ -126,8 +132,21 @@ Target v1.2 behavior:
   - offline: offline duration seconds
   - geofence: geofence selector, enter/exit mode
 - Severity, enabled state, dedup window, and name remain common fields.
+- Notification action configuration is stored in `alert_rules.metadata` for v1.2:
+
+```json
+{
+  "notifications": {
+    "web_sound": true,
+    "email": true,
+    "sms": false
+  }
+}
+```
+
 - Advanced JSON view can remain as a collapsed debug/advanced section for P0 compatibility.
 - API still stores `condition JSONB`; Web builder maps typed form state to condition JSON.
+- A future notification center can split these settings into `notification_policies`, `notification_channels`, and delivery logs without blocking v1.2.
 
 Suggested condition shapes:
 
@@ -160,6 +179,9 @@ Acceptance criteria:
 - Tenant admin can create and edit overspeed rules without editing JSON.
 - Tenant admin can create and edit offline rules without editing JSON.
 - Tenant admin can create and edit geofence enter/exit rules with a geofence selector.
+- Tenant admin can set Web sound, email, and SMS notification flags for a rule.
+- Tenant admin can set a deduplication window for a rule.
+- Saved rules preserve notification action settings in metadata.
 - Existing JSON-backed rules still render in a readable form or fall back to advanced mode.
 - Invalid typed inputs show field-level validation before API submission.
 - E2E covers at least one create/update flow through the builder.
@@ -239,12 +261,15 @@ Commit:
 git commit -m "feat: add guided unknown device claiming"
 ```
 
-### Task 3: Alert Rule Builder
+### Task 3: Alert Policy Builder
 
 Deliverables:
 
 - Shared Web condition builder types/helpers.
 - Typed form controls for overspeed, offline, and geofence rules.
+- Notification action controls for Web sound, email, and SMS flags.
+- Deduplication window controls mapped to `dedup_window_seconds`.
+- Metadata mapping for v1.2 notification action settings.
 - Validation messages and advanced JSON fallback.
 - Unit tests for condition mapping and page interactions.
 - E2E create/update flow.
@@ -327,6 +352,7 @@ Expected final state:
 | Unknown claim creates device automatically? | Yes, for tenant admins. | Removes raw internal ID friction and closes the governance loop. |
 | Claim flow binds asset immediately? | Optional. | Some devices should stay staged/unbound until installation is confirmed. |
 | Alert rule scopes in v1.2? | Keep tenant-level unless explicitly needed. | v1.1 intentionally deferred organization-scoped rules; builder UX can improve first. |
+| Notification settings storage? | Store Web sound, email, and SMS flags in `alert_rules.metadata` for v1.2. | Avoids prematurely building a full notification center while preserving product intent. |
 | Advanced JSON editor? | Keep as fallback. | Preserves compatibility with existing condition shapes. |
 | China coordinate correction? | Define config and helper now; provider credentials are out of scope for v1.2. | Makes architecture explicit without blocking on commercial map setup. |
 
