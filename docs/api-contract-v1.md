@@ -1222,6 +1222,8 @@ Rules:
 
 ## 18. Alert Rules
 
+Product Runtime v1.2 treats this area as an **Alert Policy Builder** while preserving the existing `/alert-rules` resource. The builder maps typed form fields into `condition`, `dedup_window_seconds`, and `metadata.notifications`.
+
 ### 18.1 Endpoints
 
 | Method | Path | 权限 | 说明 |
@@ -1246,11 +1248,20 @@ Request:
   "severity": "warning",
   "enabled": true,
   "condition": {
-    "speed_gt": 80,
-    "duration_seconds": 10
+    "metric": "speed",
+    "operator": ">",
+    "threshold": 80,
+    "duration_seconds": 30
   },
   "schedule": {},
   "dedup_window_seconds": 300,
+  "metadata": {
+    "notifications": {
+      "web_sound": true,
+      "email": true,
+      "sms": false
+    }
+  },
   "scopes": [
     {
       "scope_type": "organization",
@@ -1260,6 +1271,58 @@ Request:
   ]
 }
 ```
+
+v1.2 common condition examples:
+
+Overspeed:
+
+```json
+{
+  "metric": "speed",
+  "operator": ">",
+  "threshold": 80,
+  "duration_seconds": 30
+}
+```
+
+Offline:
+
+```json
+{
+  "metric": "last_seen_gap",
+  "operator": ">",
+  "threshold_seconds": 600
+}
+```
+
+Geofence transition:
+
+```json
+{
+  "geofence_id": "geofence-uuid",
+  "transition": "enter"
+}
+```
+
+v1.2 notification metadata:
+
+```json
+{
+  "notifications": {
+    "web_sound": true,
+    "email": true,
+    "sms": false
+  }
+}
+```
+
+Rules:
+
+- `condition` remains JSONB so the rule engine can evolve without DDL churn.
+- `dedup_window_seconds` stores basic duplicate suppression.
+- `metadata.notifications` is the v1.2 storage location for Web sound, email, and SMS flags.
+- Future notification center work may migrate notification flags to dedicated notification policy/channel tables.
+- v1.2 keeps alert rules tenant-level unless a later design explicitly defines organization-level inheritance.
 
 ---
 
@@ -1325,6 +1388,9 @@ Request:
 | GET | `/unknown-devices/{id}` | `unknown_device:read` | 详情 |
 | GET | `/unknown-devices/{id}/observations` | `unknown_device:read` | 样本 |
 | POST | `/unknown-devices/{id}/claim` | `unknown_device:write` | 认领为设备身份 |
+| POST | `/unknown-devices/{id}/claim-new-device` | `unknown_device:write` | v1.2 引导式认领并创建设备 |
+| POST | `/unknown-devices/{id}/claim-existing-device` | `unknown_device:write` | v1.2 引导式认领到已有设备 |
+| POST | `/unknown-devices/{id}/bind-asset` | `unknown_device:write` / `asset_binding:write` | v1.2 可选绑定资产 |
 | POST | `/unknown-devices/{id}/ignore` | `unknown_device:write` | 忽略 |
 | POST | `/unknown-devices/{id}/block` | `unknown_device:write` | 阻断 |
 
@@ -1349,6 +1415,8 @@ Response item:
 
 ### 20.3 POST /unknown-devices/{id}/claim
 
+Compatibility request:
+
 Request:
 
 ```json
@@ -1364,6 +1432,55 @@ Rules:
 - 创建或更新 `device_identities`。
 - 将 unknown device 标记为 `claimed`。
 - 后续同一身份上报进入正式设备解析流程。
+
+### 20.4 Product Runtime v1.2 Guided Claim
+
+`POST /unknown-devices/{id}/claim-new-device`
+
+Request:
+
+```json
+{
+  "device": {
+    "name": "MDVR 013800009999",
+    "model_id": "device-model-uuid",
+    "status": "active",
+    "metadata": {
+      "source": "unknown_device_claim"
+    }
+  },
+  "identity": {
+    "status": "verified"
+  },
+  "asset_binding": {
+    "asset_id": "asset-uuid",
+    "status": "active"
+  }
+}
+```
+
+`asset_binding` is optional. If omitted, the created device remains staged and unbound.
+
+`POST /unknown-devices/{id}/claim-existing-device`
+
+Request:
+
+```json
+{
+  "device_id": "device-uuid",
+  "identity": {
+    "status": "verified"
+  }
+}
+```
+
+Rules:
+
+- Only tenant-scope accounts can manage unknown devices.
+- Backend derives protocol, identity type, raw value, and normalized value from the unknown row.
+- Backend validates the unknown row belongs to the current tenant.
+- Claiming records `claimed_device_id`, `claimed_identity_id`, `claimed_by`, and `claimed_at`.
+- Future telemetry for the claimed identity should resolve through formal device identity matching.
 
 ---
 
@@ -1461,6 +1578,31 @@ Rules:
 - 核心状态机编码不可由租户任意新增。
 - 租户可覆盖显示名、颜色、图标、排序。
 - 租户自定义业务分类应通过 `canonical_code` 映射回平台 canonical 类型。
+
+### 23.2 GET /map-settings
+
+Product Runtime v1.2 uses map settings as the frontend-safe runtime contract for provider and coordinate display behavior.
+
+Response:
+
+```json
+{
+  "provider": "osm",
+  "style_url": null,
+  "tile_url_template": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  "display_coord_system": "wgs84",
+  "attribution": "OpenStreetMap contributors",
+  "requires_coordinate_correction": false
+}
+```
+
+Rules:
+
+- Default Docker demo uses `provider = osm` and `display_coord_system = wgs84`.
+- China-oriented providers such as AMap or Tencent should use `display_coord_system = gcj02`.
+- Baidu should use `display_coord_system = bd09` in a future provider configuration.
+- Web marker rendering should prefer `display_position` when it matches the configured display coordinate system.
+- Paid provider credentials are not part of the v1.2 contract.
 
 ---
 

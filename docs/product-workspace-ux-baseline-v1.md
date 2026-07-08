@@ -20,9 +20,9 @@ The goal is to keep backend API work and Web implementation aligned. OpenFMS sho
 - Asset Detail: profile, current state, bound devices, open alerts, and track entry.
 - Devices: device list, status filter, protocol/model filter, search, and links to device detail.
 - Device Detail: model, identities, components, bound asset, and latest telemetry.
-- Unknown Devices: observe, ignore, block, and claim unknown reporting identities.
+- Unknown Devices: observe, inspect, ignore, block, and claim unknown reporting identities into managed devices.
 - Track History: asset selector, time range, track point count, track table, and map entry.
-- Alert Rules: rule list, enabled state, severity, condition JSON editor for P0.
+- Alert Rules: rule list and lightweight alert policy builder for common trigger conditions, notification actions, and deduplication.
 - Accounts And Roles: existing account, role, permission, and scope management.
 
 ## 4. Core Workflows
@@ -47,8 +47,10 @@ The goal is to keep backend API work and Web implementation aligned. OpenFMS sho
 
 1. User opens Unknown Devices.
 2. User reviews protocol, raw identity, normalized identity, observation count, and last seen time.
-3. User ignores noise, blocks invalid identities, or claims a valid identity as a formal device.
-4. Claimed devices should become manageable through the normal Devices workflow.
+3. User opens a detail or claim drawer to review recent observations and hints.
+4. User ignores noise, blocks invalid identities, claims a valid identity as a new device, or attaches it to an existing device.
+5. User optionally binds the claimed device to an asset or leaves it staged and unbound.
+6. Claimed devices should become manageable through the normal Devices workflow.
 
 ### 4.4 Query Track History
 
@@ -58,12 +60,22 @@ The goal is to keep backend API work and Web implementation aligned. OpenFMS sho
 4. User reviews point count, timestamp, position, speed, heading, and display coordinate fields.
 5. User returns to Asset Detail when investigation is complete.
 
-### 4.5 Configure Alert Rules
+### 4.5 Configure Alert Policies
 
 1. User opens Alert Rules.
-2. User reviews rule type, severity, enabled state, and scope summary.
-3. User edits name, severity, enabled state, and condition JSON.
-4. User saves the rule and sees updated rule state in the table.
+2. User reviews rule type, severity, enabled state, notification summary, dedup window, and scope summary.
+3. User edits basic information: name, severity, enabled state, and rule type.
+4. User configures a typed trigger condition such as overspeed, offline, geofence enter, or geofence exit.
+5. User configures notification actions: Web sound reminder, email notification, and SMS notification.
+6. User configures deduplication/suppression window.
+7. User saves the policy and sees updated rule state in the table.
+
+### 4.6 Configure Map Display
+
+1. User or administrator selects the tenant map provider setting.
+2. The map uses provider configuration instead of hardcoded tile settings.
+3. Asset markers use display coordinates when they match the configured provider coordinate system.
+4. Track and asset detail views show enough raw/display coordinate context to avoid confusion in China map deployments.
 
 ## 5. Common UI States
 
@@ -128,6 +140,10 @@ Source endpoint: `/api/organization-scope`.
 - Last seen time.
 - Observation count.
 - Suggested model or protocol hints when available.
+- Recent observation samples for claim review.
+- Claim metadata: claimed device, claimed identity, claimed by, and claimed time.
+- Candidate existing devices when attaching an identity to an existing device.
+- Optional asset binding target when claiming a new device.
 
 ### 7.5 Track History
 
@@ -141,7 +157,7 @@ Source endpoint: `/api/organization-scope`.
 - Quality.
 - Source device id.
 
-### 7.6 Alert Rules
+### 7.6 Alert Rules / Alert Policies
 
 - Rule id.
 - Name.
@@ -149,8 +165,21 @@ Source endpoint: `/api/organization-scope`.
 - Severity.
 - Enabled state.
 - Condition JSON.
+- Typed condition summary for overspeed, offline, and geofence policies.
+- Notification settings: Web sound, email, SMS.
+- Deduplication window.
+- Metadata notifications payload.
 - Scope summary.
 - Created and updated time.
+
+### 7.7 Map Settings
+
+- Provider code.
+- Style URL or tile URL template.
+- Display coordinate system.
+- Attribution.
+- Whether coordinate correction is required.
+- Raw position and display position selection behavior.
 
 ## 8. Product Runtime v1 Non-Goals
 
