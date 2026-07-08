@@ -79,24 +79,34 @@ describe('AlertRules', () => {
     }))
   })
 
-  it('can create an alert rule with JSON condition', async () => {
+  it('can create an alert policy with typed condition and notifications', async () => {
     const user = userEvent.setup()
     renderWithProviders(<AlertRules />)
 
     await user.click(await screen.findByRole('button', { name: 'alert_rule.create' }))
-    await user.type(screen.getByPlaceholderText('alert_rule.name'), 'Door Open Rule')
-    await user.type(screen.getByPlaceholderText('alert_rule.type'), 'door_open')
+    await user.type(screen.getByLabelText('alert_rule.name'), 'Overspeed Rule')
+    await user.selectOptions(screen.getByLabelText('alert_rule.type'), 'overspeed')
     await user.selectOptions(screen.getByLabelText('alert_rule.severity'), 'warning')
-    fireEvent.change(screen.getByLabelText('alert_rule.condition'), { target: { value: '{"door_open":true}' } })
+    await user.clear(screen.getByLabelText('alert_rule.threshold'))
+    await user.type(screen.getByLabelText('alert_rule.threshold'), '80')
+    await user.clear(screen.getByLabelText('alert_rule.duration_seconds'))
+    await user.type(screen.getByLabelText('alert_rule.duration_seconds'), '30')
+    await user.clear(screen.getByLabelText('alert_rule.dedup_window'))
+    await user.type(screen.getByLabelText('alert_rule.dedup_window'), '300')
+    await user.click(screen.getByLabelText('alert_rule.email'))
     await user.click(screen.getByRole('button', { name: 'common.save' }))
 
-    expect(createAlertRule).toHaveBeenCalledWith({
-      name: 'Door Open Rule',
-      type: 'door_open',
+    expect(createAlertRule).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Overspeed Rule',
+      type: 'overspeed',
       severity: 'warning',
-      enabled: false,
-      condition: { door_open: true },
-    })
+      enabled: true,
+      condition: { metric: 'speed', operator: '>', threshold: 80, duration_seconds: 30 },
+      dedup_window_seconds: 300,
+      metadata: {
+        notifications: { web_sound: true, email: true, sms: false },
+      },
+    }))
   })
 
   it('can edit an existing alert rule', async () => {
@@ -105,8 +115,9 @@ describe('AlertRules', () => {
 
     await waitFor(() => expect(screen.getByText('Default Overspeed')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'alert_rule.edit' }))
-    await user.clear(screen.getByPlaceholderText('alert_rule.name'))
-    await user.type(screen.getByPlaceholderText('alert_rule.name'), 'Updated Overspeed')
+    await user.clear(screen.getByLabelText('alert_rule.name'))
+    await user.type(screen.getByLabelText('alert_rule.name'), 'Updated Overspeed')
+    await user.click(screen.getByText('alert_rule.advanced_json'))
     fireEvent.change(screen.getByLabelText('alert_rule.condition'), { target: { value: '{"speed_kph_gt":100}' } })
     await user.click(screen.getByRole('button', { name: 'common.save' }))
 

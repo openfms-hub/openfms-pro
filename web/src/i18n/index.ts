@@ -53,6 +53,11 @@ const resources = {
         title: 'Alert Rules', create: 'Create Rule', edit: 'Edit', enabled: 'Enabled',
         name: 'Name', type: 'Type', severity: 'Severity', condition: 'Condition JSON',
         invalid_json: 'Invalid JSON condition', no_data: 'No alert rules',
+        policy_builder: 'Policy Builder', basic_info: 'Basic Info', trigger_condition: 'Trigger Condition',
+        notifications: 'Notifications', web_sound: 'Web Sound', email: 'Email', sms: 'SMS',
+        deduplication: 'Deduplication', dedup_window: 'Dedup Window (seconds)',
+        threshold: 'Threshold', duration_seconds: 'Duration Seconds', offline_seconds: 'Offline Seconds',
+        geofence_id: 'Geofence ID', advanced_json: 'Advanced JSON',
       },
       geofence: {
         title: 'Geofences', name: 'Name', description: 'Description', geometry: 'Geometry',
@@ -143,6 +148,11 @@ const resources = {
         title: '告警规则', create: '创建规则', edit: '编辑', enabled: '启用',
         name: '名称', type: '类型', severity: '严重程度', condition: '条件 JSON',
         invalid_json: '条件 JSON 格式错误', no_data: '暂无告警规则',
+        policy_builder: '规则构建器', basic_info: '基础信息', trigger_condition: '触发条件',
+        notifications: '通知动作', web_sound: '网页声音', email: '邮件', sms: '短信',
+        deduplication: '去重抑制', dedup_window: '去重窗口（秒）',
+        threshold: '阈值', duration_seconds: '持续时间（秒）', offline_seconds: '离线时间（秒）',
+        geofence_id: '围栏ID', advanced_json: '高级 JSON',
       },
       geofence: {
         title: '地理围栏', name: '名称', description: '描述', geometry: '几何形状',

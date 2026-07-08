@@ -157,6 +157,9 @@ export interface AlertRuleInput {
   severity: string
   enabled?: boolean
   condition: Record<string, any>
+  schedule?: Record<string, any>
+  dedup_window_seconds?: number
+  metadata?: Record<string, any>
 }
 
 export interface Geofence {

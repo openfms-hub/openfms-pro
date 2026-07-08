@@ -55,6 +55,23 @@ test.describe('Alert Rule Configuration Flow', () => {
     await expect(page.locator('tbody')).toContainText(/Default Overspeed|Demo ADAS|默认|Rule/)
   })
 
+  test('can create an overspeed alert policy from the builder', async ({ page }) => {
+    await page.goto('/alert-rules')
+    await page.waitForSelector('.data-table')
+
+    const suffix = Date.now()
+    await page.getByRole('button', { name: /Create Rule|创建规则/ }).click()
+    await page.getByLabel(/Name|名称/).fill(`E2E Overspeed Builder ${suffix}`)
+    await page.getByLabel(/Type|类型/).selectOption('overspeed')
+    await page.getByLabel(/Threshold|阈值/).fill('88')
+    await page.getByLabel(/Duration Seconds|持续时间/).fill('30')
+    await page.getByLabel(/Email|邮件/).check()
+    await page.getByLabel(/Dedup Window|去重窗口/).fill('300')
+    await page.getByRole('button', { name: /Save|保存/ }).click()
+
+    await expect(page.locator('tbody')).toContainText(`E2E Overspeed Builder ${suffix}`)
+  })
+
   test('can create and update an alert rule via API', async ({ page }) => {
     const token = await page.evaluate(() => localStorage.getItem('access_token'))
     const headers = token ? { Authorization: `Bearer ${token}` } : undefined
