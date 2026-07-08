@@ -105,6 +105,12 @@
 .modal-field span { display: block; margin-bottom: 0.25rem; }
 .modal-checkbox { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; color: #374151; font-size: 0.85rem; }
 .modal-checkbox input { width: auto; margin: 0; }
+.modal-choice-group { display: grid; gap: 0.5rem; margin-bottom: 0.75rem; }
+.modal-radio { display: flex; align-items: center; gap: 0.5rem; color: #374151; font-size: 0.85rem; }
+.modal-radio input { width: auto; margin: 0; }
+.modal-section { border-top: 1px solid #e5e7eb; margin-top: 0.5rem; padding-top: 0.75rem; }
+.modal-section h4 { margin: 0 0 0.5rem; font-size: 0.85rem; color: #374151; }
+.compact-list { margin: 0; padding-left: 1rem; color: #6b7280; font-size: 0.8rem; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 0.5rem; }
 .modal-actions button { padding: 0.5rem 1rem; border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
 .modal-actions button:first-child { background: #e5e7eb; border: none; color: #374151; }

@@ -5,6 +5,8 @@ import type {
   AlertRuleInput,
   AssetDetail,
   AssetTrackPoint,
+  ClaimUnknownAsExistingDeviceInput,
+  ClaimUnknownAsNewDeviceInput,
   Device,
   Fleet,
   Geofence,
@@ -14,6 +16,7 @@ import type {
   TelemetryObservation,
   TelemetryStats,
   UnknownDevice,
+  UnknownDeviceDetail,
   User,
   Vehicle,
   VehicleAsset,
@@ -193,6 +196,9 @@ export function deleteGeofence(id: string) {
 export function getUnknownDevices(params?: { status?: string }) {
   return api.get<any, { data: { data: UnknownDevice[] } }>('/unknown-devices', { params }).then(r => r.data.data)
 }
+export function getUnknownDevice(id: string) {
+  return api.get<any, { data: { data: UnknownDeviceDetail } }>(`/unknown-devices/${id}`).then(r => r.data.data)
+}
 export function ignoreUnknownDevice(id: string) {
   return api.post<any, { data: { data: UnknownDevice } }>(`/unknown-devices/${id}/ignore`).then(r => r.data.data)
 }
@@ -201,6 +207,15 @@ export function blockUnknownDevice(id: string) {
 }
 export function claimUnknownDevice(id: string, data: { device_id: string; identity_id: string }) {
   return api.post<any, { data: { data: UnknownDevice } }>(`/unknown-devices/${id}/claim`, data).then(r => r.data.data)
+}
+export function claimUnknownDeviceAsNewDevice(id: string, data: ClaimUnknownAsNewDeviceInput) {
+  return api.post<any, { data: { data: UnknownDevice } }>(`/unknown-devices/${id}/claim-new-device`, data).then(r => r.data.data)
+}
+export function claimUnknownDeviceAsExistingDevice(id: string, data: ClaimUnknownAsExistingDeviceInput) {
+  return api.post<any, { data: { data: UnknownDevice } }>(`/unknown-devices/${id}/claim-existing-device`, data).then(r => r.data.data)
+}
+export function bindClaimedUnknownDeviceAsset(id: string, data: { asset_id: string; status?: string }) {
+  return api.post<any, { data: { data: UnknownDevice } }>(`/unknown-devices/${id}/bind-asset`, data).then(r => r.data.data)
 }
 
 // Users

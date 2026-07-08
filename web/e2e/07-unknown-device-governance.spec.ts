@@ -25,6 +25,21 @@ test.describe('Unknown Device Governance Flow', () => {
     await expect(page.locator('.data-table')).toBeVisible()
   })
 
+  test('can claim an unknown device as a new managed device from the page', async ({ page }) => {
+    await page.goto('/unknown-devices')
+    await page.waitForSelector('.data-table')
+
+    const claimRow = page.locator('tr', { hasText: 'UNKNOWN-CLAIM-001' }).first()
+    await expect(claimRow).toBeVisible()
+    if (!(await claimRow.getByText(/claimed|已认领/).count())) {
+      await claimRow.getByRole('button', { name: /Claim|认领/ }).click()
+      await page.getByLabel(/Device Name|设备名称/).fill('Claimed Unknown Device')
+      await page.getByRole('button', { name: /Save|保存/ }).click()
+    }
+
+    await expect(page.locator('tr', { hasText: 'UNKNOWN-CLAIM-001' }).first()).toContainText(/claimed|已认领/)
+  })
+
   test('unknown device API exposes governance fields', async ({ page }) => {
     const response = await apiGet(page, '/api/unknown-devices')
     expect(response.ok()).toBeTruthy()

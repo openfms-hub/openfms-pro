@@ -275,6 +275,41 @@ export interface UnknownDevice {
   updated_at?: string
 }
 
+export interface UnknownDeviceObservation {
+  id: string
+  received_at: string
+  remote_addr?: string
+  gateway_id?: string
+  sample_payload?: Record<string, any>
+}
+
+export interface UnknownDeviceDetail extends UnknownDevice {
+  observations?: UnknownDeviceObservation[]
+}
+
+export interface ClaimUnknownAsNewDeviceInput {
+  device: {
+    name: string
+    model_id?: string
+    status?: string
+    metadata?: Record<string, any>
+  }
+  identity?: {
+    status?: string
+  }
+  asset_binding?: {
+    asset_id: string
+    status?: string
+  }
+}
+
+export interface ClaimUnknownAsExistingDeviceInput {
+  device_id: string
+  identity?: {
+    status?: string
+  }
+}
+
 export type TelemetryRecord = TelemetryObservation
 
 export interface TelemetryStats {

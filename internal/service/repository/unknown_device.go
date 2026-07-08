@@ -531,7 +531,7 @@ func insertClaimedDeviceIdentity(ctx context.Context, tx *sql.Tx, tenantID uuid.
 			last_seen_at,
 			verified_at
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $7 = 'verified' THEN NOW() ELSE NULL END)
+		VALUES ($1, $2, $3, $4, $5, $6, $7::varchar, $8, $9, CASE WHEN $7::varchar = 'verified' THEN NOW() ELSE NULL END)
 		ON CONFLICT (tenant_id, protocol, identity_type, normalized_value)
 		WHERE tenant_id IS NOT NULL
 		DO UPDATE

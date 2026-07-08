@@ -6,9 +6,13 @@ import { renderWithProviders } from '../utils'
 vi.mock('../../api/client', () => ({
   getOrganizationScope: vi.fn(),
   getUnknownDevices: vi.fn(),
+  getUnknownDevice: vi.fn(),
   ignoreUnknownDevice: vi.fn().mockResolvedValue(undefined),
   blockUnknownDevice: vi.fn().mockResolvedValue(undefined),
   claimUnknownDevice: vi.fn().mockResolvedValue(undefined),
+  claimUnknownDeviceAsNewDevice: vi.fn().mockResolvedValue(undefined),
+  claimUnknownDeviceAsExistingDevice: vi.fn().mockResolvedValue(undefined),
+  bindClaimedUnknownDeviceAsset: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -21,8 +25,9 @@ vi.mock('react-i18next', () => ({
 import UnknownDevices from '../../pages/UnknownDevices'
 import {
   blockUnknownDevice,
-  claimUnknownDevice,
+  claimUnknownDeviceAsNewDevice,
   getOrganizationScope,
+  getUnknownDevice,
   getUnknownDevices,
   ignoreUnknownDevice,
 } from '../../api/client'
@@ -53,6 +58,7 @@ describe('UnknownDevices', () => {
       organizations: [],
     })
     vi.mocked(getUnknownDevices).mockResolvedValue(unknownRows)
+    vi.mocked(getUnknownDevice).mockResolvedValue({ ...unknownRows[0], observations: [] })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -98,19 +104,27 @@ describe('UnknownDevices', () => {
     expect(blockUnknownDevice).toHaveBeenCalledWith('unknown-1')
   })
 
-  it('can claim an unknown device with a device identity', async () => {
+  it('can claim an unknown device as a new managed device', async () => {
     const user = userEvent.setup()
     renderWithProviders(<UnknownDevices />)
 
     await waitFor(() => expect(screen.getAllByText('013800009999').length).toBeGreaterThan(0))
     await user.click(screen.getByRole('button', { name: 'unknown_device.claim' }))
-    await user.type(screen.getByPlaceholderText('unknown_device.device_id'), 'device-1')
-    await user.type(screen.getByPlaceholderText('unknown_device.identity_id'), 'identity-1')
+    await user.click(screen.getByLabelText('unknown_device.claim_as_new_device'))
+    await user.type(screen.getByLabelText('unknown_device.device_name'), 'Claimed MDVR')
+    await user.type(screen.getByLabelText('unknown_device.optional_asset_id'), 'asset-1')
     await user.click(screen.getByRole('button', { name: 'common.save' }))
 
-    expect(claimUnknownDevice).toHaveBeenCalledWith('unknown-1', {
-      device_id: 'device-1',
-      identity_id: 'identity-1',
+    expect(claimUnknownDeviceAsNewDevice).toHaveBeenCalledWith('unknown-1', {
+      device: {
+        name: 'Claimed MDVR',
+      },
+      identity: {
+        status: 'verified',
+      },
+      asset_binding: {
+        asset_id: 'asset-1',
+      },
     })
   })
 
