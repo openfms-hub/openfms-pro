@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -51,13 +52,55 @@ type UnknownDeviceSeen struct {
 	Metadata        map[string]any
 }
 
+type UnknownDeviceObservation struct {
+	ID            uuid.UUID
+	ReceivedAt    time.Time
+	RemoteAddr    string
+	GatewayID     string
+	SamplePayload map[string]any
+	Metadata      map[string]any
+}
+
+type UnknownDeviceDetail struct {
+	UnknownDevice *UnknownDevice
+	Observations  []*UnknownDeviceObservation
+}
+
+type UnknownDeviceClaimNewDevice struct {
+	UnknownDeviceID uuid.UUID
+	TenantID        uuid.UUID
+	ActorID         uuid.UUID
+	DeviceName      string
+	ModelID         *uuid.UUID
+	Status          string
+	IdentityStatus  string
+	AssetID         *uuid.UUID
+}
+
+type UnknownDeviceClaimExistingDevice struct {
+	UnknownDeviceID uuid.UUID
+	TenantID        uuid.UUID
+	ActorID         uuid.UUID
+	DeviceID        uuid.UUID
+	IdentityStatus  string
+}
+
+type UnknownDeviceClaimResult struct {
+	UnknownDevice *UnknownDevice
+	DeviceID      uuid.UUID
+	IdentityID    uuid.UUID
+}
+
 type UnknownDeviceRepository interface {
 	UpsertSeen(ctx context.Context, seen UnknownDeviceSeen) (*UnknownDevice, error)
 	List(ctx context.Context, tenantHint *uuid.UUID, status *string) ([]*UnknownDevice, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*UnknownDevice, error)
+	GetDetail(ctx context.Context, id uuid.UUID, observationLimit int) (*UnknownDeviceDetail, error)
 	Ignore(ctx context.Context, id uuid.UUID) error
 	Block(ctx context.Context, id uuid.UUID) error
 	Claim(ctx context.Context, id uuid.UUID, deviceID uuid.UUID, identityID uuid.UUID, actorID uuid.UUID) error
+	ClaimNewDevice(ctx context.Context, input UnknownDeviceClaimNewDevice) (*UnknownDeviceClaimResult, error)
+	ClaimExistingDevice(ctx context.Context, input UnknownDeviceClaimExistingDevice) (*UnknownDeviceClaimResult, error)
 }
 
 type pgUnknownDeviceRepository struct {
@@ -204,6 +247,44 @@ func (r *pgUnknownDeviceRepository) GetByID(ctx context.Context, id uuid.UUID) (
 	return scanUnknownDeviceRow(row)
 }
 
+func (r *pgUnknownDeviceRepository) GetDetail(ctx context.Context, id uuid.UUID, observationLimit int) (*UnknownDeviceDetail, error) {
+	if observationLimit <= 0 {
+		observationLimit = 10
+	}
+	device, err := r.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id,
+		       received_at,
+		       COALESCE(remote_addr::TEXT, ''),
+		       COALESCE(gateway_id, ''),
+		       sample_payload,
+		       metadata
+		FROM unknown_device_observations
+		WHERE unknown_device_id = $1
+		ORDER BY received_at DESC, created_at DESC
+		LIMIT $2`, id, observationLimit)
+	if err != nil {
+		return nil, fmt.Errorf("list unknown device observations: %w", err)
+	}
+	defer rows.Close()
+
+	observations := []*UnknownDeviceObservation{}
+	for rows.Next() {
+		observation, err := scanUnknownDeviceObservationRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		observations = append(observations, observation)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return &UnknownDeviceDetail{UnknownDevice: device, Observations: observations}, nil
+}
+
 func (r *pgUnknownDeviceRepository) Ignore(ctx context.Context, id uuid.UUID) error {
 	return r.updateStatus(ctx, id, "ignored")
 }
@@ -240,6 +321,105 @@ func (r *pgUnknownDeviceRepository) Claim(ctx context.Context, id uuid.UUID, dev
 	return checkRowsAffected(res)
 }
 
+func (r *pgUnknownDeviceRepository) ClaimNewDevice(ctx context.Context, input UnknownDeviceClaimNewDevice) (*UnknownDeviceClaimResult, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin unknown device claim new device: %w", err)
+	}
+	defer tx.Rollback()
+
+	unknown, err := loadUnknownDeviceForClaim(ctx, tx, input.UnknownDeviceID, input.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	if err := verifyUnknownDeviceActor(ctx, tx, input.TenantID, input.ActorID); err != nil {
+		return nil, err
+	}
+
+	deviceID := uuid.New()
+	status := input.Status
+	if status == "" {
+		status = "active"
+	}
+	deviceName := input.DeviceName
+	if strings.TrimSpace(deviceName) == "" {
+		deviceName = unknown.NormalizedValue
+	}
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO devices (id, tenant_id, model_id, name, protocol_hint, status, lifecycle_status)
+		VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, 'installed')`,
+		deviceID, input.TenantID, input.ModelID, strings.TrimSpace(deviceName), unknown.Protocol, status,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("insert claimed device: %w", err)
+	}
+
+	identityID, err := insertClaimedDeviceIdentity(ctx, tx, input.TenantID, deviceID, unknown, input.IdentityStatus)
+	if err != nil {
+		return nil, err
+	}
+	if input.AssetID != nil {
+		if err := verifyClaimedAsset(ctx, tx, input.TenantID, *input.AssetID); err != nil {
+			return nil, err
+		}
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO asset_device_bindings (
+				tenant_id, asset_id, device_id, binding_role, status, effective_from, installed_at, installed_by, notes
+			)
+			VALUES ($1, $2, $3, 'primary_tracker', 'active', NOW(), NOW(), $4, 'Created from unknown-device guided claim')`,
+			input.TenantID, *input.AssetID, deviceID, input.ActorID,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("bind claimed device to asset: %w", err)
+		}
+	}
+	if err := updateUnknownDeviceClaim(ctx, tx, input.UnknownDeviceID, deviceID, identityID, input.ActorID); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit unknown device claim new device: %w", err)
+	}
+	claimed, err := r.GetByID(ctx, input.UnknownDeviceID)
+	if err != nil {
+		return nil, err
+	}
+	return &UnknownDeviceClaimResult{UnknownDevice: claimed, DeviceID: deviceID, IdentityID: identityID}, nil
+}
+
+func (r *pgUnknownDeviceRepository) ClaimExistingDevice(ctx context.Context, input UnknownDeviceClaimExistingDevice) (*UnknownDeviceClaimResult, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin unknown device claim existing device: %w", err)
+	}
+	defer tx.Rollback()
+
+	unknown, err := loadUnknownDeviceForClaim(ctx, tx, input.UnknownDeviceID, input.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	if err := verifyUnknownDeviceActor(ctx, tx, input.TenantID, input.ActorID); err != nil {
+		return nil, err
+	}
+	if err := verifyClaimedDevice(ctx, tx, input.TenantID, input.DeviceID); err != nil {
+		return nil, err
+	}
+	identityID, err := insertClaimedDeviceIdentity(ctx, tx, input.TenantID, input.DeviceID, unknown, input.IdentityStatus)
+	if err != nil {
+		return nil, err
+	}
+	if err := updateUnknownDeviceClaim(ctx, tx, input.UnknownDeviceID, input.DeviceID, identityID, input.ActorID); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit unknown device claim existing device: %w", err)
+	}
+	claimed, err := r.GetByID(ctx, input.UnknownDeviceID)
+	if err != nil {
+		return nil, err
+	}
+	return &UnknownDeviceClaimResult{UnknownDevice: claimed, DeviceID: input.DeviceID, IdentityID: identityID}, nil
+}
+
 func (r *pgUnknownDeviceRepository) updateStatus(ctx context.Context, id uuid.UUID, status string) error {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE unknown_devices
@@ -250,6 +430,152 @@ func (r *pgUnknownDeviceRepository) updateStatus(ctx context.Context, id uuid.UU
 	)
 	if err != nil {
 		return fmt.Errorf("update unknown device status: %w", err)
+	}
+	return checkRowsAffected(res)
+}
+
+func loadUnknownDeviceForClaim(ctx context.Context, tx *sql.Tx, unknownDeviceID uuid.UUID, tenantID uuid.UUID) (*UnknownDevice, error) {
+	row := tx.QueryRowContext(ctx, unknownDeviceSelect()+`
+		WHERE unknown_device.id = $1
+		  AND unknown_device.tenant_hint = $2
+		FOR UPDATE OF unknown_device`, unknownDeviceID, tenantID)
+	unknown, err := scanUnknownDeviceRow(row)
+	if err != nil {
+		return nil, err
+	}
+	return unknown, nil
+}
+
+func verifyUnknownDeviceActor(ctx context.Context, tx *sql.Tx, tenantID uuid.UUID, actorID uuid.UUID) error {
+	var exists bool
+	err := tx.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM accounts
+			WHERE id = $1
+			  AND tenant_id = $2
+			  AND status = 'active'
+		)`, actorID, tenantID,
+	).Scan(&exists)
+	if err != nil {
+		return fmt.Errorf("verify unknown device claim actor: %w", err)
+	}
+	if !exists {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func verifyClaimedDevice(ctx context.Context, tx *sql.Tx, tenantID uuid.UUID, deviceID uuid.UUID) error {
+	var exists bool
+	err := tx.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM devices
+			WHERE id = $1
+			  AND tenant_id = $2
+		)`, deviceID, tenantID,
+	).Scan(&exists)
+	if err != nil {
+		return fmt.Errorf("verify claimed device: %w", err)
+	}
+	if !exists {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func verifyClaimedAsset(ctx context.Context, tx *sql.Tx, tenantID uuid.UUID, assetID uuid.UUID) error {
+	var exists bool
+	err := tx.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM assets
+			WHERE id = $1
+			  AND tenant_id = $2
+			  AND status <> 'archived'
+		)`, assetID, tenantID,
+	).Scan(&exists)
+	if err != nil {
+		return fmt.Errorf("verify claimed asset: %w", err)
+	}
+	if !exists {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func insertClaimedDeviceIdentity(ctx context.Context, tx *sql.Tx, tenantID uuid.UUID, deviceID uuid.UUID, unknown *UnknownDevice, status string) (uuid.UUID, error) {
+	if unknown.IdentityType == "unknown" {
+		return uuid.Nil, errors.New("unknown identity type cannot be claimed as device identity")
+	}
+	if status == "" {
+		status = "verified"
+	}
+	rawValue := strings.TrimSpace(unknown.RawValue)
+	normalizedValue := unknown.NormalizedValue
+	if normalizedValue == "" {
+		normalizedValue = normalizeDeviceIdentity(unknown.IdentityType, rawValue)
+	}
+	var identityID uuid.UUID
+	err := tx.QueryRowContext(ctx, `
+		INSERT INTO device_identities (
+			tenant_id,
+			device_id,
+			protocol,
+			identity_type,
+			raw_value,
+			normalized_value,
+			status,
+			first_seen_at,
+			last_seen_at,
+			verified_at
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $7 = 'verified' THEN NOW() ELSE NULL END)
+		ON CONFLICT (tenant_id, protocol, identity_type, normalized_value)
+		WHERE tenant_id IS NOT NULL
+		DO UPDATE
+		SET device_id = EXCLUDED.device_id,
+		    raw_value = EXCLUDED.raw_value,
+		    status = EXCLUDED.status,
+		    first_seen_at = COALESCE(device_identities.first_seen_at, EXCLUDED.first_seen_at),
+		    last_seen_at = GREATEST(COALESCE(device_identities.last_seen_at, EXCLUDED.last_seen_at), EXCLUDED.last_seen_at),
+		    verified_at = CASE
+		        WHEN EXCLUDED.status = 'verified' THEN COALESCE(device_identities.verified_at, NOW())
+		        ELSE device_identities.verified_at
+		    END,
+		    updated_at = NOW()
+		RETURNING id`,
+		tenantID,
+		deviceID,
+		unknown.Protocol,
+		unknown.IdentityType,
+		rawValue,
+		normalizedValue,
+		status,
+		unknown.FirstSeenAt,
+		unknown.LastSeenAt,
+	).Scan(&identityID)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("insert claimed device identity: %w", err)
+	}
+	return identityID, nil
+}
+
+func updateUnknownDeviceClaim(ctx context.Context, tx *sql.Tx, unknownDeviceID uuid.UUID, deviceID uuid.UUID, identityID uuid.UUID, actorID uuid.UUID) error {
+	res, err := tx.ExecContext(ctx, `
+		UPDATE unknown_devices
+		SET status = 'claimed',
+		    claimed_device_id = $1,
+		    claimed_identity_id = $2,
+		    claimed_by = $3,
+		    claimed_at = NOW(),
+		    updated_at = NOW()
+		WHERE id = $4`,
+		deviceID, identityID, actorID, unknownDeviceID,
+	)
+	if err != nil {
+		return fmt.Errorf("update unknown device claim: %w", err)
 	}
 	return checkRowsAffected(res)
 }
@@ -331,4 +657,35 @@ func scanUnknownDeviceRow(scanner interface {
 		}
 	}
 	return &device, nil
+}
+
+func scanUnknownDeviceObservationRow(scanner interface {
+	Scan(dest ...any) error
+}) (*UnknownDeviceObservation, error) {
+	var observation UnknownDeviceObservation
+	var samplePayload []byte
+	var metadata []byte
+	if err := scanner.Scan(
+		&observation.ID,
+		&observation.ReceivedAt,
+		&observation.RemoteAddr,
+		&observation.GatewayID,
+		&samplePayload,
+		&metadata,
+	); err != nil {
+		return nil, err
+	}
+	observation.SamplePayload = map[string]any{}
+	if len(samplePayload) > 0 {
+		if err := json.Unmarshal(samplePayload, &observation.SamplePayload); err != nil {
+			return nil, fmt.Errorf("unmarshal unknown device observation sample payload: %w", err)
+		}
+	}
+	observation.Metadata = map[string]any{}
+	if len(metadata) > 0 {
+		if err := json.Unmarshal(metadata, &observation.Metadata); err != nil {
+			return nil, fmt.Errorf("unmarshal unknown device observation metadata: %w", err)
+		}
+	}
+	return &observation, nil
 }

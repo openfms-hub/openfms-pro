@@ -169,12 +169,20 @@ func New(deps *Deps) http.Handler {
 				r.With(auth.RequirePermission("unknown_device:read")).
 					Get("/", unknownDeviceH.List)
 				r.Route("/{id}", func(r chi.Router) {
+					r.With(auth.RequirePermission("unknown_device:read")).
+						Get("/", unknownDeviceH.Get)
 					r.With(auth.RequirePermission("unknown_device:write")).
 						Post("/ignore", unknownDeviceH.Ignore)
 					r.With(auth.RequirePermission("unknown_device:write")).
 						Post("/block", unknownDeviceH.Block)
 					r.With(auth.RequirePermission("unknown_device:write")).
 						Post("/claim", unknownDeviceH.Claim)
+					r.With(auth.RequirePermission("unknown_device:write")).
+						Post("/claim-new-device", unknownDeviceH.ClaimNewDevice)
+					r.With(auth.RequirePermission("unknown_device:write")).
+						Post("/claim-existing-device", unknownDeviceH.ClaimExistingDevice)
+					r.With(auth.RequirePermission("unknown_device:write")).
+						Post("/bind-asset", unknownDeviceH.BindAsset)
 				})
 			})
 

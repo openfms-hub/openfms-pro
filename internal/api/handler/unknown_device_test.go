@@ -139,6 +139,67 @@ func TestUnknownDeviceHandlerMutationsForbiddenWithoutTenantScope(t *testing.T) 
 	if claimRec.Code != http.StatusForbidden {
 		t.Fatalf("expected claim 403, got %d: %s", claimRec.Code, claimRec.Body.String())
 	}
+
+	claimNewRec := serveUnknownDeviceRequest(t, repo, scope, tenantID, accountID, http.MethodPost, "/api/unknown-devices/"+unknownID.String()+"/claim-new-device", []byte(`{
+		"device":{"name":"Claimed MDVR"},
+		"identity":{"status":"verified"}
+	}`))
+	if claimNewRec.Code != http.StatusForbidden {
+		t.Fatalf("expected claim-new-device 403, got %d: %s", claimNewRec.Code, claimNewRec.Body.String())
+	}
+
+	claimExistingRec := serveUnknownDeviceRequest(t, repo, scope, tenantID, accountID, http.MethodPost, "/api/unknown-devices/"+unknownID.String()+"/claim-existing-device", []byte(`{
+		"device_id":"`+uuid.NewString()+`",
+		"identity":{"status":"verified"}
+	}`))
+	if claimExistingRec.Code != http.StatusForbidden {
+		t.Fatalf("expected claim-existing-device 403, got %d: %s", claimExistingRec.Code, claimExistingRec.Body.String())
+	}
+}
+
+func TestUnknownDeviceHandlerGuidedClaimsRequireTenantScope(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	unknownID := uuid.New()
+	existingDeviceID := uuid.New()
+	repo := &fakeUnknownDeviceRepository{
+		devices: []*repository.UnknownDevice{
+			{
+				ID:              unknownID,
+				TenantHint:      &tenantID,
+				Protocol:        "jtt808",
+				IdentityType:    "terminal_id",
+				RawValue:        "013812345678",
+				NormalizedValue: "013812345678",
+				Status:          "new",
+				FirstSeenAt:     time.Now().UTC(),
+				LastSeenAt:      time.Now().UTC(),
+			},
+		},
+	}
+	scope := &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}
+
+	claimNewRec := serveUnknownDeviceRequest(t, repo, scope, tenantID, accountID, http.MethodPost, "/api/unknown-devices/"+unknownID.String()+"/claim-new-device", []byte(`{
+		"device":{"name":"Claimed MDVR"},
+		"identity":{"status":"verified"}
+	}`))
+	if claimNewRec.Code != http.StatusOK {
+		t.Fatalf("expected claim-new-device 200, got %d: %s", claimNewRec.Code, claimNewRec.Body.String())
+	}
+	if repo.claimNewInput.DeviceName != "Claimed MDVR" || repo.claimNewInput.TenantID != tenantID || repo.claimNewInput.ActorID != accountID {
+		t.Fatalf("unexpected claim-new input: %+v", repo.claimNewInput)
+	}
+
+	claimExistingRec := serveUnknownDeviceRequest(t, repo, scope, tenantID, accountID, http.MethodPost, "/api/unknown-devices/"+unknownID.String()+"/claim-existing-device", []byte(`{
+		"device_id":"`+existingDeviceID.String()+`",
+		"identity":{"status":"verified"}
+	}`))
+	if claimExistingRec.Code != http.StatusOK {
+		t.Fatalf("expected claim-existing-device 200, got %d: %s", claimExistingRec.Code, claimExistingRec.Body.String())
+	}
+	if repo.claimExistingInput.DeviceID != existingDeviceID || repo.claimExistingInput.TenantID != tenantID || repo.claimExistingInput.ActorID != accountID {
+		t.Fatalf("unexpected claim-existing input: %+v", repo.claimExistingInput)
+	}
 }
 
 func serveUnknownDeviceRequest(t *testing.T, unknowns repository.UnknownDeviceRepository, scope *repository.AccountScope, tenantID uuid.UUID, accountID uuid.UUID, method string, path string, body []byte) *httptest.ResponseRecorder {
@@ -160,6 +221,8 @@ func serveUnknownDeviceRequest(t *testing.T, unknowns repository.UnknownDeviceRe
 	router.Post("/api/unknown-devices/{id}/ignore", h.Ignore)
 	router.Post("/api/unknown-devices/{id}/block", h.Block)
 	router.Post("/api/unknown-devices/{id}/claim", h.Claim)
+	router.Post("/api/unknown-devices/{id}/claim-new-device", h.ClaimNewDevice)
+	router.Post("/api/unknown-devices/{id}/claim-existing-device", h.ClaimExistingDevice)
 	handler := apimiddleware.RequestID(auth.AuthMiddleware(jwtSvc)(router))
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -171,6 +234,9 @@ type fakeUnknownDeviceRepository struct {
 	ignoredID  uuid.UUID
 	blockedID  uuid.UUID
 	claimedID  uuid.UUID
+
+	claimNewInput      repository.UnknownDeviceClaimNewDevice
+	claimExistingInput repository.UnknownDeviceClaimExistingDevice
 }
 
 func (r *fakeUnknownDeviceRepository) UpsertSeen(ctx context.Context, seen repository.UnknownDeviceSeen) (*repository.UnknownDevice, error) {
@@ -191,6 +257,14 @@ func (r *fakeUnknownDeviceRepository) GetByID(ctx context.Context, id uuid.UUID)
 	return nil, repository.ErrNotFound
 }
 
+func (r *fakeUnknownDeviceRepository) GetDetail(ctx context.Context, id uuid.UUID, observationLimit int) (*repository.UnknownDeviceDetail, error) {
+	device, err := r.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &repository.UnknownDeviceDetail{UnknownDevice: device}, nil
+}
+
 func (r *fakeUnknownDeviceRepository) Ignore(ctx context.Context, id uuid.UUID) error {
 	r.ignoredID = id
 	return nil
@@ -204,4 +278,33 @@ func (r *fakeUnknownDeviceRepository) Block(ctx context.Context, id uuid.UUID) e
 func (r *fakeUnknownDeviceRepository) Claim(ctx context.Context, id uuid.UUID, deviceID uuid.UUID, identityID uuid.UUID, actorID uuid.UUID) error {
 	r.claimedID = id
 	return nil
+}
+
+func (r *fakeUnknownDeviceRepository) ClaimNewDevice(ctx context.Context, input repository.UnknownDeviceClaimNewDevice) (*repository.UnknownDeviceClaimResult, error) {
+	r.claimNewInput = input
+	for _, device := range r.devices {
+		if device.ID == input.UnknownDeviceID {
+			device.Status = "claimed"
+			deviceID := uuid.New()
+			identityID := uuid.New()
+			device.ClaimedDeviceID = &deviceID
+			device.ClaimedIdentityID = &identityID
+			return &repository.UnknownDeviceClaimResult{UnknownDevice: device, DeviceID: deviceID, IdentityID: identityID}, nil
+		}
+	}
+	return nil, repository.ErrNotFound
+}
+
+func (r *fakeUnknownDeviceRepository) ClaimExistingDevice(ctx context.Context, input repository.UnknownDeviceClaimExistingDevice) (*repository.UnknownDeviceClaimResult, error) {
+	r.claimExistingInput = input
+	for _, device := range r.devices {
+		if device.ID == input.UnknownDeviceID {
+			device.Status = "claimed"
+			identityID := uuid.New()
+			device.ClaimedDeviceID = &input.DeviceID
+			device.ClaimedIdentityID = &identityID
+			return &repository.UnknownDeviceClaimResult{UnknownDevice: device, DeviceID: input.DeviceID, IdentityID: identityID}, nil
+		}
+	}
+	return nil, repository.ErrNotFound
 }

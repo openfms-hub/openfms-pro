@@ -381,27 +381,36 @@ func newGeofenceScopeResponses(scopes []*repository.GeofenceScope) []geofenceSco
 }
 
 type unknownDeviceResponse struct {
-	ID                  string     `json:"id"`
-	TenantHint          *string    `json:"tenant_hint"`
-	TenantHintSlug      string     `json:"tenant_hint_slug"`
-	Protocol            string     `json:"protocol"`
-	IdentityType        string     `json:"identity_type"`
-	RawValue            string     `json:"raw_value"`
-	NormalizedValue     string     `json:"normalized_value"`
-	FirstSeenAt         time.Time  `json:"first_seen_at"`
-	LastSeenAt          time.Time  `json:"last_seen_at"`
-	SeenCount           int64      `json:"seen_count"`
-	Status              string     `json:"status"`
-	ClaimedDeviceID     *string    `json:"claimed_device_id"`
-	ClaimedIdentityID   *string    `json:"claimed_identity_id"`
-	ClaimedBy           *string    `json:"claimed_by"`
-	ClaimedAt           *time.Time `json:"claimed_at"`
-	LatestObservationID *string    `json:"latest_observation_id"`
-	LatestObservationAt *time.Time `json:"latest_observation_at"`
-	LatestGatewayID     string     `json:"latest_gateway_id"`
-	LatestRemoteAddr    string     `json:"latest_remote_addr"`
-	CreatedAt           time.Time  `json:"created_at"`
-	UpdatedAt           time.Time  `json:"updated_at"`
+	ID                  string                             `json:"id"`
+	TenantHint          *string                            `json:"tenant_hint"`
+	TenantHintSlug      string                             `json:"tenant_hint_slug"`
+	Protocol            string                             `json:"protocol"`
+	IdentityType        string                             `json:"identity_type"`
+	RawValue            string                             `json:"raw_value"`
+	NormalizedValue     string                             `json:"normalized_value"`
+	FirstSeenAt         time.Time                          `json:"first_seen_at"`
+	LastSeenAt          time.Time                          `json:"last_seen_at"`
+	SeenCount           int64                              `json:"seen_count"`
+	Status              string                             `json:"status"`
+	ClaimedDeviceID     *string                            `json:"claimed_device_id"`
+	ClaimedIdentityID   *string                            `json:"claimed_identity_id"`
+	ClaimedBy           *string                            `json:"claimed_by"`
+	ClaimedAt           *time.Time                         `json:"claimed_at"`
+	LatestObservationID *string                            `json:"latest_observation_id"`
+	LatestObservationAt *time.Time                         `json:"latest_observation_at"`
+	LatestGatewayID     string                             `json:"latest_gateway_id"`
+	LatestRemoteAddr    string                             `json:"latest_remote_addr"`
+	CreatedAt           time.Time                          `json:"created_at"`
+	UpdatedAt           time.Time                          `json:"updated_at"`
+	Observations        []unknownDeviceObservationResponse `json:"observations,omitempty"`
+}
+
+type unknownDeviceObservationResponse struct {
+	ID            string         `json:"id"`
+	ReceivedAt    time.Time      `json:"received_at"`
+	RemoteAddr    string         `json:"remote_addr"`
+	GatewayID     string         `json:"gateway_id"`
+	SamplePayload map[string]any `json:"sample_payload"`
 }
 
 func newUnknownDeviceResponse(device *repository.UnknownDevice) unknownDeviceResponse {
@@ -428,6 +437,26 @@ func newUnknownDeviceResponse(device *repository.UnknownDevice) unknownDeviceRes
 		CreatedAt:           device.CreatedAt,
 		UpdatedAt:           device.UpdatedAt,
 	}
+}
+
+func newUnknownDeviceDetailResponse(detail *repository.UnknownDeviceDetail) unknownDeviceResponse {
+	resp := newUnknownDeviceResponse(detail.UnknownDevice)
+	resp.Observations = newUnknownDeviceObservationResponses(detail.Observations)
+	return resp
+}
+
+func newUnknownDeviceObservationResponses(observations []*repository.UnknownDeviceObservation) []unknownDeviceObservationResponse {
+	out := make([]unknownDeviceObservationResponse, 0, len(observations))
+	for _, observation := range observations {
+		out = append(out, unknownDeviceObservationResponse{
+			ID:            observation.ID.String(),
+			ReceivedAt:    observation.ReceivedAt,
+			RemoteAddr:    observation.RemoteAddr,
+			GatewayID:     observation.GatewayID,
+			SamplePayload: observation.SamplePayload,
+		})
+	}
+	return out
 }
 
 func newUnknownDeviceResponses(devices []*repository.UnknownDevice) []unknownDeviceResponse {

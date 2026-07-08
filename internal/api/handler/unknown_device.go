@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -48,6 +49,30 @@ func (h *UnknownDeviceHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	middleware.JSON(w, http.StatusOK, newUnknownDeviceResponses(devices))
+}
+
+func (h *UnknownDeviceHandler) Get(w http.ResponseWriter, r *http.Request) {
+	id, err := parseUnknownDeviceID(r)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid unknown device ID")
+		return
+	}
+	if !h.requireUnknownDeviceMutationScope(w, r) {
+		return
+	}
+	if _, ok := h.authorizeUnknownDevice(w, r, id); !ok {
+		return
+	}
+	detail, err := h.repos.Unknowns.GetDetail(r.Context(), id, 10)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Unknown device not found")
+			return
+		}
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load unknown device")
+		return
+	}
+	middleware.JSON(w, http.StatusOK, newUnknownDeviceDetailResponse(detail))
 }
 
 func (h *UnknownDeviceHandler) Ignore(w http.ResponseWriter, r *http.Request) {
@@ -107,6 +132,183 @@ func (h *UnknownDeviceHandler) Claim(w http.ResponseWriter, r *http.Request) {
 	h.writeUnknownDevice(w, r, id)
 }
 
+func (h *UnknownDeviceHandler) ClaimNewDevice(w http.ResponseWriter, r *http.Request) {
+	claims, _ := auth.ClaimsFromContext(r.Context())
+	id, err := parseUnknownDeviceID(r)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid unknown device ID")
+		return
+	}
+	if !h.requireUnknownDeviceMutationScope(w, r) {
+		return
+	}
+	if _, ok := h.authorizeUnknownDevice(w, r, id); !ok {
+		return
+	}
+
+	var req struct {
+		Device struct {
+			Name    string `json:"name"`
+			ModelID string `json:"model_id"`
+			Status  string `json:"status"`
+		} `json:"device"`
+		Identity struct {
+			Status string `json:"status"`
+		} `json:"identity"`
+		AssetBinding struct {
+			AssetID string `json:"asset_id"`
+		} `json:"asset_binding"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid request body")
+		return
+	}
+	tenantID, actorID, ok := h.parseTenantAndActor(w, claims)
+	if !ok {
+		return
+	}
+	var modelID *uuid.UUID
+	if req.Device.ModelID != "" {
+		parsed, err := uuid.Parse(req.Device.ModelID)
+		if err != nil {
+			middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid model ID")
+			return
+		}
+		modelID = &parsed
+	}
+	var assetID *uuid.UUID
+	if req.AssetBinding.AssetID != "" {
+		parsed, err := uuid.Parse(req.AssetBinding.AssetID)
+		if err != nil {
+			middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid asset ID")
+			return
+		}
+		assetID = &parsed
+	}
+
+	result, err := h.repos.Unknowns.ClaimNewDevice(r.Context(), repository.UnknownDeviceClaimNewDevice{
+		UnknownDeviceID: id,
+		TenantID:        tenantID,
+		ActorID:         actorID,
+		DeviceName:      req.Device.Name,
+		ModelID:         modelID,
+		Status:          req.Device.Status,
+		IdentityStatus:  req.Identity.Status,
+		AssetID:         assetID,
+	})
+	if err != nil {
+		h.writeUnknownDeviceClaimError(w, err)
+		return
+	}
+	middleware.JSON(w, http.StatusOK, newUnknownDeviceResponse(result.UnknownDevice))
+}
+
+func (h *UnknownDeviceHandler) ClaimExistingDevice(w http.ResponseWriter, r *http.Request) {
+	claims, _ := auth.ClaimsFromContext(r.Context())
+	id, err := parseUnknownDeviceID(r)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid unknown device ID")
+		return
+	}
+	if !h.requireUnknownDeviceMutationScope(w, r) {
+		return
+	}
+	if _, ok := h.authorizeUnknownDevice(w, r, id); !ok {
+		return
+	}
+
+	var req struct {
+		DeviceID string `json:"device_id"`
+		Identity struct {
+			Status string `json:"status"`
+		} `json:"identity"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid request body")
+		return
+	}
+	deviceID, err := uuid.Parse(req.DeviceID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid device ID")
+		return
+	}
+	tenantID, actorID, ok := h.parseTenantAndActor(w, claims)
+	if !ok {
+		return
+	}
+
+	result, err := h.repos.Unknowns.ClaimExistingDevice(r.Context(), repository.UnknownDeviceClaimExistingDevice{
+		UnknownDeviceID: id,
+		TenantID:        tenantID,
+		ActorID:         actorID,
+		DeviceID:        deviceID,
+		IdentityStatus:  req.Identity.Status,
+	})
+	if err != nil {
+		h.writeUnknownDeviceClaimError(w, err)
+		return
+	}
+	middleware.JSON(w, http.StatusOK, newUnknownDeviceResponse(result.UnknownDevice))
+}
+
+func (h *UnknownDeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request) {
+	claims, _ := auth.ClaimsFromContext(r.Context())
+	id, err := parseUnknownDeviceID(r)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid unknown device ID")
+		return
+	}
+	if !h.requireUnknownDeviceMutationScope(w, r) {
+		return
+	}
+	device, ok := h.authorizeUnknownDevice(w, r, id)
+	if !ok {
+		return
+	}
+	if device.Status != "claimed" || device.ClaimedDeviceID == nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Unknown device must be claimed before binding an asset")
+		return
+	}
+
+	var req struct {
+		AssetID string `json:"asset_id"`
+		Status  string `json:"status"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid request body")
+		return
+	}
+	assetID, err := uuid.Parse(req.AssetID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid asset ID")
+		return
+	}
+	tenantID, _, ok := h.parseTenantAndActor(w, claims)
+	if !ok {
+		return
+	}
+	status := req.Status
+	if status == "" {
+		status = "active"
+	}
+	if h.repos.Bindings == nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Asset-device binding repository is unavailable")
+		return
+	}
+	if err := h.repos.Bindings.Bind(r.Context(), &repository.AssetDeviceBinding{
+		TenantID:    tenantID,
+		AssetID:     assetID,
+		DeviceID:    *device.ClaimedDeviceID,
+		Status:      status,
+		InstalledAt: ptrTime(time.Now().UTC()),
+		Notes:       "Created from unknown-device guided claim",
+	}); err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to bind claimed unknown device to asset")
+		return
+	}
+	h.writeUnknownDevice(w, r, id)
+}
+
 func (h *UnknownDeviceHandler) updateStatus(w http.ResponseWriter, r *http.Request, update func(context.Context, uuid.UUID) error) {
 	id, err := parseUnknownDeviceID(r)
 	if err != nil {
@@ -128,6 +330,28 @@ func (h *UnknownDeviceHandler) updateStatus(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	h.writeUnknownDevice(w, r, id)
+}
+
+func (h *UnknownDeviceHandler) parseTenantAndActor(w http.ResponseWriter, claims *auth.Claims) (uuid.UUID, uuid.UUID, bool) {
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return uuid.Nil, uuid.Nil, false
+	}
+	actorID, err := uuid.Parse(claims.UserID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid user ID")
+		return uuid.Nil, uuid.Nil, false
+	}
+	return tenantID, actorID, true
+}
+
+func (h *UnknownDeviceHandler) writeUnknownDeviceClaimError(w http.ResponseWriter, err error) {
+	if errors.Is(err, repository.ErrNotFound) {
+		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Unknown device not found")
+		return
+	}
+	middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to claim unknown device")
 }
 
 func (h *UnknownDeviceHandler) writeUnknownDevice(w http.ResponseWriter, r *http.Request, id uuid.UUID) {
@@ -182,4 +406,8 @@ func (h *UnknownDeviceHandler) requireUnknownDeviceMutationScope(w http.Response
 
 func parseUnknownDeviceID(r *http.Request) (uuid.UUID, error) {
 	return uuid.Parse(chi.URLParam(r, "id"))
+}
+
+func ptrTime(value time.Time) *time.Time {
+	return &value
 }

@@ -860,6 +860,81 @@ SET
     sample_payload = EXCLUDED.sample_payload,
     metadata = EXCLUDED.metadata;
 
+INSERT INTO unknown_devices (
+    id,
+    tenant_hint,
+    protocol,
+    identity_type,
+    raw_value,
+    normalized_value,
+    first_seen_at,
+    last_seen_at,
+    seen_count,
+    status,
+    metadata,
+    created_at,
+    updated_at
+)
+SELECT
+    '6b000000-0000-0000-0000-000000000011'::uuid,
+    tenant.id,
+    'jtt808',
+    'terminal_id',
+    'UNKNOWN-CLAIM-001',
+    'UNKNOWN-CLAIM-001',
+    '2026-07-05 11:10:00+08'::timestamptz,
+    '2026-07-05 11:25:00+08'::timestamptz,
+    2,
+    'new',
+    jsonb_build_object('source', 'demo_seed_v2', 'note', 'Guided claim E2E sample'),
+    NOW(),
+    NOW()
+FROM tenants tenant
+WHERE tenant.slug = 'default'
+ON CONFLICT (tenant_hint, protocol, identity_type, normalized_value)
+WHERE tenant_hint IS NOT NULL
+DO UPDATE
+SET
+    raw_value = EXCLUDED.raw_value,
+    last_seen_at = EXCLUDED.last_seen_at,
+    seen_count = EXCLUDED.seen_count,
+    status = EXCLUDED.status,
+    claimed_device_id = NULL,
+    claimed_identity_id = NULL,
+    claimed_by = NULL,
+    claimed_at = NULL,
+    metadata = EXCLUDED.metadata,
+    updated_at = NOW();
+
+INSERT INTO unknown_device_observations (
+    id,
+    unknown_device_id,
+    received_at,
+    remote_addr,
+    gateway_id,
+    sample_payload,
+    metadata,
+    created_at
+)
+SELECT
+    '6b000000-0000-0000-0000-000000000012'::uuid,
+    unknown.id,
+    '2026-07-05 11:25:00+08'::timestamptz,
+    '10.0.0.89'::inet,
+    'gateway-shanghai-1',
+    '{"message_type":"location","lat":31.2211,"lng":121.4411,"speed":12.5}'::jsonb,
+    jsonb_build_object('source', 'demo_seed_v2'),
+    NOW()
+FROM unknown_devices unknown
+WHERE unknown.id = '6b000000-0000-0000-0000-000000000011'
+ON CONFLICT (id) DO UPDATE
+SET
+    received_at = EXCLUDED.received_at,
+    remote_addr = EXCLUDED.remote_addr,
+    gateway_id = EXCLUDED.gateway_id,
+    sample_payload = EXCLUDED.sample_payload,
+    metadata = EXCLUDED.metadata;
+
 INSERT INTO accounts (
     id,
     tenant_id,
