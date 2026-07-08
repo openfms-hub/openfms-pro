@@ -53,7 +53,7 @@ func (h *DeviceHandler) Create(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to create device")
 		return
 	}
-	if err := h.enrichDeviceResponse(r.Context(), dev); err != nil {
+	if err := h.enrichDeviceResponse(r.Context(), dev, nil); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
 		return
 	}
@@ -82,7 +82,7 @@ func (h *DeviceHandler) Get(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Device not found")
 		return
 	}
-	if err := h.enrichDeviceResponse(r.Context(), dev); err != nil {
+	if err := h.enrichDeviceResponse(r.Context(), dev, scope); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
 		return
 	}
@@ -106,7 +106,7 @@ func (h *DeviceHandler) List(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list devices")
 		return
 	}
-	if err := h.enrichDeviceResponses(r.Context(), devices); err != nil {
+	if err := h.enrichDeviceResponses(r.Context(), devices, scope); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
 		return
 	}
@@ -155,7 +155,7 @@ func (h *DeviceHandler) Update(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to update device")
 		return
 	}
-	if err := h.enrichDeviceResponse(r.Context(), dev); err != nil {
+	if err := h.enrichDeviceResponse(r.Context(), dev, nil); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
 		return
 	}
@@ -290,16 +290,16 @@ func (h *DeviceHandler) resolveAccountScope(w http.ResponseWriter, r *http.Reque
 	return scope, true
 }
 
-func (h *DeviceHandler) enrichDeviceResponses(ctx context.Context, devices []*repository.Device) error {
+func (h *DeviceHandler) enrichDeviceResponses(ctx context.Context, devices []*repository.Device, scope *repository.AccountScope) error {
 	for _, dev := range devices {
-		if err := h.enrichDeviceResponse(ctx, dev); err != nil {
+		if err := h.enrichDeviceResponse(ctx, dev, scope); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (h *DeviceHandler) enrichDeviceResponse(ctx context.Context, dev *repository.Device) error {
+func (h *DeviceHandler) enrichDeviceResponse(ctx context.Context, dev *repository.Device, scope *repository.AccountScope) error {
 	if dev == nil {
 		return nil
 	}
@@ -323,6 +323,9 @@ func (h *DeviceHandler) enrichDeviceResponse(ctx context.Context, dev *repositor
 	boundAsset, err := h.repos.Devices.GetBoundAsset(ctx, tenantID, dev.ID, time.Now().UTC())
 	if err != nil && !errors.Is(err, repository.ErrNotFound) {
 		return err
+	}
+	if boundAsset != nil && scope != nil && !scope.CanSeeAsset(&boundAsset.ID, nil) {
+		boundAsset = nil
 	}
 	dev.Identities = identities
 	dev.Components = components

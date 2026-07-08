@@ -105,6 +105,46 @@ func TestDeviceHandlerTenantUserCanReadUnboundDevice(t *testing.T) {
 	}
 }
 
+func TestDeviceHandlerDirectDeviceScopeDoesNotExposeOutOfScopeBoundAsset(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	assetID := uuid.New()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Direct Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       time.Now().UTC(),
+			UpdatedAt:       time.Now().UTC(),
+		},
+		boundAsset: &repository.BoundAssetSummary{
+			ID:        assetID,
+			AssetType: "vehicle",
+			Code:      "sibling-asset",
+			Name:      "Sibling Asset",
+		},
+	}
+
+	rec := serveDeviceRequest(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, DeviceIDs: []uuid.UUID{deviceID}}, tenantID, accountID, http.MethodGet, "/api/devices/"+deviceID.String())
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	data := body["data"].(map[string]any)
+	if data["bound_asset"] != nil {
+		t.Fatalf("expected out-of-scope bound_asset to be hidden, got %#v", data["bound_asset"])
+	}
+}
+
 func TestDeviceHandlerNoScopeListReturnsEmpty(t *testing.T) {
 	tenantID := uuid.New()
 	accountID := uuid.New()
@@ -156,6 +196,7 @@ func serveDeviceRequest(t *testing.T, devices repository.DeviceRepository, telem
 
 type fakeDeviceRepository struct {
 	byID              *repository.Device
+	boundAsset        *repository.BoundAssetSummary
 	scopedGetErr      error
 	scopedList        []*repository.Device
 	gotScopedGetScope *repository.AccountScope
@@ -205,6 +246,9 @@ func (r *fakeDeviceRepository) ListComponents(ctx context.Context, tenantID uuid
 }
 
 func (r *fakeDeviceRepository) GetBoundAsset(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID, ts time.Time) (*repository.BoundAssetSummary, error) {
+	if r.boundAsset != nil {
+		return r.boundAsset, nil
+	}
 	return nil, repository.ErrNotFound
 }
 
