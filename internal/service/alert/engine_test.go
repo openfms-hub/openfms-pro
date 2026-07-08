@@ -47,7 +47,15 @@ func (m *mockTargetAlertRepository) GetByID(context.Context, uuid.UUID) (*reposi
 	return nil, nil
 }
 
+func (m *mockTargetAlertRepository) GetByIDScoped(context.Context, uuid.UUID, *repository.AccountScope) (*repository.Alert, error) {
+	return nil, nil
+}
+
 func (m *mockTargetAlertRepository) List(context.Context, string, *string, *bool) ([]*repository.Alert, error) {
+	return nil, nil
+}
+
+func (m *mockTargetAlertRepository) ListScoped(context.Context, string, *string, *bool, *repository.AccountScope) ([]*repository.Alert, error) {
 	return nil, nil
 }
 
