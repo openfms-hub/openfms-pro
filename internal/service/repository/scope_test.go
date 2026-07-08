@@ -140,6 +140,7 @@ func TestAccountScopeCanSeeUnknownDevices(t *testing.T) {
 		{name: "nil scope", scope: nil, want: false},
 		{name: "empty scope", scope: &AccountScope{}, want: false},
 		{name: "organization scope", scope: &AccountScope{OrganizationIDs: []uuid.UUID{uuid.New()}}, want: false},
+		{name: "allow flag without tenant scope does not grant unknown devices", scope: &AccountScope{AllowUnknownDevices: true}, want: false},
 		{name: "tenant scope", scope: &AccountScope{HasTenantScope: true}, want: true},
 	}
 

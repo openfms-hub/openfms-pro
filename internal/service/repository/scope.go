@@ -52,7 +52,7 @@ func (scope *AccountScope) CanSeeUnknownDevices() bool {
 	if scope == nil {
 		return false
 	}
-	return scope.HasTenantScope || scope.AllowUnknownDevices
+	return scope.HasTenantScope
 }
 
 func (scope *AccountScope) CanManageTenantConfiguration() bool {
