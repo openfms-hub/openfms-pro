@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { getAssets, getAssetTrack } from '../api/client'
+import { getAssets, getAssetTrack, getMapSettings } from '../api/client'
 import { NoScopeState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
+import { selectDisplayPoint } from '../utils/coordinates'
 import type { AssetTrackPoint, VehicleAsset } from '../types'
 
 function toDatetimeLocal(value: Date) {
@@ -39,7 +40,20 @@ export default function TrackHistory() {
   const [points, setPoints] = useState<AssetTrackPoint[]>([])
   const [loadingAssets, setLoadingAssets] = useState(true)
   const [loadingTrack, setLoadingTrack] = useState(false)
+  const [displayCoordSystem, setDisplayCoordSystem] = useState('wgs84')
   const [error, setError] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    getMapSettings()
+      .then(settings => {
+        if (!cancelled) setDisplayCoordSystem(settings.display_coord_system || 'wgs84')
+      })
+      .catch(() => {
+        if (!cancelled) setDisplayCoordSystem('wgs84')
+      })
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     if (scopeLoading) return
@@ -159,7 +173,12 @@ export default function TrackHistory() {
             {points.length === 0 ? (
               <tr><td colSpan={7} className="empty">{t('track_history.no_data')}</td></tr>
             ) : points.map(point => {
-              const [lng, lat] = point.position.coordinates
+              const selectedPoint = selectDisplayPoint({
+                position: point.position,
+                display_position: point.display_position,
+                displayCoordSystem,
+              })
+              const [lng, lat] = selectedPoint?.point.coordinates ?? point.position.coordinates
               return (
                 <tr key={`${point.device_id}-${point.ts}`}>
                   <td>{formatDate(point.ts)}</td>
@@ -168,7 +187,7 @@ export default function TrackHistory() {
                   <td>{formatNumber(point.heading, 0)}°</td>
                   <td>{lng.toFixed(6)}</td>
                   <td>{lat.toFixed(6)}</td>
-                  <td>{point.position.coord_system || '-'}</td>
+                  <td>{selectedPoint?.point.coord_system || point.position.coord_system || '-'}</td>
                 </tr>
               )
             })}

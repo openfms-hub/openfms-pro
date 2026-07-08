@@ -64,6 +64,10 @@ func New(deps *Deps) http.Handler {
 			r.With(auth.RequirePermission("organization:read")).
 				Get("/organization-scope", scopeH.Get)
 
+			mapSettingsH := handler.NewMapSettingsHandler(deps.Repos, deps.Msgs)
+			r.With(auth.RequirePermission("dictionary:read")).
+				Get("/map-settings", mapSettingsH.Get)
+
 			assetH := handler.NewAssetHandler(deps.Repos, deps.Msgs)
 			r.Route("/assets", func(r chi.Router) {
 				r.With(auth.RequirePermission("vehicle:read")).

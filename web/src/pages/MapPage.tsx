@@ -3,15 +3,48 @@ import { useTranslation } from 'react-i18next'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useWebSocket, useRealtimePositions } from '../hooks/useWebSocket'
-import { getDeviceLocation, getDevices } from '../api/client'
+import { getDeviceLocation, getDevices, getMapSettings } from '../api/client'
 import { NoScopeState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
-import type { Device, DevicePosition, TelemetryRecord } from '../types'
+import { geoPositionToPoint, selectDisplayPoint } from '../utils/coordinates'
+import type { Device, DevicePosition, MapSettings, TelemetryRecord } from '../types'
 
 const STATUS_COLORS: Record<string, string> = {
   online: '#22c55e',
   offline: '#6b7280',
   alert: '#ef4444',
+}
+
+const FALLBACK_MAP_SETTINGS: MapSettings = {
+  provider: 'osm',
+  tile_url_template: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  display_coord_system: 'wgs84',
+  attribution: 'OpenStreetMap contributors',
+  requires_coordinate_correction: false,
+}
+
+function buildRasterStyle(settings: MapSettings): maplibregl.StyleSpecification {
+  return {
+    version: 8,
+    name: settings.provider || 'OpenStreetMap',
+    sources: {
+      'base-tiles': {
+        type: 'raster',
+        tiles: [settings.tile_url_template || FALLBACK_MAP_SETTINGS.tile_url_template],
+        tileSize: 256,
+        attribution: settings.attribution || FALLBACK_MAP_SETTINGS.attribution,
+      },
+    },
+    layers: [
+      {
+        id: 'base-tiles',
+        type: 'raster',
+        source: 'base-tiles',
+        minzoom: 0,
+        maxzoom: 19,
+      },
+    ],
+  }
 }
 
 export default function MapPage() {
@@ -22,6 +55,7 @@ export default function MapPage() {
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map())
   const [positions, setPositions] = useState<DevicePosition[]>([])
   const [devices, setDevices] = useState<Device[]>([])
+  const [mapSettings, setMapSettings] = useState<MapSettings>(FALLBACK_MAP_SETTINGS)
   const popupRef = useRef<maplibregl.Popup | null>(null)
   const [mapReady, setMapReady] = useState(false)
   const hasFitBoundsRef = useRef(false)
@@ -35,11 +69,18 @@ export default function MapPage() {
     if (!mapReady || !map || positions.length === 0) return
 
     positions.forEach(pos => {
+      const selectedPoint = selectDisplayPoint({
+        position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
+        display_position: pos.display_position,
+        displayCoordSystem: mapSettings.display_coord_system,
+      })
+      if (!selectedPoint) return
+      const [longitude, latitude] = selectedPoint.point.coordinates
       const markerKey = pos.asset_id ?? pos.device_id
       const existing = markersRef.current.get(markerKey)
       const color = STATUS_COLORS[pos.status] || STATUS_COLORS.online
       if (existing) {
-        existing.setLngLat([pos.longitude, pos.latitude])
+        existing.setLngLat([longitude, latitude])
         existing.getElement().style.backgroundColor = color
         existing.getElement().title = `${markerKey} - ${pos.speed.toFixed(1)} km/h`
       } else {
@@ -57,13 +98,13 @@ export default function MapPage() {
         el.addEventListener('click', () => {
           popupRef.current?.remove()
           popupRef.current = new maplibregl.Popup({ offset: 25 })
-            .setLngLat([pos.longitude, pos.latitude])
+            .setLngLat([longitude, latitude])
             .setHTML(`<strong>${markerKey}</strong><br/>Speed: ${pos.speed.toFixed(1)} km/h<br/>Status: ${pos.status}`)
             .addTo(map)
         })
 
         const marker = new maplibregl.Marker({ element: el })
-          .setLngLat([pos.longitude, pos.latitude])
+          .setLngLat([longitude, latitude])
           .addTo(map)
         markersRef.current.set(markerKey, marker)
       }
@@ -71,13 +112,32 @@ export default function MapPage() {
 
     if (!hasFitBoundsRef.current) {
       const bounds = new maplibregl.LngLatBounds()
-      positions.forEach(pos => bounds.extend([pos.longitude, pos.latitude]))
+      positions.forEach(pos => {
+        const selectedPoint = selectDisplayPoint({
+          position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
+          display_position: pos.display_position,
+          displayCoordSystem: mapSettings.display_coord_system,
+        })
+        if (selectedPoint) bounds.extend(selectedPoint.point.coordinates)
+      })
       if (!bounds.isEmpty()) {
         map.fitBounds(bounds, { padding: 80, maxZoom: 12, duration: 0 })
         hasFitBoundsRef.current = true
       }
     }
-  }, [mapReady, positions])
+  }, [mapReady, mapSettings.display_coord_system, positions])
+
+  useEffect(() => {
+    let cancelled = false
+    getMapSettings()
+      .then(settings => {
+        if (!cancelled) setMapSettings(settings)
+      })
+      .catch(() => {
+        if (!cancelled) setMapSettings(FALLBACK_MAP_SETTINGS)
+      })
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     if (scopeLoading) return
@@ -98,12 +158,27 @@ export default function MapPage() {
           validDevices.map(async device => {
             try {
               const loc = await getDeviceLocation(device.id) as TelemetryRecord
+              const rawPoint = geoPositionToPoint(loc.position) ?? {
+                type: 'Point' as const,
+                coordinates: [loc.longitude, loc.latitude],
+                coord_system: 'wgs84',
+              }
+              const displayPoint = geoPositionToPoint(loc.display_position)
+              const selectedPoint = selectDisplayPoint({
+                position: rawPoint,
+                display_position: displayPoint,
+                displayCoordSystem: mapSettings.display_coord_system,
+              })
+              if (!selectedPoint) return null
               const status: DevicePosition['status'] = device.status === 'offline' ? 'offline' : 'online'
+              const [longitude, latitude] = selectedPoint.point.coordinates
               return {
                 device_id: loc.device_id,
                 asset_id: loc.asset_id,
-                latitude: loc.latitude,
-                longitude: loc.longitude,
+                latitude,
+                longitude,
+                position: rawPoint,
+                display_position: displayPoint,
                 speed: loc.speed,
                 heading: loc.heading,
                 ts: loc.ts,
@@ -123,7 +198,7 @@ export default function MapPage() {
     }
     loadInitialPositions()
     return () => { cancelled = true }
-  }, [scopeLoading, hasBusinessScope, onPositions])
+  }, [scopeLoading, hasBusinessScope, mapSettings.display_coord_system, onPositions])
 
   const handleMessage = useRealtimePositions(onPositions)
   const wsEnabled = !scopeLoading && hasBusinessScope
@@ -138,27 +213,7 @@ export default function MapPage() {
     if (!mapContainer.current || mapRef.current) return
     const map = new maplibregl.Map({
       container: mapContainer.current,
-      style: {
-        version: 8,
-        name: 'OpenStreetMap',
-        sources: {
-          'osm-tiles': {
-            type: 'raster',
-            tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-            tileSize: 256,
-            attribution: '© OpenStreetMap contributors',
-          },
-        },
-        layers: [
-          {
-            id: 'osm-tiles',
-            type: 'raster',
-            source: 'osm-tiles',
-            minzoom: 0,
-            maxzoom: 19,
-          },
-        ],
-      },
+      style: buildRasterStyle(mapSettings),
       center: [116.4074, 39.9042],
       zoom: 11,
     })
@@ -166,7 +221,7 @@ export default function MapPage() {
     map.on('load', () => setMapReady(true))
     mapRef.current = map
     return () => { map.remove(); mapRef.current = null; setMapReady(false) }
-  }, [])
+  }, [mapSettings])
 
   return (
     <div className="map-page">

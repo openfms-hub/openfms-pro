@@ -7,6 +7,7 @@ vi.mock('../../api/client', () => ({
   getOrganizationScope: vi.fn(),
   getAssets: vi.fn(),
   getAssetTrack: vi.fn(),
+  getMapSettings: vi.fn(),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -17,7 +18,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import TrackHistory from '../../pages/TrackHistory'
-import { getAssets, getAssetTrack, getOrganizationScope } from '../../api/client'
+import { getAssets, getAssetTrack, getMapSettings, getOrganizationScope } from '../../api/client'
 
 const assets = [
   {
@@ -41,6 +42,7 @@ const trackPoints = [
     ts: '2026-07-07T08:10:00Z',
     device_id: 'device-1',
     position: { type: 'Point' as const, coordinates: [121.4737, 31.2304], coord_system: 'wgs84' },
+    display_position: { type: 'Point' as const, coordinates: [121.478, 31.229], coord_system: 'gcj02' },
     speed: 48.5,
     heading: 180,
   },
@@ -73,6 +75,13 @@ describe('TrackHistory', () => {
     })
     vi.mocked(getAssets).mockResolvedValue(assets)
     vi.mocked(getAssetTrack).mockResolvedValue(trackPoints)
+    vi.mocked(getMapSettings).mockResolvedValue({
+      provider: 'amap',
+      tile_url_template: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      display_coord_system: 'gcj02',
+      attribution: 'OpenStreetMap contributors',
+      requires_coordinate_correction: true,
+    })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -107,9 +116,9 @@ describe('TrackHistory', () => {
     expect(screen.getByText(displayDate('2026-07-07T08:10:00Z'))).toBeInTheDocument()
     expect(screen.getByText('48.5 km/h')).toBeInTheDocument()
     expect(screen.getByText('180°')).toBeInTheDocument()
-    expect(screen.getByText('121.473700')).toBeInTheDocument()
-    expect(screen.getByText('31.230400')).toBeInTheDocument()
-    expect(screen.getAllByText('wgs84').length).toBeGreaterThan(0)
+    expect(screen.getByText('121.478000')).toBeInTheDocument()
+    expect(screen.getByText('31.229000')).toBeInTheDocument()
+    expect(screen.getByText('gcj02')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'track_history.view_asset' })).toHaveAttribute('href', '/assets/asset-1')
   })
 

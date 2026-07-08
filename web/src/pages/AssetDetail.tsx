@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { getAssetDetail } from '../api/client'
+import { getAssetDetail, getMapSettings } from '../api/client'
+import { selectDisplayPoint } from '../utils/coordinates'
 import type { Alert, AssetDetail as AssetDetailType, AssetState, GeoJSONPoint } from '../types'
 
 function valueOrDash(value: unknown) {
@@ -25,10 +26,15 @@ function formatSpeed(value?: number | null) {
   return typeof value === 'number' ? `${value.toFixed(1)} km/h` : '-'
 }
 
-function StateSummary({ state, t }: { state?: AssetState | null; t: (key: string) => string }) {
+function StateSummary({ state, t, displayCoordSystem }: { state?: AssetState | null; t: (key: string) => string; displayCoordSystem: string }) {
   if (!state) {
     return <p className="empty-block">{t('asset_detail.no_state')}</p>
   }
+  const displayPoint = selectDisplayPoint({
+    position: state.position,
+    display_position: state.display_position,
+    displayCoordSystem,
+  })?.point ?? null
 
   return (
     <div className="detail-grid">
@@ -37,7 +43,7 @@ function StateSummary({ state, t }: { state?: AssetState | null; t: (key: string
       <div><span>{t('asset_detail.last_seen')}</span><strong>{formatDate(state.last_telemetry_at)}</strong></div>
       <div><span>{t('asset_detail.speed')}</span><strong>{formatSpeed(state.speed)}</strong></div>
       <div><span>{t('asset_detail.heading')}</span><strong>{valueOrDash(state.heading)}</strong></div>
-      <div><span>{t('asset_detail.display_position')}</span><strong>{formatPoint(state.display_position ?? state.position)}</strong></div>
+      <div><span>{t('asset_detail.display_position')}</span><strong>{formatPoint(displayPoint)}</strong></div>
       <div><span>{t('asset_detail.ignition')}</span><strong>{valueOrDash(state.ignition)}</strong></div>
       <div><span>{t('asset_detail.fuel')}</span><strong>{state.fuel_level ?? '-'}</strong></div>
       <div><span>{t('asset_detail.odometer')}</span><strong>{state.odometer ?? '-'}</strong></div>
@@ -78,6 +84,7 @@ export default function AssetDetail() {
   const { t } = useTranslation()
   const { id } = useParams()
   const [detail, setDetail] = useState<AssetDetailType | null>(null)
+  const [displayCoordSystem, setDisplayCoordSystem] = useState('wgs84')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
 
@@ -90,6 +97,18 @@ export default function AssetDetail() {
       .catch(() => setError(true))
       .finally(() => setLoading(false))
   }, [id])
+
+  useEffect(() => {
+    let cancelled = false
+    getMapSettings()
+      .then(settings => {
+        if (!cancelled) setDisplayCoordSystem(settings.display_coord_system || 'wgs84')
+      })
+      .catch(() => {
+        if (!cancelled) setDisplayCoordSystem('wgs84')
+      })
+    return () => { cancelled = true }
+  }, [])
 
   if (loading) return <div className="page"><p>{t('common.loading')}</p></div>
   if (error || !detail) return <div className="page"><p className="error-banner">{t('common.error')}</p></div>
@@ -126,7 +145,7 @@ export default function AssetDetail() {
 
       <section className="detail-section">
         <h3>{t('asset_detail.current_state')}</h3>
-        <StateSummary state={detail.current_state} t={t} />
+        <StateSummary state={detail.current_state} t={t} displayCoordSystem={displayCoordSystem} />
       </section>
 
       <section className="detail-section">

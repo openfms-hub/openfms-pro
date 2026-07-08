@@ -197,6 +197,15 @@ export interface GeoJSONPoint {
   coord_system?: string
 }
 
+export interface MapSettings {
+  provider: string
+  style_url?: string | null
+  tile_url_template: string
+  display_coord_system: string
+  attribution: string
+  requires_coordinate_correction: boolean
+}
+
 export interface TelemetryObservation {
   device_id: string
   asset_id?: string | null
@@ -251,6 +260,7 @@ export interface AssetTrackPoint {
   ts: string
   device_id: string
   position: GeoJSONPoint
+  display_position?: GeoJSONPoint | null
   speed?: number
   heading?: number
 }
@@ -357,6 +367,8 @@ export interface DevicePosition {
   asset_id?: string | null
   latitude: number
   longitude: number
+  position?: GeoJSONPoint | null
+  display_position?: GeoJSONPoint | null
   speed: number
   heading: number
   ts: string

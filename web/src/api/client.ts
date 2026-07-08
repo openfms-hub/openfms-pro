@@ -11,6 +11,7 @@ import type {
   Fleet,
   Geofence,
   LoginResponse,
+  MapSettings,
   OrganizationScope,
   OrganizationFleet,
   TelemetryObservation,
@@ -83,6 +84,11 @@ export function refreshToken(token: string) {
 // Organization scope
 export function getOrganizationScope() {
   return api.get<any, { data: { data: OrganizationScope } }>('/organization-scope').then(r => r.data.data)
+}
+
+// Map settings
+export function getMapSettings() {
+  return api.get<any, { data: { data: MapSettings } }>('/map-settings').then(r => r.data.data)
 }
 
 // Devices

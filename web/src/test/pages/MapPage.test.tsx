@@ -35,12 +35,19 @@ vi.mock('../../api/client', () => ({
   }),
   getDevices: vi.fn().mockResolvedValue([]),
   getDeviceLocation: vi.fn(),
+  getMapSettings: vi.fn().mockResolvedValue({
+    provider: 'osm',
+    tile_url_template: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    display_coord_system: 'wgs84',
+    attribution: 'OpenStreetMap contributors',
+    requires_coordinate_correction: false,
+  }),
 }))
 
 vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}))
 
 import MapPage from '../../pages/MapPage'
-import { getOrganizationScope } from '../../api/client'
+import { getMapSettings, getOrganizationScope } from '../../api/client'
 import { useWebSocket } from '../../hooks/useWebSocket'
 
 describe('MapPage', () => {
@@ -52,6 +59,13 @@ describe('MapPage', () => {
       root_organization_ids: [],
       organization_ids: [],
       organizations: [],
+    })
+    vi.mocked(getMapSettings).mockResolvedValue({
+      provider: 'osm',
+      tile_url_template: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      display_coord_system: 'wgs84',
+      attribution: 'OpenStreetMap contributors',
+      requires_coordinate_correction: false,
     })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({

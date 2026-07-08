@@ -5,6 +5,7 @@ import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
   getAssetDetail: vi.fn(),
+  getMapSettings: vi.fn(),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -15,7 +16,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import AssetDetail from '../../pages/AssetDetail'
-import { getAssetDetail } from '../../api/client'
+import { getAssetDetail, getMapSettings } from '../../api/client'
 
 const assetDetail = {
   asset: {
@@ -73,6 +74,13 @@ const assetDetail = {
 describe('AssetDetail', () => {
   beforeEach(() => {
     vi.mocked(getAssetDetail).mockResolvedValue(assetDetail)
+    vi.mocked(getMapSettings).mockResolvedValue({
+      provider: 'amap',
+      tile_url_template: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      display_coord_system: 'gcj02',
+      attribution: 'OpenStreetMap contributors',
+      requires_coordinate_correction: true,
+    })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],

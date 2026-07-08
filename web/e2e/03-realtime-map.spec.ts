@@ -33,6 +33,15 @@ test.describe('Real-time Map Flow', () => {
     await expect(page.locator('.position-count')).toBeVisible()
   })
 
+  test('map settings API exposes display coordinate runtime', async ({ page }) => {
+    const response = await apiGet(page, '/api/map-settings')
+    expect(response.ok()).toBeTruthy()
+    const body = await response.json()
+    expect(body.data.provider).toBeTruthy()
+    expect(['wgs84', 'gcj02', 'bd09']).toContain(body.data.display_coord_system)
+    expect(typeof body.data.requires_coordinate_correction).toBe('boolean')
+  })
+
   test('telemetry API exposes asset position data for map markers', async ({ page }) => {
     const devicesResponse = await apiGet(page, '/api/devices')
     expect(devicesResponse.ok()).toBeTruthy()
