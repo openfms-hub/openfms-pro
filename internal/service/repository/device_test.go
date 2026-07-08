@@ -157,21 +157,26 @@ func TestDeviceRepositoryListScoped(t *testing.T) {
 	siblingOrgID := uuid.New()
 	orgAssetID := uuid.New()
 	siblingAssetID := uuid.New()
+	directAssetID := uuid.New()
 	orgDeviceID := uuid.New()
 	siblingDeviceID := uuid.New()
 	unboundDeviceID := uuid.New()
 	directDeviceID := uuid.New()
+	directAssetDeviceID := uuid.New()
 	slug := "device-scope-test-" + tenantID.String()
 
 	seedDeviceScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
 	seedDeviceScopeVehicleAsset(t, db, tenantID, orgAssetID, &orgID, "device-scope-org-asset")
 	seedDeviceScopeVehicleAsset(t, db, tenantID, siblingAssetID, &siblingOrgID, "device-scope-sibling-asset")
+	seedDeviceScopeVehicleAsset(t, db, tenantID, directAssetID, &siblingOrgID, "device-scope-direct-asset")
 	seedDeviceScopeDevice(t, db, tenantID, orgDeviceID, "Scoped Org Device")
 	seedDeviceScopeDevice(t, db, tenantID, siblingDeviceID, "Scoped Sibling Device")
 	seedDeviceScopeDevice(t, db, tenantID, unboundDeviceID, "Scoped Unbound Device")
 	seedDeviceScopeDevice(t, db, tenantID, directDeviceID, "Scoped Direct Device")
+	seedDeviceScopeDevice(t, db, tenantID, directAssetDeviceID, "Scoped Direct Asset Device")
 	seedDeviceScopeBinding(t, db, tenantID, orgAssetID, orgDeviceID)
 	seedDeviceScopeBinding(t, db, tenantID, siblingAssetID, siblingDeviceID)
+	seedDeviceScopeBinding(t, db, tenantID, directAssetID, directAssetDeviceID)
 
 	repo := NewDeviceRepository(db)
 
@@ -179,7 +184,7 @@ func TestDeviceRepositoryListScoped(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListScoped tenant scope returned error: %v", err)
 	}
-	assertDeviceIDs(t, tenantDevices, orgDeviceID, siblingDeviceID, unboundDeviceID, directDeviceID)
+	assertDeviceIDs(t, tenantDevices, orgDeviceID, siblingDeviceID, unboundDeviceID, directDeviceID, directAssetDeviceID)
 
 	orgDevices, err := repo.ListScoped(ctx, tenantID.String(), &AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}})
 	if err != nil {
@@ -192,6 +197,12 @@ func TestDeviceRepositoryListScoped(t *testing.T) {
 		t.Fatalf("ListScoped direct device scope returned error: %v", err)
 	}
 	assertDeviceIDs(t, directDevices, orgDeviceID, directDeviceID)
+
+	directAssetDevices, err := repo.ListScoped(ctx, tenantID.String(), &AccountScope{TenantID: tenantID, AssetIDs: []uuid.UUID{directAssetID}})
+	if err != nil {
+		t.Fatalf("ListScoped direct asset scope returned error: %v", err)
+	}
+	assertDeviceIDs(t, directAssetDevices, directAssetDeviceID)
 
 	noScopeDevices, err := repo.ListScoped(ctx, tenantID.String(), &AccountScope{TenantID: tenantID})
 	if err != nil {
@@ -222,6 +233,32 @@ func TestDeviceRepositoryGetByIDScopedOutOfScope(t *testing.T) {
 	_, err := repo.GetByIDScoped(ctx, tenantID, deviceID, &AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}})
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound for out-of-scope detail, got %v", err)
+	}
+}
+
+func TestDeviceRepositoryGetByIDScopedDirectAssetScope(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	orgID := uuid.New()
+	siblingOrgID := uuid.New()
+	assetID := uuid.New()
+	deviceID := uuid.New()
+	slug := "device-direct-asset-" + tenantID.String()[:32]
+
+	seedDeviceScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
+	seedDeviceScopeVehicleAsset(t, db, tenantID, assetID, &siblingOrgID, "device-direct-asset-scope-asset")
+	seedDeviceScopeDevice(t, db, tenantID, deviceID, "Direct Asset Scoped Device")
+	seedDeviceScopeBinding(t, db, tenantID, assetID, deviceID)
+
+	repo := NewDeviceRepository(db)
+	device, err := repo.GetByIDScoped(ctx, tenantID, deviceID, &AccountScope{TenantID: tenantID, AssetIDs: []uuid.UUID{assetID}})
+	if err != nil {
+		t.Fatalf("GetByIDScoped direct asset scope returned error: %v", err)
+	}
+	if device.ID != deviceID {
+		t.Fatalf("expected device %s, got %s", deviceID, device.ID)
 	}
 }
 

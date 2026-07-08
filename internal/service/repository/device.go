@@ -191,7 +191,7 @@ func (r *pgDeviceRepository) GetByIDScoped(ctx context.Context, tenantID uuid.UU
 	}
 
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT asset.org_id
+		SELECT asset.id, asset.org_id
 		FROM asset_device_bindings binding
 		JOIN assets asset ON asset.id = binding.asset_id AND asset.tenant_id = binding.tenant_id
 		WHERE binding.tenant_id = $1
@@ -206,11 +206,12 @@ func (r *pgDeviceRepository) GetByIDScoped(ctx context.Context, tenantID uuid.UU
 	defer rows.Close()
 
 	for rows.Next() {
+		var assetID uuid.UUID
 		var orgID *uuid.UUID
-		if err := rows.Scan(&orgID); err != nil {
+		if err := rows.Scan(&assetID, &orgID); err != nil {
 			return nil, err
 		}
-		if scope.CanSeeDevice(&d.ID, orgID) {
+		if scope.CanSeeDevice(&d.ID, orgID) || scope.CanSeeAsset(&assetID, orgID) {
 			return d, nil
 		}
 	}
@@ -447,9 +448,15 @@ func (r *pgDeviceRepository) ListScoped(ctx context.Context, tenantID string, sc
 		WHERE d.tenant_id = $1`
 	args := []any{resolvedTenantID}
 
-	scopeConditions := make([]string, 0, 2)
+	scopeConditions := make([]string, 0, 3)
+	boundAssetConditions := make([]string, 0, 2)
 	if len(scope.OrganizationIDs) > 0 {
-		orgCondition := uuidInCondition("asset.org_id", scope.OrganizationIDs, &args)
+		boundAssetConditions = append(boundAssetConditions, uuidInCondition("asset.org_id", scope.OrganizationIDs, &args))
+	}
+	if len(scope.AssetIDs) > 0 {
+		boundAssetConditions = append(boundAssetConditions, uuidInCondition("asset.id", scope.AssetIDs, &args))
+	}
+	if len(boundAssetConditions) > 0 {
 		scopeConditions = append(scopeConditions, `EXISTS (
 			SELECT 1
 			FROM asset_device_bindings binding
@@ -460,7 +467,7 @@ func (r *pgDeviceRepository) ListScoped(ctx context.Context, tenantID string, sc
 			  AND binding.effective_from <= NOW()
 			  AND (binding.effective_to IS NULL OR binding.effective_to > NOW())
 			  AND asset.status <> 'archived'
-			  AND `+orgCondition+`
+			  AND (`+strings.Join(boundAssetConditions, ` OR `)+`)
 		)`)
 	}
 	if len(scope.DeviceIDs) > 0 {
