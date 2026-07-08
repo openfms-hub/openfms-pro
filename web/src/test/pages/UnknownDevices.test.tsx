@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
+  getOrganizationScope: vi.fn(),
   getUnknownDevices: vi.fn(),
   ignoreUnknownDevice: vi.fn().mockResolvedValue(undefined),
   blockUnknownDevice: vi.fn().mockResolvedValue(undefined),
@@ -21,6 +22,7 @@ import UnknownDevices from '../../pages/UnknownDevices'
 import {
   blockUnknownDevice,
   claimUnknownDevice,
+  getOrganizationScope,
   getUnknownDevices,
   ignoreUnknownDevice,
 } from '../../api/client'
@@ -42,6 +44,14 @@ const unknownRows = [
 
 describe('UnknownDevices', () => {
   beforeEach(() => {
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: true,
+      direct_scopes: [],
+      root_organization_ids: [],
+      organization_ids: [],
+      organizations: [],
+    })
     vi.mocked(getUnknownDevices).mockResolvedValue(unknownRows)
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
@@ -102,5 +112,21 @@ describe('UnknownDevices', () => {
       device_id: 'device-1',
       identity_id: 'identity-1',
     })
+  })
+
+  it('shows permission state for non-tenant scope accounts', async () => {
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: false,
+      direct_scopes: [{ scope_type: 'organization', scope_id: 'org-east' }],
+      root_organization_ids: ['org-east'],
+      organization_ids: ['org-east'],
+      organizations: [],
+    })
+
+    renderWithProviders(<UnknownDevices />)
+
+    expect(await screen.findByText('scope.permission_denied')).toBeInTheDocument()
+    expect(getUnknownDevices).not.toHaveBeenCalled()
   })
 })

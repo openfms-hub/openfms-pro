@@ -3,6 +3,7 @@ import { screen } from '@testing-library/react'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
+  getOrganizationScope: vi.fn(),
   getDevices: vi.fn(),
   deleteDevice: vi.fn().mockResolvedValue(undefined),
 }))
@@ -15,7 +16,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Devices from '../../pages/Devices'
-import { getDevices } from '../../api/client'
+import { getDevices, getOrganizationScope } from '../../api/client'
 
 const deviceRows = [
   {
@@ -32,6 +33,14 @@ const deviceRows = [
 
 describe('Devices', () => {
   beforeEach(() => {
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: true,
+      direct_scopes: [],
+      root_organization_ids: [],
+      organization_ids: [],
+      organizations: [],
+    })
     vi.mocked(getDevices).mockResolvedValue(deviceRows)
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({

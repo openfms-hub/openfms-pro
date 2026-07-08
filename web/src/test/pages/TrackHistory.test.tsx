@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
+  getOrganizationScope: vi.fn(),
   getAssets: vi.fn(),
   getAssetTrack: vi.fn(),
 }))
@@ -16,7 +17,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import TrackHistory from '../../pages/TrackHistory'
-import { getAssets, getAssetTrack } from '../../api/client'
+import { getAssets, getAssetTrack, getOrganizationScope } from '../../api/client'
 
 const assets = [
   {
@@ -62,6 +63,14 @@ function displayDate(value: string) {
 
 describe('TrackHistory', () => {
   beforeEach(() => {
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: true,
+      direct_scopes: [],
+      root_organization_ids: [],
+      organization_ids: [],
+      organizations: [],
+    })
     vi.mocked(getAssets).mockResolvedValue(assets)
     vi.mocked(getAssetTrack).mockResolvedValue(trackPoints)
     localStorage.setItem('access_token', 'fake-token')

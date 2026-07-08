@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
+  getOrganizationScope: vi.fn(),
   getAlertRules: vi.fn(),
   createAlertRule: vi.fn(),
   updateAlertRule: vi.fn(),
@@ -17,7 +18,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import AlertRules from '../../pages/AlertRules'
-import { createAlertRule, getAlertRules, updateAlertRule } from '../../api/client'
+import { createAlertRule, getAlertRules, getOrganizationScope, updateAlertRule } from '../../api/client'
 
 const rules = [
   {
@@ -36,6 +37,14 @@ const rules = [
 
 describe('AlertRules', () => {
   beforeEach(() => {
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: true,
+      direct_scopes: [],
+      root_organization_ids: [],
+      organization_ids: [],
+      organizations: [],
+    })
     vi.mocked(getAlertRules).mockResolvedValue(rules)
     vi.mocked(createAlertRule).mockResolvedValue({ ...rules[0], id: 'rule-2', name: 'Door Open Rule', enabled: false })
     vi.mocked(updateAlertRule).mockResolvedValue({ ...rules[0], name: 'Updated Overspeed', enabled: false })
@@ -74,7 +83,7 @@ describe('AlertRules', () => {
     const user = userEvent.setup()
     renderWithProviders(<AlertRules />)
 
-    await user.click(screen.getByRole('button', { name: 'alert_rule.create' }))
+    await user.click(await screen.findByRole('button', { name: 'alert_rule.create' }))
     await user.type(screen.getByPlaceholderText('alert_rule.name'), 'Door Open Rule')
     await user.type(screen.getByPlaceholderText('alert_rule.type'), 'door_open')
     await user.selectOptions(screen.getByLabelText('alert_rule.severity'), 'warning')

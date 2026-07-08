@@ -113,6 +113,12 @@ describe('useWebSocket', () => {
     expect(MockWebSocket.instances).toHaveLength(0)
   })
 
+  it('does not connect when disabled', () => {
+    renderHook(() => useWebSocket(undefined, { enabled: false, subscribeAll: true }))
+
+    expect(MockWebSocket.instances).toHaveLength(0)
+  })
+
   it('calls onMessage with parsed JSON when a WS message arrives', () => {
     const onMessage = vi.fn()
     renderHook(() => useWebSocket(onMessage))

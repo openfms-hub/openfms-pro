@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createAlertRule, getAlertRules, updateAlertRule } from '../api/client'
+import { PermissionDeniedState } from '../components/ScopeState'
+import { useOrganizationScope } from '../hooks/useOrganizationScope'
 import type { AlertRule, AlertRuleInput } from '../types'
 
 type RuleDraft = {
@@ -39,12 +41,18 @@ function inputFromDraft(draft: RuleDraft): AlertRuleInput {
 
 export default function AlertRules() {
   const { t } = useTranslation()
+  const { loading: scopeLoading, hasTenantScope } = useOrganizationScope()
   const [rules, setRules] = useState<AlertRule[]>([])
   const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState<RuleDraft | null>(null)
   const [error, setError] = useState('')
 
   const load = () => {
+    if (!hasTenantScope) {
+      setRules([])
+      setLoading(false)
+      return
+    }
     setLoading(true)
     getAlertRules()
       .then(res => setRules(Array.isArray(res) ? res : []))
@@ -52,7 +60,9 @@ export default function AlertRules() {
       .finally(() => setLoading(false))
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    if (!scopeLoading) load()
+  }, [scopeLoading, hasTenantScope])
 
   const updateRow = (updated: AlertRule) => {
     setRules(prev => {
@@ -94,7 +104,7 @@ export default function AlertRules() {
     <div className="page">
       <div className="page-header">
         <h2>{t('alert_rule.title')}</h2>
-        <button className="btn-primary" onClick={() => { setDraft(draftFromRule()); setError('') }}>{t('alert_rule.create')}</button>
+        {hasTenantScope && <button className="btn-primary" onClick={() => { setDraft(draftFromRule()); setError('') }}>{t('alert_rule.create')}</button>}
       </div>
 
       {draft && (
@@ -148,7 +158,7 @@ export default function AlertRules() {
         </div>
       )}
 
-      {loading ? <p>{t('common.loading')}</p> : (
+      {scopeLoading || loading ? <p>{t('common.loading')}</p> : !hasTenantScope ? <PermissionDeniedState /> : (
         <table className="data-table">
           <thead>
             <tr>

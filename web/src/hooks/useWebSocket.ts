@@ -11,15 +11,18 @@ type WSCallback = (msg: WSMessage) => void
 interface UseWebSocketOptions {
   subscriptions?: string[]
   subscribeAll?: boolean
+  enabled?: boolean
 }
 
 export function useWebSocket(onMessage?: WSCallback, options: UseWebSocketOptions = {}) {
   const wsRef = useRef<WebSocket | null>(null)
   const reconnectTimer = useRef<ReturnType<typeof setTimeout>>()
   const [connected, setConnected] = useState(false)
+  const enabled = options.enabled ?? true
   const subscriptionsKey = options.subscriptions?.join('|') ?? ''
 
   const connect = useCallback(() => {
+    if (!enabled) return
     const token = localStorage.getItem('access_token')
     if (!token) return
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -52,15 +55,19 @@ export function useWebSocket(onMessage?: WSCallback, options: UseWebSocketOption
         onMessage?.(msg)
       } catch { /* ignore malformed */ }
     }
-  }, [onMessage, subscriptionsKey, options.subscribeAll])
+  }, [enabled, onMessage, subscriptionsKey, options.subscribeAll])
 
   useEffect(() => {
+    if (!enabled) {
+      setConnected(false)
+      return
+    }
     connect()
     return () => {
       if (reconnectTimer.current) clearTimeout(reconnectTimer.current)
       wsRef.current?.close()
     }
-  }, [connect])
+  }, [connect, enabled])
 
   return { connected }
 }

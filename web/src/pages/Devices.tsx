@@ -2,10 +2,13 @@ import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { getDevices, deleteDevice } from '../api/client'
+import { NoScopeState } from '../components/ScopeState'
+import { useOrganizationScope } from '../hooks/useOrganizationScope'
 import type { Device } from '../types'
 
 export default function Devices() {
   const { t } = useTranslation()
+  const { loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
   const [devices, setDevices] = useState<Device[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -13,11 +16,17 @@ export default function Devices() {
   const pageSize = 20
 
   useEffect(() => {
+    if (scopeLoading) return
+    if (!hasBusinessScope) {
+      setDevices([])
+      setLoading(false)
+      return
+    }
     setLoading(true)
     getDevices({ page, page_size: pageSize, search }).then(res => {
       setDevices(Array.isArray(res) ? res : [])
     }).catch(() => {}).finally(() => setLoading(false))
-  }, [page, search])
+  }, [scopeLoading, hasBusinessScope, page, search])
 
   const handleDelete = async (id: string) => {
     if (!window.confirm(t('common.confirm_delete'))) return
@@ -32,7 +41,7 @@ export default function Devices() {
         <input className="search-input" placeholder={t('device.search')} value={search}
           onChange={e => { setSearch(e.target.value); setPage(1) }} />
       </div>
-      {loading ? <p>{t('common.loading')}</p> : (
+      {scopeLoading || loading ? <p>{t('common.loading')}</p> : !hasBusinessScope ? <NoScopeState /> : (
         <table className="data-table">
           <thead>
             <tr>
@@ -62,11 +71,13 @@ export default function Devices() {
           </tbody>
         </table>
       )}
+      {hasBusinessScope && (
       <div className="pagination">
         <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}>{t('common.page')} {page - 1}</button>
         <span>{t('common.page')} {page}</span>
         <button onClick={() => setPage(p => p + 1)}>{page + 1}</button>
       </div>
+      )}
     </div>
   )
 }

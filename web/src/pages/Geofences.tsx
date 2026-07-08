@@ -1,23 +1,33 @@
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getGeofences, createGeofence, updateGeofence, deleteGeofence } from '../api/client'
+import { PermissionDeniedState } from '../components/ScopeState'
+import { useOrganizationScope } from '../hooks/useOrganizationScope'
 import type { Geofence } from '../types'
 
 export default function Geofences() {
   const { t } = useTranslation()
+  const { loading: scopeLoading, hasTenantScope } = useOrganizationScope()
   const [geofences, setGeofences] = useState<Geofence[]>([])
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<Partial<Geofence> | null>(null)
   const [showForm, setShowForm] = useState(false)
 
   const load = () => {
+    if (!hasTenantScope) {
+      setGeofences([])
+      setLoading(false)
+      return
+    }
     setLoading(true)
     getGeofences().then(res => {
       setGeofences(Array.isArray(res) ? res : [])
     }).catch(() => {}).finally(() => setLoading(false))
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    if (!scopeLoading) load()
+  }, [scopeLoading, hasTenantScope])
 
   const handleSave = async () => {
     if (!editing) return
@@ -38,7 +48,7 @@ export default function Geofences() {
     <div className="page">
       <div className="page-header">
         <h2>{t('geofence.title')}</h2>
-        <button className="btn-primary" onClick={() => { setEditing({}); setShowForm(true) }}>{t('geofence.create')}</button>
+        {hasTenantScope && <button className="btn-primary" onClick={() => { setEditing({}); setShowForm(true) }}>{t('geofence.create')}</button>}
       </div>
 
       {showForm && (
@@ -55,7 +65,7 @@ export default function Geofences() {
         </div>
       )}
 
-      {loading ? <p>{t('common.loading')}</p> : (
+      {scopeLoading || loading ? <p>{t('common.loading')}</p> : !hasTenantScope ? <PermissionDeniedState /> : (
         <table className="data-table">
           <thead><tr>
             <th>{t('geofence.name')}</th>

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { getAssets, getAssetTrack } from '../api/client'
+import { NoScopeState } from '../components/ScopeState'
+import { useOrganizationScope } from '../hooks/useOrganizationScope'
 import type { AssetTrackPoint, VehicleAsset } from '../types'
 
 function toDatetimeLocal(value: Date) {
@@ -28,6 +30,7 @@ function assetLabel(asset: VehicleAsset) {
 
 export default function TrackHistory() {
   const { t } = useTranslation()
+  const { loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
   const [searchParams] = useSearchParams()
   const [assets, setAssets] = useState<VehicleAsset[]>([])
   const [selectedAssetID, setSelectedAssetID] = useState(searchParams.get('asset_id') || '')
@@ -39,6 +42,13 @@ export default function TrackHistory() {
   const [error, setError] = useState(false)
 
   useEffect(() => {
+    if (scopeLoading) return
+    if (!hasBusinessScope) {
+      setAssets([])
+      setSelectedAssetID('')
+      setLoadingAssets(false)
+      return
+    }
     setLoadingAssets(true)
     setError(false)
     getAssets()
@@ -49,7 +59,7 @@ export default function TrackHistory() {
       })
       .catch(() => setError(true))
       .finally(() => setLoadingAssets(false))
-  }, [])
+  }, [scopeLoading, hasBusinessScope])
 
   const selectedAsset = useMemo(
     () => assets.find(asset => asset.id === selectedAssetID),
@@ -85,6 +95,8 @@ export default function TrackHistory() {
         )}
       </div>
 
+      {scopeLoading || loadingAssets ? <p>{t('common.loading')}</p> : !hasBusinessScope ? <NoScopeState /> : (
+      <>
       <section className="detail-section">
         <div className="track-filters">
           <label className="field-inline">
@@ -163,6 +175,8 @@ export default function TrackHistory() {
           </tbody>
         </table>
       </section>
+      </>
+      )}
     </div>
   )
 }

@@ -1,5 +1,13 @@
 import type { Page } from '@playwright/test'
 
+export async function loginAs(page: Page, username: string, password = 'admin123') {
+  await page.goto('/login')
+  await page.fill('input[type="text"]', username)
+  await page.fill('input[type="password"]', password)
+  await page.click('button[type="submit"]')
+  await page.waitForURL('/')
+}
+
 export async function apiGet(page: Page, path: string) {
   const token = await page.evaluate(() => localStorage.getItem('access_token'))
   return page.request.get(path, {

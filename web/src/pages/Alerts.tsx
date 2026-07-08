@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getAlerts, acknowledgeAlert } from '../api/client'
+import { NoScopeState } from '../components/ScopeState'
+import { useOrganizationScope } from '../hooks/useOrganizationScope'
 import type { Alert } from '../types'
 
 const TYPE_LABELS: Record<string, string> = {
@@ -18,18 +20,26 @@ const SEVERITY_CLASS: Record<string, string> = {
 
 export default function Alerts() {
   const { t } = useTranslation()
+  const { loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
   const [alerts, setAlerts] = useState<Alert[]>([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('')
 
   const load = () => {
+    if (!hasBusinessScope) {
+      setAlerts([])
+      setLoading(false)
+      return
+    }
     setLoading(true)
     getAlerts({ status: filter || undefined }).then(res => {
       setAlerts(Array.isArray(res) ? res : [])
     }).catch(() => {}).finally(() => setLoading(false))
   }
 
-  useEffect(() => { load() }, [filter])
+  useEffect(() => {
+    if (!scopeLoading) load()
+  }, [scopeLoading, hasBusinessScope, filter])
 
   const handleAck = async (id: string) => {
     await acknowledgeAlert(id)
@@ -46,7 +56,7 @@ export default function Alerts() {
         </select>
       </div>
 
-      {loading ? <p>{t('common.loading')}</p> : (
+      {scopeLoading || loading ? <p>{t('common.loading')}</p> : !hasBusinessScope ? <NoScopeState /> : (
         <table className="data-table">
           <thead><tr>
             <th>{t('alert.type')}</th>

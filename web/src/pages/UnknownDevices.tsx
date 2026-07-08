@@ -6,6 +6,8 @@ import {
   getUnknownDevices,
   ignoreUnknownDevice,
 } from '../api/client'
+import { PermissionDeniedState } from '../components/ScopeState'
+import { useOrganizationScope } from '../hooks/useOrganizationScope'
 import type { UnknownDevice } from '../types'
 
 type ClaimDraft = {
@@ -25,12 +27,18 @@ function seenCount(device: UnknownDevice) {
 
 export default function UnknownDevices() {
   const { t } = useTranslation()
+  const { loading: scopeLoading, hasTenantScope } = useOrganizationScope()
   const [devices, setDevices] = useState<UnknownDevice[]>([])
   const [status, setStatus] = useState('')
   const [loading, setLoading] = useState(true)
   const [claimDraft, setClaimDraft] = useState<ClaimDraft | null>(null)
 
   const load = () => {
+    if (!hasTenantScope) {
+      setDevices([])
+      setLoading(false)
+      return
+    }
     setLoading(true)
     getUnknownDevices({ status: status || undefined })
       .then(res => setDevices(Array.isArray(res) ? res : []))
@@ -38,7 +46,9 @@ export default function UnknownDevices() {
       .finally(() => setLoading(false))
   }
 
-  useEffect(() => { load() }, [status])
+  useEffect(() => {
+    if (!scopeLoading) load()
+  }, [scopeLoading, hasTenantScope, status])
 
   const updateRow = (updated?: UnknownDevice) => {
     if (!updated?.id) {
@@ -108,7 +118,7 @@ export default function UnknownDevices() {
         </div>
       )}
 
-      {loading ? <p>{t('common.loading')}</p> : (
+      {scopeLoading || loading ? <p>{t('common.loading')}</p> : !hasTenantScope ? <PermissionDeniedState /> : (
         <table className="data-table">
           <thead>
             <tr>

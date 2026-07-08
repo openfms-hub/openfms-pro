@@ -9,6 +9,7 @@ import type {
   Fleet,
   Geofence,
   LoginResponse,
+  OrganizationScope,
   OrganizationFleet,
   TelemetryObservation,
   TelemetryStats,
@@ -74,6 +75,11 @@ export function login(data: { username: string; password: string }) {
 }
 export function refreshToken(token: string) {
   return api.post('/auth/refresh', { refresh_token: token }).then(extractData)
+}
+
+// Organization scope
+export function getOrganizationScope() {
+  return api.get<any, { data: { data: OrganizationScope } }>('/organization-scope').then(r => r.data.data)
 }
 
 // Devices

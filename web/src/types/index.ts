@@ -48,6 +48,35 @@ export interface BoundAsset {
   name: string
 }
 
+export interface OrganizationScopeNode {
+  id: string
+  parent_id?: string | null
+  code: string
+  name: string
+  type: string
+  path: string
+  status: string
+}
+
+export interface DirectScope {
+  scope_type: string
+  scope_id?: string | null
+}
+
+export interface OrganizationScope {
+  tenant_id: string
+  has_tenant_scope: boolean
+  allow_unassigned_resources?: boolean
+  allow_unknown_devices?: boolean
+  direct_scopes: DirectScope[]
+  root_organization_ids: string[]
+  organization_ids: string[]
+  organizations: OrganizationScopeNode[]
+  asset_group_ids?: string[]
+  asset_ids?: string[]
+  device_ids?: string[]
+}
+
 export interface VehicleAsset {
   id: string
   code?: string

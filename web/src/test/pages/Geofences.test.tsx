@@ -3,6 +3,7 @@ import { screen } from '@testing-library/react'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
+  getOrganizationScope: vi.fn(),
   getGeofences: vi.fn(),
   createGeofence: vi.fn().mockResolvedValue(undefined),
   updateGeofence: vi.fn().mockResolvedValue(undefined),
@@ -17,7 +18,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Geofences from '../../pages/Geofences'
-import { getGeofences } from '../../api/client'
+import { getGeofences, getOrganizationScope } from '../../api/client'
 
 const geofenceRows = [
   {
@@ -31,6 +32,14 @@ const geofenceRows = [
 
 describe('Geofences', () => {
   beforeEach(() => {
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: true,
+      direct_scopes: [],
+      root_organization_ids: [],
+      organization_ids: [],
+      organizations: [],
+    })
     vi.mocked(getGeofences).mockResolvedValue(geofenceRows)
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
@@ -47,9 +56,9 @@ describe('Geofences', () => {
     expect(screen.getByText('geofence.title')).toBeInTheDocument()
   })
 
-  it('renders create button', () => {
+  it('renders create button', async () => {
     renderWithProviders(<Geofences />)
-    expect(screen.getByText('geofence.create')).toBeInTheDocument()
+    expect(await screen.findByText('geofence.create')).toBeInTheDocument()
   })
 
   it('renders geofence table headers', async () => {

@@ -76,6 +76,12 @@ const resources = {
         login: 'Login', logout: 'Logout', username: 'Username', password: 'Password', submit: 'Sign In',
         error: 'Invalid username or password',
       },
+      scope: {
+        no_scope: 'No visible business scope',
+        permission_denied: 'Permission denied or resource not found',
+        organization_filter: 'Organization',
+        all_organizations: 'All organizations',
+      },
       common: {
         loading: 'Loading...', error: 'Error', save: 'Save', cancel: 'Cancel', confirm: 'Confirm',
         search: 'Search', filter: 'Filter', page: 'Page', total: 'Total', back: 'Back', action: 'Action',
@@ -155,6 +161,12 @@ const resources = {
       auth: {
         login: '登录', logout: '退出', username: '用户名', password: '密码', submit: '登录',
         error: '用户名或密码错误',
+      },
+      scope: {
+        no_scope: '暂无可见业务范围',
+        permission_denied: '无权限或资源不存在',
+        organization_filter: '组织',
+        all_organizations: '全部组织',
       },
       common: {
         loading: '加载中...', error: '错误', save: '保存', cancel: '取消', confirm: '确认',

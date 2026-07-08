@@ -2,27 +2,40 @@ import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { getVehicles, createVehicle, updateVehicle, deleteVehicle, getFleets } from '../api/client'
+import { NoScopeState } from '../components/ScopeState'
+import { useOrganizationScope } from '../hooks/useOrganizationScope'
 import type { Vehicle, Fleet } from '../types'
 
 export default function Vehicles() {
   const { t } = useTranslation()
+  const { scope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
   const [vehicles, setVehicles] = useState<Vehicle[]>([])
   const [fleets, setFleets] = useState<Fleet[]>([])
   const [loading, setLoading] = useState(true)
+  const [organizationID, setOrganizationID] = useState('')
   const [editing, setEditing] = useState<Partial<Vehicle> | null>(null)
   const [showForm, setShowForm] = useState(false)
 
   const load = async () => {
+    if (!hasBusinessScope) {
+      setVehicles([])
+      setFleets([])
+      setLoading(false)
+      return
+    }
     setLoading(true)
     try {
-      const [v, f] = await Promise.all([getVehicles(), getFleets()])
+      const params = organizationID ? { org_id: organizationID } : undefined
+      const [v, f] = await Promise.all([getVehicles(params), getFleets()])
       setVehicles(Array.isArray(v) ? v : [])
       setFleets(Array.isArray(f) ? f : [])
     } catch { /* ignore */ }
     setLoading(false)
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    if (!scopeLoading) load()
+  }, [scopeLoading, hasBusinessScope, organizationID])
 
   const handleSave = async () => {
     if (!editing) return
@@ -43,7 +56,26 @@ export default function Vehicles() {
     <div className="page">
       <div className="page-header">
         <h2>{t('vehicle.title')}</h2>
-        <button className="btn-primary" onClick={() => { setEditing({}); setShowForm(true) }}>{t('vehicle.create')}</button>
+        <div className="toolbar-actions">
+          {scope?.organizations.length ? (
+            <label className="field-inline">
+              <span>{t('scope.organization_filter')}</span>
+              <select
+                aria-label={t('scope.organization_filter')}
+                value={organizationID}
+                onChange={event => setOrganizationID(event.target.value)}
+              >
+                <option value="">{t('scope.all_organizations')}</option>
+                {scope.organizations.map(org => (
+                  <option key={org.id} value={org.id}>{org.name}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {hasBusinessScope && (
+            <button className="btn-primary" onClick={() => { setEditing({}); setShowForm(true) }}>{t('vehicle.create')}</button>
+          )}
+        </div>
       </div>
 
       {showForm && (
@@ -69,7 +101,7 @@ export default function Vehicles() {
         </div>
       )}
 
-      {loading ? <p>{t('common.loading')}</p> : (
+      {scopeLoading || loading ? <p>{t('common.loading')}</p> : !hasBusinessScope ? <NoScopeState /> : (
         <table className="data-table">
           <thead><tr>
             <th>{t('vehicle.plate')}</th>

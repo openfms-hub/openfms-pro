@@ -3,6 +3,7 @@ import { screen } from '@testing-library/react'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
+  getOrganizationScope: vi.fn(),
   getAlerts: vi.fn(),
   acknowledgeAlert: vi.fn().mockResolvedValue(undefined),
 }))
@@ -15,7 +16,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Alerts from '../../pages/Alerts'
-import { getAlerts } from '../../api/client'
+import { getAlerts, getOrganizationScope } from '../../api/client'
 
 const alertRows = [
   { id: '1', type: 'overspeed', severity: 'warning', status: 'active', title: 'Overspeed', detail: 'Speed 150km/h', acknowledged: false, ts: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z' },
@@ -23,6 +24,14 @@ const alertRows = [
 
 describe('Alerts', () => {
   beforeEach(() => {
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: true,
+      direct_scopes: [],
+      root_organization_ids: [],
+      organization_ids: [],
+      organizations: [],
+    })
     vi.mocked(getAlerts).mockResolvedValue(alertRows)
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({

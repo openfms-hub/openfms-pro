@@ -4,6 +4,8 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useWebSocket, useRealtimePositions } from '../hooks/useWebSocket'
 import { getDeviceLocation, getDevices } from '../api/client'
+import { NoScopeState } from '../components/ScopeState'
+import { useOrganizationScope } from '../hooks/useOrganizationScope'
 import type { Device, DevicePosition, TelemetryRecord } from '../types'
 
 const STATUS_COLORS: Record<string, string> = {
@@ -14,6 +16,7 @@ const STATUS_COLORS: Record<string, string> = {
 
 export default function MapPage() {
   const { t } = useTranslation()
+  const { loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
   const mapContainer = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map())
@@ -77,6 +80,12 @@ export default function MapPage() {
   }, [mapReady, positions])
 
   useEffect(() => {
+    if (scopeLoading) return
+    if (!hasBusinessScope) {
+      setDevices([])
+      onPositions([])
+      return
+    }
     let cancelled = false
     async function loadInitialPositions() {
       try {
@@ -114,13 +123,15 @@ export default function MapPage() {
     }
     loadInitialPositions()
     return () => { cancelled = true }
-  }, [onPositions])
+  }, [scopeLoading, hasBusinessScope, onPositions])
 
   const handleMessage = useRealtimePositions(onPositions)
+  const wsEnabled = !scopeLoading && hasBusinessScope
 
   const { connected } = useWebSocket(handleMessage, {
-    subscribeAll: true,
-    subscriptions: devices.map(device => device.imei || device.device_id).filter(Boolean),
+    enabled: wsEnabled,
+    subscribeAll: wsEnabled,
+    subscriptions: wsEnabled ? devices.map(device => device.imei || device.device_id).filter(Boolean) : [],
   })
 
   useEffect(() => {
@@ -167,7 +178,7 @@ export default function MapPage() {
           <span className="position-count">{positions.length} devices</span>
         </div>
       </div>
-      <div ref={mapContainer} className="map-container" />
+      {!scopeLoading && !hasBusinessScope ? <NoScopeState /> : <div ref={mapContainer} className="map-container" />}
     </div>
   )
 }

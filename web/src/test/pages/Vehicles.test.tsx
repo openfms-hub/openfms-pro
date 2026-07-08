@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
+  getOrganizationScope: vi.fn(),
   getVehicles: vi.fn(),
   getFleets: vi.fn(),
   createVehicle: vi.fn().mockResolvedValue(undefined),
@@ -18,7 +20,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Vehicles from '../../pages/Vehicles'
-import { getFleets, getVehicles } from '../../api/client'
+import { getFleets, getOrganizationScope, getVehicles } from '../../api/client'
 
 const vehicleRows = [
   { id: '1', code: 'VH-001', name: '沪A12345', plate_no: '沪A12345', model: 'Camry', fleet_id: 'f1', status: 'active', lifecycle_status: 'in_service' },
@@ -29,6 +31,16 @@ const fleetRows = [
 
 describe('Vehicles', () => {
   beforeEach(() => {
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: true,
+      direct_scopes: [],
+      root_organization_ids: [],
+      organization_ids: [],
+      organizations: [
+        { id: 'org-east', code: 'east', name: 'East Org', type: 'fleet', path: 'east', status: 'active' },
+      ],
+    })
     vi.mocked(getVehicles).mockResolvedValue(vehicleRows)
     vi.mocked(getFleets).mockResolvedValue(fleetRows)
     localStorage.setItem('access_token', 'fake-token')
@@ -46,9 +58,9 @@ describe('Vehicles', () => {
     expect(screen.getByText('vehicle.title')).toBeInTheDocument()
   })
 
-  it('renders create button', () => {
+  it('renders create button', async () => {
     renderWithProviders(<Vehicles />)
-    expect(screen.getByText('vehicle.create')).toBeInTheDocument()
+    expect(await screen.findByText('vehicle.create')).toBeInTheDocument()
   })
 
   it('renders vehicle table headers', async () => {
@@ -76,5 +88,31 @@ describe('Vehicles', () => {
     renderWithProviders(<Vehicles />)
     const assetLinks = await screen.findAllByRole('link', { name: '沪A12345' })
     expect(assetLinks[0]).toHaveAttribute('href', '/assets/1')
+  })
+
+  it('filters vehicles by selected organization', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Vehicles />)
+
+    await user.selectOptions(await screen.findByLabelText('scope.organization_filter'), 'org-east')
+
+    expect(getVehicles).toHaveBeenLastCalledWith({ org_id: 'org-east' })
+  })
+
+  it('shows no-scope state when account has no visible business scope', async () => {
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: false,
+      direct_scopes: [],
+      root_organization_ids: [],
+      organization_ids: [],
+      organizations: [],
+    })
+
+    renderWithProviders(<Vehicles />)
+
+    expect(await screen.findByText('scope.no_scope')).toBeInTheDocument()
+    expect(screen.queryByText('vehicle.create')).not.toBeInTheDocument()
+    expect(getVehicles).not.toHaveBeenCalled()
   })
 })
