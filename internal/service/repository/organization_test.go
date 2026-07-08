@@ -194,6 +194,12 @@ func TestOrganizationRepositoryResolveAccountScopeTenantScope(t *testing.T) {
 	if !scope.HasTenantScope {
 		t.Fatal("expected tenant scope")
 	}
+	if !scope.AllowUnassignedResources {
+		t.Fatal("expected tenant scope to allow unassigned resources")
+	}
+	if !scope.AllowUnknownDevices {
+		t.Fatal("expected tenant scope to allow unknown devices")
+	}
 	if len(scope.Organizations) != 2 {
 		t.Fatalf("expected all organizations, got %d", len(scope.Organizations))
 	}
@@ -232,6 +238,12 @@ func TestOrganizationRepositoryResolveAccountScopeOrganizationDescendants(t *tes
 	}
 	if scope.HasTenantScope {
 		t.Fatal("did not expect tenant scope")
+	}
+	if scope.AllowUnassignedResources {
+		t.Fatal("did not expect organization scope to allow unassigned resources")
+	}
+	if scope.AllowUnknownDevices {
+		t.Fatal("did not expect organization scope to allow unknown devices")
 	}
 	assertUUIDs(t, scope.OrganizationIDs, []uuid.UUID{fleetID, childID})
 	assertUUIDs(t, scope.RootOrganizationIDs, []uuid.UUID{fleetID})
@@ -288,6 +300,9 @@ func TestOrganizationRepositoryResolveAccountScopeEmptyWithoutValidScope(t *test
 	}
 	if scope.HasTenantScope || len(scope.DirectScopes) != 0 || len(scope.Organizations) != 0 {
 		t.Fatalf("expected empty scope, got %#v", scope)
+	}
+	if scope.AllowUnassignedResources || scope.AllowUnknownDevices {
+		t.Fatalf("expected empty scope to deny tenant-wide allowances, got %#v", scope)
 	}
 }
 
