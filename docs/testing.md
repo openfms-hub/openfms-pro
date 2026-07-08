@@ -81,7 +81,7 @@ npm run build
 npm run test:e2e
 ```
 
-The E2E test suite covers 8 key user flows:
+The E2E test suite covers 9 key user flows:
 1. **Login** — authentication, redirect, logout
 2. **Device Detail** — target device fields, identities, components, bound asset, location API
 3. **Real-time Map** — map rendering, WebSocket, asset-aware telemetry points
@@ -90,6 +90,7 @@ The E2E test suite covers 8 key user flows:
 6. **Asset And Device Detail** — asset profile, current state, bound devices, open alerts, and device detail navigation
 7. **Unknown Device Governance** — unknown reporting identities, status filtering, ignore, and block actions
 8. **Track History And Alert Rules** — asset track query plus alert rule creation and update
+9. **Scope Enforcement** — tenant, organization, and no-scope Web states for Product Runtime v1.1
 
 ## Writing Tests
 
@@ -177,7 +178,8 @@ web/e2e/
 ├── 05-user-roles.spec.ts
 ├── 06-asset-device-detail.spec.ts
 ├── 07-unknown-device-governance.spec.ts
-└── 08-track-and-alert-rules.spec.ts
+├── 08-track-and-alert-rules.spec.ts
+└── 09-scope-enforcement.spec.ts
 ```
 
 #### Example: Writing an E2E Test
@@ -223,11 +225,18 @@ Coverage is enforced in CI via Vitest thresholds in `vitest.config.ts`.
 
 ## Test Data
 
-- **Login credentials:** `admin` / `admin123` (seeded by migrations)
+- **Primary login credentials:** `admin` / `admin123` (tenant admin, seeded by migrations)
+- **Scoped demo users:** `east_ops` / `admin123`, `west_ops` / `admin123`, and `noscope` / `admin123`
 - **E2E target model data:** `migrations/000017_demo_seed_v2.up.sql`
 - **Demo examples:** vehicle assets, `demo-mdvr`, device components, `telemetry_observations`, active geofences, alerts, and unknown device samples
 - **Live updates:** demo simulator profile can add fresh telemetry while E2E runs
 - **Unit test mocks:** Defined per-test in `vi.mock()` calls
+
+The scoped demo users support the Product Runtime v1.1 suite:
+
+- `admin` has tenant scope and can see tenant-wide resources, unassigned/unbound resources, and unknown devices.
+- `east_ops` and `west_ops` are organization-scoped operators.
+- `noscope` can log in, but has no effective business-resource scope.
 
 ## Troubleshooting
 

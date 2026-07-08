@@ -51,9 +51,17 @@ docker compose -f deploy/docker-compose.yml exec -T timescale \
 # counts should be greater than 0 after demo seed v2
 ```
 
-Open http://localhost in your browser. Login: `admin` / `admin123`.
+Open http://localhost in your browser. Login with the default tenant admin: `admin` / `admin123`.
 
 Demo seed v2 drives the target data model pages: vehicle assets, fleets as organizations, an MDVR device with components, telemetry observations, geofences, alerts, media/event samples, and unknown device governance samples.
+
+Additional Product Runtime v1.1 scoped demo users:
+
+| Username | Password | Scope |
+|----------|----------|-------|
+| `east_ops` | `admin123` | Organization-scoped operator for East operations. |
+| `west_ops` | `admin123` | Organization-scoped operator for West operations. |
+| `noscope` | `admin123` | Login-only user with no effective business-resource scope. |
 
 ### 3. Run services individually (for development)
 
@@ -122,7 +130,10 @@ npm run test:e2e
 npm run build
 ```
 
-Product Runtime v1 verification status is recorded in `docs/product-runtime-v1-status.md`.
+Product Runtime verification status is recorded in:
+
+- `docs/product-runtime-v1-status.md`
+- `docs/product-runtime-v1.1-status.md`
 
 ## Project Structure
 
