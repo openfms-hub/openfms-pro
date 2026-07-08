@@ -44,15 +44,17 @@ type DirectScope struct {
 }
 
 type AccountScope struct {
-	TenantID            uuid.UUID       `json:"tenant_id"`
-	HasTenantScope      bool            `json:"has_tenant_scope"`
-	DirectScopes        []DirectScope   `json:"direct_scopes"`
-	RootOrganizationIDs []uuid.UUID     `json:"root_organization_ids"`
-	OrganizationIDs     []uuid.UUID     `json:"organization_ids"`
-	Organizations       []*Organization `json:"organizations"`
-	AssetGroupIDs       []uuid.UUID     `json:"asset_group_ids,omitempty"`
-	AssetIDs            []uuid.UUID     `json:"asset_ids,omitempty"`
-	DeviceIDs           []uuid.UUID     `json:"device_ids,omitempty"`
+	TenantID                 uuid.UUID       `json:"tenant_id"`
+	HasTenantScope           bool            `json:"has_tenant_scope"`
+	DirectScopes             []DirectScope   `json:"direct_scopes"`
+	RootOrganizationIDs      []uuid.UUID     `json:"root_organization_ids"`
+	OrganizationIDs          []uuid.UUID     `json:"organization_ids"`
+	Organizations            []*Organization `json:"organizations"`
+	AssetGroupIDs            []uuid.UUID     `json:"asset_group_ids,omitempty"`
+	AssetIDs                 []uuid.UUID     `json:"asset_ids,omitempty"`
+	DeviceIDs                []uuid.UUID     `json:"device_ids,omitempty"`
+	AllowUnassignedResources bool            `json:"allow_unassigned_resources"`
+	AllowUnknownDevices      bool            `json:"allow_unknown_devices"`
 }
 
 type pgOrganizationRepository struct {
@@ -254,6 +256,8 @@ func (r *pgOrganizationRepository) ResolveAccountScope(ctx context.Context, tena
 	if scope.HasTenantScope {
 		scope.RootOrganizationIDs = rootOrganizationIDs(scope.Organizations)
 	}
+	scope.AllowUnassignedResources = scope.HasTenantScope
+	scope.AllowUnknownDevices = scope.HasTenantScope
 
 	return scope, nil
 }

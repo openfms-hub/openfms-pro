@@ -353,6 +353,8 @@ Response:
   "data": {
     "tenant_id": "11111111-1111-1111-1111-111111111111",
     "has_tenant_scope": true,
+    "allow_unassigned_resources": true,
+    "allow_unknown_devices": true,
     "direct_scopes": [
       {
         "scope_type": "tenant",
@@ -388,6 +390,8 @@ Empty scope response:
   "data": {
     "tenant_id": "11111111-1111-1111-1111-111111111111",
     "has_tenant_scope": false,
+    "allow_unassigned_resources": false,
+    "allow_unknown_devices": false,
     "direct_scopes": [],
     "root_organization_ids": [],
     "organization_ids": [],

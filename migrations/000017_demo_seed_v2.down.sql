@@ -1,3 +1,16 @@
+DELETE FROM account_roles
+WHERE account_id IN (
+    SELECT account.id
+    FROM accounts account
+    JOIN tenants tenant ON tenant.id = account.tenant_id
+    WHERE tenant.slug = 'default'
+      AND account.username IN ('east_ops', 'west_ops', 'noscope')
+);
+
+DELETE FROM accounts
+WHERE tenant_id = (SELECT id FROM tenants WHERE slug = 'default')
+  AND username IN ('east_ops', 'west_ops', 'noscope');
+
 DELETE FROM unknown_device_observations WHERE id = '6b000000-0000-0000-0000-000000000002';
 DELETE FROM unknown_devices WHERE id = '6b000000-0000-0000-0000-000000000001';
 

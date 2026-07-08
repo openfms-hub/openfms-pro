@@ -859,3 +859,67 @@ SET
     gateway_id = EXCLUDED.gateway_id,
     sample_payload = EXCLUDED.sample_payload,
     metadata = EXCLUDED.metadata;
+
+INSERT INTO accounts (
+    id,
+    tenant_id,
+    username,
+    password_hash,
+    email,
+    display_name,
+    locale,
+    timezone,
+    status,
+    metadata,
+    created_at,
+    updated_at
+)
+SELECT
+    account.id,
+    tenant.id,
+    account.username,
+    '$2a$10$R2yWYk2lc9nI1Pl931qKTe0IR3nClLdF66x7Z6c9Ng/LTzJpmhfyG',
+    account.email,
+    account.display_name,
+    tenant.default_locale,
+    tenant.default_timezone,
+    'active',
+    jsonb_build_object('source', 'demo_seed_v2', 'scope_demo', account.scope_demo),
+    NOW(),
+    NOW()
+FROM tenants tenant
+CROSS JOIN (
+    VALUES
+        ('70000000-0000-0000-0000-000000000001'::uuid, 'east_ops', 'east_ops@openfms.local', 'East Fleet Operator', 'east_org_scope'),
+        ('70000000-0000-0000-0000-000000000002'::uuid, 'west_ops', 'west_ops@openfms.local', 'West Fleet Operator', 'west_org_scope'),
+        ('70000000-0000-0000-0000-000000000003'::uuid, 'noscope', 'noscope@openfms.local', 'No Scope Demo User', 'no_scope')
+) AS account(id, username, email, display_name, scope_demo)
+WHERE tenant.slug = 'default'
+ON CONFLICT (tenant_id, username) DO UPDATE
+SET
+    password_hash = EXCLUDED.password_hash,
+    email = EXCLUDED.email,
+    display_name = EXCLUDED.display_name,
+    locale = EXCLUDED.locale,
+    timezone = EXCLUDED.timezone,
+    status = EXCLUDED.status,
+    metadata = EXCLUDED.metadata,
+    updated_at = NOW();
+
+INSERT INTO account_roles (tenant_id, account_id, role_id, scope_type, scope_id, created_at)
+SELECT
+    account.tenant_id,
+    account.id,
+    role.id,
+    'organization',
+    scoped.scope_id,
+    NOW()
+FROM accounts account
+JOIN tenants tenant ON tenant.id = account.tenant_id AND tenant.slug = 'default'
+JOIN roles role ON role.tenant_uuid = tenant.id AND role.code = 'operator'
+JOIN (
+    VALUES
+        ('east_ops', '10000000-0000-0000-0000-000000000001'::uuid),
+        ('west_ops', '10000000-0000-0000-0000-000000000002'::uuid)
+) AS scoped(username, scope_id) ON scoped.username = account.username
+ON CONFLICT DO NOTHING;

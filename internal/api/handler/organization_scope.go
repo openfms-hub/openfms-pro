@@ -44,15 +44,17 @@ func (h *OrganizationScopeHandler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 type organizationScopeResponse struct {
-	TenantID            string                          `json:"tenant_id"`
-	HasTenantScope      bool                            `json:"has_tenant_scope"`
-	DirectScopes        []directScopeResponse           `json:"direct_scopes"`
-	RootOrganizationIDs []string                        `json:"root_organization_ids"`
-	OrganizationIDs     []string                        `json:"organization_ids"`
-	Organizations       []organizationScopeNodeResponse `json:"organizations"`
-	AssetGroupIDs       []string                        `json:"asset_group_ids,omitempty"`
-	AssetIDs            []string                        `json:"asset_ids,omitempty"`
-	DeviceIDs           []string                        `json:"device_ids,omitempty"`
+	TenantID                 string                          `json:"tenant_id"`
+	HasTenantScope           bool                            `json:"has_tenant_scope"`
+	DirectScopes             []directScopeResponse           `json:"direct_scopes"`
+	RootOrganizationIDs      []string                        `json:"root_organization_ids"`
+	OrganizationIDs          []string                        `json:"organization_ids"`
+	Organizations            []organizationScopeNodeResponse `json:"organizations"`
+	AssetGroupIDs            []string                        `json:"asset_group_ids,omitempty"`
+	AssetIDs                 []string                        `json:"asset_ids,omitempty"`
+	DeviceIDs                []string                        `json:"device_ids,omitempty"`
+	AllowUnassignedResources bool                            `json:"allow_unassigned_resources"`
+	AllowUnknownDevices      bool                            `json:"allow_unknown_devices"`
 }
 
 type directScopeResponse struct {
@@ -80,15 +82,17 @@ func newOrganizationScopeResponse(scope *repository.AccountScope) organizationSc
 		}
 	}
 	return organizationScopeResponse{
-		TenantID:            scope.TenantID.String(),
-		HasTenantScope:      scope.HasTenantScope,
-		DirectScopes:        newDirectScopeResponses(scope.DirectScopes),
-		RootOrganizationIDs: uuidStrings(scope.RootOrganizationIDs),
-		OrganizationIDs:     uuidStrings(scope.OrganizationIDs),
-		Organizations:       newOrganizationScopeNodeResponses(scope.Organizations),
-		AssetGroupIDs:       uuidStrings(scope.AssetGroupIDs),
-		AssetIDs:            uuidStrings(scope.AssetIDs),
-		DeviceIDs:           uuidStrings(scope.DeviceIDs),
+		TenantID:                 scope.TenantID.String(),
+		HasTenantScope:           scope.HasTenantScope,
+		DirectScopes:             newDirectScopeResponses(scope.DirectScopes),
+		RootOrganizationIDs:      uuidStrings(scope.RootOrganizationIDs),
+		OrganizationIDs:          uuidStrings(scope.OrganizationIDs),
+		Organizations:            newOrganizationScopeNodeResponses(scope.Organizations),
+		AssetGroupIDs:            uuidStrings(scope.AssetGroupIDs),
+		AssetIDs:                 uuidStrings(scope.AssetIDs),
+		DeviceIDs:                uuidStrings(scope.DeviceIDs),
+		AllowUnassignedResources: scope.AllowUnassignedResources,
+		AllowUnknownDevices:      scope.AllowUnknownDevices,
 	}
 }
 

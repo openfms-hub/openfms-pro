@@ -26,8 +26,10 @@ func TestOrganizationScopeHandlerReturnsScopeSummary(t *testing.T) {
 			DirectScopes: []repository.DirectScope{
 				{ScopeType: "tenant", ScopeID: &tenantID},
 			},
-			RootOrganizationIDs: []uuid.UUID{rootID},
-			OrganizationIDs:     []uuid.UUID{rootID},
+			RootOrganizationIDs:      []uuid.UUID{rootID},
+			OrganizationIDs:          []uuid.UUID{rootID},
+			AllowUnassignedResources: true,
+			AllowUnknownDevices:      true,
 			Organizations: []*repository.Organization{
 				{
 					ID:        rootID,
@@ -60,6 +62,12 @@ func TestOrganizationScopeHandlerReturnsScopeSummary(t *testing.T) {
 	}
 	if data["has_tenant_scope"] != true {
 		t.Fatalf("expected has_tenant_scope true, got %#v", data["has_tenant_scope"])
+	}
+	if data["allow_unassigned_resources"] != true {
+		t.Fatalf("expected allow_unassigned_resources true, got %#v", data["allow_unassigned_resources"])
+	}
+	if data["allow_unknown_devices"] != true {
+		t.Fatalf("expected allow_unknown_devices true, got %#v", data["allow_unknown_devices"])
 	}
 	if len(data["direct_scopes"].([]any)) != 1 {
 		t.Fatalf("expected direct scope, got %#v", data["direct_scopes"])
@@ -106,6 +114,12 @@ func TestOrganizationScopeHandlerReturnsEmptyScope(t *testing.T) {
 	data := body["data"].(map[string]any)
 	if data["has_tenant_scope"] != false {
 		t.Fatalf("expected has_tenant_scope false, got %#v", data["has_tenant_scope"])
+	}
+	if data["allow_unassigned_resources"] != false {
+		t.Fatalf("expected allow_unassigned_resources false, got %#v", data["allow_unassigned_resources"])
+	}
+	if data["allow_unknown_devices"] != false {
+		t.Fatalf("expected allow_unknown_devices false, got %#v", data["allow_unknown_devices"])
 	}
 	if len(data["direct_scopes"].([]any)) != 0 || len(data["organizations"].([]any)) != 0 {
 		t.Fatalf("expected empty scope, got %#v", data)
