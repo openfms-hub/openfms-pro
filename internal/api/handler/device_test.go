@@ -145,6 +145,52 @@ func TestDeviceHandlerDirectDeviceScopeDoesNotExposeOutOfScopeBoundAsset(t *test
 	}
 }
 
+func TestDeviceHandlerOrganizationScopeExposesVisibleBoundAsset(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	assetID := uuid.New()
+	orgID := uuid.New()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Org Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       time.Now().UTC(),
+			UpdatedAt:       time.Now().UTC(),
+		},
+		boundAsset: &repository.BoundAssetSummary{
+			ID:        assetID,
+			OrgID:     &orgID,
+			AssetType: "vehicle",
+			Code:      "visible-asset",
+			Name:      "Visible Asset",
+		},
+	}
+
+	rec := serveDeviceRequest(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}}, tenantID, accountID, http.MethodGet, "/api/devices/"+deviceID.String())
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	data := body["data"].(map[string]any)
+	boundAsset, ok := data["bound_asset"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected visible bound_asset, got %#v", data["bound_asset"])
+	}
+	if boundAsset["id"] != assetID.String() {
+		t.Fatalf("expected bound asset %s, got %#v", assetID, boundAsset)
+	}
+}
+
 func TestDeviceHandlerNoScopeListReturnsEmpty(t *testing.T) {
 	tenantID := uuid.New()
 	accountID := uuid.New()

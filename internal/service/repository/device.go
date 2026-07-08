@@ -67,6 +67,7 @@ type DeviceComponent struct {
 
 type BoundAssetSummary struct {
 	ID        uuid.UUID
+	OrgID     *uuid.UUID
 	AssetType string
 	Code      string
 	Name      string
@@ -386,7 +387,7 @@ func (r *pgDeviceRepository) ListComponents(ctx context.Context, tenantID uuid.U
 
 func (r *pgDeviceRepository) GetBoundAsset(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID, ts time.Time) (*BoundAssetSummary, error) {
 	row := r.db.QueryRowContext(ctx, `
-		SELECT asset.id, asset_type.code, asset.code, asset.name
+		SELECT asset.id, asset.org_id, asset_type.code, asset.code, asset.name
 		FROM asset_device_bindings binding
 		JOIN assets asset ON asset.id = binding.asset_id
 		JOIN asset_types asset_type ON asset_type.id = asset.asset_type_id
@@ -399,7 +400,7 @@ func (r *pgDeviceRepository) GetBoundAsset(ctx context.Context, tenantID uuid.UU
 		LIMIT 1`, tenantID, deviceID, ts)
 
 	var asset BoundAssetSummary
-	if err := row.Scan(&asset.ID, &asset.AssetType, &asset.Code, &asset.Name); err != nil {
+	if err := row.Scan(&asset.ID, &asset.OrgID, &asset.AssetType, &asset.Code, &asset.Name); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}

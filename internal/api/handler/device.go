@@ -324,7 +324,7 @@ func (h *DeviceHandler) enrichDeviceResponse(ctx context.Context, dev *repositor
 	if err != nil && !errors.Is(err, repository.ErrNotFound) {
 		return err
 	}
-	if boundAsset != nil && scope != nil && !scope.CanSeeAsset(&boundAsset.ID, nil) {
+	if boundAsset != nil && scope != nil && !scope.CanSeeAsset(&boundAsset.ID, boundAsset.OrgID) {
 		boundAsset = nil
 	}
 	dev.Identities = identities
