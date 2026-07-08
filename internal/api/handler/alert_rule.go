@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/openfms-hub/open-fms/internal/api/middleware"
 	"github.com/openfms-hub/open-fms/internal/service/auth"
 	"github.com/openfms-hub/open-fms/internal/service/repository"
@@ -21,6 +22,19 @@ func NewAlertRuleHandler(repos *repository.Repositories, msgs *auth.MessageStore
 
 func (h *AlertRuleHandler) List(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
+	scope, ok := resolveHandlerAccountScope(w, r, h.repos, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	if !scope.CanManageTenantConfiguration() {
+		middleware.JSON(w, http.StatusOK, newAlertRuleResponses(nil))
+		return
+	}
 	rules, err := h.repos.Alerts.ListRules(r.Context(), claims.TenantID)
 	if err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list alert rules")
@@ -31,6 +45,19 @@ func (h *AlertRuleHandler) List(w http.ResponseWriter, r *http.Request) {
 
 func (h *AlertRuleHandler) Create(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
+	scope, ok := resolveHandlerAccountScope(w, r, h.repos, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	if !scope.CanManageTenantConfiguration() {
+		middleware.JSONError(w, http.StatusForbidden, "common.forbidden", "Alert rule management requires tenant scope")
+		return
+	}
 	input, ok := decodeAlertRuleInput(w, r)
 	if !ok {
 		return
@@ -45,6 +72,19 @@ func (h *AlertRuleHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 func (h *AlertRuleHandler) Update(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
+	scope, ok := resolveHandlerAccountScope(w, r, h.repos, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	if !scope.CanManageTenantConfiguration() {
+		middleware.JSONError(w, http.StatusForbidden, "common.forbidden", "Alert rule management requires tenant scope")
+		return
+	}
 	id := chi.URLParam(r, "id")
 	input, ok := decodeAlertRuleInput(w, r)
 	if !ok {

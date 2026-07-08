@@ -1,11 +1,18 @@
 package handler
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	apimiddleware "github.com/openfms-hub/open-fms/internal/api/middleware"
+	"github.com/openfms-hub/open-fms/internal/service/auth"
 	"github.com/openfms-hub/open-fms/internal/service/repository"
 )
 
@@ -56,4 +63,145 @@ func TestUnknownDeviceResponseIncludesGovernanceFields(t *testing.T) {
 	if _, ok := payload["latest_observation_id"]; !ok {
 		t.Fatal("expected latest_observation_id field")
 	}
+}
+
+func TestUnknownDeviceHandlerListReturnsEmptyWithoutUnknownDeviceScope(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	repo := &fakeUnknownDeviceRepository{
+		devices: []*repository.UnknownDevice{
+			{
+				ID:              uuid.New(),
+				TenantHint:      &tenantID,
+				Protocol:        "jtt808",
+				IdentityType:    "terminal_id",
+				RawValue:        "013812345678",
+				NormalizedValue: "013812345678",
+				Status:          "new",
+				FirstSeenAt:     time.Now().UTC(),
+				LastSeenAt:      time.Now().UTC(),
+			},
+		},
+	}
+	scope := &repository.AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{uuid.New()}}
+
+	rec := serveUnknownDeviceRequest(t, repo, scope, tenantID, accountID, http.MethodGet, "/api/unknown-devices", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected list 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if got := body["data"].([]any); len(got) != 0 {
+		t.Fatalf("expected empty unknown-device list, got %#v", got)
+	}
+	if repo.listCalled {
+		t.Fatalf("expected repository List not to be called without unknown-device scope")
+	}
+}
+
+func TestUnknownDeviceHandlerMutationsForbiddenWithoutTenantScope(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	unknownID := uuid.New()
+	repo := &fakeUnknownDeviceRepository{
+		devices: []*repository.UnknownDevice{
+			{
+				ID:              unknownID,
+				TenantHint:      &tenantID,
+				Protocol:        "jtt808",
+				IdentityType:    "terminal_id",
+				RawValue:        "013812345678",
+				NormalizedValue: "013812345678",
+				Status:          "new",
+				FirstSeenAt:     time.Now().UTC(),
+				LastSeenAt:      time.Now().UTC(),
+			},
+		},
+	}
+	scope := &repository.AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{uuid.New()}}
+
+	ignoreRec := serveUnknownDeviceRequest(t, repo, scope, tenantID, accountID, http.MethodPost, "/api/unknown-devices/"+unknownID.String()+"/ignore", nil)
+	if ignoreRec.Code != http.StatusForbidden {
+		t.Fatalf("expected ignore 403, got %d: %s", ignoreRec.Code, ignoreRec.Body.String())
+	}
+
+	blockRec := serveUnknownDeviceRequest(t, repo, scope, tenantID, accountID, http.MethodPost, "/api/unknown-devices/"+unknownID.String()+"/block", nil)
+	if blockRec.Code != http.StatusForbidden {
+		t.Fatalf("expected block 403, got %d: %s", blockRec.Code, blockRec.Body.String())
+	}
+
+	claimRec := serveUnknownDeviceRequest(t, repo, scope, tenantID, accountID, http.MethodPost, "/api/unknown-devices/"+unknownID.String()+"/claim", []byte(`{
+		"device_id":"`+uuid.NewString()+`",
+		"identity_id":"`+uuid.NewString()+`"
+	}`))
+	if claimRec.Code != http.StatusForbidden {
+		t.Fatalf("expected claim 403, got %d: %s", claimRec.Code, claimRec.Body.String())
+	}
+}
+
+func serveUnknownDeviceRequest(t *testing.T, unknowns repository.UnknownDeviceRepository, scope *repository.AccountScope, tenantID uuid.UUID, accountID uuid.UUID, method string, path string, body []byte) *httptest.ResponseRecorder {
+	t.Helper()
+	jwtSvc := auth.NewJWTService("test-secret")
+	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "unknown-device-user", tenantID.String(), []string{"admin"})
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	h := NewUnknownDeviceHandler(&repository.Repositories{Unknowns: unknowns, Orgs: &fakeOrganizationScopeRepository{scope: scope}}, nil)
+	req := httptest.NewRequest(method, path, bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Request-ID", "unknown-device-test-request-id")
+	rec := httptest.NewRecorder()
+
+	router := chi.NewRouter()
+	router.Get("/api/unknown-devices", h.List)
+	router.Post("/api/unknown-devices/{id}/ignore", h.Ignore)
+	router.Post("/api/unknown-devices/{id}/block", h.Block)
+	router.Post("/api/unknown-devices/{id}/claim", h.Claim)
+	handler := apimiddleware.RequestID(auth.AuthMiddleware(jwtSvc)(router))
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+type fakeUnknownDeviceRepository struct {
+	devices    []*repository.UnknownDevice
+	listCalled bool
+	ignoredID  uuid.UUID
+	blockedID  uuid.UUID
+	claimedID  uuid.UUID
+}
+
+func (r *fakeUnknownDeviceRepository) UpsertSeen(ctx context.Context, seen repository.UnknownDeviceSeen) (*repository.UnknownDevice, error) {
+	return nil, nil
+}
+
+func (r *fakeUnknownDeviceRepository) List(ctx context.Context, tenantHint *uuid.UUID, status *string) ([]*repository.UnknownDevice, error) {
+	r.listCalled = true
+	return r.devices, nil
+}
+
+func (r *fakeUnknownDeviceRepository) GetByID(ctx context.Context, id uuid.UUID) (*repository.UnknownDevice, error) {
+	for _, device := range r.devices {
+		if device.ID == id {
+			return device, nil
+		}
+	}
+	return nil, repository.ErrNotFound
+}
+
+func (r *fakeUnknownDeviceRepository) Ignore(ctx context.Context, id uuid.UUID) error {
+	r.ignoredID = id
+	return nil
+}
+
+func (r *fakeUnknownDeviceRepository) Block(ctx context.Context, id uuid.UUID) error {
+	r.blockedID = id
+	return nil
+}
+
+func (r *fakeUnknownDeviceRepository) Claim(ctx context.Context, id uuid.UUID, deviceID uuid.UUID, identityID uuid.UUID, actorID uuid.UUID) error {
+	r.claimedID = id
+	return nil
 }

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -154,6 +155,123 @@ func TestAlertRepositoryRulesCRUD(t *testing.T) {
 	}
 }
 
+func TestAlertRepositoryListScoped(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	orgID := uuid.New()
+	siblingOrgID := uuid.New()
+	orgAssetID := uuid.New()
+	siblingAssetID := uuid.New()
+	orgDeviceID := uuid.New()
+	siblingDeviceID := uuid.New()
+	tenantOnlyAlertID := uuid.New()
+	orgAssetAlertID := uuid.New()
+	orgDeviceAlertID := uuid.New()
+	siblingAssetAlertID := uuid.New()
+	siblingDeviceAlertID := uuid.New()
+	tenantOnlyDeviceID := uuid.New()
+	slug := "alert-scope-test-" + tenantID.String()
+
+	seedDeviceScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
+	seedDeviceScopeVehicleAsset(t, db, tenantID, orgAssetID, &orgID, "alert-scope-org-asset")
+	seedDeviceScopeVehicleAsset(t, db, tenantID, siblingAssetID, &siblingOrgID, "alert-scope-sibling-asset")
+	seedDeviceScopeDevice(t, db, tenantID, orgDeviceID, "Alert Scoped Device")
+	seedDeviceScopeDevice(t, db, tenantID, siblingDeviceID, "Alert Sibling Device")
+	seedDeviceScopeBinding(t, db, tenantID, orgAssetID, orgDeviceID)
+	seedDeviceScopeBinding(t, db, tenantID, siblingAssetID, siblingDeviceID)
+	seedAlert(t, db, tenantID, tenantOnlyAlertID, nil, nil, "Tenant Only Alert")
+	seedAlert(t, db, tenantID, orgAssetAlertID, &orgAssetID, nil, "Org Asset Alert")
+	seedAlert(t, db, tenantID, orgDeviceAlertID, nil, &orgDeviceID, "Org Device Alert")
+	seedAlert(t, db, tenantID, siblingAssetAlertID, &siblingAssetID, nil, "Sibling Asset Alert")
+	seedAlert(t, db, tenantID, siblingDeviceAlertID, nil, &siblingDeviceID, "Sibling Device Alert")
+	seedAlert(t, db, tenantID, tenantOnlyDeviceID, nil, nil, "Tenant Only Device Filter Alert")
+
+	repo := NewAlertRepository(db)
+
+	tenantAlerts, err := repo.ListScoped(ctx, tenantID.String(), nil, nil, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListScoped tenant scope returned error: %v", err)
+	}
+	assertAlertIDs(t, tenantAlerts, tenantOnlyAlertID, orgAssetAlertID, orgDeviceAlertID, siblingAssetAlertID, siblingDeviceAlertID, tenantOnlyDeviceID)
+
+	orgAlerts, err := repo.ListScoped(ctx, tenantID.String(), nil, nil, &AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}})
+	if err != nil {
+		t.Fatalf("ListScoped organization scope returned error: %v", err)
+	}
+	assertAlertIDs(t, orgAlerts, orgAssetAlertID, orgDeviceAlertID)
+
+	deviceFilter := orgDeviceID.String()
+	filteredAlerts, err := repo.ListScoped(ctx, tenantID.String(), &deviceFilter, nil, &AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}})
+	if err != nil {
+		t.Fatalf("ListScoped device filter returned error: %v", err)
+	}
+	assertAlertIDs(t, filteredAlerts, orgDeviceAlertID)
+
+	noScopeAlerts, err := repo.ListScoped(ctx, tenantID.String(), nil, nil, &AccountScope{TenantID: tenantID})
+	if err != nil {
+		t.Fatalf("ListScoped no scope returned error: %v", err)
+	}
+	if len(noScopeAlerts) != 0 {
+		t.Fatalf("expected no-scope alerts to be empty, got %#v", noScopeAlerts)
+	}
+}
+
+func TestAlertRepositoryGetByIDScopedOutOfScope(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	orgID := uuid.New()
+	siblingOrgID := uuid.New()
+	siblingAssetID := uuid.New()
+	alertID := uuid.New()
+	slug := "alert-detail-scope-test-" + tenantID.String()
+
+	seedDeviceScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
+	seedDeviceScopeVehicleAsset(t, db, tenantID, siblingAssetID, &siblingOrgID, "alert-detail-sibling-asset")
+	seedAlert(t, db, tenantID, alertID, &siblingAssetID, nil, "Sibling Alert")
+
+	repo := NewAlertRepository(db)
+	_, err := repo.GetByIDScoped(ctx, alertID, &AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}})
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound for out-of-scope alert, got %v", err)
+	}
+}
+
 func boolPtr(value bool) *bool {
 	return &value
+}
+
+func seedAlert(t *testing.T, db execer, tenantID uuid.UUID, alertID uuid.UUID, assetID *uuid.UUID, deviceID *uuid.UUID, title string) {
+	t.Helper()
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO alerts (
+			id, tenant_id, asset_id, device_id, type, severity, status, fingerprint,
+			title, description, triggered_at, last_seen_at
+		)
+		VALUES ($1, $2, $3, $4, 'overspeed', 'warning', 'active', $5, $6, $6, $7, $7)`,
+		alertID, tenantID, assetID, deviceID, "fp-"+alertID.String(), title, time.Now().UTC(),
+	)
+	if err != nil {
+		t.Fatalf("seed alert %s: %v", title, err)
+	}
+}
+
+func assertAlertIDs(t *testing.T, alerts []*Alert, want ...uuid.UUID) {
+	t.Helper()
+	got := make(map[uuid.UUID]bool, len(alerts))
+	for _, alert := range alerts {
+		got[alert.ID] = true
+	}
+	if len(got) != len(want) {
+		t.Fatalf("expected %d alerts, got %d: %#v", len(want), len(got), alerts)
+	}
+	for _, id := range want {
+		if !got[id] {
+			t.Fatalf("expected alert %s in %#v", id, alerts)
+		}
+	}
 }

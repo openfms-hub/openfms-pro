@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -66,7 +67,9 @@ type AlertRuleInput struct {
 type AlertRepository interface {
 	Create(ctx context.Context, a *Alert) error
 	GetByID(ctx context.Context, id uuid.UUID) (*Alert, error)
+	GetByIDScoped(ctx context.Context, id uuid.UUID, scope *AccountScope) (*Alert, error)
 	List(ctx context.Context, tenantID string, deviceID *string, acknowledged *bool) ([]*Alert, error)
+	ListScoped(ctx context.Context, tenantID string, deviceID *string, acknowledged *bool, scope *AccountScope) ([]*Alert, error)
 	Acknowledge(ctx context.Context, id uuid.UUID, userID uuid.UUID) error
 	ListRules(ctx context.Context, tenantID string) ([]*AlertRule, error)
 	CreateRule(ctx context.Context, tenantID string, input AlertRuleInput) (*AlertRule, error)
@@ -174,6 +177,25 @@ func (r *pgAlertRepository) GetByID(ctx context.Context, id uuid.UUID) (*Alert, 
 	return a, nil
 }
 
+func (r *pgAlertRepository) GetByIDScoped(ctx context.Context, id uuid.UUID, scope *AccountScope) (*Alert, error) {
+	if !scope.HasBusinessScope() {
+		return nil, ErrNotFound
+	}
+	a, err := r.scanAlert(ctx, alertSelect()+` WHERE alert.id = $1 AND alert.tenant_id = $2`, id, scope.TenantID)
+	if err != nil {
+		return nil, fmt.Errorf("get scoped alert by id: %w", err)
+	}
+	if scope.HasTenantScope {
+		return a, nil
+	}
+	if visible, err := r.alertVisibleToScope(ctx, a, scope); err != nil {
+		return nil, err
+	} else if !visible {
+		return nil, ErrNotFound
+	}
+	return a, nil
+}
+
 func (r *pgAlertRepository) List(ctx context.Context, tenantID string, deviceID *string, acknowledged *bool) ([]*Alert, error) {
 	resolvedTenantID, err := r.resolveAlertTenantID(ctx, tenantID)
 	if err != nil {
@@ -206,6 +228,67 @@ func (r *pgAlertRepository) List(ctx context.Context, tenantID string, deviceID 
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list alerts: %w", err)
+	}
+	defer rows.Close()
+
+	var alerts []*Alert
+	for rows.Next() {
+		a, err := scanAlertRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		alerts = append(alerts, a)
+	}
+	return alerts, rows.Err()
+}
+
+func (r *pgAlertRepository) ListScoped(ctx context.Context, tenantID string, deviceID *string, acknowledged *bool, scope *AccountScope) ([]*Alert, error) {
+	if !scope.HasBusinessScope() {
+		return []*Alert{}, nil
+	}
+	resolvedTenantID, err := r.resolveAlertTenantID(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	if scope.TenantID != uuid.Nil && scope.TenantID != resolvedTenantID {
+		return []*Alert{}, nil
+	}
+	if scope.HasTenantScope {
+		return r.List(ctx, tenantID, deviceID, acknowledged)
+	}
+
+	query := alertSelect() + ` WHERE alert.tenant_id = $1`
+	args := []any{resolvedTenantID}
+	argIdx := 2
+
+	if deviceID != nil {
+		if parsed, err := uuid.Parse(*deviceID); err == nil {
+			query += fmt.Sprintf(` AND alert.device_id = $%d`, argIdx)
+			args = append(args, parsed)
+		} else {
+			query += fmt.Sprintf(` AND alert.metadata ->> 'observed_device_id' = $%d`, argIdx)
+			args = append(args, *deviceID)
+		}
+		argIdx++
+	}
+	if acknowledged != nil {
+		if *acknowledged {
+			query += ` AND alert.status = 'acknowledged'`
+		} else {
+			query += ` AND alert.status <> 'acknowledged'`
+		}
+	}
+
+	scopeSQL, ok := alertScopeCondition(scope, &args)
+	if !ok {
+		return []*Alert{}, nil
+	}
+	query += ` AND (` + scopeSQL + `)`
+	query += ` ORDER BY alert.triggered_at DESC`
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list scoped alerts: %w", err)
 	}
 	defer rows.Close()
 
@@ -257,6 +340,114 @@ func (r *pgAlertRepository) Acknowledge(ctx context.Context, id uuid.UUID, userI
 		return fmt.Errorf("commit acknowledge alert: %w", err)
 	}
 	return nil
+}
+
+func (r *pgAlertRepository) alertVisibleToScope(ctx context.Context, alert *Alert, scope *AccountScope) (bool, error) {
+	if scope == nil {
+		return false, nil
+	}
+	if scope.HasTenantScope {
+		return true, nil
+	}
+	if alert.AssetID != nil {
+		var orgID *uuid.UUID
+		err := r.db.QueryRowContext(ctx, `
+			SELECT org_id
+			FROM assets
+			WHERE tenant_id = $1 AND id = $2 AND status <> 'archived'`,
+			alert.TenantUUID, *alert.AssetID,
+		).Scan(&orgID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return false, fmt.Errorf("get alert asset scope: %w", err)
+		}
+		if err == nil && scope.CanSeeAsset(alert.AssetID, orgID) {
+			return true, nil
+		}
+	}
+	if alert.DeviceUUID != nil {
+		if scope.CanSeeDevice(alert.DeviceUUID, nil) {
+			return true, nil
+		}
+		rows, err := r.db.QueryContext(ctx, `
+			SELECT asset.id, asset.org_id
+			FROM asset_device_bindings binding
+			JOIN assets asset ON asset.id = binding.asset_id AND asset.tenant_id = binding.tenant_id
+			WHERE binding.tenant_id = $1
+			  AND binding.device_id = $2
+			  AND binding.status = 'active'
+			  AND binding.effective_from <= NOW()
+			  AND (binding.effective_to IS NULL OR binding.effective_to > NOW())
+			  AND asset.status <> 'archived'`,
+			alert.TenantUUID, *alert.DeviceUUID,
+		)
+		if err != nil {
+			return false, fmt.Errorf("get alert device scope: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var assetID uuid.UUID
+			var orgID *uuid.UUID
+			if err := rows.Scan(&assetID, &orgID); err != nil {
+				return false, err
+			}
+			if scope.CanSeeDevice(alert.DeviceUUID, orgID) || scope.CanSeeAsset(&assetID, orgID) {
+				return true, nil
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
+func alertScopeCondition(scope *AccountScope, args *[]any) (string, bool) {
+	conditions := make([]string, 0, 3)
+	if len(scope.OrganizationIDs) > 0 || len(scope.AssetIDs) > 0 {
+		assetConditions := make([]string, 0, 2)
+		if len(scope.OrganizationIDs) > 0 {
+			assetConditions = append(assetConditions, uuidInCondition("asset.org_id", scope.OrganizationIDs, args))
+		}
+		if len(scope.AssetIDs) > 0 {
+			assetConditions = append(assetConditions, uuidInCondition("asset.id", scope.AssetIDs, args))
+		}
+		conditions = append(conditions, `EXISTS (
+			SELECT 1
+			FROM assets asset
+			WHERE asset.tenant_id = alert.tenant_id
+			  AND asset.id = alert.asset_id
+			  AND asset.status <> 'archived'
+			  AND (`+strings.Join(assetConditions, ` OR `)+`)
+		)`)
+	}
+	if len(scope.DeviceIDs) > 0 {
+		conditions = append(conditions, uuidInCondition("alert.device_id", scope.DeviceIDs, args))
+	}
+	if len(scope.OrganizationIDs) > 0 || len(scope.AssetIDs) > 0 {
+		boundAssetConditions := make([]string, 0, 2)
+		if len(scope.OrganizationIDs) > 0 {
+			boundAssetConditions = append(boundAssetConditions, uuidInCondition("bound_asset.org_id", scope.OrganizationIDs, args))
+		}
+		if len(scope.AssetIDs) > 0 {
+			boundAssetConditions = append(boundAssetConditions, uuidInCondition("bound_asset.id", scope.AssetIDs, args))
+		}
+		conditions = append(conditions, `EXISTS (
+			SELECT 1
+			FROM asset_device_bindings binding
+			JOIN assets bound_asset ON bound_asset.id = binding.asset_id AND bound_asset.tenant_id = binding.tenant_id
+			WHERE binding.tenant_id = alert.tenant_id
+			  AND binding.device_id = alert.device_id
+			  AND binding.status = 'active'
+			  AND binding.effective_from <= NOW()
+			  AND (binding.effective_to IS NULL OR binding.effective_to > NOW())
+			  AND bound_asset.status <> 'archived'
+			  AND (`+strings.Join(boundAssetConditions, ` OR `)+`)
+		)`)
+	}
+	if len(conditions) == 0 {
+		return "", false
+	}
+	return strings.Join(conditions, ` OR `), true
 }
 
 func (r *pgAlertRepository) ListRules(ctx context.Context, tenantID string) ([]*AlertRule, error) {

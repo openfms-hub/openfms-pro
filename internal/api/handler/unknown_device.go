@@ -29,6 +29,14 @@ func (h *UnknownDeviceHandler) List(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
 		return
 	}
+	scope, ok := resolveHandlerAccountScope(w, r, h.repos, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	if !scope.CanSeeUnknownDevices() {
+		middleware.JSON(w, http.StatusOK, newUnknownDeviceResponses(nil))
+		return
+	}
 	var status *string
 	if value := r.URL.Query().Get("status"); value != "" {
 		status = &value
@@ -55,6 +63,9 @@ func (h *UnknownDeviceHandler) Claim(w http.ResponseWriter, r *http.Request) {
 	id, err := parseUnknownDeviceID(r)
 	if err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid unknown device ID")
+		return
+	}
+	if !h.requireUnknownDeviceMutationScope(w, r) {
 		return
 	}
 	if _, ok := h.authorizeUnknownDevice(w, r, id); !ok {
@@ -102,6 +113,9 @@ func (h *UnknownDeviceHandler) updateStatus(w http.ResponseWriter, r *http.Reque
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid unknown device ID")
 		return
 	}
+	if !h.requireUnknownDeviceMutationScope(w, r) {
+		return
+	}
 	if _, ok := h.authorizeUnknownDevice(w, r, id); !ok {
 		return
 	}
@@ -146,6 +160,24 @@ func (h *UnknownDeviceHandler) authorizeUnknownDevice(w http.ResponseWriter, r *
 		return nil, false
 	}
 	return device, true
+}
+
+func (h *UnknownDeviceHandler) requireUnknownDeviceMutationScope(w http.ResponseWriter, r *http.Request) bool {
+	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return false
+	}
+	scope, ok := resolveHandlerAccountScope(w, r, h.repos, tenantID, claims.UserID)
+	if !ok {
+		return false
+	}
+	if !scope.CanSeeUnknownDevices() {
+		middleware.JSONError(w, http.StatusForbidden, "common.forbidden", "Unknown device management requires tenant scope")
+		return false
+	}
+	return true
 }
 
 func parseUnknownDeviceID(r *http.Request) (uuid.UUID, error) {

@@ -16,7 +16,7 @@ import (
 	"github.com/openfms-hub/open-fms/internal/service/repository"
 )
 
-func TestAlertRuleHandlerListCreateUpdate(t *testing.T) {
+func TestAlertRuleHandlerTenantScopeListCreateUpdate(t *testing.T) {
 	tenantID := uuid.New()
 	accountID := uuid.New()
 	ruleID := uuid.New()
@@ -39,7 +39,8 @@ func TestAlertRuleHandlerListCreateUpdate(t *testing.T) {
 		},
 	}
 
-	listRec := serveAlertRuleRequest(t, repo, tenantID, accountID, http.MethodGet, "/api/alert-rules", nil)
+	tenantScope := &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}
+	listRec := serveAlertRuleRequest(t, repo, tenantScope, tenantID, accountID, http.MethodGet, "/api/alert-rules", nil)
 	if listRec.Code != http.StatusOK {
 		t.Fatalf("expected list 200, got %d: %s", listRec.Code, listRec.Body.String())
 	}
@@ -52,7 +53,7 @@ func TestAlertRuleHandlerListCreateUpdate(t *testing.T) {
 		t.Fatalf("unexpected list payload: %#v", listBody)
 	}
 
-	createRec := serveAlertRuleRequest(t, repo, tenantID, accountID, http.MethodPost, "/api/alert-rules", []byte(`{
+	createRec := serveAlertRuleRequest(t, repo, tenantScope, tenantID, accountID, http.MethodPost, "/api/alert-rules", []byte(`{
 		"name":"Door Open Rule",
 		"type":"door_open",
 		"severity":"warning",
@@ -65,7 +66,7 @@ func TestAlertRuleHandlerListCreateUpdate(t *testing.T) {
 		t.Fatalf("unexpected create input: %#v", repo.created)
 	}
 
-	updateRec := serveAlertRuleRequest(t, repo, tenantID, accountID, http.MethodPut, "/api/alert-rules/"+ruleID.String(), []byte(`{
+	updateRec := serveAlertRuleRequest(t, repo, tenantScope, tenantID, accountID, http.MethodPut, "/api/alert-rules/"+ruleID.String(), []byte(`{
 		"name":"Updated Rule",
 		"type":"overspeed",
 		"severity":"critical",
@@ -80,14 +81,66 @@ func TestAlertRuleHandlerListCreateUpdate(t *testing.T) {
 	}
 }
 
-func serveAlertRuleRequest(t *testing.T, alerts repository.AlertRepository, tenantID uuid.UUID, accountID uuid.UUID, method string, path string, body []byte) *httptest.ResponseRecorder {
+func TestAlertRuleHandlerOrganizationScopeListEmptyAndWritesForbidden(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	ruleID := uuid.New()
+	repo := &fakeAlertRuleRepository{
+		rules: []*repository.AlertRule{
+			{
+				ID:         ruleID,
+				TenantUUID: tenantID,
+				TenantID:   tenantID.String(),
+				Name:       "Hidden Rule",
+				Type:       "overspeed",
+				Severity:   "warning",
+				Condition:  json.RawMessage(`{}`),
+				CreatedAt:  time.Now().UTC(),
+				UpdatedAt:  time.Now().UTC(),
+			},
+		},
+	}
+	orgScope := &repository.AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{uuid.New()}}
+
+	listRec := serveAlertRuleRequest(t, repo, orgScope, tenantID, accountID, http.MethodGet, "/api/alert-rules", nil)
+	if listRec.Code != http.StatusOK {
+		t.Fatalf("expected list 200, got %d: %s", listRec.Code, listRec.Body.String())
+	}
+	var listBody map[string]any
+	if err := json.Unmarshal(listRec.Body.Bytes(), &listBody); err != nil {
+		t.Fatalf("unmarshal list: %v", err)
+	}
+	if got := listBody["data"].([]any); len(got) != 0 {
+		t.Fatalf("expected empty organization-scope rule list, got %#v", got)
+	}
+
+	createRec := serveAlertRuleRequest(t, repo, orgScope, tenantID, accountID, http.MethodPost, "/api/alert-rules", []byte(`{
+		"name":"Forbidden Rule",
+		"type":"overspeed",
+		"severity":"warning"
+	}`))
+	if createRec.Code != http.StatusForbidden {
+		t.Fatalf("expected create 403, got %d: %s", createRec.Code, createRec.Body.String())
+	}
+
+	updateRec := serveAlertRuleRequest(t, repo, orgScope, tenantID, accountID, http.MethodPut, "/api/alert-rules/"+ruleID.String(), []byte(`{
+		"name":"Forbidden Rule",
+		"type":"overspeed",
+		"severity":"warning"
+	}`))
+	if updateRec.Code != http.StatusForbidden {
+		t.Fatalf("expected update 403, got %d: %s", updateRec.Code, updateRec.Body.String())
+	}
+}
+
+func serveAlertRuleRequest(t *testing.T, alerts repository.AlertRepository, scope *repository.AccountScope, tenantID uuid.UUID, accountID uuid.UUID, method string, path string, body []byte) *httptest.ResponseRecorder {
 	t.Helper()
 	jwtSvc := auth.NewJWTService("test-secret")
 	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "alert-rule-user", tenantID.String(), []string{"admin"})
 	if err != nil {
 		t.Fatalf("generate token: %v", err)
 	}
-	h := NewAlertRuleHandler(&repository.Repositories{Alerts: alerts}, nil)
+	h := NewAlertRuleHandler(&repository.Repositories{Alerts: alerts, Orgs: &fakeOrganizationScopeRepository{scope: scope}}, nil)
 	req := httptest.NewRequest(method, path, bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
@@ -118,7 +171,15 @@ func (r *fakeAlertRuleRepository) GetByID(ctx context.Context, id uuid.UUID) (*r
 	return nil, repository.ErrNotFound
 }
 
+func (r *fakeAlertRuleRepository) GetByIDScoped(ctx context.Context, id uuid.UUID, scope *repository.AccountScope) (*repository.Alert, error) {
+	return nil, repository.ErrNotFound
+}
+
 func (r *fakeAlertRuleRepository) List(ctx context.Context, tenantID string, deviceID *string, acknowledged *bool) ([]*repository.Alert, error) {
+	return nil, nil
+}
+
+func (r *fakeAlertRuleRepository) ListScoped(ctx context.Context, tenantID string, deviceID *string, acknowledged *bool, scope *repository.AccountScope) ([]*repository.Alert, error) {
 	return nil, nil
 }
 

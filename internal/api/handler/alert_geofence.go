@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -22,6 +23,15 @@ func NewAlertHandler(repos *repository.Repositories, msgs *auth.MessageStore) *A
 
 func (h *AlertHandler) List(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
+	scope, ok := resolveHandlerAccountScope(w, r, h.repos, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
 	var deviceID *string
 	var acknowledged *bool
 
@@ -36,7 +46,7 @@ func (h *AlertHandler) List(w http.ResponseWriter, r *http.Request) {
 		acknowledged = &b
 	}
 
-	alerts, err := h.repos.Alerts.List(r.Context(), claims.TenantID, deviceID, acknowledged)
+	alerts, err := h.repos.Alerts.ListScoped(r.Context(), claims.TenantID, deviceID, acknowledged, scope)
 	if err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list alerts")
 		return
@@ -46,15 +56,32 @@ func (h *AlertHandler) List(w http.ResponseWriter, r *http.Request) {
 
 func (h *AlertHandler) Acknowledge(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid alert ID")
+		return
+	}
+	scope, ok := resolveHandlerAccountScope(w, r, h.repos, tenantID, claims.UserID)
+	if !ok {
 		return
 	}
 
 	alert, err := h.repos.Alerts.GetByID(r.Context(), id)
 	if err != nil || alert.TenantID != claims.TenantID {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Alert not found")
+		return
+	}
+	if _, err := h.repos.Alerts.GetByIDScoped(r.Context(), id, scope); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			middleware.JSONError(w, http.StatusForbidden, "common.forbidden", "Alert is outside account scope")
+			return
+		}
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to authorize alert")
 		return
 	}
 
@@ -65,6 +92,10 @@ func (h *AlertHandler) Acknowledge(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.repos.Alerts.Acknowledge(r.Context(), id, userID); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Alert not found")
+			return
+		}
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to acknowledge alert")
 		return
 	}
@@ -87,6 +118,19 @@ func NewGeofenceHandler(repos *repository.Repositories, msgs *auth.MessageStore)
 
 func (h *GeofenceHandler) Create(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
+	scope, ok := resolveHandlerAccountScope(w, r, h.repos, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	if !scope.CanManageTenantConfiguration() {
+		middleware.JSONError(w, http.StatusForbidden, "common.forbidden", "Geofence management requires tenant scope")
+		return
+	}
 
 	var req struct {
 		Name     string `json:"name"`
@@ -112,9 +156,22 @@ func (h *GeofenceHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 func (h *GeofenceHandler) Get(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid geofence ID")
+		return
+	}
+	scope, ok := resolveHandlerAccountScope(w, r, h.repos, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	if !scope.CanManageTenantConfiguration() {
+		middleware.JSONError(w, http.StatusForbidden, "common.forbidden", "Geofence management requires tenant scope")
 		return
 	}
 
@@ -128,6 +185,19 @@ func (h *GeofenceHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 func (h *GeofenceHandler) List(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
+	scope, ok := resolveHandlerAccountScope(w, r, h.repos, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	if !scope.CanManageTenantConfiguration() {
+		middleware.JSON(w, http.StatusOK, newGeofenceResponses(nil))
+		return
+	}
 
 	geofences, err := h.repos.Geofences.List(r.Context(), claims.TenantID)
 	if err != nil {
@@ -139,9 +209,22 @@ func (h *GeofenceHandler) List(w http.ResponseWriter, r *http.Request) {
 
 func (h *GeofenceHandler) Update(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid geofence ID")
+		return
+	}
+	scope, ok := resolveHandlerAccountScope(w, r, h.repos, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	if !scope.CanManageTenantConfiguration() {
+		middleware.JSONError(w, http.StatusForbidden, "common.forbidden", "Geofence management requires tenant scope")
 		return
 	}
 
@@ -176,9 +259,22 @@ func (h *GeofenceHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 func (h *GeofenceHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid geofence ID")
+		return
+	}
+	scope, ok := resolveHandlerAccountScope(w, r, h.repos, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	if !scope.CanManageTenantConfiguration() {
+		middleware.JSONError(w, http.StatusForbidden, "common.forbidden", "Geofence management requires tenant scope")
 		return
 	}
 
@@ -193,4 +289,18 @@ func (h *GeofenceHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func resolveHandlerAccountScope(w http.ResponseWriter, r *http.Request, repos *repository.Repositories, tenantID uuid.UUID, rawAccountID string) (*repository.AccountScope, bool) {
+	accountID, err := uuid.Parse(rawAccountID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid account ID")
+		return nil, false
+	}
+	scope, err := repos.Orgs.ResolveAccountScope(r.Context(), tenantID, accountID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to resolve account scope")
+		return nil, false
+	}
+	return scope, true
 }
