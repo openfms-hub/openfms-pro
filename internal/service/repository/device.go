@@ -75,6 +75,7 @@ type BoundAssetSummary struct {
 type DeviceRepository interface {
 	Create(ctx context.Context, d *Device) error
 	GetByID(ctx context.Context, id uuid.UUID) (*Device, error)
+	GetByIDScoped(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, scope *AccountScope) (*Device, error)
 	GetByIMEI(ctx context.Context, imei string) (*Device, error)
 	GetByDeviceID(ctx context.Context, deviceID string) (*Device, error)
 	ResolveIdentity(ctx context.Context, tenantID uuid.UUID, protocol string, identityType string, rawValue string) (*DeviceIdentityResolution, error)
@@ -82,6 +83,7 @@ type DeviceRepository interface {
 	ListComponents(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*DeviceComponent, error)
 	GetBoundAsset(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID, ts time.Time) (*BoundAssetSummary, error)
 	List(ctx context.Context, tenantID string) ([]*Device, error)
+	ListScoped(ctx context.Context, tenantID string, scope *AccountScope) ([]*Device, error)
 	Update(ctx context.Context, d *Device) error
 	UpdateStatusByIMEI(ctx context.Context, imei string, status string) error
 	UpdateStatusByDeviceID(ctx context.Context, deviceID string, status string) error
@@ -177,6 +179,45 @@ func (r *pgDeviceRepository) GetByID(ctx context.Context, id uuid.UUID) (*Device
 		return nil, fmt.Errorf("get device by id: %w", err)
 	}
 	return d, nil
+}
+
+func (r *pgDeviceRepository) GetByIDScoped(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, scope *AccountScope) (*Device, error) {
+	d, err := r.scanDevice(ctx, deviceSelect()+` WHERE d.tenant_id = $1 AND d.id = $2`, tenantID, id)
+	if err != nil {
+		return nil, fmt.Errorf("get scoped device by id: %w", err)
+	}
+	if scope.CanSeeDevice(&d.ID, nil) {
+		return d, nil
+	}
+
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT asset.org_id
+		FROM asset_device_bindings binding
+		JOIN assets asset ON asset.id = binding.asset_id AND asset.tenant_id = binding.tenant_id
+		WHERE binding.tenant_id = $1
+		  AND binding.device_id = $2
+		  AND binding.status = 'active'
+		  AND binding.effective_from <= NOW()
+		  AND (binding.effective_to IS NULL OR binding.effective_to > NOW())
+		  AND asset.status <> 'archived'`, tenantID, id)
+	if err != nil {
+		return nil, fmt.Errorf("get scoped device asset orgs: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var orgID *uuid.UUID
+		if err := rows.Scan(&orgID); err != nil {
+			return nil, err
+		}
+		if scope.CanSeeDevice(&d.ID, orgID) {
+			return d, nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return nil, ErrNotFound
 }
 
 func (r *pgDeviceRepository) GetByIMEI(ctx context.Context, imei string) (*Device, error) {
@@ -376,6 +417,64 @@ func (r *pgDeviceRepository) List(ctx context.Context, tenantID string) ([]*Devi
 		ORDER BY d.created_at DESC`, resolvedTenantID)
 	if err != nil {
 		return nil, fmt.Errorf("list devices: %w", err)
+	}
+	defer rows.Close()
+
+	var devices []*Device
+	for rows.Next() {
+		d, err := scanDeviceRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		devices = append(devices, d)
+	}
+	return devices, rows.Err()
+}
+
+func (r *pgDeviceRepository) ListScoped(ctx context.Context, tenantID string, scope *AccountScope) ([]*Device, error) {
+	if !scope.HasBusinessScope() {
+		return []*Device{}, nil
+	}
+	if scope.HasTenantScope {
+		return r.List(ctx, tenantID)
+	}
+
+	resolvedTenantID, err := r.resolveDeviceTenantID(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	query := deviceSelect() + `
+		WHERE d.tenant_id = $1`
+	args := []any{resolvedTenantID}
+
+	scopeConditions := make([]string, 0, 2)
+	if len(scope.OrganizationIDs) > 0 {
+		orgCondition := uuidInCondition("asset.org_id", scope.OrganizationIDs, &args)
+		scopeConditions = append(scopeConditions, `EXISTS (
+			SELECT 1
+			FROM asset_device_bindings binding
+			JOIN assets asset ON asset.id = binding.asset_id AND asset.tenant_id = binding.tenant_id
+			WHERE binding.tenant_id = d.tenant_id
+			  AND binding.device_id = d.id
+			  AND binding.status = 'active'
+			  AND binding.effective_from <= NOW()
+			  AND (binding.effective_to IS NULL OR binding.effective_to > NOW())
+			  AND asset.status <> 'archived'
+			  AND `+orgCondition+`
+		)`)
+	}
+	if len(scope.DeviceIDs) > 0 {
+		scopeConditions = append(scopeConditions, uuidInCondition("d.id", scope.DeviceIDs, &args))
+	}
+	if len(scopeConditions) == 0 {
+		return []*Device{}, nil
+	}
+	query += ` AND (` + strings.Join(scopeConditions, ` OR `) + `)`
+	query += ` ORDER BY d.created_at DESC`
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list scoped devices: %w", err)
 	}
 	defer rows.Close()
 

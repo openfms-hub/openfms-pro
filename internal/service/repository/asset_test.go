@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -340,5 +341,135 @@ func TestAssetRepositoryGetDetail(t *testing.T) {
 	}
 	if len(detail.BoundDevices) != 1 || detail.BoundDevices[0].Device.ID != deviceID {
 		t.Fatalf("expected bound device %s, got %#v", deviceID, detail.BoundDevices)
+	}
+}
+
+func TestAssetRepositoryListVehiclesScoped(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	orgID := uuid.New()
+	siblingOrgID := uuid.New()
+	orgAssetID := uuid.New()
+	siblingAssetID := uuid.New()
+	unassignedAssetID := uuid.New()
+	directAssetID := uuid.New()
+	slug := "asset-scope-test-" + tenantID.String()
+
+	seedAssetScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
+	seedVehicleAsset(t, db, tenantID, orgAssetID, &orgID, "scoped-org-asset", "沪S1001")
+	seedVehicleAsset(t, db, tenantID, siblingAssetID, &siblingOrgID, "scoped-sibling-asset", "沪S1002")
+	seedVehicleAsset(t, db, tenantID, unassignedAssetID, nil, "scoped-unassigned-asset", "沪S1003")
+	seedVehicleAsset(t, db, tenantID, directAssetID, &siblingOrgID, "scoped-direct-asset", "沪S1004")
+
+	repo := NewAssetRepository(db)
+
+	tenantVehicles, err := repo.ListVehiclesScoped(ctx, tenantID, nil, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListVehiclesScoped tenant scope returned error: %v", err)
+	}
+	assertVehicleIDs(t, tenantVehicles, orgAssetID, siblingAssetID, unassignedAssetID, directAssetID)
+
+	orgVehicles, err := repo.ListVehiclesScoped(ctx, tenantID, nil, &AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}})
+	if err != nil {
+		t.Fatalf("ListVehiclesScoped organization scope returned error: %v", err)
+	}
+	assertVehicleIDs(t, orgVehicles, orgAssetID)
+
+	directVehicles, err := repo.ListVehiclesScoped(ctx, tenantID, nil, &AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}, AssetIDs: []uuid.UUID{directAssetID}})
+	if err != nil {
+		t.Fatalf("ListVehiclesScoped direct asset scope returned error: %v", err)
+	}
+	assertVehicleIDs(t, directVehicles, orgAssetID, directAssetID)
+
+	noScopeVehicles, err := repo.ListVehiclesScoped(ctx, tenantID, nil, &AccountScope{TenantID: tenantID})
+	if err != nil {
+		t.Fatalf("ListVehiclesScoped no scope returned error: %v", err)
+	}
+	if len(noScopeVehicles) != 0 {
+		t.Fatalf("expected no-scope list to be empty, got %#v", noScopeVehicles)
+	}
+}
+
+func TestAssetRepositoryGetDetailScopedOutOfScope(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	orgID := uuid.New()
+	siblingOrgID := uuid.New()
+	assetID := uuid.New()
+	slug := "asset-detail-scope-test-" + tenantID.String()
+
+	seedAssetScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
+	seedVehicleAsset(t, db, tenantID, assetID, &siblingOrgID, "detail-scope-sibling", "沪S2001")
+
+	repo := NewAssetRepository(db)
+	_, err := repo.GetDetailScoped(ctx, tenantID, assetID, &AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}})
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound for out-of-scope detail, got %v", err)
+	}
+}
+
+func seedAssetScopeTenant(t *testing.T, db execer, tenantID uuid.UUID, slug string, orgID uuid.UUID, siblingOrgID uuid.UUID) {
+	t.Helper()
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Asset Scope Test Tenant', 'active')`,
+		tenantID, slug,
+	)
+	if err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO organizations (id, tenant_id, name, code, type, status, path, depth)
+		VALUES
+			($1, $2, 'Scoped Fleet', 'scoped-fleet', 'fleet', 'active', '/root/scoped-fleet', 1),
+			($3, $2, 'Sibling Fleet', 'sibling-fleet', 'fleet', 'active', '/root/sibling-fleet', 1)`,
+		orgID, tenantID, siblingOrgID,
+	)
+	if err != nil {
+		t.Fatalf("seed organizations: %v", err)
+	}
+}
+
+func seedVehicleAsset(t *testing.T, db execer, tenantID uuid.UUID, assetID uuid.UUID, orgID *uuid.UUID, code string, plateNo string) {
+	t.Helper()
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO assets (id, tenant_id, org_id, asset_type_id, name, code, status, lifecycle_status)
+		SELECT $1, $2, $3, id, $5, $4, 'active', 'operating'
+		FROM asset_types
+		WHERE code = 'vehicle'`,
+		assetID, tenantID, orgID, code, plateNo,
+	)
+	if err != nil {
+		t.Fatalf("seed vehicle asset %s: %v", code, err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO vehicle_profiles (asset_id, tenant_id, plate_no)
+		VALUES ($1, $2, $3)`,
+		assetID, tenantID, plateNo,
+	)
+	if err != nil {
+		t.Fatalf("seed vehicle profile %s: %v", code, err)
+	}
+}
+
+func assertVehicleIDs(t *testing.T, vehicles []*VehicleAsset, want ...uuid.UUID) {
+	t.Helper()
+	got := make(map[uuid.UUID]bool, len(vehicles))
+	for _, vehicle := range vehicles {
+		got[vehicle.ID] = true
+	}
+	if len(got) != len(want) {
+		t.Fatalf("expected %d vehicles, got %d: %#v", len(want), len(got), vehicles)
+	}
+	for _, id := range want {
+		if !got[id] {
+			t.Fatalf("expected vehicle %s in %#v", id, vehicles)
+		}
 	}
 }

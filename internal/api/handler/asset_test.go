@@ -140,7 +140,11 @@ func TestAssetHandlerGetTrack(t *testing.T) {
 			},
 		},
 	}
-	rec := serveAssetRequest(t, &fakeAssetRepository{}, telemetry, tenantID, accountID, http.MethodGet, "/api/assets/"+assetID.String()+"/track?from="+from.Format(time.RFC3339)+"&to="+from.Add(time.Hour).Format(time.RFC3339))
+	rec := serveAssetRequest(t, &fakeAssetRepository{
+		detail: &repository.AssetDetail{
+			Asset: repository.VehicleAsset{ID: assetID, TenantID: tenantID},
+		},
+	}, telemetry, tenantID, accountID, http.MethodGet, "/api/assets/"+assetID.String()+"/track?from="+from.Format(time.RFC3339)+"&to="+from.Add(time.Hour).Format(time.RFC3339))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
@@ -155,14 +159,42 @@ func TestAssetHandlerGetTrack(t *testing.T) {
 	}
 }
 
+func TestAssetHandlerGetTrackReturnsNotFoundForOutOfScopeAsset(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	assetID := uuid.New()
+	from := time.Date(2026, 7, 6, 8, 0, 0, 0, time.UTC)
+	assetRepo := &fakeAssetRepository{
+		scopedDetailErr: repository.ErrNotFound,
+	}
+	telemetry := &fakeTelemetryRepository{}
+
+	rec := serveAssetRequestWithScope(t, assetRepo, telemetry, &repository.AccountScope{TenantID: tenantID}, tenantID, accountID, http.MethodGet, "/api/assets/"+assetID.String()+"/track?from="+from.Format(time.RFC3339)+"&to="+from.Add(time.Hour).Format(time.RFC3339))
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if telemetry.listAssetTrackCalls != 0 {
+		t.Fatalf("expected telemetry not to be queried for out-of-scope asset, got %d calls", telemetry.listAssetTrackCalls)
+	}
+	if assetRepo.gotScopedDetailScope == nil {
+		t.Fatalf("expected scoped detail precheck to receive account scope")
+	}
+}
+
 func serveAssetRequest(t *testing.T, assets repository.AssetRepository, telemetry repository.TelemetryRepository, tenantID uuid.UUID, accountID uuid.UUID, method string, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	return serveAssetRequestWithScope(t, assets, telemetry, &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}, tenantID, accountID, method, path)
+}
+
+func serveAssetRequestWithScope(t *testing.T, assets repository.AssetRepository, telemetry repository.TelemetryRepository, scope *repository.AccountScope, tenantID uuid.UUID, accountID uuid.UUID, method string, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	jwtSvc := auth.NewJWTService("test-secret")
 	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "asset-user", tenantID.String(), []string{"admin"})
 	if err != nil {
 		t.Fatalf("generate token: %v", err)
 	}
-	h := NewAssetHandler(&repository.Repositories{Assets: assets, Telemetry: telemetry}, nil)
+	h := NewAssetHandler(&repository.Repositories{Assets: assets, Telemetry: telemetry, Orgs: &fakeOrganizationScopeRepository{scope: scope}}, nil)
 	req := httptest.NewRequest(method, path, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("X-Request-ID", "asset-test-request-id")
@@ -178,11 +210,19 @@ func serveAssetRequest(t *testing.T, assets repository.AssetRepository, telemetr
 }
 
 type fakeAssetRepository struct {
-	vehicles []*repository.VehicleAsset
-	detail   *repository.AssetDetail
+	vehicles             []*repository.VehicleAsset
+	detail               *repository.AssetDetail
+	scopedDetailErr      error
+	gotListScope         *repository.AccountScope
+	gotScopedDetailScope *repository.AccountScope
 }
 
 func (r *fakeAssetRepository) ListVehicles(ctx context.Context, tenantID uuid.UUID, fleetID *uuid.UUID) ([]*repository.VehicleAsset, error) {
+	return r.vehicles, nil
+}
+
+func (r *fakeAssetRepository) ListVehiclesScoped(ctx context.Context, tenantID uuid.UUID, orgID *uuid.UUID, scope *repository.AccountScope) ([]*repository.VehicleAsset, error) {
+	r.gotListScope = scope
 	return r.vehicles, nil
 }
 
@@ -194,6 +234,17 @@ func (r *fakeAssetRepository) GetVehicleByID(ctx context.Context, tenantID uuid.
 }
 
 func (r *fakeAssetRepository) GetDetail(ctx context.Context, tenantID uuid.UUID, id uuid.UUID) (*repository.AssetDetail, error) {
+	return r.detail, nil
+}
+
+func (r *fakeAssetRepository) GetDetailScoped(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, scope *repository.AccountScope) (*repository.AssetDetail, error) {
+	r.gotScopedDetailScope = scope
+	if r.scopedDetailErr != nil {
+		return nil, r.scopedDetailErr
+	}
+	if r.detail == nil {
+		return nil, repository.ErrNotFound
+	}
 	return r.detail, nil
 }
 
@@ -210,7 +261,8 @@ func (r *fakeAssetRepository) ArchiveVehicle(ctx context.Context, id uuid.UUID) 
 }
 
 type fakeTelemetryRepository struct {
-	assetTrack []repository.TelemetryRecord
+	assetTrack          []repository.TelemetryRecord
+	listAssetTrackCalls int
 }
 
 func (r *fakeTelemetryRepository) Insert(ctx context.Context, tel *protocol.NormalizedTelemetry) error {
@@ -242,6 +294,7 @@ func (r *fakeTelemetryRepository) GetTrackWithTenant(ctx context.Context, device
 }
 
 func (r *fakeTelemetryRepository) ListAssetTrack(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID, from, to time.Time) ([]repository.TelemetryRecord, error) {
+	r.listAssetTrackCalls++
 	return r.assetTrack, nil
 }
 

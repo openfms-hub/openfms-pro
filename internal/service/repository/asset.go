@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -64,8 +65,10 @@ type AssetDetail struct {
 
 type AssetRepository interface {
 	ListVehicles(ctx context.Context, tenantID uuid.UUID, fleetID *uuid.UUID) ([]*VehicleAsset, error)
+	ListVehiclesScoped(ctx context.Context, tenantID uuid.UUID, orgID *uuid.UUID, scope *AccountScope) ([]*VehicleAsset, error)
 	GetVehicleByID(ctx context.Context, tenantID uuid.UUID, id uuid.UUID) (*VehicleAsset, error)
 	GetDetail(ctx context.Context, tenantID uuid.UUID, id uuid.UUID) (*AssetDetail, error)
+	GetDetailScoped(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, scope *AccountScope) (*AssetDetail, error)
 	CreateVehicle(ctx context.Context, vehicle *VehicleAsset) error
 	UpdateVehicle(ctx context.Context, vehicle *VehicleAsset) error
 	ArchiveVehicle(ctx context.Context, id uuid.UUID) error
@@ -94,6 +97,54 @@ func (r *pgAssetRepository) ListVehicles(ctx context.Context, tenantID uuid.UUID
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list vehicle assets: %w", err)
+	}
+	defer rows.Close()
+
+	var vehicles []*VehicleAsset
+	for rows.Next() {
+		vehicle, err := scanVehicleAssetRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		vehicles = append(vehicles, vehicle)
+	}
+	return vehicles, rows.Err()
+}
+
+func (r *pgAssetRepository) ListVehiclesScoped(ctx context.Context, tenantID uuid.UUID, orgID *uuid.UUID, scope *AccountScope) ([]*VehicleAsset, error) {
+	if !scope.HasBusinessScope() {
+		return []*VehicleAsset{}, nil
+	}
+	if scope.HasTenantScope {
+		return r.ListVehicles(ctx, tenantID, orgID)
+	}
+
+	query := vehicleAssetSelect() + `
+		WHERE a.tenant_id = $1
+		  AND at.code = 'vehicle'
+		  AND a.status <> 'archived'`
+	args := []any{tenantID}
+
+	scopeConditions := make([]string, 0, 2)
+	if len(scope.OrganizationIDs) > 0 {
+		scopeConditions = append(scopeConditions, uuidInCondition("a.org_id", scope.OrganizationIDs, &args))
+	}
+	if len(scope.AssetIDs) > 0 {
+		scopeConditions = append(scopeConditions, uuidInCondition("a.id", scope.AssetIDs, &args))
+	}
+	if len(scopeConditions) == 0 {
+		return []*VehicleAsset{}, nil
+	}
+	query += ` AND (` + strings.Join(scopeConditions, ` OR `) + `)`
+	if orgID != nil {
+		args = append(args, *orgID)
+		query += fmt.Sprintf(` AND a.org_id = $%d`, len(args))
+	}
+	query += ` ORDER BY a.created_at DESC`
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list scoped vehicle assets: %w", err)
 	}
 	defer rows.Close()
 
@@ -142,6 +193,17 @@ func (r *pgAssetRepository) GetDetail(ctx context.Context, tenantID uuid.UUID, i
 	}
 	detail.BoundDevices = boundDevices
 
+	return detail, nil
+}
+
+func (r *pgAssetRepository) GetDetailScoped(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, scope *AccountScope) (*AssetDetail, error) {
+	detail, err := r.GetDetail(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	if !scope.CanSeeAsset(&detail.Asset.ID, detail.Asset.OrgID) {
+		return nil, ErrNotFound
+	}
 	return detail, nil
 }
 
@@ -216,6 +278,18 @@ func (r *pgAssetRepository) CreateVehicle(ctx context.Context, vehicle *VehicleA
 		return fmt.Errorf("commit create vehicle asset: %w", err)
 	}
 	return nil
+}
+
+func uuidInCondition(column string, ids []uuid.UUID, args *[]any) string {
+	placeholders := make([]string, 0, len(ids))
+	for _, id := range ids {
+		*args = append(*args, id)
+		placeholders = append(placeholders, fmt.Sprintf("$%d", len(*args)))
+	}
+	if len(placeholders) == 0 {
+		return "FALSE"
+	}
+	return fmt.Sprintf("%s IN (%s)", column, strings.Join(placeholders, ", "))
 }
 
 func (r *pgAssetRepository) getAssetState(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID) (*AssetStateSnapshot, error) {

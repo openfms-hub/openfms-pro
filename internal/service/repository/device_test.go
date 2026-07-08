@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -147,6 +148,83 @@ func TestDeviceRepositoryGetBoundAsset(t *testing.T) {
 	}
 }
 
+func TestDeviceRepositoryListScoped(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	orgID := uuid.New()
+	siblingOrgID := uuid.New()
+	orgAssetID := uuid.New()
+	siblingAssetID := uuid.New()
+	orgDeviceID := uuid.New()
+	siblingDeviceID := uuid.New()
+	unboundDeviceID := uuid.New()
+	directDeviceID := uuid.New()
+	slug := "device-scope-test-" + tenantID.String()
+
+	seedDeviceScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
+	seedDeviceScopeVehicleAsset(t, db, tenantID, orgAssetID, &orgID, "device-scope-org-asset")
+	seedDeviceScopeVehicleAsset(t, db, tenantID, siblingAssetID, &siblingOrgID, "device-scope-sibling-asset")
+	seedDeviceScopeDevice(t, db, tenantID, orgDeviceID, "Scoped Org Device")
+	seedDeviceScopeDevice(t, db, tenantID, siblingDeviceID, "Scoped Sibling Device")
+	seedDeviceScopeDevice(t, db, tenantID, unboundDeviceID, "Scoped Unbound Device")
+	seedDeviceScopeDevice(t, db, tenantID, directDeviceID, "Scoped Direct Device")
+	seedDeviceScopeBinding(t, db, tenantID, orgAssetID, orgDeviceID)
+	seedDeviceScopeBinding(t, db, tenantID, siblingAssetID, siblingDeviceID)
+
+	repo := NewDeviceRepository(db)
+
+	tenantDevices, err := repo.ListScoped(ctx, tenantID.String(), &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListScoped tenant scope returned error: %v", err)
+	}
+	assertDeviceIDs(t, tenantDevices, orgDeviceID, siblingDeviceID, unboundDeviceID, directDeviceID)
+
+	orgDevices, err := repo.ListScoped(ctx, tenantID.String(), &AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}})
+	if err != nil {
+		t.Fatalf("ListScoped organization scope returned error: %v", err)
+	}
+	assertDeviceIDs(t, orgDevices, orgDeviceID)
+
+	directDevices, err := repo.ListScoped(ctx, tenantID.String(), &AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}, DeviceIDs: []uuid.UUID{directDeviceID}})
+	if err != nil {
+		t.Fatalf("ListScoped direct device scope returned error: %v", err)
+	}
+	assertDeviceIDs(t, directDevices, orgDeviceID, directDeviceID)
+
+	noScopeDevices, err := repo.ListScoped(ctx, tenantID.String(), &AccountScope{TenantID: tenantID})
+	if err != nil {
+		t.Fatalf("ListScoped no scope returned error: %v", err)
+	}
+	if len(noScopeDevices) != 0 {
+		t.Fatalf("expected no-scope list to be empty, got %#v", noScopeDevices)
+	}
+}
+
+func TestDeviceRepositoryGetByIDScopedOutOfScope(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	orgID := uuid.New()
+	siblingOrgID := uuid.New()
+	assetID := uuid.New()
+	deviceID := uuid.New()
+	slug := "device-detail-scope-test-" + tenantID.String()
+
+	seedDeviceScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
+	seedDeviceScopeVehicleAsset(t, db, tenantID, assetID, &siblingOrgID, "device-detail-scope-asset")
+	seedDeviceScopeDevice(t, db, tenantID, deviceID, "Out Of Scope Device")
+	seedDeviceScopeBinding(t, db, tenantID, assetID, deviceID)
+
+	repo := NewDeviceRepository(db)
+	_, err := repo.GetByIDScoped(ctx, tenantID, deviceID, &AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}})
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound for out-of-scope detail, got %v", err)
+	}
+}
+
 func seedTargetDevice(t *testing.T, db execer, tenantID uuid.UUID, deviceID uuid.UUID, slug string, name string, modelCode string, protocol string) {
 	t.Helper()
 	ctx := context.Background()
@@ -168,6 +246,88 @@ func seedTargetDevice(t *testing.T, db execer, tenantID uuid.UUID, deviceID uuid
 	)
 	if err != nil {
 		t.Fatalf("seed device: %v", err)
+	}
+}
+
+func seedDeviceScopeTenant(t *testing.T, db execer, tenantID uuid.UUID, slug string, orgID uuid.UUID, siblingOrgID uuid.UUID) {
+	t.Helper()
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Device Scope Test Tenant', 'active')`,
+		tenantID, slug,
+	)
+	if err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO organizations (id, tenant_id, name, code, type, status, path, depth)
+		VALUES
+			($1, $2, 'Device Scoped Fleet', 'device-scoped-fleet', 'fleet', 'active', '/root/device-scoped-fleet', 1),
+			($3, $2, 'Device Sibling Fleet', 'device-sibling-fleet', 'fleet', 'active', '/root/device-sibling-fleet', 1)`,
+		orgID, tenantID, siblingOrgID,
+	)
+	if err != nil {
+		t.Fatalf("seed organizations: %v", err)
+	}
+}
+
+func seedDeviceScopeVehicleAsset(t *testing.T, db execer, tenantID uuid.UUID, assetID uuid.UUID, orgID *uuid.UUID, code string) {
+	t.Helper()
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO assets (id, tenant_id, org_id, asset_type_id, name, code, status, lifecycle_status)
+		SELECT $1, $2, $3, id, $4, $4, 'active', 'operating'
+		FROM asset_types
+		WHERE code = 'vehicle'`,
+		assetID, tenantID, orgID, code,
+	)
+	if err != nil {
+		t.Fatalf("seed vehicle asset %s: %v", code, err)
+	}
+}
+
+func seedDeviceScopeDevice(t *testing.T, db execer, tenantID uuid.UUID, deviceID uuid.UUID, name string) {
+	t.Helper()
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO devices (id, tenant_id, model_id, vendor_id, name, serial_no, protocol_hint, status, lifecycle_status)
+		SELECT $1, $2, model.id, model.vendor_id, $3, $4, 'jtt808', 'active', 'installed'
+		FROM device_models model
+		WHERE model.model_code = 'demo-jtt808-tracker'`,
+		deviceID, tenantID, name, "SN-"+deviceID.String(),
+	)
+	if err != nil {
+		t.Fatalf("seed device %s: %v", name, err)
+	}
+}
+
+func seedDeviceScopeBinding(t *testing.T, db execer, tenantID uuid.UUID, assetID uuid.UUID, deviceID uuid.UUID) {
+	t.Helper()
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO asset_device_bindings (tenant_id, asset_id, device_id, binding_role, status, effective_from)
+		VALUES ($1, $2, $3, 'primary_tracker', 'active', NOW() - INTERVAL '1 minute')`,
+		tenantID, assetID, deviceID,
+	)
+	if err != nil {
+		t.Fatalf("seed device binding: %v", err)
+	}
+}
+
+func assertDeviceIDs(t *testing.T, devices []*Device, want ...uuid.UUID) {
+	t.Helper()
+	got := make(map[uuid.UUID]bool, len(devices))
+	for _, device := range devices {
+		got[device.ID] = true
+	}
+	if len(got) != len(want) {
+		t.Fatalf("expected %d devices, got %d: %#v", len(want), len(got), devices)
+	}
+	for _, id := range want {
+		if !got[id] {
+			t.Fatalf("expected device %s in %#v", id, devices)
+		}
 	}
 }
 

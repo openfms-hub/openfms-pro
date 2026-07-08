@@ -1,11 +1,18 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	apimiddleware "github.com/openfms-hub/open-fms/internal/api/middleware"
+	"github.com/openfms-hub/open-fms/internal/core/protocol"
+	"github.com/openfms-hub/open-fms/internal/service/auth"
 	"github.com/openfms-hub/open-fms/internal/service/repository"
 )
 
@@ -46,3 +53,185 @@ func TestNewDeviceResponseIncludesTargetDeviceRelations(t *testing.T) {
 		t.Fatal("expected bound_asset field")
 	}
 }
+
+func TestDeviceHandlerOrganizationUserCannotReadSiblingDeviceByID(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	devices := &fakeDeviceRepository{
+		scopedGetErr: repository.ErrNotFound,
+	}
+
+	rec := serveDeviceRequest(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{uuid.New()}}, tenantID, accountID, http.MethodGet, "/api/devices/"+deviceID.String())
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if devices.gotScopedGetScope == nil {
+		t.Fatalf("expected scoped get to receive account scope")
+	}
+}
+
+func TestDeviceHandlerTenantUserCanReadUnboundDevice(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Unbound Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       time.Now().UTC(),
+			UpdatedAt:       time.Now().UTC(),
+		},
+	}
+
+	rec := serveDeviceRequest(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}, tenantID, accountID, http.MethodGet, "/api/devices/"+deviceID.String())
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	data := body["data"].(map[string]any)
+	if data["id"] != deviceID.String() {
+		t.Fatalf("expected device id %s, got %#v", deviceID, data)
+	}
+}
+
+func TestDeviceHandlerNoScopeListReturnsEmpty(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	devices := &fakeDeviceRepository{
+		scopedList: []*repository.Device{},
+	}
+
+	rec := serveDeviceRequest(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID}, tenantID, accountID, http.MethodGet, "/api/devices")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	data := body["data"].([]any)
+	if len(data) != 0 {
+		t.Fatalf("expected empty device list, got %#v", data)
+	}
+	if devices.gotListScope == nil {
+		t.Fatalf("expected scoped list to receive account scope")
+	}
+}
+
+func serveDeviceRequest(t *testing.T, devices repository.DeviceRepository, telemetry repository.TelemetryRepository, scope *repository.AccountScope, tenantID uuid.UUID, accountID uuid.UUID, method string, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	jwtSvc := auth.NewJWTService("test-secret")
+	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "device-user", tenantID.String(), []string{"admin"})
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	h := NewDeviceHandler(&repository.Repositories{Devices: devices, Telemetry: telemetry, Orgs: &fakeOrganizationScopeRepository{scope: scope}}, nil)
+	req := httptest.NewRequest(method, path, nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("X-Request-ID", "device-test-request-id")
+	rec := httptest.NewRecorder()
+
+	router := chi.NewRouter()
+	router.Get("/api/devices", h.List)
+	router.Get("/api/devices/{id}", h.Get)
+	router.Get("/api/devices/{id}/location", h.GetLocation)
+	router.Get("/api/devices/{id}/track", h.GetTrack)
+	router.Get("/api/devices/{id}/stats", h.GetStats)
+	handler := apimiddleware.RequestID(auth.AuthMiddleware(jwtSvc)(router))
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+type fakeDeviceRepository struct {
+	byID              *repository.Device
+	scopedGetErr      error
+	scopedList        []*repository.Device
+	gotScopedGetScope *repository.AccountScope
+	gotListScope      *repository.AccountScope
+}
+
+func (r *fakeDeviceRepository) Create(ctx context.Context, d *repository.Device) error {
+	return nil
+}
+
+func (r *fakeDeviceRepository) GetByID(ctx context.Context, id uuid.UUID) (*repository.Device, error) {
+	if r.byID == nil {
+		return nil, repository.ErrNotFound
+	}
+	return r.byID, nil
+}
+
+func (r *fakeDeviceRepository) GetByIDScoped(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, scope *repository.AccountScope) (*repository.Device, error) {
+	r.gotScopedGetScope = scope
+	if r.scopedGetErr != nil {
+		return nil, r.scopedGetErr
+	}
+	if r.byID == nil {
+		return nil, repository.ErrNotFound
+	}
+	return r.byID, nil
+}
+
+func (r *fakeDeviceRepository) GetByIMEI(ctx context.Context, imei string) (*repository.Device, error) {
+	return nil, repository.ErrNotFound
+}
+
+func (r *fakeDeviceRepository) GetByDeviceID(ctx context.Context, deviceID string) (*repository.Device, error) {
+	return nil, repository.ErrNotFound
+}
+
+func (r *fakeDeviceRepository) ResolveIdentity(ctx context.Context, tenantID uuid.UUID, protocol string, identityType string, rawValue string) (*repository.DeviceIdentityResolution, error) {
+	return nil, repository.ErrNotFound
+}
+
+func (r *fakeDeviceRepository) ListIdentities(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*repository.DeviceIdentity, error) {
+	return []*repository.DeviceIdentity{}, nil
+}
+
+func (r *fakeDeviceRepository) ListComponents(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*repository.DeviceComponent, error) {
+	return []*repository.DeviceComponent{}, nil
+}
+
+func (r *fakeDeviceRepository) GetBoundAsset(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID, ts time.Time) (*repository.BoundAssetSummary, error) {
+	return nil, repository.ErrNotFound
+}
+
+func (r *fakeDeviceRepository) List(ctx context.Context, tenantID string) ([]*repository.Device, error) {
+	return r.scopedList, nil
+}
+
+func (r *fakeDeviceRepository) ListScoped(ctx context.Context, tenantID string, scope *repository.AccountScope) ([]*repository.Device, error) {
+	r.gotListScope = scope
+	return r.scopedList, nil
+}
+
+func (r *fakeDeviceRepository) Update(ctx context.Context, d *repository.Device) error {
+	return nil
+}
+
+func (r *fakeDeviceRepository) UpdateStatusByIMEI(ctx context.Context, imei string, status string) error {
+	return nil
+}
+
+func (r *fakeDeviceRepository) UpdateStatusByDeviceID(ctx context.Context, deviceID string, status string) error {
+	return nil
+}
+
+func (r *fakeDeviceRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	return nil
+}
+
+var _ repository.TelemetryRepository = (*fakeTelemetryRepository)(nil)
+var _ = protocol.NormalizedTelemetry{}

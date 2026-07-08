@@ -27,6 +27,10 @@ func (h *AssetHandler) List(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
 		return
 	}
+	scope, ok := h.resolveAccountScope(w, r, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
 	var orgID *uuid.UUID
 	if raw := r.URL.Query().Get("org_id"); raw != "" {
 		parsed, err := uuid.Parse(raw)
@@ -36,7 +40,7 @@ func (h *AssetHandler) List(w http.ResponseWriter, r *http.Request) {
 		}
 		orgID = &parsed
 	}
-	assets, err := h.repos.Assets.ListVehicles(r.Context(), tenantID, orgID)
+	assets, err := h.repos.Assets.ListVehiclesScoped(r.Context(), tenantID, orgID, scope)
 	if err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list assets")
 		return
@@ -56,7 +60,11 @@ func (h *AssetHandler) Get(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid asset ID")
 		return
 	}
-	detail, err := h.repos.Assets.GetDetail(r.Context(), tenantID, assetID)
+	scope, ok := h.resolveAccountScope(w, r, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	detail, err := h.repos.Assets.GetDetailScoped(r.Context(), tenantID, assetID, scope)
 	if err != nil {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Asset not found")
 		return
@@ -76,6 +84,14 @@ func (h *AssetHandler) GetTrack(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid asset ID")
 		return
 	}
+	scope, ok := h.resolveAccountScope(w, r, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	if _, err := h.repos.Assets.GetDetailScoped(r.Context(), tenantID, assetID, scope); err != nil {
+		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Asset not found")
+		return
+	}
 	from, to, err := parseTrackRange(r)
 	if err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid track time range")
@@ -87,6 +103,20 @@ func (h *AssetHandler) GetTrack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	middleware.JSON(w, http.StatusOK, newAssetTrackResponses(track))
+}
+
+func (h *AssetHandler) resolveAccountScope(w http.ResponseWriter, r *http.Request, tenantID uuid.UUID, rawAccountID string) (*repository.AccountScope, bool) {
+	accountID, err := uuid.Parse(rawAccountID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid account ID")
+		return nil, false
+	}
+	scope, err := h.repos.Orgs.ResolveAccountScope(r.Context(), tenantID, accountID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to resolve account scope")
+		return nil, false
+	}
+	return scope, true
 }
 
 func parseTrackRange(r *http.Request) (time.Time, time.Time, error) {

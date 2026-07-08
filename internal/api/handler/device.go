@@ -62,14 +62,23 @@ func (h *DeviceHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 func (h *DeviceHandler) Get(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid device ID")
 		return
 	}
+	scope, ok := h.resolveAccountScope(w, r, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
 
-	dev, err := h.repos.Devices.GetByID(r.Context(), id)
-	if err != nil || dev.TenantID != claims.TenantID {
+	dev, err := h.repos.Devices.GetByIDScoped(r.Context(), tenantID, id, scope)
+	if err != nil {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Device not found")
 		return
 	}
@@ -82,8 +91,17 @@ func (h *DeviceHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 func (h *DeviceHandler) List(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
+	scope, ok := h.resolveAccountScope(w, r, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
 
-	devices, err := h.repos.Devices.List(r.Context(), claims.TenantID)
+	devices, err := h.repos.Devices.ListScoped(r.Context(), claims.TenantID, scope)
 	if err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list devices")
 		return
@@ -235,18 +253,41 @@ func (h *DeviceHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 
 func (h *DeviceHandler) loadTenantDevice(w http.ResponseWriter, r *http.Request) (*repository.Device, bool) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return nil, false
+	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid device ID")
 		return nil, false
 	}
+	scope, ok := h.resolveAccountScope(w, r, tenantID, claims.UserID)
+	if !ok {
+		return nil, false
+	}
 
-	dev, err := h.repos.Devices.GetByID(r.Context(), id)
-	if err != nil || dev.TenantID != claims.TenantID {
+	dev, err := h.repos.Devices.GetByIDScoped(r.Context(), tenantID, id, scope)
+	if err != nil {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Device not found")
 		return nil, false
 	}
 	return dev, true
+}
+
+func (h *DeviceHandler) resolveAccountScope(w http.ResponseWriter, r *http.Request, tenantID uuid.UUID, rawAccountID string) (*repository.AccountScope, bool) {
+	accountID, err := uuid.Parse(rawAccountID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid account ID")
+		return nil, false
+	}
+	scope, err := h.repos.Orgs.ResolveAccountScope(r.Context(), tenantID, accountID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to resolve account scope")
+		return nil, false
+	}
+	return scope, true
 }
 
 func (h *DeviceHandler) enrichDeviceResponses(ctx context.Context, devices []*repository.Device) error {
