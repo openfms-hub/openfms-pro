@@ -252,8 +252,8 @@ func seedAlert(t *testing.T, db execer, tenantID uuid.UUID, alertID uuid.UUID, a
 			id, tenant_id, asset_id, device_id, type, severity, status, fingerprint,
 			title, description, triggered_at, last_seen_at
 		)
-		VALUES ($1, $2, $3, $4, 'overspeed', 'warning', 'active', $5, $6, $6, $7, $7)`,
-		alertID, tenantID, assetID, deviceID, "fp-"+alertID.String(), title, time.Now().UTC(),
+		VALUES ($1, $2, $3, $4, 'overspeed', 'warning', 'active', $5, $6, $7, $8, $8)`,
+		alertID, tenantID, assetID, deviceID, "fp-"+alertID.String(), title, title, time.Now().UTC(),
 	)
 	if err != nil {
 		t.Fatalf("seed alert %s: %v", title, err)
