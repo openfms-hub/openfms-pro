@@ -62,8 +62,10 @@ Notes:
 
 Move to Product Runtime v1.3 only after merging v1.2 locally or via PR. Recommended v1.3 focus:
 
-1. Notification delivery runtime for alert policies.
-2. Provider credential management and SDK-backed China map providers.
-3. Organization-scoped alert rule visibility and ownership.
-4. Unknown-device model suggestion and bulk governance workflows.
-5. Frontend test hygiene for async state warnings.
+1. Track playback MVP on top of existing track history query results.
+2. Visible Web runtime version labeling for demo and test verification.
+3. Notification delivery runtime for alert policies.
+4. Provider credential management and SDK-backed China map providers, with AMap as the preferred first China provider and Google Maps reserved for overseas scenarios.
+5. Organization-scoped alert rule visibility and ownership.
+6. Unknown-device model suggestion and bulk governance workflows.
+7. Frontend test hygiene for async state warnings.

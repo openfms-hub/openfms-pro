@@ -17,7 +17,7 @@ describe('i18n configuration', () => {
   it('has Chinese translations', async () => {
     const i18n = (await import('../../i18n')).default
     expect(i18n.getResource('zh', 'translation', 'app.title')).toBe('OpenFMS')
-    expect(i18n.getResource('zh', 'translation', 'app.subtitle')).toBe('车队管理系统')
+    expect(i18n.getResource('zh', 'translation', 'app.subtitle')).toBe('车队管理系统 v1.2')
     expect(i18n.getResource('zh', 'translation', 'nav.map')).toBe('地图')
     expect(i18n.getResource('zh', 'translation', 'nav.devices')).toBe('设备')
   })
