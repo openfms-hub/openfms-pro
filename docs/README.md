@@ -30,6 +30,9 @@ This index separates active project documents from historical AI-generated miles
 - [Legacy Cleanup Readiness v1](legacy-cleanup-readiness-v1.md)
 - [Target Model Runtime Closure v1](target-model-runtime-closure-v1.md)
 - [Product Runtime v1 Status](product-runtime-v1-status.md)
+- [Product Runtime v1.2 Plan](product-runtime-v1.2-plan.md)
+- [Product Runtime v1.2 Status](product-runtime-v1.2-status.md)
+- [Product Runtime v1.3 Plan](product-runtime-v1.3-plan.md)
 
 These documents supersede the old MVP table model.
 
