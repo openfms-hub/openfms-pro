@@ -1050,6 +1050,41 @@ INDEX (tenant_id, fingerprint, status) ON alerts
 INDEX (tenant_id, alert_id, occurred_at ASC) ON alert_events
 ```
 
+### 9.5 notification_records
+
+Product Runtime v1.3 adds a lightweight notification runtime for in-app alert notifications and Web sound intent. It is intentionally simple and database-backed; it does not require Kafka/NATS/Pulsar, SMTP, SMS gateways, or external delivery queues.
+
+| 字段 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| `id` | UUID | PK | 通知 ID |
+| `tenant_id` | UUID | FK, NOT NULL | 租户 |
+| `account_id` | UUID | FK `accounts(id)` | 目标账号；P0 可为空表示租户级候选 |
+| `alert_id` | UUID | FK `alerts(id)` | 关联告警 |
+| `rule_id` | UUID | FK `alert_rules(id)` | 关联规则 |
+| `channel` | VARCHAR(32) | NOT NULL, CHECK | `web` / `email` / `sms` |
+| `status` | VARCHAR(32) | NOT NULL, CHECK | `pending` / `delivered` / `read` / `skipped` / `failed` |
+| `title` | VARCHAR(255) | NOT NULL | 标题 |
+| `body` | TEXT |  | 内容 |
+| `payload` | JSONB | NOT NULL DEFAULT `'{}'` | 扩展载荷 |
+| `created_at` | TIMESTAMPTZ | NOT NULL DEFAULT `NOW()` | 创建时间 |
+| `delivered_at` | TIMESTAMPTZ |  | 应用内展示或候选投递时间 |
+| `read_at` | TIMESTAMPTZ |  | 已读时间 |
+
+索引：
+
+```text
+INDEX (tenant_id, account_id, status, created_at DESC) ON notification_records
+INDEX (tenant_id, alert_id, created_at DESC) ON notification_records
+INDEX (tenant_id, channel, status, created_at DESC) ON notification_records
+```
+
+设计说明：
+
+- v1.3 只要求 `web` 应用内通知和 Web sound intent 可用。
+- `email` 和 `sms` 可记录为候选或意图，不要求真实外部投递。
+- 通知可见性仍由关联告警的 tenant 和 organization scope 控制。
+- 标记通知已读不改变 `alerts.status` 或 `alert_events` 生命周期。
+
 ---
 
 ## 10. 地理空间

@@ -276,13 +276,13 @@ Deliverables:
 
 - Update `docs/api-contract-v1.md` with track playback expectations, map provider management endpoints, and notification runtime MVP contract.
 - Update `docs/product-workspace-ux-baseline-v1.md` with playback workspace, map provider management, and notification center workflow notes.
-- If implementation will add `notification_records`, document the table in a focused migration note or schema addendum before coding.
+- Document the lightweight `notification_records` table in `docs/data-model-schema-v1.md` as a Product Runtime v1.3 schema addendum before coding.
 
 Commit:
 
 ```bash
-git add docs/api-contract-v1.md docs/product-workspace-ux-baseline-v1.md docs/product-runtime-v1.3-plan.md
-git commit -m "docs: define product runtime v1.3 plan"
+git add docs/api-contract-v1.md docs/product-workspace-ux-baseline-v1.md docs/data-model-schema-v1.md docs/product-runtime-v1.3-plan.md
+git commit -m "docs: calibrate product runtime v1.3 contracts"
 ```
 
 ### Task 2: Track Playback MVP

@@ -254,6 +254,7 @@ role:write
 | 设备 | `/devices`、`/device-identities`、`/device-components`、`/device-sessions`、`/sims` |
 | 绑定状态 | `/asset-device-bindings`、`/assets/{id}/state`、`/devices/{id}/state` |
 | Telemetry | `/telemetry-observations`、`/assets/{id}/track`、`/devices/{id}/track` |
+| 通知 | `/notifications`、`/notifications/unread-count` |
 | 事件告警 | `/events`、`/alerts`、`/alert-rules` |
 | 空间 | `/geofences`、`/places` |
 | 人员 | `/persons`、`/drivers` |
@@ -646,8 +647,18 @@ P0 runtime response item:
     "coordinates": [121.4737, 31.2304],
     "coord_system": "wgs84"
   },
+  "display_position": {
+    "type": "Point",
+    "coordinates": [121.4782, 31.2289],
+    "coord_system": "gcj02"
+  },
   "speed": 48.5,
-  "heading": 180
+  "heading": 180,
+  "ignition": true,
+  "quality": {
+    "source": "telemetry_observations",
+    "late": false
+  }
 }
 ```
 
@@ -1103,6 +1114,14 @@ Response item:
   ]
 }
 ```
+
+Product Runtime v1.3 playback rules:
+
+- Track playback consumes the same ordered `points` array; no separate playback endpoint is required for v1.3.
+- Points must be sorted by `ts ASC` before the Web starts playback.
+- Web should use `display_position` only when its coordinate system matches `/map-settings.display_coord_system`; otherwise it falls back to `position`.
+- `speed`, `heading`, `ignition`, `device_id`, and `quality` are optional but should be preserved when available for the current point summary.
+- v1.3 does not require stop detection, trip segmentation, event markers, media linkage, or export fields.
 
 ---
 
@@ -1572,6 +1591,10 @@ Rules:
 | PUT | `/dictionaries/{code}/items` | `dictionary:write` | 租户覆盖或维护业务项 |
 | GET | `/map-settings` | `dictionary:read` | 当前租户地图设置 |
 | PUT | `/map-settings` | `dictionary:write` | 更新地图设置 |
+| GET | `/map-providers` | `dictionary:read` | 地图供应商配置列表 |
+| POST | `/map-providers` | `dictionary:write` | 创建地图供应商配置 |
+| PUT | `/map-providers/{id}` | `dictionary:write` | 更新地图供应商配置 |
+| POST | `/map-providers/{id}/set-default` | `dictionary:write` | 设置默认地图供应商 |
 
 Rules:
 
@@ -1604,11 +1627,117 @@ Rules:
 - Web marker rendering should prefer `display_position` when it matches the configured display coordinate system.
 - Paid provider credentials are not part of the v1.2 contract.
 
+### 23.3 Map Provider Management
+
+Product Runtime v1.3 adds a management contract for self-hosted deployments to view and switch provider configuration without code changes. OSM/WGS84 remains the default no-credential provider.
+
+The response is a runtime view composed from `map_providers`, the selected default `map_layers`, `tenant_map_settings`, and safe metadata fields. It is not a one-to-one table projection.
+
+`GET /map-providers` response:
+
+```json
+{
+  "data": [
+    {
+      "id": "provider-uuid",
+      "code": "osm",
+      "name": "OpenStreetMap",
+      "provider_type": "raster",
+      "enabled": true,
+      "is_default": true,
+      "style_url": null,
+      "tile_url_template": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      "display_coord_system": "wgs84",
+      "attribution": "OpenStreetMap contributors",
+      "requires_coordinate_correction": false,
+      "metadata": {}
+    }
+  ]
+}
+```
+
+`POST /map-providers` and `PUT /map-providers/{id}` request:
+
+```json
+{
+  "code": "amap",
+  "name": "AMap",
+  "provider_type": "raster",
+  "enabled": false,
+  "style_url": null,
+  "tile_url_template": "",
+  "display_coord_system": "gcj02",
+  "attribution": "AMap",
+  "requires_coordinate_correction": true,
+  "metadata": {
+    "credential_required": true
+  }
+}
+```
+
+Rules:
+
+- `osm` with `wgs84` must remain available as the default Docker demo provider.
+- China-oriented providers such as AMap and Tencent use `gcj02`; Baidu uses `bd09`.
+- `provider_type`, `style_url`, `tile_url_template`, `attribution`, and `requires_coordinate_correction` may be resolved from the provider, default layer, tenant map settings, or metadata.
+- Credential fields should not be exposed back to the Web in plain text.
+- A disabled provider cannot be selected as default.
+- If a provider requires corrected display coordinates and the selected asset only has raw WGS84, the Web should show a coordinate warning rather than silently drawing incorrect points.
+- v1.3 does not require SDK-backed AMap/Tencent/Baidu integration.
+
 ---
 
-## 24. WebSocket
+## 24. Notifications
 
-### 24.1 GET /ws
+Product Runtime v1.3 adds a lightweight in-app notification runtime. It consumes alert lifecycle changes and `alert_rules.metadata.notifications`, records notification candidates in the database, and exposes them to Web users. It does not send real email or SMS in v1.3.
+
+### 24.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/notifications` | `alert:read` | 当前用户可见通知列表 |
+| GET | `/notifications/unread-count` | `alert:read` | 当前用户未读通知数 |
+| PATCH | `/notifications/{id}/read` | `alert:read` | 标记单条通知已读 |
+| PATCH | `/notifications/read-all` | `alert:read` | 标记当前可见通知已读 |
+
+### 24.2 Notification Record Response
+
+```json
+{
+  "id": "notification-uuid",
+  "tenant_id": "tenant-uuid",
+  "account_id": "account-uuid",
+  "alert_id": "alert-uuid",
+  "rule_id": "rule-uuid",
+  "channel": "web",
+  "status": "pending",
+  "title": "Overspeed alert",
+  "body": "沪A1002 triggered overspeed",
+  "payload": {
+    "alert_type": "overspeed",
+    "severity": "warning",
+    "web_sound": true
+  },
+  "created_at": "2026-07-09T10:00:00Z",
+  "delivered_at": null,
+  "read_at": null
+}
+```
+
+Rules:
+
+- v1.3 supports in-app `web` records and Web sound intent.
+- `email` and `sms` flags in `alert_rules.metadata.notifications` may create candidate records or remain visible intent, but v1.3 does not deliver through external providers.
+- `account_id` identifies the target account when a notification is materialized for a user; it may be null for tenant-level candidates before fan-out.
+- Notification visibility must follow tenant and organization scope rules for the related alert.
+- Marking notifications as read must not change alert lifecycle state.
+- No Kafka/NATS/Pulsar, external queue, SMTP, or SMS gateway is required.
+
+---
+
+## 25. WebSocket
+
+### 25.1 GET /ws
 
 连接：
 
@@ -1616,7 +1745,7 @@ Rules:
 ws://localhost:8080/api/ws?token=<access_token>
 ```
 
-### 24.2 Message Types
+### 25.2 Message Types
 
 位置/状态：
 
@@ -1696,11 +1825,29 @@ ws://localhost:8080/api/ws?token=<access_token>
 }
 ```
 
+Notification message:
+
+```json
+{
+  "type": "notification",
+  "payload": {
+    "id": "notification-uuid",
+    "channel": "web",
+    "status": "pending",
+    "title": "Overspeed alert",
+    "alert_id": "alert-uuid",
+    "web_sound": true
+  }
+}
+```
+
+WebSocket notification delivery is optional for v1.3; polling `/notifications/unread-count` and `/notifications` is sufficient for the MVP.
+
 ---
 
-## 25. 关键业务流程
+## 26. 关键业务流程
 
-### 25.1 创建设备并绑定车辆
+### 26.1 创建设备并绑定车辆
 
 1. `POST /vehicles` 创建车辆资产。
 2. `POST /devices` 创建设备和初始身份。
@@ -1709,7 +1856,7 @@ ws://localhost:8080/api/ws?token=<access_token>
 5. ingest 根据 binding 写入 `telemetry_observations.asset_id`。
 6. 状态快照更新，WebSocket 推送 `asset_state`。
 
-### 25.2 MDVR 加装摄像头和传感器
+### 26.2 MDVR 加装摄像头和传感器
 
 1. `POST /devices` 创建 MDVR 主设备。
 2. `POST /device-components` 创建 CH1/CH2/DI1/RS232-1/ADAS/DMS。
@@ -1718,7 +1865,7 @@ ws://localhost:8080/api/ws?token=<access_token>
 5. ADAS/DMS 事件进入 `events`，需要处理的进入 `alerts`。
 6. 事件视频进入 `media_objects`。
 
-### 25.3 未知设备认领
+### 26.3 未知设备认领
 
 1. gateway 无法匹配 identity，写 `unknown_devices`。
 2. web 显示未知设备列表。
@@ -1728,7 +1875,7 @@ ws://localhost:8080/api/ws?token=<access_token>
 
 ---
 
-## 26. 与 MVP API 的差异
+## 27. 与 MVP API 的差异
 
 P0 runtime 采用“目标数据模型内核 + demo 友好 API 路径”的过渡策略。也就是说，部分路径名称仍保留 MVP/demo 的用户语言，但内部 repository 已切到目标表。
 
@@ -1746,7 +1893,7 @@ P0 不再追求旧 MVP 数据无损迁移；后续 cleanup 以“空库 + 目标
 
 ---
 
-## 27. 实施建议
+## 28. 实施建议
 
 建议实现顺序：
 
@@ -1761,6 +1908,6 @@ P0 不再追求旧 MVP 数据无损迁移；后续 cleanup 以“空库 + 目标
 
 ---
 
-## 28. 结论
+## 29. 结论
 
 API Contract v1 将 OpenFMS 的外部接口与目标数据模型对齐。业务上仍可保留“车辆”“车队”等用户熟悉的概念，但系统边界必须以 `assets`、`organizations`、`devices`、`device_identities`、`asset_device_bindings` 和 `telemetry_observations` 为核心。

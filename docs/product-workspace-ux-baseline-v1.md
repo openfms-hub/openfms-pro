@@ -21,8 +21,10 @@ The goal is to keep backend API work and Web implementation aligned. OpenFMS sho
 - Devices: device list, status filter, protocol/model filter, search, and links to device detail.
 - Device Detail: model, identities, components, bound asset, and latest telemetry.
 - Unknown Devices: observe, inspect, ignore, block, and claim unknown reporting identities into managed devices.
-- Track History: asset selector, time range, track point count, track table, and map entry.
+- Track History: asset selector, time range, track point count, map track line, playback controls, timeline, current point summary, track table, and asset detail return path.
 - Alert Rules: rule list and lightweight alert policy builder for common trigger conditions, notification actions, and deduplication.
+- Map Provider Settings: current provider, coordinate system, provider list, default provider selection, and coordinate warning.
+- Notifications: unread count, recent alert notifications, mark as read, and alert detail jump.
 - Accounts And Roles: existing account, role, permission, and scope management.
 
 ## 4. Core Workflows
@@ -52,13 +54,15 @@ The goal is to keep backend API work and Web implementation aligned. OpenFMS sho
 5. User optionally binds the claimed device to an asset or leaves it staged and unbound.
 6. Claimed devices should become manageable through the normal Devices workflow.
 
-### 4.4 Query Track History
+### 4.4 Query And Replay Track History
 
 1. User opens Track History from Asset Detail or navigation.
 2. User selects an asset and time range.
 3. User runs the query.
-4. User reviews point count, timestamp, position, speed, heading, and display coordinate fields.
-5. User returns to Asset Detail when investigation is complete.
+4. User reviews map track line, start marker, end marker, and point count.
+5. User plays, pauses, resets, changes speed, or drags the timeline.
+6. User reviews current point time, position, display coordinate system, speed, heading, and source device.
+7. User uses the point table for exact values and returns to Asset Detail when investigation is complete.
 
 ### 4.5 Configure Alert Policies
 
@@ -66,16 +70,27 @@ The goal is to keep backend API work and Web implementation aligned. OpenFMS sho
 2. User reviews rule type, severity, enabled state, notification summary, dedup window, and scope summary.
 3. User edits basic information: name, severity, enabled state, and rule type.
 4. User configures a typed trigger condition such as overspeed, offline, geofence enter, or geofence exit.
-5. User configures notification actions: Web sound reminder, email notification, and SMS notification.
+5. User configures notification actions: Web sound reminder, email intent, and SMS intent.
 6. User configures deduplication/suppression window.
 7. User saves the policy and sees updated rule state in the table.
 
-### 4.6 Configure Map Display
+### 4.6 Review Notifications
 
-1. User or administrator selects the tenant map provider setting.
-2. The map uses provider configuration instead of hardcoded tile settings.
-3. Asset markers use display coordinates when they match the configured provider coordinate system.
-4. Track and asset detail views show enough raw/display coordinate context to avoid confusion in China map deployments.
+1. User sees unread notification count in the top bar or workbench shell.
+2. User opens Notifications.
+3. User reviews alert-related notifications with severity, time, channel, and related asset or alert.
+4. User opens the related alert detail when investigation is needed.
+5. User marks one notification or all visible notifications as read.
+6. If an alert policy has Web sound enabled, the Web may play a sound or show a sound-ready prompt, subject to browser autoplay limits.
+
+### 4.7 Configure Map Display
+
+1. Tenant administrator opens Map Provider Settings.
+2. User reviews current runtime provider, coordinate system, attribution, and credential/URL status.
+3. User selects a configured provider as default.
+4. User edits safe provider configuration such as display name, selected layer URL/style metadata, attribution metadata, enabled state, and display coordinate system.
+5. The map runtime continues to use `/api/map-settings`.
+6. Map, track playback, and asset detail views show coordinate warnings when provider settings and available point coordinates do not match.
 
 ## 5. Common UI States
 
@@ -86,6 +101,8 @@ The goal is to keep backend API work and Web implementation aligned. OpenFMS sho
 - `unauthorized`: show permission denial without exposing hidden resource details.
 - `offline`: show stale or missing telemetry without implying the asset or device record is invalid.
 - `partial`: show available data when optional sections, such as open alerts or latest telemetry, are absent.
+- `unread`: show notification count and readable state without changing alert status.
+- `sound_blocked`: show that browser autoplay rules require user interaction before sound reminders can play.
 
 ## 6. Layout Rules
 
@@ -156,6 +173,8 @@ Source endpoint: `/api/organization-scope`.
 - Ignition.
 - Quality.
 - Source device id.
+- Playback index.
+- Selected display coordinate system.
 
 ### 7.6 Alert Rules / Alert Policies
 
@@ -180,6 +199,36 @@ Source endpoint: `/api/organization-scope`.
 - Attribution.
 - Whether coordinate correction is required.
 - Raw position and display position selection behavior.
+
+### 7.8 Map Providers
+
+- Provider id.
+- Provider code.
+- Provider name.
+- Provider type.
+- Enabled state.
+- Default state.
+- Style URL.
+- Tile URL template.
+- Display coordinate system.
+- Attribution.
+- Whether coordinate correction is required.
+- Metadata summary, without exposing secrets.
+
+### 7.9 Notifications
+
+- Notification id.
+- Channel.
+- Status.
+- Title.
+- Body.
+- Related alert id.
+- Related rule id.
+- Payload summary.
+- Created time.
+- Delivered time.
+- Read time.
+- Web sound intent.
 
 ## 8. Product Runtime v1 Non-Goals
 
