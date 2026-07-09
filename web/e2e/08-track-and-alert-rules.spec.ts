@@ -27,7 +27,22 @@ test.describe('Track History Flow', () => {
     await page.click('button:has-text("Query"), button:has-text("查询")')
 
     await expect(page.locator('.data-table tbody tr')).toContainText(/wgs84|gcj02|MDVR|20000000/)
-    await expect(page.locator('text=/Point count|轨迹点数/')).toBeVisible()
+    await expect(page.locator('text=/Point count|轨迹点数/').first()).toBeVisible()
+    await expect(page.getByTestId('track-map')).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^(Playback|轨迹回放)$/ })).toBeVisible()
+    await expect(page.getByText(/^(Current Point|当前点)$/)).toBeVisible()
+    await expect(page.getByTestId('playback-index')).toContainText(/1 \//)
+
+    const indexText = await page.getByTestId('playback-index').innerText()
+    const total = Number(indexText.split('/')[1]?.trim() || '0')
+    expect(total).toBeGreaterThan(0)
+    if (total > 1) {
+      await page.getByLabel(/Playback speed|播放速度/).selectOption('4')
+      await page.getByRole('button', { name: /Play|播放/ }).click()
+      await expect(page.getByTestId('playback-index')).not.toContainText(/:\s*1\s*\//, { timeout: 3000 })
+      await page.getByRole('button', { name: /Reset|重置/ }).click()
+      await expect(page.getByTestId('playback-index')).toContainText(/1 \//)
+    }
     await expect(page.locator(`a[href="/assets/${asset.id}"]`)).toBeVisible()
   })
 
