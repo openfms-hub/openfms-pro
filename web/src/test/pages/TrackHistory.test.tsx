@@ -3,6 +3,62 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
+const maplibreMocks = vi.hoisted(() => {
+  const sourceMock = { setData: vi.fn() }
+  const mapMock = {
+    addControl: vi.fn(),
+    remove: vi.fn(),
+    on: vi.fn((_event: string, handler: () => void) => handler()),
+    getSource: vi.fn(),
+    getLayer: vi.fn(),
+    addSource: vi.fn((_id: string, source: { data?: unknown }) => {
+      sourceMock.setData(source.data)
+      mapMock.getSource.mockReturnValue(sourceMock)
+      mapMock.getLayer.mockReturnValue({})
+    }),
+    addLayer: vi.fn(() => {
+      mapMock.getLayer.mockReturnValue({})
+    }),
+    removeLayer: vi.fn(),
+    removeSource: vi.fn(() => {
+      mapMock.getSource.mockReturnValue(undefined)
+      mapMock.getLayer.mockReturnValue(undefined)
+    }),
+    fitBounds: vi.fn(),
+  }
+  const markerInstances: Array<{
+    setLngLat: ReturnType<typeof vi.fn>
+    addTo: ReturnType<typeof vi.fn>
+    remove: ReturnType<typeof vi.fn>
+    getElement: ReturnType<typeof vi.fn>
+  }> = []
+  const createMarkerMock = () => {
+    const markerMock = {
+      setLngLat: vi.fn(() => markerMock),
+      addTo: vi.fn(() => markerMock),
+      remove: vi.fn(),
+      getElement: vi.fn(() => document.createElement('div')),
+    }
+    markerInstances.push(markerMock)
+    return markerMock
+  }
+  const boundsMock = {
+    extend: vi.fn(() => boundsMock),
+    isEmpty: vi.fn(() => false),
+  }
+
+  return {
+    sourceMock,
+    mapMock,
+    markerInstances,
+    boundsMock,
+    Map: vi.fn(() => mapMock),
+    NavigationControl: vi.fn(),
+    Marker: vi.fn(() => createMarkerMock()),
+    LngLatBounds: vi.fn(() => boundsMock),
+  }
+})
+
 vi.mock('../../api/client', () => ({
   getOrganizationScope: vi.fn(),
   getAssets: vi.fn(),
@@ -16,6 +72,21 @@ vi.mock('react-i18next', () => ({
     i18n: { language: 'en', changeLanguage: vi.fn() },
   }),
 }))
+
+vi.mock('maplibre-gl', () => ({
+  default: {
+    Map: maplibreMocks.Map,
+    NavigationControl: maplibreMocks.NavigationControl,
+    Marker: maplibreMocks.Marker,
+    LngLatBounds: maplibreMocks.LngLatBounds,
+  },
+  Map: maplibreMocks.Map,
+  NavigationControl: maplibreMocks.NavigationControl,
+  Marker: maplibreMocks.Marker,
+  LngLatBounds: maplibreMocks.LngLatBounds,
+}))
+
+vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}))
 
 import TrackHistory from '../../pages/TrackHistory'
 import { getAssets, getAssetTrack, getMapSettings, getOrganizationScope } from '../../api/client'
@@ -50,6 +121,7 @@ const trackPoints = [
     ts: '2026-07-07T08:20:00Z',
     device_id: 'device-1',
     position: { type: 'Point' as const, coordinates: [121.481, 31.236], coord_system: 'wgs84' },
+    display_position: { type: 'Point' as const, coordinates: [121.485, 31.238], coord_system: 'gcj02' },
     speed: 32,
     heading: 90,
   },
@@ -90,6 +162,9 @@ describe('TrackHistory', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    maplibreMocks.markerInstances.splice(0)
+    maplibreMocks.mapMock.getSource.mockReturnValue(undefined)
+    maplibreMocks.mapMock.getLayer.mockReturnValue(undefined)
   })
 
   it('loads selected asset from query string and renders track points after search', async () => {
@@ -112,14 +187,67 @@ describe('TrackHistory', () => {
         to: localInputToIso('2026-07-07T09:00'),
       })
     })
-    expect(screen.getByText('track_history.point_count: 2')).toBeInTheDocument()
-    expect(screen.getByText(displayDate('2026-07-07T08:10:00Z'))).toBeInTheDocument()
-    expect(screen.getByText('48.5 km/h')).toBeInTheDocument()
-    expect(screen.getByText('180°')).toBeInTheDocument()
+    expect(screen.getAllByText('track_history.point_count: 2')).toHaveLength(2)
+    expect(screen.getAllByText(displayDate('2026-07-07T08:10:00Z')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('48.5 km/h').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('180°').length).toBeGreaterThan(0)
     expect(screen.getByText('121.478000')).toBeInTheDocument()
     expect(screen.getByText('31.229000')).toBeInTheDocument()
-    expect(screen.getByText('gcj02')).toBeInTheDocument()
+    expect(screen.getAllByText('gcj02').length).toBeGreaterThan(0)
+    expect(screen.getByTestId('track-map')).toBeInTheDocument()
+    expect(screen.getByText('track_history.playback')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'track_history.play' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'track_history.reset' })).toBeEnabled()
+    expect(screen.getByLabelText('track_history.timeline')).toHaveValue('0')
+    expect(screen.getByText('track_history.current_point')).toBeInTheDocument()
+    expect(screen.getByTestId('playback-index')).toHaveTextContent('track_history.point_index: 1 / 2')
+    await waitFor(() => expect(maplibreMocks.Map).toHaveBeenCalled())
+    await waitFor(() => expect(maplibreMocks.mapMock.addSource).toHaveBeenCalled())
+    expect(maplibreMocks.sourceMock.setData).toHaveBeenLastCalledWith(expect.objectContaining({
+      geometry: expect.objectContaining({
+        type: 'LineString',
+        coordinates: expect.arrayContaining([
+          [121.478, 31.229],
+          [121.485, 31.238],
+        ]),
+      }),
+    }))
     expect(screen.getByRole('link', { name: 'track_history.view_asset' })).toHaveAttribute('href', '/assets/asset-1')
+  })
+
+  it('does not create a route line for a single drawable point', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getAssetTrack).mockResolvedValue([trackPoints[0]])
+
+    renderWithProviders(<TrackHistory />, { initialEntries: ['/tracks?asset_id=asset-1'] })
+
+    await waitFor(() => expect(getAssets).toHaveBeenCalled())
+    await user.click(screen.getByRole('button', { name: 'track_history.query' }))
+
+    await waitFor(() => expect(screen.getByTestId('playback-index')).toHaveTextContent('1 / 1'))
+    expect(maplibreMocks.mapMock.addSource).not.toHaveBeenCalled()
+    expect(maplibreMocks.sourceMock.setData).not.toHaveBeenCalled()
+    expect(maplibreMocks.Marker).toHaveBeenCalled()
+  })
+
+  it('clears route layers and markers when a later query has no points', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getAssetTrack)
+      .mockResolvedValueOnce(trackPoints)
+      .mockResolvedValueOnce([])
+
+    renderWithProviders(<TrackHistory />, { initialEntries: ['/tracks?asset_id=asset-1'] })
+
+    await waitFor(() => expect(getAssets).toHaveBeenCalled())
+    await user.click(screen.getByRole('button', { name: 'track_history.query' }))
+    await waitFor(() => expect(maplibreMocks.mapMock.addSource).toHaveBeenCalled())
+
+    await user.click(screen.getByRole('button', { name: 'track_history.query' }))
+
+    await waitFor(() => expect(screen.getByText('track_history.no_playback_points')).toBeInTheDocument())
+    expect(maplibreMocks.mapMock.removeLayer).toHaveBeenCalledWith('track-route-line')
+    expect(maplibreMocks.mapMock.removeSource).toHaveBeenCalledWith('track-route')
+    expect(maplibreMocks.markerInstances.some(marker => marker.remove.mock.calls.length > 0)).toBe(true)
   })
 
   it('allows changing the asset before querying', async () => {

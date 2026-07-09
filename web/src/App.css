@@ -91,6 +91,20 @@
 .field-inline input { padding: 0.5rem 0.75rem; border: 1px solid #ddd; border-radius: 6px; font-size: 0.85rem; background: #fff; }
 .modal-context { color: #6b7280; font-size: 0.85rem; margin: -0.25rem 0 0.75rem; overflow-wrap: anywhere; }
 .track-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.track-workspace { display: grid; gap: 0.9rem; }
+.track-map { width: 100%; min-height: 340px; border-radius: 8px; overflow: hidden; background: #eef2f7; }
+.playback-panel { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.playback-panel h3 { margin: 0; }
+.playback-controls { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.track-timeline { width: 100%; accent-color: #2563eb; }
+.current-point-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; }
+.current-point-grid span { display: block; color: #6b7280; font-size: 0.75rem; margin-bottom: 0.2rem; }
+.current-point-grid strong { color: #111827; font-size: 0.9rem; overflow-wrap: anywhere; }
+.playback-empty { margin: 0; }
+.track-marker { width: 14px; height: 14px; border-radius: 999px; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.28); }
+.track-marker-start { background: #16a34a; }
+.track-marker-end { background: #dc2626; }
+.track-marker-current { width: 18px; height: 18px; background: #2563eb; }
 .section-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
 .section-toolbar h3 { margin: 0; }
 .muted-count { color: #6b7280; font-size: 0.85rem; font-weight: 600; }
