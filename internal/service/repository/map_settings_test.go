@@ -148,3 +148,76 @@ func TestMapSettingsRepositoryGetFallbackSettings(t *testing.T) {
 		t.Fatal("expected OSM fallback to avoid coordinate correction")
 	}
 }
+
+func TestMapSettingsRepositoryListProvidersShowsRuntimeView(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Map Provider Tenant', 'active')`,
+		tenantID, "map-provider-list-"+tenantID.String(),
+	)
+	if err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO tenant_map_settings (
+			tenant_id,
+			default_provider_id,
+			default_layer_id,
+			display_coord_system,
+			settings
+		)
+		SELECT $1, provider.id, layer.id, 'wgs84', '{"source":"test"}'::jsonb
+		FROM map_providers provider
+		JOIN map_layers layer ON layer.provider_id = provider.id AND layer.code = 'standard'
+		WHERE provider.code = 'osm'`,
+		tenantID,
+	)
+	if err != nil {
+		t.Fatalf("seed tenant map settings: %v", err)
+	}
+
+	repo := NewMapSettingsRepository(db)
+	providers, err := repo.ListProviders(ctx, tenantID)
+	if err != nil {
+		t.Fatalf("ListProviders returned error: %v", err)
+	}
+	if len(providers) == 0 {
+		t.Fatal("expected seeded map providers")
+	}
+
+	var osm *MapProvider
+	var amap *MapProvider
+	for i := range providers {
+		if providers[i].Code == "osm" {
+			osm = &providers[i]
+		}
+		if providers[i].Code == "amap" {
+			amap = &providers[i]
+		}
+	}
+	if osm == nil {
+		t.Fatal("expected osm provider")
+	}
+	if !osm.Enabled || !osm.IsDefault {
+		t.Fatalf("expected osm enabled default provider, got enabled=%v default=%v", osm.Enabled, osm.IsDefault)
+	}
+	if osm.TileURLTemplate != defaultMapTileURLTemplate {
+		t.Fatalf("unexpected osm tile url: %s", osm.TileURLTemplate)
+	}
+	if osm.DisplayCoordSystem != "wgs84" {
+		t.Fatalf("expected osm display coord system wgs84, got %s", osm.DisplayCoordSystem)
+	}
+	if amap == nil {
+		t.Fatal("expected amap provider shape")
+	}
+	if amap.Enabled {
+		t.Fatal("expected amap disabled until it has a renderable tile/style URL")
+	}
+	if !amap.RequiresCoordinateCorrection {
+		t.Fatal("expected amap to require coordinate correction")
+	}
+}

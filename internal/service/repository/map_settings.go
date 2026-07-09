@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -25,8 +26,24 @@ type MapSettings struct {
 	RequiresCoordinateCorrection bool    `json:"requires_coordinate_correction"`
 }
 
+type MapProvider struct {
+	ID                           uuid.UUID              `json:"id"`
+	Code                         string                 `json:"code"`
+	Name                         string                 `json:"name"`
+	ProviderType                 string                 `json:"provider_type"`
+	Enabled                      bool                   `json:"enabled"`
+	IsDefault                    bool                   `json:"is_default"`
+	StyleURL                     *string                `json:"style_url"`
+	TileURLTemplate              string                 `json:"tile_url_template"`
+	DisplayCoordSystem           string                 `json:"display_coord_system"`
+	Attribution                  string                 `json:"attribution"`
+	RequiresCoordinateCorrection bool                   `json:"requires_coordinate_correction"`
+	Metadata                     map[string]interface{} `json:"metadata"`
+}
+
 type MapSettingsRepository interface {
 	Get(ctx context.Context, tenantID uuid.UUID) (*MapSettings, error)
+	ListProviders(ctx context.Context, tenantID uuid.UUID) ([]MapProvider, error)
 }
 
 type pgMapSettingsRepository struct {
@@ -94,6 +111,78 @@ func (r *pgMapSettingsRepository) Get(ctx context.Context, tenantID uuid.UUID) (
 	}
 	settings.RequiresCoordinateCorrection = requiresCorrection || settings.DisplayCoordSystem != defaultMapCoordSystem
 	return &settings, nil
+}
+
+func (r *pgMapSettingsRepository) ListProviders(ctx context.Context, tenantID uuid.UUID) ([]MapProvider, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT
+			provider.id,
+			provider.code,
+			provider.name,
+			COALESCE(layer.layer_type, 'tile'),
+			COALESCE(layer.url_template, ''),
+			COALESCE(layer.metadata->>'style_url', provider.metadata->>'style_url', ''),
+			provider.default_coord_system,
+			COALESCE(layer.metadata->>'attribution', provider.metadata->>'attribution', ''),
+			COALESCE((provider.metadata->>'requires_coord_transform')::boolean, false),
+			COALESCE(provider.metadata, '{}'::jsonb),
+			COALESCE(tenant_settings.default_provider_id = provider.id, false)
+		FROM map_providers provider
+		LEFT JOIN map_layers layer
+		  ON layer.provider_id = provider.id
+		 AND layer.code = 'standard'
+		LEFT JOIN tenant_map_settings tenant_settings
+		  ON tenant_settings.tenant_id = $1
+		ORDER BY provider.code ASC`,
+		tenantID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list map providers: %w", err)
+	}
+	defer rows.Close()
+
+	providers := make([]MapProvider, 0)
+	for rows.Next() {
+		var provider MapProvider
+		var tileURL sql.NullString
+		var styleURL sql.NullString
+		var attribution sql.NullString
+		var metadataBytes []byte
+		if err := rows.Scan(
+			&provider.ID,
+			&provider.Code,
+			&provider.Name,
+			&provider.ProviderType,
+			&tileURL,
+			&styleURL,
+			&provider.DisplayCoordSystem,
+			&attribution,
+			&provider.RequiresCoordinateCorrection,
+			&metadataBytes,
+			&provider.IsDefault,
+		); err != nil {
+			return nil, fmt.Errorf("scan map provider: %w", err)
+		}
+		if tileURL.Valid {
+			provider.TileURLTemplate = tileURL.String
+		}
+		if styleURL.Valid && styleURL.String != "" {
+			provider.StyleURL = &styleURL.String
+		}
+		if attribution.Valid && attribution.String != "" {
+			provider.Attribution = attribution.String
+		}
+		provider.Enabled = provider.TileURLTemplate != "" || provider.StyleURL != nil
+		provider.Metadata = map[string]interface{}{}
+		if len(metadataBytes) > 0 {
+			_ = json.Unmarshal(metadataBytes, &provider.Metadata)
+		}
+		providers = append(providers, provider)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate map providers: %w", err)
+	}
+	return providers, nil
 }
 
 func fallbackMapSettings() *MapSettings {
