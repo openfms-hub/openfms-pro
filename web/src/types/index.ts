@@ -263,6 +263,12 @@ export interface AssetTrackPoint {
   display_position?: GeoJSONPoint | null
   speed?: number
   heading?: number
+  ignition?: boolean | null
+  quality?: {
+    source?: string
+    late?: boolean
+    [key: string]: any
+  }
 }
 
 export interface UnknownDevice {
