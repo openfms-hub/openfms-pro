@@ -16,6 +16,7 @@ export default function Layout() {
     { to: '/geofences', label: t('nav.geofences'), icon: '📍' },
     { to: '/unknown-devices', label: t('nav.unknown_devices'), icon: '❓' },
     { to: '/tracks', label: t('nav.tracks'), icon: '↗' },
+    { to: '/map-settings', label: t('nav.map_settings'), icon: '▣' },
   ]
 
   return (

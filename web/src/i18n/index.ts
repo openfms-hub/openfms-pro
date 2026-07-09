@@ -5,7 +5,7 @@ const resources = {
   en: {
     translation: {
       app: { title: 'OpenFMS', subtitle: 'Fleet Management' },
-      nav: { map: 'Map', devices: 'Devices', vehicles: 'Vehicles', fleets: 'Fleets', alerts: 'Alerts', alert_rules: 'Alert Rules', geofences: 'Geofences', unknown_devices: 'Unknown Devices', tracks: 'Track History', users: 'Users' },
+      nav: { map: 'Map', devices: 'Devices', vehicles: 'Vehicles', fleets: 'Fleets', alerts: 'Alerts', alert_rules: 'Alert Rules', geofences: 'Geofences', unknown_devices: 'Unknown Devices', tracks: 'Track History', map_settings: 'Map Settings', users: 'Users' },
       status: { online: 'Online', offline: 'Offline', alert: 'Alert', online_count: 'Online', alert_count: 'Alerts' },
       device: {
         title: 'Devices', name: 'Name', device_id: 'Device ID', phone: 'Phone', protocol: 'Protocol', status: 'Status', vehicle: 'Vehicle',
@@ -85,6 +85,14 @@ const resources = {
         source_device: 'Source Device', coordinate_source: 'Coordinate Source', ignition: 'Ignition',
         quality: 'Quality', route_map: 'Route Map', no_playback_points: 'No drawable playback points',
       },
+      map_settings: {
+        title: 'Map Settings', current_provider: 'Current Provider', providers: 'Providers',
+        provider: 'Provider', coord_system: 'Coordinate System', tile_status: 'Tile Status',
+        attribution: 'Attribution', renderable: 'Renderable', unrenderable: 'Not Renderable',
+        default: 'Default', enabled: 'Enabled', disabled: 'Disabled', set_default: 'Set Default',
+        coordinate_warning: 'This provider uses a corrected display coordinate system.',
+        set_default_failed: 'Failed to set default provider',
+      },
       auth: {
         login: 'Login', logout: 'Logout', username: 'Username', password: 'Password', submit: 'Sign In',
         error: 'Invalid username or password',
@@ -105,7 +113,7 @@ const resources = {
   zh: {
     translation: {
       app: { title: 'OpenFMS', subtitle: '车队管理系统 v1.2' },
-      nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', alerts: '告警', alert_rules: '告警规则', geofences: '围栏', unknown_devices: '未知设备', tracks: '历史轨迹', users: '用户' },
+      nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', alerts: '告警', alert_rules: '告警规则', geofences: '围栏', unknown_devices: '未知设备', tracks: '历史轨迹', map_settings: '地图设置', users: '用户' },
       status: { online: '在线', offline: '离线', alert: '告警', online_count: '在线设备', alert_count: '告警数' },
       device: {
         title: '设备管理', name: '名称', device_id: '设备ID', phone: '电话号码', protocol: '协议', status: '状态', vehicle: '绑定车辆',
@@ -183,6 +191,14 @@ const resources = {
         playback_speed: '播放速度', current_point: '当前点', point_index: '点位',
         source_device: '来源设备', coordinate_source: '坐标来源', ignition: '点火',
         quality: '质量', route_map: '轨迹地图', no_playback_points: '暂无可绘制轨迹点',
+      },
+      map_settings: {
+        title: '地图设置', current_provider: '当前地图供应商', providers: '地图供应商',
+        provider: '供应商', coord_system: '坐标系', tile_status: '瓦片状态',
+        attribution: '版权归属', renderable: '可渲染', unrenderable: '不可渲染',
+        default: '默认', enabled: '启用', disabled: '禁用', set_default: '设为默认',
+        coordinate_warning: '该供应商使用纠偏后的显示坐标系。',
+        set_default_failed: '设置默认供应商失败',
       },
       auth: {
         login: '登录', logout: '退出', username: '用户名', password: '密码', submit: '登录',

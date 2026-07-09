@@ -206,6 +206,21 @@ export interface MapSettings {
   requires_coordinate_correction: boolean
 }
 
+export interface MapProvider {
+  id: string
+  code: string
+  name: string
+  provider_type: string
+  enabled: boolean
+  is_default: boolean
+  style_url?: string | null
+  tile_url_template: string
+  display_coord_system: string
+  attribution: string
+  requires_coordinate_correction: boolean
+  metadata: Record<string, any>
+}
+
 export interface TelemetryObservation {
   device_id: string
   asset_id?: string | null

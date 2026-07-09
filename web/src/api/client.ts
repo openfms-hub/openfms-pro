@@ -11,6 +11,7 @@ import type {
   Fleet,
   Geofence,
   LoginResponse,
+  MapProvider,
   MapSettings,
   OrganizationScope,
   OrganizationFleet,
@@ -89,6 +90,12 @@ export function getOrganizationScope() {
 // Map settings
 export function getMapSettings() {
   return api.get<any, { data: { data: MapSettings } }>('/map-settings').then(r => r.data.data)
+}
+export function getMapProviders() {
+  return api.get<any, { data: { data: MapProvider[] } }>('/map-providers').then(r => r.data.data)
+}
+export function setDefaultMapProvider(id: string) {
+  return api.post<any, { data: { data: MapSettings } }>(`/map-providers/${id}/set-default`).then(r => r.data.data)
 }
 
 // Devices

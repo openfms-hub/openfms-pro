@@ -14,6 +14,7 @@ import AlertRules from './pages/AlertRules'
 import Geofences from './pages/Geofences'
 import UnknownDevices from './pages/UnknownDevices'
 import TrackHistory from './pages/TrackHistory'
+import MapSettings from './pages/MapSettings'
 import './App.css'
 
 const queryClient = new QueryClient()
@@ -49,6 +50,7 @@ export default function App() {
               <Route path="/geofences" element={<Geofences />} />
               <Route path="/unknown-devices" element={<UnknownDevices />} />
               <Route path="/tracks" element={<TrackHistory />} />
+              <Route path="/map-settings" element={<MapSettings />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

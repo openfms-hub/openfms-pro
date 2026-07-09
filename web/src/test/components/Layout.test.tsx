@@ -17,6 +17,7 @@ function renderLayout(initialEntry = '/') {
           <Route path="/alerts" element={<div>Alerts Page</div>} />
           <Route path="/geofences" element={<div>Geofences Page</div>} />
           <Route path="/unknown-devices" element={<div>Unknown Devices Page</div>} />
+          <Route path="/map-settings" element={<div>Map Settings Page</div>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -45,6 +46,7 @@ describe('Layout', () => {
     expect(screen.getByText('nav.alerts')).toBeInTheDocument()
     expect(screen.getByText('nav.geofences')).toBeInTheDocument()
     expect(screen.getByText('nav.unknown_devices')).toBeInTheDocument()
+    expect(screen.getByText('nav.map_settings')).toBeInTheDocument()
   })
 
   it('renders content outlet', () => {
