@@ -221,3 +221,70 @@ func TestMapSettingsRepositoryListProvidersShowsRuntimeView(t *testing.T) {
 		t.Fatal("expected amap to require coordinate correction")
 	}
 }
+
+func TestMapSettingsRepositorySetDefaultProviderRejectsUnrenderableProvider(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Map Switch Tenant', 'active')`,
+		tenantID, "map-switch-"+tenantID.String(),
+	)
+	if err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+
+	var amapID uuid.UUID
+	err = db.QueryRowContext(ctx, `SELECT id FROM map_providers WHERE code = 'amap'`).Scan(&amapID)
+	if err != nil {
+		t.Fatalf("lookup amap: %v", err)
+	}
+
+	repo := NewMapSettingsRepository(db)
+	_, err = repo.SetDefaultProvider(ctx, tenantID, amapID)
+	if err == nil {
+		t.Fatal("expected unrenderable amap to be rejected")
+	}
+}
+
+func TestMapSettingsRepositorySetDefaultProviderSwitchesRenderableProvider(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Map Switch Renderable Tenant', 'active')`,
+		tenantID, "map-switch-renderable-"+tenantID.String(),
+	)
+	if err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+
+	var osmID uuid.UUID
+	err = db.QueryRowContext(ctx, `SELECT id FROM map_providers WHERE code = 'osm'`).Scan(&osmID)
+	if err != nil {
+		t.Fatalf("lookup osm: %v", err)
+	}
+
+	repo := NewMapSettingsRepository(db)
+	settings, err := repo.SetDefaultProvider(ctx, tenantID, osmID)
+	if err != nil {
+		t.Fatalf("SetDefaultProvider returned error: %v", err)
+	}
+	if settings.Provider != "osm" {
+		t.Fatalf("expected osm settings, got %s", settings.Provider)
+	}
+
+	providers, err := repo.ListProviders(ctx, tenantID)
+	if err != nil {
+		t.Fatalf("ListProviders returned error: %v", err)
+	}
+	for _, provider := range providers {
+		if provider.Code == "osm" && !provider.IsDefault {
+			t.Fatal("expected osm to be default")
+		}
+	}
+}

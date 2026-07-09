@@ -17,6 +17,8 @@ const (
 	defaultMapAttribution     = "OpenStreetMap contributors"
 )
 
+var ErrMapProviderNotRenderable = errors.New("map provider is not renderable")
+
 type MapSettings struct {
 	Provider                     string  `json:"provider"`
 	StyleURL                     *string `json:"style_url"`
@@ -44,6 +46,7 @@ type MapProvider struct {
 type MapSettingsRepository interface {
 	Get(ctx context.Context, tenantID uuid.UUID) (*MapSettings, error)
 	ListProviders(ctx context.Context, tenantID uuid.UUID) ([]MapProvider, error)
+	SetDefaultProvider(ctx context.Context, tenantID uuid.UUID, providerID uuid.UUID) (*MapSettings, error)
 }
 
 type pgMapSettingsRepository struct {
@@ -183,6 +186,60 @@ func (r *pgMapSettingsRepository) ListProviders(ctx context.Context, tenantID uu
 		return nil, fmt.Errorf("iterate map providers: %w", err)
 	}
 	return providers, nil
+}
+
+func (r *pgMapSettingsRepository) SetDefaultProvider(ctx context.Context, tenantID uuid.UUID, providerID uuid.UUID) (*MapSettings, error) {
+	var layerID uuid.UUID
+	var displayCoordSystem string
+	var tileURL sql.NullString
+	var styleURL sql.NullString
+
+	err := r.db.QueryRowContext(ctx, `
+		SELECT
+			layer.id,
+			provider.default_coord_system,
+			COALESCE(layer.url_template, ''),
+			COALESCE(layer.metadata->>'style_url', provider.metadata->>'style_url', '')
+		FROM map_providers provider
+		JOIN map_layers layer
+		  ON layer.provider_id = provider.id
+		 AND layer.code = 'standard'
+		WHERE provider.id = $1`,
+		providerID,
+	).Scan(&layerID, &displayCoordSystem, &tileURL, &styleURL)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, fmt.Errorf("lookup map provider default layer: %w", err)
+	}
+	if (!tileURL.Valid || tileURL.String == "") && (!styleURL.Valid || styleURL.String == "") {
+		return nil, ErrMapProviderNotRenderable
+	}
+
+	_, err = r.db.ExecContext(ctx, `
+		INSERT INTO tenant_map_settings (
+			tenant_id,
+			default_provider_id,
+			default_layer_id,
+			display_coord_system,
+			settings,
+			updated_at
+		)
+		VALUES ($1, $2, $3, $4, '{"source":"map_provider_management"}'::jsonb, NOW())
+		ON CONFLICT (tenant_id) DO UPDATE
+		SET
+			default_provider_id = EXCLUDED.default_provider_id,
+			default_layer_id = EXCLUDED.default_layer_id,
+			display_coord_system = EXCLUDED.display_coord_system,
+			settings = tenant_map_settings.settings || EXCLUDED.settings,
+			updated_at = NOW()`,
+		tenantID, providerID, layerID, displayCoordSystem,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("set default map provider: %w", err)
+	}
+	return r.Get(ctx, tenantID)
 }
 
 func fallbackMapSettings() *MapSettings {

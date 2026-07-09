@@ -3,8 +3,10 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -45,6 +47,57 @@ func TestMapSettingsHandlerAllowsAuthenticatedTenantWithoutBusinessScope(t *test
 	}
 }
 
+func TestMapSettingsHandlerListProviders(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	providerID := uuid.New()
+	repo := &fakeMapSettingsRepository{
+		providers: []repository.MapProvider{{
+			ID:                 providerID,
+			Code:               "osm",
+			Name:               "OpenStreetMap",
+			ProviderType:       "tile",
+			Enabled:            true,
+			IsDefault:          true,
+			TileURLTemplate:    "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+			DisplayCoordSystem: "wgs84",
+			Attribution:        "OpenStreetMap contributors",
+			Metadata:           map[string]interface{}{},
+		}},
+	}
+
+	rec := serveMapProviderRequest(t, repo, tenantID, accountID, http.MethodGet, "/api/map-providers", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "OpenStreetMap") {
+		t.Fatalf("expected provider body, got %s", rec.Body.String())
+	}
+}
+
+func TestMapSettingsHandlerSetDefaultProvider(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	providerID := uuid.New()
+	repo := &fakeMapSettingsRepository{
+		settings: &repository.MapSettings{
+			Provider:                     "osm",
+			TileURLTemplate:              "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+			DisplayCoordSystem:           "wgs84",
+			Attribution:                  "OpenStreetMap contributors",
+			RequiresCoordinateCorrection: false,
+		},
+	}
+
+	rec := serveMapProviderRequest(t, repo, tenantID, accountID, http.MethodPost, "/api/map-providers/"+providerID.String()+"/set-default", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if repo.defaultProviderID != providerID {
+		t.Fatalf("expected provider %s to be set, got %s", providerID, repo.defaultProviderID)
+	}
+}
+
 func serveMapSettingsRequest(t *testing.T, maps repository.MapSettingsRepository, tenantID uuid.UUID, accountID uuid.UUID) *httptest.ResponseRecorder {
 	t.Helper()
 	jwtSvc := auth.NewJWTService("test-secret")
@@ -64,14 +117,61 @@ func serveMapSettingsRequest(t *testing.T, maps repository.MapSettingsRepository
 	return rec
 }
 
+func serveMapProviderRequest(
+	t *testing.T,
+	maps repository.MapSettingsRepository,
+	tenantID uuid.UUID,
+	accountID uuid.UUID,
+	method string,
+	target string,
+	body io.Reader,
+) *httptest.ResponseRecorder {
+	t.Helper()
+	jwtSvc := auth.NewJWTService("test-secret")
+	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "map-admin", tenantID.String(), []string{"admin"})
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	h := NewMapSettingsHandler(&repository.Repositories{MapSettings: maps}, nil)
+	req := httptest.NewRequest(method, target, body)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+
+	router := chi.NewRouter()
+	router.Get("/api/map-providers", h.ListProviders)
+	router.Post("/api/map-providers/{id}/set-default", h.SetDefaultProvider)
+	handler := apimiddleware.RequestID(auth.AuthMiddleware(jwtSvc)(router))
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
 type fakeMapSettingsRepository struct {
-	settings    *repository.MapSettings
-	gotTenantID uuid.UUID
-	err         error
+	settings          *repository.MapSettings
+	providers         []repository.MapProvider
+	gotTenantID       uuid.UUID
+	defaultProviderID uuid.UUID
+	err               error
 }
 
 func (r *fakeMapSettingsRepository) Get(ctx context.Context, tenantID uuid.UUID) (*repository.MapSettings, error) {
 	r.gotTenantID = tenantID
+	if r.err != nil {
+		return nil, r.err
+	}
+	return r.settings, nil
+}
+
+func (r *fakeMapSettingsRepository) ListProviders(ctx context.Context, tenantID uuid.UUID) ([]repository.MapProvider, error) {
+	r.gotTenantID = tenantID
+	if r.err != nil {
+		return nil, r.err
+	}
+	return r.providers, nil
+}
+
+func (r *fakeMapSettingsRepository) SetDefaultProvider(ctx context.Context, tenantID uuid.UUID, providerID uuid.UUID) (*repository.MapSettings, error) {
+	r.gotTenantID = tenantID
+	r.defaultProviderID = providerID
 	if r.err != nil {
 		return nil, r.err
 	}
