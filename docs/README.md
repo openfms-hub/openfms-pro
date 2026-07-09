@@ -43,6 +43,9 @@ These documents supersede the old MVP table model.
 - [API Contract v1](api-contract-v1.md)
   Target model API contract and P0 runtime compatibility notes.
 
+- [Web Platform Blueprint v1](web-platform-blueprint-v1.md)
+  Product-level Web application capability map for Product Runtime v1.3 and later.
+
 - [Legacy MVP API Reference](archive/legacy-mvp-api.md)
   Older MVP API reference. Use it for compatibility context only.
 
