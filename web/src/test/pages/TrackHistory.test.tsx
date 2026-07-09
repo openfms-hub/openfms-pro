@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
@@ -161,6 +161,7 @@ describe('TrackHistory', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.clearAllMocks()
     maplibreMocks.markerInstances.splice(0)
     maplibreMocks.mapMock.getSource.mockReturnValue(undefined)
@@ -213,6 +214,45 @@ describe('TrackHistory', () => {
       }),
     }))
     expect(screen.getByRole('link', { name: 'track_history.view_asset' })).toHaveAttribute('href', '/assets/asset-1')
+  })
+
+  it('supports playback speed, play completion, reset, and timeline interaction after querying', async () => {
+    const user = userEvent.setup()
+
+    renderWithProviders(<TrackHistory />, { initialEntries: ['/tracks?asset_id=asset-1'] })
+
+    await waitFor(() => expect(getAssets).toHaveBeenCalled())
+    await user.click(screen.getByRole('button', { name: 'track_history.query' }))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('playback-index')).toHaveTextContent('track_history.point_index: 1 / 2')
+    })
+
+    await user.selectOptions(screen.getByLabelText('track_history.playback_speed'), '4')
+    expect(screen.getByLabelText('track_history.playback_speed')).toHaveValue('4')
+
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'track_history.play' }))
+      expect(screen.getByRole('button', { name: 'track_history.play' })).toBeDisabled()
+
+      await act(async () => {
+        vi.advanceTimersByTime(250)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+
+    await waitFor(() => {
+      expect(screen.getByTestId('playback-index')).toHaveTextContent('track_history.point_index: 2 / 2')
+    })
+    expect(screen.getByRole('button', { name: 'track_history.play' })).toBeEnabled()
+
+    await user.click(screen.getByRole('button', { name: 'track_history.reset' }))
+    expect(screen.getByTestId('playback-index')).toHaveTextContent('track_history.point_index: 1 / 2')
+
+    fireEvent.change(screen.getByLabelText('track_history.timeline'), { target: { value: '1' } })
+    expect(screen.getByTestId('playback-index')).toHaveTextContent('track_history.point_index: 2 / 2')
   })
 
   it('does not create a route line for a single drawable point', async () => {
