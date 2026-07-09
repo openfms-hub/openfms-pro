@@ -95,7 +95,40 @@ OpenFMS 网关接入层应定位为：
 
 MDVR 主机通过 GPS、视频通道、ADAS/DMS、IO、RS232/RS485 外接传感器上报数据时，网关仍以主机身份接入。摄像头、油感、门磁等通过 `device_components`、`sensor_payload`、media channel 和事件表达。
 
-### 4.6 Unknown 不等于丢弃
+### 4.6 一个资产可以绑定多个独立主设备
+
+OpenFMS 不应假设 `1 个资产 = 1 个设备`。真实业务中，一个车辆、船舶、宠物或其他资产可以同时安装多个独立通信设备。
+
+典型场景：
+
+- 汽车租赁车辆同时安装一个有线 GPS 和多个无线 GPS。
+- 网约车同时安装政府监管 4G Dashcam 和企业自有 MDVR。
+- 物流配送车安装 4G Dashcam 或 4G MDVR，并通过主机接入门磁、温湿度、载重、胎压等传感器。
+- 同一资产同时有定位终端、视频终端、冷链监控主机和蓝牙传感器网关。
+
+目标模型应表达为：
+
+```text
+Asset
+  -> Device 1 独立主设备
+       -> DeviceComponent / Sensor / Channel
+  -> Device 2 独立主设备
+       -> DeviceComponent / Sensor / Channel
+  -> Device 3 独立主设备
+       -> DeviceComponent / Sensor / Channel
+```
+
+判断规则：
+
+- 有独立通信、独立身份、独立生命周期和独立运维需求的硬件，登记为 `device`。
+- 通过主机 IO、RS232、RS485、CAN、蓝牙等接入且不直接与平台通信的外设，登记为 `device_components`。
+- `asset_device_bindings` 必须支持一个资产绑定多个设备。
+- binding role 应表达设备角色，例如 `primary_gps`、`backup_gps`、`regulatory_dashcam`、`mdvr`、`sensor_gateway`、`cold_chain_monitor`。
+- telemetry 必须保留 source device，不能只保留 asset。
+
+多个设备为同一资产上报位置、状态、告警和传感器数据时，网关只负责保留来源和标准化事实；哪个位置成为资产当前主位置、多个传感器如何融合、冲突如何处理，应由后续 Telemetry/Event Pipeline 蓝图定义。
+
+### 4.7 Unknown 不等于丢弃
 
 未知身份上报不应静默丢弃。系统应可选择：
 
@@ -104,7 +137,7 @@ MDVR 主机通过 GPS、视频通道、ADAS/DMS、IO、RS232/RS485 外接传感�
 - 不进入正式 telemetry。
 - 认领后未来上报进入正式 telemetry。
 
-### 4.7 P0 保持简单，但不破坏扩展
+### 4.8 P0 保持简单，但不破坏扩展
 
 当前 Redis Pub/Sub 可以继续作为 P0 事件通道。目标设计应允许后续替换或扩展为 Kafka、NATS、Pulsar、MQTT broker 或云消息服务，而不改变协议 codec 和 Web/API 边界。
 
@@ -180,6 +213,16 @@ Gateway Runtime
 
 当前 `protocol.Codec` 是正确方向。目标协议接入应保持 codec 插件式扩展。
 
+协议扩展的核心原则是：
+
+```text
+Protocol Adapter / Codec
+  -> Canonical Ingestion Event
+  -> Backend Pipeline
+```
+
+上层资产、设备、轨迹、告警、Web 页面和 API 不应关心数据来自 JT/T 808、JT/T 1078、Teltonika、厂商私有协议、MQTT、HTTP webhook 还是第三方平台同步。
+
 ### 7.1 Codec 职责
 
 每个 codec 负责：
@@ -192,6 +235,17 @@ Gateway Runtime
 - command encode。
 - normalize。
 - heartbeat interval。
+
+协议层需要统一抽象出：
+
+- observed identity。
+- message type。
+- telemetry payload。
+- alarm/event hint。
+- component/channel hint。
+- media/session hint。
+- raw metadata。
+- command encode/decode。
 
 ### 7.2 Codec 不负责
 
@@ -213,6 +267,19 @@ internal/gateway/codec/vendorx
 ```
 
 成熟阶段可将协议注册从 Go blank import 演进为配置驱动或插件驱动，但 P0/P1 不必过早动态化。
+
+### 7.4 厂商协议适配
+
+新增厂商协议时，不应修改资产、设备、轨迹、告警和 Web 页面模型。理想接入步骤：
+
+1. 新增协议 adapter/codec。
+2. 定义 observed identity 提取规则。
+3. 定义 raw message metadata。
+4. 映射 telemetry、alarm/event hint、component/channel hint。
+5. 将结果输出为 canonical ingestion event。
+6. 使用 backend identity resolution 和 unknown device 治理闭环。
+
+如果厂商平台通过 HTTP API 或 webhook 推送数据，也应视为一种 gateway adapter，而不是绕过 identity、raw message、unknown device 和 telemetry pipeline。
 
 ---
 
@@ -370,6 +437,48 @@ backend 可根据 `device_components` 解释这些 payload，但网关不应强�
 ### 10.3 坐标策略
 
 设备上报原始坐标应作为 raw position 进入 pipeline。国内地图展示所需 GCJ02/BD09 纠偏应在 backend pipeline 或地图服务中处理，不应在协议 codec 中隐式改写原始坐标。
+
+### 10.4 多设备同资产上报
+
+同一资产绑定多个独立主设备时，每条 telemetry 都必须保留清晰的数据来源：
+
+- source device。
+- source identity。
+- protocol。
+- gateway id。
+- binding role。
+- component/channel hint。
+- observed timestamp。
+- received timestamp。
+
+示例：
+
+```text
+租赁车辆 A
+  -> wired GPS: primary_gps
+  -> wireless GPS 1: backup_gps
+  -> wireless GPS 2: backup_gps
+
+网约车 B
+  -> regulatory Dashcam: regulatory_dashcam
+  -> company MDVR: mdvr
+
+配送车 C
+  -> 4G MDVR: mdvr
+       -> door sensor: io component
+       -> temperature sensor: rs485 component
+       -> load sensor: rs232 component
+```
+
+网关层只负责把这些来源信息保留下来，并按协议标准化。以下问题不在网关层解决：
+
+- 哪个设备的位置作为资产主位置。
+- 多个设备位置冲突时如何判断。
+- 传感器数据如何融合到资产状态。
+- 设备离线是否意味着资产离线。
+- 监管设备和企业自有设备告警如何合并。
+
+这些由后续 Telemetry/Event Pipeline 蓝图定义。
 
 ---
 
@@ -578,7 +687,7 @@ backend device state snapshot 负责业务状态：
 
 ## 17. 可观测性
 
-网关接入层需要可运营：
+网关接入层需要具备可运营能力，而不仅是输出日志。生产系统中，网关是设备接入质量、协议质量、未知设备治理和排障效率的核心入口。
 
 ### 17.1 指标
 
@@ -591,6 +700,11 @@ backend device state snapshot 负责业务状态：
 - unknown identity observations。
 - publish failures。
 - command sends / acks / timeouts。
+- message throughput。
+- publish latency。
+- queue backlog。
+- blocked identity hits。
+- duplicate identity conflicts。
 
 ### 17.2 日志
 
@@ -604,7 +718,21 @@ backend device state snapshot 负责业务状态：
 - tenant hint。
 - error code。
 
-### 17.3 排障工具
+### 17.3 接入运营视图
+
+后续 Web 或运维控制台应支持接入运营视图：
+
+- 网关实例列表。
+- 各协议在线连接数。
+- 各协议消息吞吐。
+- 在线设备数、离线设备数。
+- 心跳超时设备。
+- 解码失败趋势。
+- 未知身份趋势。
+- 阻断身份命中。
+- Redis/message bus 发布延迟和失败。
+
+### 17.4 协议诊断
 
 后续应支持：
 
@@ -613,6 +741,23 @@ backend device state snapshot 负责业务状态：
 - 按 gateway 查看 decode errors。
 - raw replay。
 - codec version 对比。
+- 按协议查看 decode failure 分布。
+- 按 message id 查看异常报文样本。
+- 查看 remote addr、gateway id、received at、payload hash。
+
+### 17.5 治理与安全操作
+
+网关运营能力还应支持：
+
+- unknown identity 查看和跳转治理。
+- blocklist identity 下发或刷新。
+- abnormal remote addr 识别。
+- 连接限流策略查看。
+- 异常协议流量告警。
+- command tracking：发送、ack、超时、失败。
+- gateway 版本和 codec 版本查看。
+
+P0 不要求完整 UI，但这些能力应作为后续“接入运营 / 网关监控 / 协议诊断”页面的目标能力。
 
 ---
 
@@ -630,6 +775,7 @@ backend device state snapshot 负责业务状态：
 - 不把网关作为 v1.3 主任务。
 - 仅在轨迹回放、地图和通知需要时校准 ingestion 字段。
 - 明确 canonical event envelope 文档。
+- 明确多设备同资产上报时 telemetry 必须保留 source device、binding role 和 component/channel hint。
 - 为 Telemetry/Event Pipeline 蓝图准备输入契约。
 
 ### 18.3 v1.4 / v1.5
@@ -639,6 +785,8 @@ backend device state snapshot 负责业务状态：
 - 完善 device session/state API。
 - 为 MDVR 视频通道和事件视频建立接入占位。
 - 设计 command lifecycle。
+- 建立接入运营和协议诊断的后端能力。
+- 为网关可运营页面准备 metrics、logs、diagnostics API。
 
 ### 18.4 v2.0 前后
 
@@ -646,6 +794,7 @@ backend device state snapshot 负责业务状态：
 - 多 gateway 实例和 gateway registry。
 - 协议插件化。
 - raw replay。
+- 多设备同资产状态融合策略进入生产级配置。
 - media service 独立化。
 - 生产级监控、限流、安全策略。
 
