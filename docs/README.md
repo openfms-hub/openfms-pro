@@ -49,6 +49,9 @@ These documents supersede the old MVP table model.
 - [Gateway Ingestion Blueprint v1](gateway-ingestion-blueprint-v1.md)
   Gateway, protocol, device identity, raw message, unknown-device, and ingestion boundary blueprint.
 
+- [Telemetry / Event Pipeline Blueprint v1](telemetry-event-pipeline-blueprint-v1.md)
+  Backend pipeline blueprint from canonical ingestion events to telemetry, state snapshots, events, alerts, and notification inputs.
+
 - [Legacy MVP API Reference](archive/legacy-mvp-api.md)
   Older MVP API reference. Use it for compatibility context only.
 
