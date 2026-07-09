@@ -77,7 +77,7 @@ OpenFMS 网关接入层应定位为：
 
 网关负责协议和连接，backend 负责业务治理。
 
-网关可以识别上报身份和协议，但不应依赖复杂业务查询才能接收数据。设备是否已登记、是否绑定资产、是否处于阻断状态、是否产生 unknown device，应由 backend ingestion 和治理服务统一判定。
+网关可以识别上报身份和协议，但不应依赖复杂业务查询才能接收数据。设备是否已登记、是否绑定资产、是否处于阻断状态、是否产生 unknown device，应由 backend ingestion 和治理服务统一判定。网关可以做连接级拦截和 blocklist 快速判断，但不应把资产绑定、组织权限和业务状态融合放进协议接入路径。
 
 ### 4.2 设备身份不是设备主键
 
@@ -95,7 +95,7 @@ OpenFMS 网关接入层应定位为：
 
 MDVR 主机通过 GPS、视频通道、ADAS/DMS、IO、RS232/RS485 外接传感器上报数据时，网关仍以主机身份接入。摄像头、油感、门磁等通过 `device_components`、`sensor_payload`、media channel 和事件表达。
 
-### 4.6 一个资产可以绑定多个独立主设备
+### 4.6 网关不处理资产-设备业务关系
 
 OpenFMS 不应假设 `1 个资产 = 1 个设备`。真实业务中，一个车辆、船舶、宠物或其他资产可以同时安装多个独立通信设备。
 
@@ -106,7 +106,7 @@ OpenFMS 不应假设 `1 个资产 = 1 个设备`。真实业务中，一个车�
 - 物流配送车安装 4G Dashcam 或 4G MDVR，并通过主机接入门磁、温湿度、载重、胎压等传感器。
 - 同一资产同时有定位终端、视频终端、冷链监控主机和蓝牙传感器网关。
 
-目标模型应表达为：
+目标业务模型应表达为：
 
 ```text
 Asset
@@ -118,15 +118,35 @@ Asset
        -> DeviceComponent / Sensor / Channel
 ```
 
-判断规则：
+这些关系属于 backend 数据模型和 pipeline 的职责，不属于网关职责。对网关来说，上述设备只是不同连接、不同协议身份、不同通道和不同报文来源。网关不应判断：
+
+- 设备当前绑定哪个资产。
+- 一个资产绑定了几个设备。
+- 哪个设备是主定位设备。
+- 哪个设备是监管设备或企业自有设备。
+- 多个设备上报冲突时哪个优先。
+- 某个传感器最终是否进入资产状态。
+
+网关需要做的是保留足够的数据来源信息，使 backend pipeline 能够处理多设备同资产场景：
+
+- observed device identity。
+- protocol。
+- gateway id。
+- remote addr。
+- message type。
+- component/channel hint。
+- raw message metadata。
+- observed timestamp / received timestamp。
+
+设备建模和绑定判断规则仍应由 backend 和业务配置承担：
 
 - 有独立通信、独立身份、独立生命周期和独立运维需求的硬件，登记为 `device`。
 - 通过主机 IO、RS232、RS485、CAN、蓝牙等接入且不直接与平台通信的外设，登记为 `device_components`。
 - `asset_device_bindings` 必须支持一个资产绑定多个设备。
 - binding role 应表达设备角色，例如 `primary_gps`、`backup_gps`、`regulatory_dashcam`、`mdvr`、`sensor_gateway`、`cold_chain_monitor`。
-- telemetry 必须保留 source device，不能只保留 asset。
+- telemetry 必须在 backend 写入时保留 source device / source identity，不能只保留 asset。
 
-多个设备为同一资产上报位置、状态、告警和传感器数据时，网关只负责保留来源和标准化事实；哪个位置成为资产当前主位置、多个传感器如何融合、冲突如何处理，应由后续 Telemetry/Event Pipeline 蓝图定义。
+多个设备为同一资产上报位置、状态、告警和传感器数据时，网关只负责“接进来、解出来、标准化、带来源发出去”。哪个位置成为资产当前主位置、多个传感器如何融合、冲突如何处理，应由后续 Telemetry/Event Pipeline 蓝图定义。
 
 ### 4.7 Unknown 不等于丢弃
 
@@ -249,7 +269,7 @@ Protocol Adapter / Codec
 
 ### 7.2 Codec 不负责
 
-- 查询资产绑定。
+- 查询或判断资产绑定。
 - 写数据库。
 - 生成最终业务告警。
 - 决定用户是否可见。
@@ -438,20 +458,19 @@ backend 可根据 `device_components` 解释这些 payload，但网关不应强�
 
 设备上报原始坐标应作为 raw position 进入 pipeline。国内地图展示所需 GCJ02/BD09 纠偏应在 backend pipeline 或地图服务中处理，不应在协议 codec 中隐式改写原始坐标。
 
-### 10.4 多设备同资产上报
+### 10.4 来源信息保留
 
-同一资产绑定多个独立主设备时，每条 telemetry 都必须保留清晰的数据来源：
+网关层不关心设备与资产的业务绑定关系，但每条 telemetry 都必须保留清晰的数据来源，供 backend pipeline 后续解析、绑定和融合：
 
 - source device。
 - source identity。
 - protocol。
 - gateway id。
-- binding role。
 - component/channel hint。
 - observed timestamp。
 - received timestamp。
 
-示例：
+backend pipeline 根据 asset-device binding 和 binding role 解释这些来源。示例：
 
 ```text
 租赁车辆 A
@@ -470,7 +489,7 @@ backend 可根据 `device_components` 解释这些 payload，但网关不应强�
        -> load sensor: rs232 component
 ```
 
-网关层只负责把这些来源信息保留下来，并按协议标准化。以下问题不在网关层解决：
+上面的车辆 A/B/C 关系只是 backend pipeline 的解释结果。网关看到的是独立设备、协议身份、通道和上报数据。以下问题不在网关层解决：
 
 - 哪个设备的位置作为资产主位置。
 - 多个设备位置冲突时如何判断。
@@ -775,7 +794,7 @@ P0 不要求完整 UI，但这些能力应作为后续“接入运营 / 网关�
 - 不把网关作为 v1.3 主任务。
 - 仅在轨迹回放、地图和通知需要时校准 ingestion 字段。
 - 明确 canonical event envelope 文档。
-- 明确多设备同资产上报时 telemetry 必须保留 source device、binding role 和 component/channel hint。
+- 明确多设备同资产上报时 canonical event 必须保留 source identity、protocol、gateway id、component/channel hint 和时间戳，backend 写入 telemetry 时再补充 source device、asset binding 和 binding role。
 - 为 Telemetry/Event Pipeline 蓝图准备输入契约。
 
 ### 18.3 v1.4 / v1.5
