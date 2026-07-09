@@ -38,15 +38,18 @@ Future stages should support additional asset types such as vessels, pets, peopl
    Device protocols are integrated through gateway codecs and normalized telemetry. JT/T 808, JT/T 1078, and Teltonika FMB are the current demo protocols.
 
 3. **Private deployment first**
-   The MVP should remain easy to run with Docker Compose. Enterprise and cloud deployment concerns can evolve later without breaking the local demo.
+   The product should remain easy to run with Docker Compose. Enterprise and cloud deployment concerns can evolve later without breaking the local demo or making the standard self-hosted deployment heavy.
 
-4. **Multi-tenant design, simple runtime**
+4. **Self-hosted first, simple by default**
+   OpenFMS is intended for many organizations and enterprises to download, deploy, operate, and upgrade themselves. Default architecture must stay understandable and lightweight. PostgreSQL/TimescaleDB/PostGIS, Redis, the Go services, the Web console, gateway, and simulators should remain enough for the standard Docker deployment. Heavy infrastructure such as Kafka, NATS, Pulsar, distributed stream processors, or clustered object storage must be optional scale-out enhancements, not default dependencies.
+
+5. **Multi-tenant design, simple runtime**
    Schema and APIs should keep tenant boundaries explicit. P0 runtime may use repository-level tenant filtering before introducing stricter RLS policies.
 
-5. **Operational usability**
+6. **Operational usability**
    Features should map to real asset operations: location, tracks, alerts, geofences, driver behavior, mileage, fuel, MDVR/video, unknown device governance, and account/permission control.
 
-6. **Current demo data can be reset**
+7. **Current demo data can be reset**
    This repository is still an MVP/demo. Old MVP table data is not treated as production history. The current baseline is empty DB + target schema + demo seed v2.
 
 ---

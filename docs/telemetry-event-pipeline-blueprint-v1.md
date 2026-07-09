@@ -47,13 +47,14 @@ Gateway Canonical Event
 - 将 unknown device 与正式 telemetry 分流。
 - 保证轨迹查询、轨迹回放、实时地图和告警详情的数据一致性。
 - 允许 P0 继续使用 Redis `telemetry:*`，但目标契约逐步收敛到 canonical ingestion event。
+- 默认 pipeline 应优先进程内 worker、数据库事务和 Redis 等轻量机制；Kafka、NATS、Pulsar 或复杂流处理平台只能作为规模化可选增强。
 - 让 gateway 保持轻量，不把资产绑定和业务融合放到协议接入层。
 
 ---
 
 ## 3. 非目标
 
-P0/P1 不要求：
+P0/P1 不要求，也不应默认引入：
 
 - 立即引入 Kafka、NATS、Pulsar 或复杂流计算引擎。
 - 立即实现分布式 exactly-once。
@@ -62,7 +63,7 @@ P0/P1 不要求：
 - 立即做复杂驾驶行为评分模型。
 - 立即做跨租户数据湖或 BI 仓库。
 
-这些能力应在 pipeline 边界稳定后逐步演进。
+这些能力应在 pipeline 边界稳定后逐步演进，并只在部署规模、吞吐量或高可用要求确实需要时作为可选增强。
 
 ---
 
@@ -749,7 +750,7 @@ gateway codec
 
 ### 17.4 v2.0 前后
 
-- message bus 抽象。
+- message bus 抽象，保持 Redis 默认可用，同时允许大规模部署替换。
 - pipeline worker 横向扩展。
 - 更严格的幂等和顺序保证。
 - 高吞吐事件表或事件 Timescale 化。

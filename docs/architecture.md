@@ -13,7 +13,8 @@ OpenFMS 是一个开源车队管理系统（Fleet Management System），基于 
 **设计目标：**
 
 - **私有部署优先。** 单个 `docker compose up` 启动整个平台，支持自托管单租户实例。
-- **云就绪。** 同一代码路径可扩展到多租户 Kubernetes，无需重写。
+- **默认架构保持简单。** OpenFMS 面向大量组织和企业自行下载、部署、备份、升级和排障；默认部署不应依赖 Kafka、NATS、Pulsar、复杂流处理平台或大型云托管服务。
+- **规模化能力作为可选扩展。** 同一代码路径应保留多租户、横向扩展和云部署的演进空间，但 Kubernetes、托管消息队列、对象存储集群等只能作为未来大规模部署选项，不是标准自托管依赖。
 - **协议可插拔。** 添加新设备协议是自包含的 codec 模块，不是分支。
 - **业务可扩展。** 垂直功能（环卫路线、烟草配送等）作为模块注册路由、菜单和权限，不修改核心代码。
 - **现代技术栈。** Go 用于网关和服务，React + TypeScript 用于前端，TimescaleDB + PostgreSQL/PostGIS + Redis 用于数据。
@@ -471,7 +472,9 @@ services:
 
 单个 `docker compose up` 启动完整技术栈。`.env` 文件提供配置。
 
-### 10.2 云部署（Kubernetes，未来）
+### 10.2 规模化部署（可选，未来）
+
+下面的部署方式适用于吞吐量、租户规模或高可用要求明显超过默认 Docker Compose 部署的场景。它是可选增强，不是 OpenFMS 标准自托管安装的前置条件。
 
 - 每个服务的 Helm chart。
 - 网关：`Deployment` + `Service`（LoadBalancer，暴露 TCP 端口）。

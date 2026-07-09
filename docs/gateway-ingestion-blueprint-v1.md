@@ -159,7 +159,7 @@ Asset
 
 ### 4.8 P0 保持简单，但不破坏扩展
 
-当前 Redis Pub/Sub 可以继续作为 P0 事件通道。目标设计应允许后续替换或扩展为 Kafka、NATS、Pulsar、MQTT broker 或云消息服务，而不改变协议 codec 和 Web/API 边界。
+当前 Redis Pub/Sub 可以继续作为 P0 事件通道，并应作为标准自托管部署的默认选择。目标设计只需要保留消息通道抽象，使未来大规模部署可以选择 Kafka、NATS、Pulsar、MQTT broker 或云消息服务，而不改变协议 codec 和 Web/API 边界；这些重型组件不应成为默认依赖。
 
 ---
 
@@ -635,7 +635,7 @@ device:status
 command:{device_id}
 ```
 
-但目标架构应抽象 message bus：
+标准自托管部署默认继续使用 Redis。目标架构可以抽象 message bus，但这层抽象的目的，是避免 gateway codec 绑定具体消息组件，而不是要求所有部署都引入重型消息平台：
 
 ```text
 ingest.telemetry
@@ -653,7 +653,7 @@ media.session
 - 消息具备 event id 或幂等键。
 - 失败可进入 dead-letter。
 - backend 可水平扩展消费。
-- 后续可从 Redis 迁移到 Kafka/NATS/Pulsar，不改变 codec。
+- 大规模部署可从 Redis 迁移到 Kafka/NATS/Pulsar，不改变 codec；标准部署不要求这些组件。
 
 ---
 
@@ -842,7 +842,7 @@ P0 不要求完整 UI，但这些能力应作为后续“接入运营 / 网关�
 - 不重写具体协议标准。
 - 不定义每个协议字段的完整解码规则。
 - 不要求 v1.3 重构 gateway。
-- 不要求立即引入 Kafka/NATS。
+- 不要求且默认不引入 Kafka/NATS/Pulsar。
 - 不要求立即实现完整视频流播放。
 - 不替代 Telemetry/Event Pipeline 蓝图。
 
