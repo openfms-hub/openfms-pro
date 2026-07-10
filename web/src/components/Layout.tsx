@@ -3,7 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../hooks/useAuth'
 import { getUnreadNotificationCount } from '../api/client'
-import { PRODUCT_RUNTIME_VERSION } from '../version'
+import { productRuntimeVersion } from '../version'
 
 export default function Layout() {
   const { t } = useTranslation()
@@ -47,7 +47,7 @@ export default function Layout() {
     <div className="app-layout">
       <aside className="sidebar">
         <div className="logo">{t('app.title')}</div>
-        <div className="sidebar-subtitle">{t('app.subtitle', { version: PRODUCT_RUNTIME_VERSION })}</div>
+        <div className="sidebar-subtitle">{t('app.subtitle', { version: productRuntimeVersion() })}</div>
         <nav>
           {navItems.map(item => (
             <NavLink key={item.to} to={item.to} end={item.to === '/'}>

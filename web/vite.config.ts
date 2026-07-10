@@ -1,8 +1,10 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { productRuntimeVersionDefine } from './buildVersion'
 
 export default defineConfig({
   plugins: [react()],
+  define: productRuntimeVersionDefine(),
   server: {
     port: 5173,
     proxy: {

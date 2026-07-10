@@ -3,6 +3,7 @@ WORKDIR /app
 COPY web/package.json web/package-lock.json* ./
 RUN npm install
 COPY web/ .
+COPY VERSION ./VERSION
 RUN npm run build
 
 FROM nginx:alpine

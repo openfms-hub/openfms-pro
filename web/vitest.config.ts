@@ -1,8 +1,13 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import { productRuntimeVersionDefine } from './buildVersion'
 
 export default defineConfig({
   plugins: [react()],
+  define: {
+    ...productRuntimeVersionDefine(),
+    __OPENFMS_PRODUCT_RUNTIME_VERSION__: JSON.stringify('v9.9-test'),
+  },
   test: {
     globals: true,
     environment: 'jsdom',

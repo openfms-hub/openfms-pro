@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { renderWithProviders } from '../utils'
 import Layout from '../../components/Layout'
-import { PRODUCT_RUNTIME_VERSION } from '../../version'
+import { productRuntimeVersion } from '../../version'
 
 vi.mock('../../api/client', () => ({
   getUnreadNotificationCount: vi.fn().mockResolvedValue({ unread_count: 2 }),
@@ -50,7 +50,7 @@ describe('Layout', () => {
     renderLayout()
     await screen.findByText('2')
     expect(screen.getByText('app.title')).toBeInTheDocument()
-    expect(screen.getByText(`app.subtitle:${PRODUCT_RUNTIME_VERSION}`)).toBeInTheDocument()
+    expect(screen.getByText(`app.subtitle:${productRuntimeVersion()}`)).toBeInTheDocument()
   })
 
   it('renders all navigation links', async () => {
