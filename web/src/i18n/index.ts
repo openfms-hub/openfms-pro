@@ -116,7 +116,7 @@ const resources = {
   },
   zh: {
     translation: {
-      app: { title: 'OpenFMS', subtitle: '车队管理系统 v1.3' },
+      app: { title: 'OpenFMS', subtitle: '车队管理系统 {{version}}' },
       nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', alerts: '告警', alert_rules: '告警规则', geofences: '围栏', unknown_devices: '未知设备', tracks: '历史轨迹', map_settings: '地图设置', notifications: '通知', users: '用户' },
       status: { online: '在线', offline: '离线', alert: '告警', online_count: '在线设备', alert_count: '告警数' },
       device: {

@@ -4,9 +4,19 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { renderWithProviders } from '../utils'
 import Layout from '../../components/Layout'
+import { PRODUCT_RUNTIME_VERSION } from '../../version'
 
 vi.mock('../../api/client', () => ({
   getUnreadNotificationCount: vi.fn().mockResolvedValue({ unread_count: 2 }),
+}))
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, options?: { version?: string }) => (
+      key === 'app.subtitle' && options?.version ? `${key}:${options.version}` : key
+    ),
+    i18n: { language: 'en', changeLanguage: vi.fn() },
+  }),
 }))
 
 function renderLayout(initialEntry = '/') {
@@ -40,7 +50,7 @@ describe('Layout', () => {
     renderLayout()
     await screen.findByText('2')
     expect(screen.getByText('app.title')).toBeInTheDocument()
-    expect(screen.getByText('app.subtitle')).toBeInTheDocument()
+    expect(screen.getByText(`app.subtitle:${PRODUCT_RUNTIME_VERSION}`)).toBeInTheDocument()
   })
 
   it('renders all navigation links', async () => {
