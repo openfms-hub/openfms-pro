@@ -57,6 +57,8 @@ Demo seed v2 drives the target data model pages: vehicle assets, fleets as organ
 
 Map settings are available at `GET /api/map-settings`. In P0, the runtime falls back to OSM/WGS84 if a configured provider does not expose a renderable tile URL or style URL; this avoids drawing China-corrected coordinates over the wrong base map.
 
+Product Runtime v1.3 adds track playback, map provider management, and a lightweight in-app notification runtime. For manual track playback testing, select `沪A1002` and query `2026-07-05 00:00` through `2026-07-06 00:00`; demo seed data provides enough points for playback. The Web runtime label is injected from the root `VERSION` file during Vite/Docker builds.
+
 Additional Product Runtime v1.1 scoped demo users:
 
 | Username | Password | Scope |
@@ -137,6 +139,7 @@ Product Runtime verification status is recorded in:
 - `docs/product-runtime-v1-status.md`
 - `docs/product-runtime-v1.1-status.md`
 - `docs/product-runtime-v1.2-status.md`
+- `docs/product-runtime-v1.3-status.md`
 
 ## Project Structure
 
