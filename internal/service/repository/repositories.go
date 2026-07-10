@@ -3,39 +3,41 @@ package repository
 import "database/sql"
 
 type Repositories struct {
-	Tenants     TenantRepository
-	Orgs        OrganizationRepository
-	Assets      AssetRepository
-	Bindings    AssetDeviceBindingRepository
-	Devices     DeviceRepository
-	Vehicles    VehicleRepository
-	Fleets      FleetRepository
-	Telemetry   TelemetryRepository
-	Events      EventRepository
-	Alerts      AlertRepository
-	Geofences   GeofenceRepository
-	Unknowns    UnknownDeviceRepository
-	Users       UserRepository
-	Roles       RoleRepository
-	MapSettings MapSettingsRepository
+	Tenants       TenantRepository
+	Orgs          OrganizationRepository
+	Assets        AssetRepository
+	Bindings      AssetDeviceBindingRepository
+	Devices       DeviceRepository
+	Vehicles      VehicleRepository
+	Fleets        FleetRepository
+	Telemetry     TelemetryRepository
+	Events        EventRepository
+	Alerts        AlertRepository
+	Geofences     GeofenceRepository
+	Unknowns      UnknownDeviceRepository
+	Users         UserRepository
+	Roles         RoleRepository
+	MapSettings   MapSettingsRepository
+	Notifications NotificationRepository
 }
 
 func NewRepositories(db *sql.DB) *Repositories {
 	return &Repositories{
-		Tenants:     NewTenantRepository(db),
-		Orgs:        NewOrganizationRepository(db),
-		Assets:      NewAssetRepository(db),
-		Bindings:    NewAssetDeviceBindingRepository(db),
-		Devices:     NewDeviceRepository(db),
-		Vehicles:    NewVehicleRepository(db),
-		Fleets:      NewFleetRepository(db),
-		Telemetry:   NewTelemetryRepository(db),
-		Events:      NewEventRepository(db),
-		Alerts:      NewAlertRepository(db),
-		Geofences:   NewGeofenceRepository(db),
-		Unknowns:    NewUnknownDeviceRepository(db),
-		Users:       NewUserRepository(db),
-		Roles:       NewRoleRepository(db),
-		MapSettings: NewMapSettingsRepository(db),
+		Tenants:       NewTenantRepository(db),
+		Orgs:          NewOrganizationRepository(db),
+		Assets:        NewAssetRepository(db),
+		Bindings:      NewAssetDeviceBindingRepository(db),
+		Devices:       NewDeviceRepository(db),
+		Vehicles:      NewVehicleRepository(db),
+		Fleets:        NewFleetRepository(db),
+		Telemetry:     NewTelemetryRepository(db),
+		Events:        NewEventRepository(db),
+		Alerts:        NewAlertRepository(db),
+		Geofences:     NewGeofenceRepository(db),
+		Unknowns:      NewUnknownDeviceRepository(db),
+		Users:         NewUserRepository(db),
+		Roles:         NewRoleRepository(db),
+		MapSettings:   NewMapSettingsRepository(db),
+		Notifications: NewNotificationRepository(db),
 	}
 }
