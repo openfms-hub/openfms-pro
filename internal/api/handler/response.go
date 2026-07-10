@@ -318,6 +318,48 @@ func newAlertRuleResponses(rules []*repository.AlertRule) []alertRuleResponse {
 	return out
 }
 
+type notificationResponse struct {
+	ID          string         `json:"id"`
+	TenantID    string         `json:"tenant_id"`
+	AccountID   *string        `json:"account_id"`
+	AlertID     *string        `json:"alert_id"`
+	RuleID      *string        `json:"rule_id"`
+	Channel     string         `json:"channel"`
+	Status      string         `json:"status"`
+	Title       string         `json:"title"`
+	Body        string         `json:"body"`
+	Payload     map[string]any `json:"payload"`
+	CreatedAt   time.Time      `json:"created_at"`
+	DeliveredAt *time.Time     `json:"delivered_at"`
+	ReadAt      *time.Time     `json:"read_at"`
+}
+
+func newNotificationResponse(record *repository.NotificationRecord) notificationResponse {
+	return notificationResponse{
+		ID:          record.ID.String(),
+		TenantID:    record.TenantID.String(),
+		AccountID:   uuidStringPtr(record.AccountID),
+		AlertID:     uuidStringPtr(record.AlertID),
+		RuleID:      uuidStringPtr(record.RuleID),
+		Channel:     record.Channel,
+		Status:      record.Status,
+		Title:       record.Title,
+		Body:        record.Body,
+		Payload:     record.Payload,
+		CreatedAt:   record.CreatedAt,
+		DeliveredAt: record.DeliveredAt,
+		ReadAt:      record.ReadAt,
+	}
+}
+
+func newNotificationResponses(records []*repository.NotificationRecord) []notificationResponse {
+	out := make([]notificationResponse, 0, len(records))
+	for _, record := range records {
+		out = append(out, newNotificationResponse(record))
+	}
+	return out
+}
+
 type geofenceResponse struct {
 	ID                 string                  `json:"id"`
 	Name               string                  `json:"name"`
