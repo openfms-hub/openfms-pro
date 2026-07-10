@@ -166,6 +166,9 @@ func (r *pgAlertRepository) Create(ctx context.Context, a *Alert) error {
 		a.DeviceID = deviceID.String()
 	}
 	a.Acknowledged = a.Status == "acknowledged"
+	if err := r.materializeAlertNotifications(ctx, a); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -399,6 +402,106 @@ func (r *pgAlertRepository) alertVisibleToScope(ctx context.Context, alert *Aler
 		}
 	}
 	return false, nil
+}
+
+type alertNotificationIntent struct {
+	WebSound bool `json:"web_sound"`
+	Email    bool `json:"email"`
+	SMS      bool `json:"sms"`
+}
+
+func parseAlertNotificationIntent(metadata json.RawMessage) alertNotificationIntent {
+	var root struct {
+		Notifications alertNotificationIntent `json:"notifications"`
+	}
+	if len(metadata) == 0 {
+		return alertNotificationIntent{}
+	}
+	if err := json.Unmarshal(metadata, &root); err != nil {
+		return alertNotificationIntent{}
+	}
+	return root.Notifications
+}
+
+func notificationChannelsFromIntent(intent alertNotificationIntent) []string {
+	channels := make([]string, 0, 3)
+	if intent.WebSound {
+		channels = append(channels, NotificationChannelWeb)
+	}
+	if intent.Email {
+		channels = append(channels, NotificationChannelEmail)
+	}
+	if intent.SMS {
+		channels = append(channels, NotificationChannelSMS)
+	}
+	return channels
+}
+
+func (r *pgAlertRepository) materializeAlertNotifications(ctx context.Context, alert *Alert) error {
+	if alert.RuleID == nil {
+		return nil
+	}
+
+	var metadata json.RawMessage
+	err := r.db.QueryRowContext(ctx, `
+		SELECT metadata
+		FROM alert_rules
+		WHERE tenant_id = $1 AND id = $2`,
+		alert.TenantUUID, *alert.RuleID,
+	).Scan(&metadata)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return fmt.Errorf("load alert rule notification metadata: %w", err)
+	}
+
+	intent := parseAlertNotificationIntent(metadata)
+	channels := notificationChannelsFromIntent(intent)
+	if len(channels) == 0 {
+		return nil
+	}
+
+	notifier := NewNotificationRepository(r.db)
+	for _, channel := range channels {
+		var exists bool
+		err := r.db.QueryRowContext(ctx, `
+			SELECT EXISTS (
+				SELECT 1
+				FROM notification_records
+				WHERE tenant_id = $1 AND alert_id = $2 AND channel = $3
+			)`,
+			alert.TenantUUID, alert.ID, channel,
+		).Scan(&exists)
+		if err != nil {
+			return fmt.Errorf("check existing alert notification: %w", err)
+		}
+		if exists {
+			continue
+		}
+		if err := notifier.Create(ctx, &NotificationRecord{
+			TenantID: alert.TenantUUID,
+			AlertID:  &alert.ID,
+			RuleID:   alert.RuleID,
+			Channel:  channel,
+			Status:   NotificationStatusPending,
+			Title:    firstNonEmptyAlertString(alert.Title, alertTitle(alert.Type)),
+			Body:     alert.Detail,
+			Payload: map[string]any{
+				"alert_id":   alert.ID.String(),
+				"alert_type": alert.Type,
+				"asset_id":   optionalAlertUUIDString(alert.AssetID),
+				"device_id":  optionalAlertUUIDString(alert.DeviceUUID),
+				"email":      intent.Email,
+				"severity":   alert.Severity,
+				"sms":        intent.SMS,
+				"web_sound":  intent.WebSound,
+			},
+		}); err != nil {
+			return fmt.Errorf("create alert notification: %w", err)
+		}
+	}
+	return nil
 }
 
 func alertScopeCondition(scope *AccountScope, args *[]any) (string, bool) {
@@ -777,4 +880,20 @@ func firstAlertString(values ...any) string {
 		}
 	}
 	return "unknown"
+}
+
+func firstNonEmptyAlertString(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+func optionalAlertUUIDString(value *uuid.UUID) any {
+	if value == nil {
+		return nil
+	}
+	return value.String()
 }

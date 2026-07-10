@@ -240,6 +240,92 @@ func TestAlertRepositoryGetByIDScopedOutOfScope(t *testing.T) {
 	}
 }
 
+func TestAlertRepositoryCreateMaterializesNotificationIntent(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	deviceID := uuid.New()
+	ruleID := uuid.New()
+	slug := "alert-notification-" + tenantID.String()
+	seedTargetDevice(t, db, tenantID, deviceID, slug, "Alert Notification Device", "demo-jtt808-tracker", "jtt808")
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO alert_rules (
+			id, tenant_id, code, name, type, severity, enabled, condition, metadata
+		)
+		VALUES (
+			$1, $2, 'notify_intent', 'Notify Intent Rule', 'overspeed', 'warning', true,
+			'{"speed_kph_gt":120}'::jsonb,
+			'{"notifications":{"web_sound":true,"email":true,"sms":false}}'::jsonb
+		)`,
+		ruleID, tenantID,
+	)
+	if err != nil {
+		t.Fatalf("seed alert rule: %v", err)
+	}
+
+	alertID := uuid.New()
+	repo := NewAlertRepository(db)
+	err = repo.Create(ctx, &Alert{
+		ID:         alertID,
+		TenantUUID: tenantID,
+		TenantID:   tenantID.String(),
+		DeviceUUID: &deviceID,
+		RuleID:     &ruleID,
+		Type:       "overspeed",
+		Severity:   "warning",
+		Status:     "active",
+		Title:      "Overspeed",
+		Detail:     "Speed alert",
+		Ts:         time.Now().UTC(),
+	})
+	if err != nil {
+		t.Fatalf("Create returned error: %v", err)
+	}
+
+	rows, err := db.QueryContext(ctx, `
+		SELECT channel, status, title, payload
+		FROM notification_records
+		WHERE tenant_id = $1 AND alert_id = $2
+		ORDER BY channel ASC`,
+		tenantID, alertID,
+	)
+	if err != nil {
+		t.Fatalf("query notifications: %v", err)
+	}
+	defer rows.Close()
+
+	got := map[string]json.RawMessage{}
+	for rows.Next() {
+		var channel string
+		var status string
+		var title string
+		var payload json.RawMessage
+		if err := rows.Scan(&channel, &status, &title, &payload); err != nil {
+			t.Fatalf("scan notification: %v", err)
+		}
+		if status != NotificationStatusPending || title != "Overspeed" {
+			t.Fatalf("unexpected notification channel=%s status=%s title=%s", channel, status, title)
+		}
+		got[channel] = payload
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate notifications: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("expected web and email notifications, got %#v", got)
+	}
+	if _, ok := got[NotificationChannelWeb]; !ok {
+		t.Fatalf("expected web notification, got %#v", got)
+	}
+	if _, ok := got[NotificationChannelEmail]; !ok {
+		t.Fatalf("expected email notification, got %#v", got)
+	}
+	if _, ok := got[NotificationChannelSMS]; ok {
+		t.Fatalf("did not expect sms notification, got %#v", got)
+	}
+}
+
 func boolPtr(value bool) *bool {
 	return &value
 }

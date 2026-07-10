@@ -127,3 +127,20 @@ func TestEnginePersistsTargetEventAndAlert(t *testing.T) {
 		t.Fatalf("expected alert event id %s, got %#v", events.created[0].ID, alerts.created[0].EventID)
 	}
 }
+
+func TestEnginePersistsAlertWithoutInventingRuleID(t *testing.T) {
+	alerts := &mockTargetAlertRepository{}
+	engine := NewEngineWithEvents(alerts, nil, nil, nil)
+	engine.AddRule(NewOverspeedRule(120))
+
+	deviceID := uuid.New()
+	payload := []byte(`{"device_id":"` + deviceID.String() + `","speed":130}`)
+	engine.handleTelemetry(context.Background(), "telemetry:"+deviceID.String(), payload)
+
+	if len(alerts.created) != 1 {
+		t.Fatalf("expected alert created, got %d", len(alerts.created))
+	}
+	if alerts.created[0].RuleID != nil {
+		t.Fatalf("static engine rules should not invent rule id, got %s", *alerts.created[0].RuleID)
+	}
+}
