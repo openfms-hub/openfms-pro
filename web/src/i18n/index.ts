@@ -5,7 +5,7 @@ const resources = {
   en: {
     translation: {
       app: { title: 'OpenFMS', subtitle: 'Fleet Management' },
-      nav: { map: 'Map', devices: 'Devices', vehicles: 'Vehicles', fleets: 'Fleets', alerts: 'Alerts', alert_rules: 'Alert Rules', geofences: 'Geofences', unknown_devices: 'Unknown Devices', tracks: 'Track History', map_settings: 'Map Settings', users: 'Users' },
+      nav: { map: 'Map', devices: 'Devices', vehicles: 'Vehicles', fleets: 'Fleets', alerts: 'Alerts', alert_rules: 'Alert Rules', geofences: 'Geofences', unknown_devices: 'Unknown Devices', tracks: 'Track History', map_settings: 'Map Settings', notifications: 'Notifications', users: 'Users' },
       status: { online: 'Online', offline: 'Offline', alert: 'Alert', online_count: 'Online', alert_count: 'Alerts' },
       device: {
         title: 'Devices', name: 'Name', device_id: 'Device ID', phone: 'Phone', protocol: 'Protocol', status: 'Status', vehicle: 'Vehicle',
@@ -58,6 +58,10 @@ const resources = {
         deduplication: 'Deduplication', dedup_window: 'Dedup Window (seconds)',
         threshold: 'Threshold', duration_seconds: 'Duration Seconds', offline_seconds: 'Offline Seconds',
         geofence_id: 'Geofence ID', advanced_json: 'Advanced JSON',
+      },
+      notification: {
+        title: 'Notifications', mark_all_read: 'Mark All Read', mark_read: 'Mark Read',
+        view_alert: 'View Alert', no_data: 'No notifications', web_sound: 'Sound reminder',
       },
       geofence: {
         title: 'Geofences', name: 'Name', description: 'Description', geometry: 'Geometry',
@@ -113,7 +117,7 @@ const resources = {
   zh: {
     translation: {
       app: { title: 'OpenFMS', subtitle: '车队管理系统 v1.2' },
-      nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', alerts: '告警', alert_rules: '告警规则', geofences: '围栏', unknown_devices: '未知设备', tracks: '历史轨迹', map_settings: '地图设置', users: '用户' },
+      nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', alerts: '告警', alert_rules: '告警规则', geofences: '围栏', unknown_devices: '未知设备', tracks: '历史轨迹', map_settings: '地图设置', notifications: '通知', users: '用户' },
       status: { online: '在线', offline: '离线', alert: '告警', online_count: '在线设备', alert_count: '告警数' },
       device: {
         title: '设备管理', name: '名称', device_id: '设备ID', phone: '电话号码', protocol: '协议', status: '状态', vehicle: '绑定车辆',
@@ -165,6 +169,10 @@ const resources = {
         deduplication: '去重抑制', dedup_window: '去重窗口（秒）',
         threshold: '阈值', duration_seconds: '持续时间（秒）', offline_seconds: '离线时间（秒）',
         geofence_id: '围栏ID', advanced_json: '高级 JSON',
+      },
+      notification: {
+        title: '通知中心', mark_all_read: '全部标为已读', mark_read: '标为已读',
+        view_alert: '查看告警', no_data: '暂无通知', web_sound: '声音提醒',
       },
       geofence: {
         title: '地理围栏', name: '名称', description: '描述', geometry: '几何形状',

@@ -1,10 +1,32 @@
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../hooks/useAuth'
+import { getUnreadNotificationCount } from '../api/client'
 
 export default function Layout() {
   const { t } = useTranslation()
   const { user, logout } = useAuth()
+  const [unreadNotifications, setUnreadNotifications] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    const loadUnread = () => {
+      getUnreadNotificationCount()
+        .then(res => {
+          if (!cancelled) setUnreadNotifications(res.unread_count || 0)
+        })
+        .catch(() => {
+          if (!cancelled) setUnreadNotifications(0)
+        })
+    }
+    loadUnread()
+    const timer = window.setInterval(loadUnread, 30000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [])
 
   const navItems = [
     { to: '/', label: t('nav.map'), icon: '🗺' },
@@ -17,6 +39,7 @@ export default function Layout() {
     { to: '/unknown-devices', label: t('nav.unknown_devices'), icon: '❓' },
     { to: '/tracks', label: t('nav.tracks'), icon: '↗' },
     { to: '/map-settings', label: t('nav.map_settings'), icon: '▣' },
+    { to: '/notifications', label: t('nav.notifications'), icon: '◉', badge: unreadNotifications },
   ]
 
   return (
@@ -29,6 +52,7 @@ export default function Layout() {
             <NavLink key={item.to} to={item.to} end={item.to === '/'}>
               <span className="nav-icon">{item.icon}</span>
               {item.label}
+              {Boolean(item.badge) && <span className="nav-badge">{item.badge}</span>}
             </NavLink>
           ))}
         </nav>

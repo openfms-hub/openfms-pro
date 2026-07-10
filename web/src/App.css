@@ -15,6 +15,19 @@
 .sidebar nav a:hover { background: #1a1a3e; color: #e0e0e0; }
 .sidebar nav a.active { background: #0f3460; color: #fff; }
 .nav-icon { font-size: 1rem; width: 20px; text-align: center; }
+.nav-badge {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
 .sidebar-spacer { flex: 1; }
 .sidebar-user { padding: 1rem; border-top: 1px solid #1a1a3e; display: flex; flex-direction: column; gap: 4px; }
 .sidebar-user span { font-size: 0.85rem; color: #ccc; }
@@ -110,6 +123,25 @@
 .section-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
 .section-toolbar h3 { margin: 0; }
 .muted-count { color: #6b7280; font-size: 0.85rem; font-weight: 600; }
+
+/* === Notifications === */
+.notification-list { display: grid; gap: 0.75rem; }
+.notification-item {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 1rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.notification-item.unread { border-left: 4px solid #2563eb; }
+.notification-main { min-width: 0; }
+.notification-title-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.notification-title-row h3 { margin: 0; font-size: 1rem; color: #111827; }
+.notification-main p { color: #4b5563; margin: 0.4rem 0; overflow-wrap: anywhere; }
+.notification-meta { display: flex; flex-wrap: wrap; gap: 0.5rem; color: #6b7280; font-size: 0.8rem; }
+.notification-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
 
 /* === Map Settings === */
 .settings-summary,
@@ -221,8 +253,9 @@
   .sidebar { width: 60px; min-width: 60px; }
   .sidebar .logo, .sidebar-subtitle, .sidebar-user span { display: none; }
   .sidebar nav a span:not(.nav-icon) { display: none; }
-  .sidebar nav a { justify-content: center; padding: 0.65rem 0; }
+  .sidebar nav a { justify-content: center; padding: 0.65rem 0; position: relative; }
   .nav-icon { font-size: 1.2rem; }
+  .nav-badge { position: absolute; right: 4px; top: 4px; margin-left: 0; }
   .content { padding: 1rem; }
   .page-header { flex-direction: column; align-items: stretch; }
   .search-input { width: 100%; }

@@ -1,9 +1,13 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { renderWithProviders } from '../utils'
 import Layout from '../../components/Layout'
+
+vi.mock('../../api/client', () => ({
+  getUnreadNotificationCount: vi.fn().mockResolvedValue({ unread_count: 2 }),
+}))
 
 function renderLayout(initialEntry = '/') {
   return renderWithProviders(
@@ -18,6 +22,7 @@ function renderLayout(initialEntry = '/') {
           <Route path="/geofences" element={<div>Geofences Page</div>} />
           <Route path="/unknown-devices" element={<div>Unknown Devices Page</div>} />
           <Route path="/map-settings" element={<div>Map Settings Page</div>} />
+          <Route path="/notifications" element={<div>Notifications Page</div>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -31,14 +36,16 @@ describe('Layout', () => {
     localStorage.setItem('user', JSON.stringify({ id: '1', username: 'testadmin', display_name: 'Test Admin', roles: ['admin'], permissions: [] }))
   })
 
-  it('renders sidebar with app title and nav items', () => {
+  it('renders sidebar with app title and nav items', async () => {
     renderLayout()
+    await screen.findByText('2')
     expect(screen.getByText('app.title')).toBeInTheDocument()
     expect(screen.getByText('app.subtitle')).toBeInTheDocument()
   })
 
-  it('renders all navigation links', () => {
+  it('renders all navigation links', async () => {
     renderLayout()
+    await screen.findByText('2')
     expect(screen.getByText('nav.map')).toBeInTheDocument()
     expect(screen.getByText('nav.devices')).toBeInTheDocument()
     expect(screen.getByText('nav.vehicles')).toBeInTheDocument()
@@ -47,15 +54,23 @@ describe('Layout', () => {
     expect(screen.getByText('nav.geofences')).toBeInTheDocument()
     expect(screen.getByText('nav.unknown_devices')).toBeInTheDocument()
     expect(screen.getByText('nav.map_settings')).toBeInTheDocument()
+    expect(screen.getByText('nav.notifications')).toBeInTheDocument()
   })
 
-  it('renders content outlet', () => {
+  it('renders unread notification badge', async () => {
     renderLayout()
+    expect(await screen.findByText('2')).toBeInTheDocument()
+  })
+
+  it('renders content outlet', async () => {
+    renderLayout()
+    await screen.findByText('2')
     expect(screen.getByText('Map Page')).toBeInTheDocument()
   })
 
-  it('shows user display name in sidebar', () => {
+  it('shows user display name in sidebar', async () => {
     renderLayout()
+    await screen.findByText('2')
     expect(screen.getByText('Test Admin')).toBeInTheDocument()
   })
 
@@ -69,9 +84,10 @@ describe('Layout', () => {
     expect(localStorage.getItem('access_token')).toBeNull()
   })
 
-  it('falls back to username when display_name is missing', () => {
+  it('falls back to username when display_name is missing', async () => {
     localStorage.setItem('user', JSON.stringify({ id: '2', username: 'fallbackuser', roles: [], permissions: [] }))
     renderLayout()
+    await screen.findByText('2')
     expect(screen.getByText('fallbackuser')).toBeInTheDocument()
   })
 })

@@ -13,6 +13,9 @@ import type {
   LoginResponse,
   MapProvider,
   MapSettings,
+  NotificationMarkAllResult,
+  NotificationRecord,
+  NotificationUnreadCount,
   OrganizationScope,
   OrganizationFleet,
   TelemetryObservation,
@@ -186,6 +189,20 @@ export function createAlertRule(data: AlertRuleInput) {
 }
 export function updateAlertRule(id: string, data: AlertRuleInput) {
   return api.put<any, { data: { data: AlertRule } }>(`/alert-rules/${id}`, data).then(r => r.data.data)
+}
+
+// Notifications
+export function getNotifications(params?: { status?: string; limit?: number }) {
+  return api.get<any, { data: { data: NotificationRecord[] } }>('/notifications', { params }).then(r => r.data.data)
+}
+export function getUnreadNotificationCount() {
+  return api.get<any, { data: { data: NotificationUnreadCount } }>('/notifications/unread-count').then(r => r.data.data)
+}
+export function markNotificationRead(id: string) {
+  return api.patch<any, { data: { data: NotificationRecord } }>(`/notifications/${id}/read`).then(r => r.data.data)
+}
+export function markAllNotificationsRead() {
+  return api.patch<any, { data: { data: NotificationMarkAllResult } }>('/notifications/read-all').then(r => r.data.data)
 }
 
 // Geofences

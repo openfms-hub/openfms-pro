@@ -162,6 +162,30 @@ export interface AlertRuleInput {
   metadata?: Record<string, any>
 }
 
+export interface NotificationRecord {
+  id: string
+  tenant_id: string
+  account_id?: string | null
+  alert_id?: string | null
+  rule_id?: string | null
+  channel: 'web' | 'email' | 'sms'
+  status: 'pending' | 'delivered' | 'read' | 'skipped' | 'failed'
+  title: string
+  body?: string
+  payload: Record<string, any>
+  created_at: string
+  delivered_at?: string | null
+  read_at?: string | null
+}
+
+export interface NotificationUnreadCount {
+  unread_count: number
+}
+
+export interface NotificationMarkAllResult {
+  updated_count: number
+}
+
 export interface Geofence {
   id: string
   name: string
