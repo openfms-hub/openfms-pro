@@ -19,6 +19,7 @@ web/build/
 web/coverage/
 web/playwright-report/
 web/test-results/
+.superpowers/
 
 # Environment
 .env
