@@ -18,6 +18,8 @@ import type {
   NotificationUnreadCount,
   OrganizationScope,
   OrganizationFleet,
+  PaginatedResponse,
+  ResourceListParams,
   TelemetryObservation,
   TelemetryStats,
   UnknownDevice,
@@ -75,6 +77,21 @@ export default api
 // ---- typed helpers ----
 function extractData<T>(res: { data: { data: T } }): T {
   return res.data.data
+}
+
+function normalizePage<T>(payload: T[] | PaginatedResponse<T>): PaginatedResponse<T> {
+  if (Array.isArray(payload)) {
+    return {
+      items: payload,
+      pagination: {
+        page: 1,
+        page_size: payload.length || 20,
+        total: payload.length,
+        total_pages: payload.length ? 1 : 0,
+      },
+    }
+  }
+  return payload
 }
 
 // Auth
@@ -145,8 +162,13 @@ export function deleteVehicle(id: string) {
 }
 
 // Assets
+export function getAssetsPage(params?: ResourceListParams) {
+  return api.get<any, { data: { data: VehicleAsset[] | PaginatedResponse<VehicleAsset> } }>('/assets', { params })
+    .then(r => normalizePage(r.data.data))
+}
 export function getAssets(params?: Record<string, any>) {
-  return api.get<any, { data: { data: VehicleAsset[] } }>('/assets', { params }).then(r => r.data.data)
+  return api.get<any, { data: { data: VehicleAsset[] | PaginatedResponse<VehicleAsset> } }>('/assets', { params })
+    .then(r => normalizePage(r.data.data).items)
 }
 export function getAssetDetail(id: string) {
   return api.get<any, { data: { data: AssetDetail } }>(`/assets/${id}`).then(r => r.data.data)

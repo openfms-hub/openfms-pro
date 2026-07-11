@@ -32,6 +32,7 @@ import {
   getDevices, getDevice, createDevice, updateDevice, deleteDevice,
   getDeviceLocation, getDeviceTrack, getDeviceStats,
   getVehicles, getVehicle, createVehicle, updateVehicle, deleteVehicle,
+  getAssetsPage,
   getFleets, getFleet, createFleet, updateFleet, deleteFleet,
   getAlerts, acknowledgeAlert,
   getAlertRules, createAlertRule, updateAlertRule,
@@ -245,6 +246,24 @@ describe('Vehicles API helpers', () => {
     await deleteVehicle('v1')
 
     expect(api.delete).toHaveBeenCalledWith('/vehicles/v1')
+  })
+})
+
+describe('Assets API helpers', () => {
+  it('getAssetsPage(params) calls GET /assets and returns paginated items', async () => {
+    const payload = {
+      items: [{ id: 'asset-1', name: '沪A1002' }],
+      pagination: { page: 2, page_size: 20, total: 21, total_pages: 2 },
+    }
+    api.get.mockResolvedValue(envelope(payload))
+
+    const result = await getAssetsPage({ page: 2, page_size: 20, keyword: '沪A' })
+
+    expect(api.get).toHaveBeenCalledWith('/assets', {
+      params: { page: 2, page_size: 20, keyword: '沪A' },
+    })
+    expect(result.items).toHaveLength(1)
+    expect(result.pagination.total).toBe(21)
   })
 })
 

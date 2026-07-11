@@ -1,3 +1,25 @@
+export interface Pagination {
+  page: number
+  page_size: number
+  total: number
+  total_pages: number
+}
+
+export interface PaginatedResponse<T> {
+  items: T[]
+  pagination: Pagination
+}
+
+export interface ResourceListParams {
+  page?: number
+  page_size?: number
+  keyword?: string
+  status?: string
+  organization_id?: string
+  sort?: string
+  [key: string]: string | number | boolean | undefined
+}
+
 export interface Device {
   id: string
   name: string
@@ -83,6 +105,8 @@ export interface VehicleAsset {
   name?: string
   plate_no?: string
   fleet_id?: string | null
+  org_id?: string | null
+  org_name?: string
   model?: string
   brand?: string
   color?: string
@@ -97,6 +121,12 @@ export interface VehicleAsset {
   vin?: string
   current_device_id?: string | null
   asset_type?: string
+  online_status?: string
+  motion_status?: string
+  last_telemetry_at?: string | null
+  bound_device_count?: number
+  open_alert_count?: number
+  highest_alert_severity?: string
 }
 
 export type Vehicle = VehicleAsset
@@ -400,7 +430,7 @@ export interface LoginResponse {
   user: User
 }
 
-export interface PaginatedResponse<T> {
+export interface LegacyPaginatedResponse<T> {
   data: T[]
   total: number
   page: number

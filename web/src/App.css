@@ -236,6 +236,27 @@
 .pagination button:disabled { opacity: 0.4; cursor: default; }
 .pagination span { color: #6b7280; font-size: 0.85rem; }
 
+/* === Resource Workspace === */
+.resource-workspace { display: flex; flex-direction: column; gap: 1rem; max-width: 1280px; }
+.resource-workspace-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.resource-workspace-main.has-drawer { grid-template-columns: minmax(0, 1fr) 340px; }
+.resource-workspace-list { min-width: 0; }
+.resource-page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+.resource-page-title h2 { margin: 0; font-size: 1.3rem; color: #1a1a2e; }
+.resource-page-count { color: #6b7280; font-size: 0.85rem; margin-top: 0.25rem; }
+.resource-page-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.resource-filter-bar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 0.85rem; }
+.resource-table-wrap { background: #fff; border-radius: 8px; overflow: auto; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+.resource-table { min-width: 720px; box-shadow: none; }
+.resource-table-select { width: 44px; text-align: center !important; }
+.resource-table-select input { width: 16px; height: 16px; margin: 0; }
+.resource-bulk-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; background: #eef6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 0.65rem 0.85rem; color: #1f2937; font-size: 0.85rem; }
+.resource-bulk-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.resource-drawer { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 1rem; min-width: 0; }
+.resource-drawer h3 { margin: 0 0 0.75rem; font-size: 1rem; }
+.resource-pagination { display: flex; justify-content: center; align-items: center; gap: 0.75rem; margin-top: 1rem; }
+.resource-pagination span { color: #6b7280; font-size: 0.85rem; min-width: 56px; text-align: center; }
+
 /* === Map === */
 .map-page { height: 100%; display: flex; flex-direction: column; }
 .map-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
