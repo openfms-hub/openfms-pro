@@ -5,7 +5,7 @@ import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
   getOrganizationScope: vi.fn(),
-  getVehicles: vi.fn(),
+  getAssetsPage: vi.fn(),
   getFleets: vi.fn(),
   createVehicle: vi.fn().mockResolvedValue(undefined),
   updateVehicle: vi.fn().mockResolvedValue(undefined),
@@ -20,10 +20,25 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Vehicles from '../../pages/Vehicles'
-import { getFleets, getOrganizationScope, getVehicles } from '../../api/client'
+import { getAssetsPage, getFleets, getOrganizationScope } from '../../api/client'
 
 const vehicleRows = [
-  { id: '1', code: 'VH-001', name: '沪A12345', plate_no: '沪A12345', model: 'Camry', fleet_id: 'f1', status: 'active', lifecycle_status: 'in_service' },
+  {
+    id: '1',
+    code: 'VH-001',
+    name: '沪A12345',
+    plate_no: '沪A12345',
+    model: 'Camry',
+    org_id: 'f1',
+    org_name: 'Fleet A',
+    status: 'active',
+    lifecycle_status: 'operating',
+    online_status: 'online',
+    motion_status: 'moving',
+    bound_device_count: 1,
+    open_alert_count: 0,
+    last_telemetry_at: '2026-07-05T10:00:00Z',
+  },
 ]
 const fleetRows = [
   { id: 'f1', code: 'east', name: 'Fleet A', path: 'east', type: 'fleet' as const, status: 'active' },
@@ -41,7 +56,10 @@ describe('Vehicles', () => {
         { id: 'org-east', code: 'east', name: 'East Org', type: 'fleet', path: 'east', status: 'active' },
       ],
     })
-    vi.mocked(getVehicles).mockResolvedValue(vehicleRows)
+    vi.mocked(getAssetsPage).mockResolvedValue({
+      items: vehicleRows,
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    })
     vi.mocked(getFleets).mockResolvedValue(fleetRows)
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
@@ -53,9 +71,9 @@ describe('Vehicles', () => {
     vi.clearAllMocks()
   })
 
-  it('renders vehicle title', () => {
+  it('renders vehicle title', async () => {
     renderWithProviders(<Vehicles />)
-    expect(screen.getByText('vehicle.title')).toBeInTheDocument()
+    expect(await screen.findByText('vehicle.title')).toBeInTheDocument()
   })
 
   it('renders create button', async () => {
@@ -65,17 +83,17 @@ describe('Vehicles', () => {
 
   it('renders vehicle table headers', async () => {
     renderWithProviders(<Vehicles />)
-    expect(await screen.findByText('vehicle.plate')).toBeInTheDocument()
+    expect(await screen.findByText('vehicle.name')).toBeInTheDocument()
     expect(screen.getByText('vehicle.name')).toBeInTheDocument()
-    expect(screen.getByText('vehicle.model')).toBeInTheDocument()
-    expect(screen.getByText('vehicle.status')).toBeInTheDocument()
+    expect(screen.getAllByText('asset_workspace.online_status').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('asset_workspace.motion_status').length).toBeGreaterThan(0)
   })
 
   it('renders vehicle rows after loading', async () => {
     renderWithProviders(<Vehicles />)
-    expect(await screen.findAllByText('沪A12345')).toHaveLength(2)
-    expect(screen.getByText('Camry')).toBeInTheDocument()
-    expect(screen.getByText('active')).toBeInTheDocument()
+    expect(await screen.findByText('沪A12345')).toBeInTheDocument()
+    expect(screen.getByText('online')).toBeInTheDocument()
+    expect(screen.getAllByText('moving').length).toBeGreaterThan(0)
   })
 
   it('renders fleet name in vehicle row', async () => {
@@ -96,7 +114,40 @@ describe('Vehicles', () => {
 
     await user.selectOptions(await screen.findByLabelText('scope.organization_filter'), 'org-east')
 
-    expect(getVehicles).toHaveBeenLastCalledWith({ org_id: 'org-east' })
+    expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      organization_id: 'org-east',
+    }))
+  })
+
+  it('loads assets with standard workspace query params', async () => {
+    renderWithProviders(<Vehicles />)
+
+    await screen.findAllByText('沪A12345')
+
+    expect(getAssetsPage).toHaveBeenCalledWith(expect.objectContaining({
+      page: 1,
+      page_size: 20,
+      sort: 'last_seen_at:desc',
+    }))
+  })
+
+  it('opens asset drawer from row action', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Vehicles />)
+
+    await user.click(await screen.findByRole('button', { name: 'asset_workspace.inspect' }))
+
+    expect(screen.getByText('asset_workspace.drawer_title')).toBeInTheDocument()
+    expect(screen.getAllByText('resource.bound_devices').length).toBeGreaterThan(0)
+  })
+
+  it('shows selected count in bulk bar', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Vehicles />)
+
+    await user.click(await screen.findByRole('checkbox', { name: /select row/i }))
+
+    expect(screen.getByText(/resource.selected_count/)).toBeInTheDocument()
   })
 
   it('shows no-scope state when account has no visible business scope', async () => {
@@ -113,6 +164,6 @@ describe('Vehicles', () => {
 
     expect(await screen.findByText('scope.no_scope')).toBeInTheDocument()
     expect(screen.queryByText('vehicle.create')).not.toBeInTheDocument()
-    expect(getVehicles).not.toHaveBeenCalled()
+    expect(getAssetsPage).not.toHaveBeenCalled()
   })
 })
