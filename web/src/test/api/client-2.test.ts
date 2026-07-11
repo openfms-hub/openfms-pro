@@ -30,15 +30,18 @@ vi.mock('axios', () => ({
 // Import every helper AFTER the mock so they bind to the mocked instance.
 import {
   getDevices, getDevice, createDevice, updateDevice, deleteDevice,
+  getDevicesPage,
   getDeviceLocation, getDeviceTrack, getDeviceStats,
   getVehicles, getVehicle, createVehicle, updateVehicle, deleteVehicle,
   getAssetsPage,
   getFleets, getFleet, createFleet, updateFleet, deleteFleet,
   getAlerts, acknowledgeAlert,
-  getAlertRules, createAlertRule, updateAlertRule,
-  getGeofences, getGeofence, createGeofence, updateGeofence, deleteGeofence,
+  getAlertRules, getAlertRulesPage, createAlertRule, updateAlertRule,
+  getGeofences, getGeofencesPage, getGeofence, createGeofence, updateGeofence, deleteGeofence,
   getUsers, createUser, deleteUser,
   getRoles, assignPermissions,
+  getUnknownDevices,
+  getUnknownDevicesPage,
 } from '../../api/client'
 import type {
   Device,
@@ -91,6 +94,21 @@ describe('Devices API helpers', () => {
     expect(api.get).toHaveBeenCalledWith('/devices', {
       params: { status: 'online', page: 2 },
     })
+  })
+
+  it('getDevicesPage(params) returns paginated devices', async () => {
+    const payload = {
+      items: [{ id: 'd1', name: 'MDVR' }],
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    }
+    api.get.mockResolvedValue(envelope(payload))
+
+    const result = await getDevicesPage({ page: 1, page_size: 20, keyword: 'MDVR' })
+
+    expect(api.get).toHaveBeenCalledWith('/devices', {
+      params: { page: 1, page_size: 20, keyword: 'MDVR' },
+    })
+    expect(result.pagination.total).toBe(1)
   })
 
   it('getDevice(id) calls GET /devices/:id', async () => {
@@ -360,6 +378,21 @@ describe('Alert Rules API helpers', () => {
     expect(result).toEqual(rules)
   })
 
+  it('getAlertRulesPage(params) returns paginated alert rules', async () => {
+    const payload = {
+      items: [{ id: 'r1', name: 'Overspeed', enabled: true }],
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    }
+    api.get.mockResolvedValue(envelope(payload))
+
+    const result = await getAlertRulesPage({ page: 1, page_size: 20, type: 'overspeed' })
+
+    expect(api.get).toHaveBeenCalledWith('/alert-rules', {
+      params: { page: 1, page_size: 20, type: 'overspeed' },
+    })
+    expect(result.items).toHaveLength(1)
+  })
+
   it('createAlertRule(data) calls POST /alert-rules', async () => {
     const created = { id: 'r2', name: 'Door Open', enabled: false }
     const input = { name: 'Door Open', type: 'door_open', severity: 'warning', condition: { door_open: true } }
@@ -392,6 +425,21 @@ describe('Geofences API helpers', () => {
 
     expect(api.get).toHaveBeenCalledWith('/geofences')
     expect(result).toEqual(geofences)
+  })
+
+  it('getGeofencesPage(params) returns paginated geofences', async () => {
+    const payload = {
+      items: [{ id: 'g1', name: 'Zone 1' }],
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    }
+    api.get.mockResolvedValue(envelope(payload))
+
+    const result = await getGeofencesPage({ page: 1, page_size: 20, status: 'active' })
+
+    expect(api.get).toHaveBeenCalledWith('/geofences', {
+      params: { page: 1, page_size: 20, status: 'active' },
+    })
+    expect(result.pagination.total).toBe(1)
   })
 
   it('getGeofence(id) calls GET /geofences/:id', async () => {
@@ -484,6 +532,35 @@ describe('Roles API helpers', () => {
       permissions: ['devices:read'],
     })
     expect(result).toEqual(updated)
+  })
+})
+
+describe('Unknown Devices API helpers', () => {
+  it('getUnknownDevicesPage(params) returns paginated unknown devices', async () => {
+    const payload = {
+      items: [{ id: 'u1', protocol: 'jtt808', status: 'new' }],
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    }
+    api.get.mockResolvedValue(envelope(payload))
+
+    const result = await getUnknownDevicesPage({ page: 1, page_size: 20, status: 'new' })
+
+    expect(api.get).toHaveBeenCalledWith('/unknown-devices', {
+      params: { page: 1, page_size: 20, status: 'new' },
+    })
+    expect(result.items).toHaveLength(1)
+  })
+
+  it('getUnknownDevices(params) keeps array adapter compatibility', async () => {
+    const payload = {
+      items: [{ id: 'u1', protocol: 'jtt808', status: 'new' }],
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    }
+    api.get.mockResolvedValue(envelope(payload))
+
+    const result = await getUnknownDevices({ status: 'new' })
+
+    expect(result).toEqual(payload.items)
   })
 })
 

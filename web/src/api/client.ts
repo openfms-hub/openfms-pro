@@ -119,8 +119,13 @@ export function setDefaultMapProvider(id: string) {
 }
 
 // Devices
+export function getDevicesPage(params?: ResourceListParams) {
+  return api.get<any, { data: { data: Device[] | PaginatedResponse<Device> } }>('/devices', { params })
+    .then(r => normalizePage(r.data.data))
+}
 export function getDevices(params?: Record<string, any>) {
-  return api.get<any, { data: { data: Device[] } }>('/devices', { params }).then(r => r.data.data)
+  return api.get<any, { data: { data: Device[] | PaginatedResponse<Device> } }>('/devices', { params })
+    .then(r => normalizePage(r.data.data).items)
 }
 export function getDevice(id: string) {
   return api.get<any, { data: { data: Device } }>(`/devices/${id}`).then(r => r.data.data)
@@ -203,8 +208,13 @@ export function acknowledgeAlert(id: string) {
 }
 
 // Alert rules
+export function getAlertRulesPage(params?: ResourceListParams) {
+  return api.get<any, { data: { data: AlertRule[] | PaginatedResponse<AlertRule> } }>('/alert-rules', { params })
+    .then(r => normalizePage(r.data.data))
+}
 export function getAlertRules() {
-  return api.get<any, { data: { data: AlertRule[] } }>('/alert-rules').then(r => r.data.data)
+  return api.get<any, { data: { data: AlertRule[] | PaginatedResponse<AlertRule> } }>('/alert-rules')
+    .then(r => normalizePage(r.data.data).items)
 }
 export function createAlertRule(data: AlertRuleInput) {
   return api.post<any, { data: { data: AlertRule } }>('/alert-rules', data).then(r => r.data.data)
@@ -228,8 +238,13 @@ export function markAllNotificationsRead() {
 }
 
 // Geofences
+export function getGeofencesPage(params?: ResourceListParams) {
+  return api.get<any, { data: { data: Geofence[] | PaginatedResponse<Geofence> } }>('/geofences', { params })
+    .then(r => normalizePage(r.data.data))
+}
 export function getGeofences() {
-  return api.get<any, { data: { data: Geofence[] } }>('/geofences').then(r => r.data.data)
+  return api.get<any, { data: { data: Geofence[] | PaginatedResponse<Geofence> } }>('/geofences')
+    .then(r => normalizePage(r.data.data).items)
 }
 export function getGeofence(id: string) {
   return api.get<any, { data: { data: Geofence } }>(`/geofences/${id}`).then(r => r.data.data)
@@ -245,8 +260,13 @@ export function deleteGeofence(id: string) {
 }
 
 // Unknown devices
+export function getUnknownDevicesPage(params?: ResourceListParams) {
+  return api.get<any, { data: { data: UnknownDevice[] | PaginatedResponse<UnknownDevice> } }>('/unknown-devices', { params })
+    .then(r => normalizePage(r.data.data))
+}
 export function getUnknownDevices(params?: { status?: string }) {
-  return api.get<any, { data: { data: UnknownDevice[] } }>('/unknown-devices', { params }).then(r => r.data.data)
+  return api.get<any, { data: { data: UnknownDevice[] | PaginatedResponse<UnknownDevice> } }>('/unknown-devices', { params })
+    .then(r => normalizePage(r.data.data).items)
 }
 export function getUnknownDevice(id: string) {
   return api.get<any, { data: { data: UnknownDeviceDetail } }>(`/unknown-devices/${id}`).then(r => r.data.data)
