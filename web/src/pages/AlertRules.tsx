@@ -1,6 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createAlertRule, getAlertRules, updateAlertRule } from '../api/client'
+import { createAlertRule, getAlertRulesPage, updateAlertRule } from '../api/client'
+import {
+  ResourceEmptyState,
+  ResourcePagination,
+  ResourceTable,
+  ResourceWorkspace,
+  type ResourceColumn,
+} from '../components/resource'
 import { PermissionDeniedState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
 import {
@@ -9,7 +16,16 @@ import {
   validateAlertPolicyDraft,
   type AlertPolicyDraft,
 } from '../utils/alertPolicyBuilder'
-import type { AlertRule, AlertRuleInput } from '../types'
+import type { AlertRule, AlertRuleInput, Pagination } from '../types'
+
+const pageSize = 20
+
+const emptyPagination: Pagination = {
+  page: 1,
+  page_size: pageSize,
+  total: 0,
+  total_pages: 0,
+}
 
 function prettyJSON(value: unknown) {
   return JSON.stringify(value ?? {}, null, 2)
@@ -19,26 +35,47 @@ export default function AlertRules() {
   const { t } = useTranslation()
   const { loading: scopeLoading, hasTenantScope } = useOrganizationScope()
   const [rules, setRules] = useState<AlertRule[]>([])
+  const [pagination, setPagination] = useState<Pagination>(emptyPagination)
   const [loading, setLoading] = useState(true)
+  const [page, setPage] = useState(1)
+  const [keyword, setKeyword] = useState('')
+  const [type, setType] = useState('')
+  const [severity, setSeverity] = useState('')
+  const [enabled, setEnabled] = useState('')
   const [draft, setDraft] = useState<AlertPolicyDraft | null>(null)
   const [error, setError] = useState('')
 
   const load = () => {
     if (!hasTenantScope) {
       setRules([])
+      setPagination(emptyPagination)
       setLoading(false)
       return
     }
     setLoading(true)
-    getAlertRules()
-      .then(res => setRules(Array.isArray(res) ? res : []))
-      .catch(() => setRules([]))
+    getAlertRulesPage({
+      page,
+      page_size: pageSize,
+      keyword: keyword || undefined,
+      type: type || undefined,
+      severity: severity || undefined,
+      enabled: enabled || undefined,
+      sort: 'created_at:desc',
+    })
+      .then(res => {
+        setRules(res.items)
+        setPagination(res.pagination)
+      })
+      .catch(() => {
+        setRules([])
+        setPagination(emptyPagination)
+      })
       .finally(() => setLoading(false))
   }
 
   useEffect(() => {
     if (!scopeLoading) load()
-  }, [scopeLoading, hasTenantScope])
+  }, [scopeLoading, hasTenantScope, page, keyword, type, severity, enabled])
 
   const updateRow = (updated: AlertRule) => {
     setRules(prev => {
@@ -83,13 +120,89 @@ export default function AlertRules() {
     setDraft(null)
   }
 
+  const resetFilters = () => {
+    setKeyword('')
+    setType('')
+    setSeverity('')
+    setEnabled('')
+    setPage(1)
+  }
+
+  const columns = useMemo<ResourceColumn<AlertRule>[]>(() => [
+    {
+      key: 'enabled',
+      header: t('alert_rule.enabled'),
+      render: rule => (
+        <input
+          type="checkbox"
+          aria-label={t('alert_rule.enabled')}
+          checked={rule.enabled}
+          onChange={() => handleToggle(rule)}
+        />
+      ),
+    },
+    { key: 'name', header: t('alert_rule.name'), render: rule => <strong>{rule.name}</strong> },
+    { key: 'type', header: t('alert_rule.type'), render: rule => rule.type },
+    {
+      key: 'severity',
+      header: t('alert_rule.severity'),
+      render: rule => <span className={`badge badge-${rule.severity}`}>{rule.severity}</span>,
+    },
+    { key: 'condition', header: t('alert_rule.condition'), render: rule => <code className="json-inline">{prettyJSON(rule.condition)}</code> },
+    {
+      key: 'actions',
+      header: t('common.action'),
+      render: rule => (
+        <button className="btn-secondary" onClick={() => { setDraft(draftFromAlertRule(rule)); setError('') }}>{t('alert_rule.edit')}</button>
+      ),
+    },
+  ], [t])
+
+  const filters = (
+    <>
+      <label className="field-inline">
+        <span>{t('common.search')}</span>
+        <input
+          aria-label={t('common.search')}
+          value={keyword}
+          onChange={event => { setKeyword(event.target.value); setPage(1) }}
+          placeholder={t('alert_rule.name')}
+        />
+      </label>
+      <label className="field-inline">
+        <span>{t('common.filter')}</span>
+        <select aria-label="alert_rule.type_filter" value={type} onChange={event => { setType(event.target.value); setPage(1) }}>
+          <option value="">{t('common.filter')}</option>
+          <option value="overspeed">{t('alert.types.overspeed')}</option>
+          <option value="geofence_enter">{t('alert.types.geofence_enter')}</option>
+          <option value="geofence_exit">{t('alert.types.geofence_exit')}</option>
+          <option value="offline">{t('alert.types.offline')}</option>
+        </select>
+      </label>
+      <label className="field-inline">
+        <span>{t('common.filter')}</span>
+        <select aria-label="alert_rule.severity_filter" value={severity} onChange={event => { setSeverity(event.target.value); setPage(1) }}>
+          <option value="">{t('common.filter')}</option>
+          <option value="info">{t('alert.severities.info')}</option>
+          <option value="warning">{t('alert.severities.warning')}</option>
+          <option value="critical">{t('alert.severities.critical')}</option>
+        </select>
+      </label>
+      <label className="field-inline">
+        <span>{t('common.filter')}</span>
+        <select aria-label="alert_rule.enabled_filter" value={enabled} onChange={event => { setEnabled(event.target.value); setPage(1) }}>
+          <option value="">{t('common.filter')}</option>
+          <option value="true">{t('alert_rule.enabled')}</option>
+          <option value="false">disabled</option>
+        </select>
+      </label>
+      <button className="btn-secondary" type="button" onClick={resetFilters}>{t('resource.reset_filters')}</button>
+      <button className="btn-secondary" type="button" onClick={load}>{t('resource.refresh')}</button>
+    </>
+  )
+
   return (
     <div className="page">
-      <div className="page-header">
-        <h2>{t('alert_rule.title')}</h2>
-        {hasTenantScope && <button className="btn-primary" onClick={() => { setDraft(draftFromAlertRule()); setError('') }}>{t('alert_rule.create')}</button>}
-      </div>
-
       {draft && (
         <div className="modal-overlay" onClick={() => setDraft(null)}>
           <div className="modal" onClick={event => event.stopPropagation()}>
@@ -253,42 +366,29 @@ export default function AlertRules() {
         </div>
       )}
 
-      {scopeLoading || loading ? <p>{t('common.loading')}</p> : !hasTenantScope ? <PermissionDeniedState /> : (
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>{t('alert_rule.enabled')}</th>
-              <th>{t('alert_rule.name')}</th>
-              <th>{t('alert_rule.type')}</th>
-              <th>{t('alert_rule.severity')}</th>
-              <th>{t('alert_rule.condition')}</th>
-              <th>{t('common.action')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rules.length === 0 ? (
-              <tr><td colSpan={6} className="empty">{t('alert_rule.no_data')}</td></tr>
-            ) : rules.map(rule => (
-              <tr key={rule.id}>
-                <td>
-                  <input
-                    type="checkbox"
-                    aria-label={t('alert_rule.enabled')}
-                    checked={rule.enabled}
-                    onChange={() => handleToggle(rule)}
-                  />
-                </td>
-                <td><strong>{rule.name}</strong></td>
-                <td>{rule.type}</td>
-                <td><span className={`badge badge-${rule.severity}`}>{rule.severity}</span></td>
-                <td><code className="json-inline">{prettyJSON(rule.condition)}</code></td>
-                <td>
-                  <button className="btn-secondary" onClick={() => { setDraft(draftFromAlertRule(rule)); setError('') }}>{t('alert_rule.edit')}</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {scopeLoading || loading ? (
+        <>
+          <div className="page-header">
+            <h2>{t('alert_rule.title')}</h2>
+          </div>
+          <p>{t('common.loading')}</p>
+        </>
+      ) : !hasTenantScope ? <PermissionDeniedState /> : (
+        <ResourceWorkspace
+          title={t('alert_rule.title')}
+          countLabel={`${t('common.total')} ${pagination.total}`}
+          actions={<button className="btn-primary" onClick={() => { setDraft(draftFromAlertRule()); setError('') }}>{t('alert_rule.create')}</button>}
+          filters={filters}
+          table={
+            <ResourceTable
+              rows={rules}
+              rowKey={rule => rule.id}
+              columns={columns}
+              empty={<ResourceEmptyState label={t('alert_rule.no_data')} />}
+            />
+          }
+          pagination={<ResourcePagination pagination={pagination} onPageChange={setPage} />}
+        />
       )}
     </div>
   )

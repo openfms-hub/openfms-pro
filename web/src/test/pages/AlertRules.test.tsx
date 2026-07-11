@@ -6,6 +6,7 @@ import { renderWithProviders } from '../utils'
 vi.mock('../../api/client', () => ({
   getOrganizationScope: vi.fn(),
   getAlertRules: vi.fn(),
+  getAlertRulesPage: vi.fn(),
   createAlertRule: vi.fn(),
   updateAlertRule: vi.fn(),
 }))
@@ -18,7 +19,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import AlertRules from '../../pages/AlertRules'
-import { createAlertRule, getAlertRules, getOrganizationScope, updateAlertRule } from '../../api/client'
+import { createAlertRule, getAlertRules, getAlertRulesPage, getOrganizationScope, updateAlertRule } from '../../api/client'
 
 const rules = [
   {
@@ -46,6 +47,10 @@ describe('AlertRules', () => {
       organizations: [],
     })
     vi.mocked(getAlertRules).mockResolvedValue(rules)
+    vi.mocked(getAlertRulesPage).mockResolvedValue({
+      items: rules,
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    })
     vi.mocked(createAlertRule).mockResolvedValue({ ...rules[0], id: 'rule-2', name: 'Door Open Rule', enabled: false })
     vi.mocked(updateAlertRule).mockResolvedValue({ ...rules[0], name: 'Updated Overspeed', enabled: false })
     localStorage.setItem('access_token', 'fake-token')
@@ -77,6 +82,19 @@ describe('AlertRules', () => {
       enabled: false,
       condition: { speed_kph_gt: 120 },
     }))
+  })
+
+  it('loads alert rules with standard workspace query params', async () => {
+    renderWithProviders(<AlertRules />)
+
+    await waitFor(() => expect(screen.getByText('Default Overspeed')).toBeInTheDocument())
+
+    expect(getAlertRulesPage).toHaveBeenCalledWith(expect.objectContaining({
+      page: 1,
+      page_size: 20,
+      sort: 'created_at:desc',
+    }))
+    expect(screen.getByText('1 / 1')).toBeInTheDocument()
   })
 
   it('can create an alert policy with typed condition and notifications', async () => {
@@ -125,5 +143,21 @@ describe('AlertRules', () => {
       name: 'Updated Overspeed',
       condition: { speed_kph_gt: 100 },
     }))
+  })
+
+  it('shows permission state for non-tenant scope accounts', async () => {
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: false,
+      direct_scopes: [],
+      root_organization_ids: [],
+      organization_ids: [],
+      organizations: [],
+    })
+
+    renderWithProviders(<AlertRules />)
+
+    expect(await screen.findByText('scope.permission_denied')).toBeInTheDocument()
+    expect(getAlertRulesPage).not.toHaveBeenCalled()
   })
 })

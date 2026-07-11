@@ -1,16 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   blockUnknownDevice,
   claimUnknownDeviceAsExistingDevice,
   claimUnknownDeviceAsNewDevice,
   getUnknownDevice,
-  getUnknownDevices,
+  getUnknownDevicesPage,
   ignoreUnknownDevice,
 } from '../api/client'
+import {
+  ResourceEmptyState,
+  ResourcePagination,
+  ResourceTable,
+  ResourceWorkspace,
+  type ResourceColumn,
+} from '../components/resource'
 import { PermissionDeniedState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
-import type { UnknownDevice, UnknownDeviceDetail } from '../types'
+import type { Pagination, UnknownDevice, UnknownDeviceDetail } from '../types'
 
 type ClaimMode = 'new_device' | 'existing_device'
 
@@ -20,6 +27,15 @@ type ClaimDraft = {
   deviceName: string
   existingDeviceId: string
   assetId: string
+}
+
+const pageSize = 20
+
+const emptyPagination: Pagination = {
+  page: 1,
+  page_size: pageSize,
+  total: 0,
+  total_pages: 0,
 }
 
 function formatDate(value?: string | null) {
@@ -35,26 +51,44 @@ export default function UnknownDevices() {
   const { t } = useTranslation()
   const { loading: scopeLoading, hasTenantScope } = useOrganizationScope()
   const [devices, setDevices] = useState<UnknownDevice[]>([])
+  const [pagination, setPagination] = useState<Pagination>(emptyPagination)
   const [status, setStatus] = useState('')
+  const [protocol, setProtocol] = useState('')
+  const [keyword, setKeyword] = useState('')
+  const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [claimDraft, setClaimDraft] = useState<ClaimDraft | null>(null)
 
   const load = () => {
     if (!hasTenantScope) {
       setDevices([])
+      setPagination(emptyPagination)
       setLoading(false)
       return
     }
     setLoading(true)
-    getUnknownDevices({ status: status || undefined })
-      .then(res => setDevices(Array.isArray(res) ? res : []))
-      .catch(() => setDevices([]))
+    getUnknownDevicesPage({
+      page,
+      page_size: pageSize,
+      status: status || undefined,
+      protocol: protocol || undefined,
+      keyword: keyword || undefined,
+      sort: 'last_seen_at:desc',
+    })
+      .then(res => {
+        setDevices(res.items)
+        setPagination(res.pagination)
+      })
+      .catch(() => {
+        setDevices([])
+        setPagination(emptyPagination)
+      })
       .finally(() => setLoading(false))
   }
 
   useEffect(() => {
     if (!scopeLoading) load()
-  }, [scopeLoading, hasTenantScope, status])
+  }, [scopeLoading, hasTenantScope, page, status, protocol, keyword])
 
   const updateRow = (updated?: UnknownDevice) => {
     if (!updated?.id) {
@@ -117,26 +151,79 @@ export default function UnknownDevices() {
     setClaimDraft(null)
   }
 
+  const resetFilters = () => {
+    setStatus('')
+    setProtocol('')
+    setKeyword('')
+    setPage(1)
+  }
+
+  const columns = useMemo<ResourceColumn<UnknownDevice>[]>(() => [
+    { key: 'protocol', header: t('unknown_device.protocol'), render: device => device.protocol },
+    { key: 'identity_type', header: t('unknown_device.identity_type'), render: device => device.identity_type },
+    { key: 'raw_value', header: t('unknown_device.raw_value'), render: device => <strong>{device.raw_value}</strong> },
+    { key: 'normalized_value', header: t('unknown_device.normalized_value'), render: device => device.normalized_value || '-' },
+    {
+      key: 'status',
+      header: t('unknown_device.status'),
+      render: device => <span className={`badge badge-${device.status}`}>{device.status}</span>,
+    },
+    { key: 'first_seen', header: t('unknown_device.first_seen'), render: device => formatDate(device.first_seen_at) },
+    { key: 'last_seen', header: t('unknown_device.last_seen'), render: device => formatDate(device.last_seen_at) },
+    { key: 'count', header: t('unknown_device.count'), render: device => seenCount(device) },
+    {
+      key: 'actions',
+      header: t('common.action'),
+      render: device => (
+        <div className="table-actions">
+          <button className="btn-secondary" onClick={() => openClaim(device)}>{t('unknown_device.claim')}</button>
+          <button className="btn-secondary" onClick={() => handleIgnore(device.id)}>{t('unknown_device.ignore')}</button>
+          <button className="btn-danger" onClick={() => handleBlock(device.id)}>{t('unknown_device.block')}</button>
+        </div>
+      ),
+    },
+  ], [t])
+
+  const filters = (
+    <>
+      <label className="field-inline">
+        <span>{t('common.search')}</span>
+        <input
+          aria-label={t('common.search')}
+          value={keyword}
+          onChange={event => { setKeyword(event.target.value); setPage(1) }}
+          placeholder={t('unknown_device.raw_value')}
+        />
+      </label>
+      <label className="field-inline">
+        <span>{t('common.filter')}</span>
+        <select
+          aria-label={t('unknown_device.status_filter')}
+          value={status}
+          onChange={event => { setStatus(event.target.value); setPage(1) }}
+        >
+          <option value="">{t('common.filter')}</option>
+          <option value="new">{t('unknown_device.status_new')}</option>
+          <option value="ignored">{t('unknown_device.status_ignored')}</option>
+          <option value="blocked">{t('unknown_device.status_blocked')}</option>
+          <option value="claimed">{t('unknown_device.status_claimed')}</option>
+        </select>
+      </label>
+      <label className="field-inline">
+        <span>{t('common.filter')}</span>
+        <select aria-label={t('unknown_device.protocol')} value={protocol} onChange={event => { setProtocol(event.target.value); setPage(1) }}>
+          <option value="">{t('common.filter')}</option>
+          <option value="jtt808">unknown_device.protocol_jtt808</option>
+          <option value="openfms-demo">unknown_device.protocol_openfms_demo</option>
+        </select>
+      </label>
+      <button className="btn-secondary" type="button" onClick={resetFilters}>{t('resource.reset_filters')}</button>
+      <button className="btn-secondary" type="button" onClick={load}>{t('resource.refresh')}</button>
+    </>
+  )
+
   return (
     <div className="page">
-      <div className="page-header">
-        <h2>{t('unknown_device.title')}</h2>
-        <label className="field-inline">
-          <span>{t('unknown_device.status_filter')}</span>
-          <select
-            aria-label={t('unknown_device.status_filter')}
-            value={status}
-            onChange={event => setStatus(event.target.value)}
-          >
-            <option value="">{t('common.filter')}</option>
-            <option value="new">{t('unknown_device.status_new')}</option>
-            <option value="ignored">{t('unknown_device.status_ignored')}</option>
-            <option value="blocked">{t('unknown_device.status_blocked')}</option>
-            <option value="claimed">{t('unknown_device.status_claimed')}</option>
-          </select>
-        </label>
-      </div>
-
       {claimDraft && (
         <div className="modal-overlay" onClick={() => setClaimDraft(null)}>
           <div className="modal" onClick={event => event.stopPropagation()}>
@@ -211,43 +298,42 @@ export default function UnknownDevices() {
         </div>
       )}
 
-      {scopeLoading || loading ? <p>{t('common.loading')}</p> : !hasTenantScope ? <PermissionDeniedState /> : (
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>{t('unknown_device.protocol')}</th>
-              <th>{t('unknown_device.identity_type')}</th>
-              <th>{t('unknown_device.raw_value')}</th>
-              <th>{t('unknown_device.normalized_value')}</th>
-              <th>{t('unknown_device.status')}</th>
-              <th>{t('unknown_device.first_seen')}</th>
-              <th>{t('unknown_device.last_seen')}</th>
-              <th>{t('unknown_device.count')}</th>
-              <th>{t('common.action')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {devices.length === 0 ? (
-              <tr><td colSpan={9} className="empty">{t('unknown_device.no_data')}</td></tr>
-            ) : devices.map(device => (
-              <tr key={device.id} className={device.status === 'ignored' || device.status === 'claimed' ? 'row-dim' : ''}>
-                <td>{device.protocol}</td>
-                <td>{device.identity_type}</td>
-                <td><strong>{device.raw_value}</strong></td>
-                <td>{device.normalized_value || '-'}</td>
-                <td><span className={`badge badge-${device.status}`}>{device.status}</span></td>
-                <td>{formatDate(device.first_seen_at)}</td>
-                <td>{formatDate(device.last_seen_at)}</td>
-                <td>{seenCount(device)}</td>
-                <td>
-                  <button className="btn-secondary" onClick={() => openClaim(device)}>{t('unknown_device.claim')}</button>
-                  <button className="btn-secondary" onClick={() => handleIgnore(device.id)}>{t('unknown_device.ignore')}</button>
-                  <button className="btn-danger" onClick={() => handleBlock(device.id)}>{t('unknown_device.block')}</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {scopeLoading || loading ? (
+        <>
+          <div className="page-header">
+            <h2>{t('unknown_device.title')}</h2>
+            <label className="field-inline">
+              <span>{t('common.filter')}</span>
+              <select
+                aria-label={t('unknown_device.status_filter')}
+                value={status}
+                onChange={event => { setStatus(event.target.value); setPage(1) }}
+              >
+                <option value="">{t('common.filter')}</option>
+                <option value="new">{t('unknown_device.status_new')}</option>
+                <option value="ignored">{t('unknown_device.status_ignored')}</option>
+                <option value="blocked">{t('unknown_device.status_blocked')}</option>
+                <option value="claimed">{t('unknown_device.status_claimed')}</option>
+              </select>
+            </label>
+          </div>
+          <p>{t('common.loading')}</p>
+        </>
+      ) : !hasTenantScope ? <PermissionDeniedState /> : (
+        <ResourceWorkspace
+          title={t('unknown_device.title')}
+          countLabel={`${t('common.total')} ${pagination.total}`}
+          filters={filters}
+          table={
+            <ResourceTable
+              rows={devices}
+              rowKey={device => device.id}
+              columns={columns}
+              empty={<ResourceEmptyState label={t('unknown_device.no_data')} />}
+            />
+          }
+          pagination={<ResourcePagination pagination={pagination} onPageChange={setPage} />}
+        />
       )}
     </div>
   )

@@ -6,6 +6,7 @@ import { renderWithProviders } from '../utils'
 vi.mock('../../api/client', () => ({
   getOrganizationScope: vi.fn(),
   getUnknownDevices: vi.fn(),
+  getUnknownDevicesPage: vi.fn(),
   getUnknownDevice: vi.fn(),
   ignoreUnknownDevice: vi.fn().mockResolvedValue(undefined),
   blockUnknownDevice: vi.fn().mockResolvedValue(undefined),
@@ -29,6 +30,7 @@ import {
   getOrganizationScope,
   getUnknownDevice,
   getUnknownDevices,
+  getUnknownDevicesPage,
   ignoreUnknownDevice,
 } from '../../api/client'
 
@@ -58,6 +60,10 @@ describe('UnknownDevices', () => {
       organizations: [],
     })
     vi.mocked(getUnknownDevices).mockResolvedValue(unknownRows)
+    vi.mocked(getUnknownDevicesPage).mockResolvedValue({
+      items: unknownRows,
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    })
     vi.mocked(getUnknownDevice).mockResolvedValue({ ...unknownRows[0], observations: [] })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
@@ -88,8 +94,21 @@ describe('UnknownDevices', () => {
     await user.selectOptions(screen.getByLabelText('unknown_device.status_filter'), 'ignored')
 
     await waitFor(() => {
-      expect(getUnknownDevices).toHaveBeenLastCalledWith({ status: 'ignored' })
+      expect(getUnknownDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'ignored' }))
     })
+  })
+
+  it('loads unknown devices with standard workspace query params', async () => {
+    renderWithProviders(<UnknownDevices />)
+
+    await waitFor(() => expect(screen.getAllByText('013800009999').length).toBeGreaterThan(0))
+
+    expect(getUnknownDevicesPage).toHaveBeenCalledWith(expect.objectContaining({
+      page: 1,
+      page_size: 20,
+      sort: 'last_seen_at:desc',
+    }))
+    expect(screen.getByText('1 / 1')).toBeInTheDocument()
   })
 
   it('can ignore and block an unknown device', async () => {
@@ -141,6 +160,6 @@ describe('UnknownDevices', () => {
     renderWithProviders(<UnknownDevices />)
 
     expect(await screen.findByText('scope.permission_denied')).toBeInTheDocument()
-    expect(getUnknownDevices).not.toHaveBeenCalled()
+    expect(getUnknownDevicesPage).not.toHaveBeenCalled()
   })
 })
