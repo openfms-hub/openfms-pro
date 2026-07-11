@@ -213,6 +213,48 @@ func TestDeviceRepositoryListScoped(t *testing.T) {
 	}
 }
 
+func TestDeviceRepositoryListWorkspacePaginatesAndFilters(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	orgID := uuid.New()
+	siblingOrgID := uuid.New()
+	firstDeviceID := uuid.New()
+	secondDeviceID := uuid.New()
+	slug := "device-workspace-test-" + tenantID.String()
+
+	seedDeviceScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
+	seedDeviceScopeDevice(t, db, tenantID, firstDeviceID, "Workspace Alpha Tracker")
+	seedDeviceScopeDevice(t, db, tenantID, secondDeviceID, "Workspace Beta Camera")
+
+	repo := NewDeviceRepository(db)
+	result, err := repo.ListDevicesWorkspace(ctx, tenantID.String(), DeviceListFilter{
+		Keyword: "Workspace",
+		Page:    PageRequest{Page: 1, PageSize: 1},
+	}, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListDevicesWorkspace returned error: %v", err)
+	}
+	if result.Pagination.Page != 1 || result.Pagination.PageSize != 1 || result.Pagination.Total != 2 {
+		t.Fatalf("unexpected pagination: %#v", result.Pagination)
+	}
+	if len(result.Items) != 1 {
+		t.Fatalf("expected one paged item, got %d", len(result.Items))
+	}
+
+	filtered, err := repo.ListDevicesWorkspace(ctx, tenantID.String(), DeviceListFilter{
+		Keyword: "Beta",
+		Page:    PageRequest{Page: 1, PageSize: 20},
+	}, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListDevicesWorkspace filtered returned error: %v", err)
+	}
+	if filtered.Pagination.Total != 1 || len(filtered.Items) != 1 || filtered.Items[0].ID != secondDeviceID {
+		t.Fatalf("unexpected filtered result pagination=%#v items=%#v", filtered.Pagination, filtered.Items)
+	}
+}
+
 func TestDeviceRepositoryGetByIDScopedOutOfScope(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()

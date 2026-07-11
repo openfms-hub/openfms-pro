@@ -155,6 +155,60 @@ func TestAlertRepositoryRulesCRUD(t *testing.T) {
 	}
 }
 
+func TestAlertRepositoryListRulesWorkspacePaginatesAndFilters(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	slug := "alert-rule-workspace-test-" + tenantID.String()
+	seedTenant(t, db, tenantID, slug)
+	repo := NewAlertRepository(db)
+
+	_, err := repo.CreateRule(ctx, tenantID.String(), AlertRuleInput{
+		Name:      "Workspace Overspeed",
+		Type:      "overspeed",
+		Severity:  "warning",
+		Condition: json.RawMessage(`{"speed_kph_gt":90}`),
+	})
+	if err != nil {
+		t.Fatalf("CreateRule overspeed returned error: %v", err)
+	}
+	_, err = repo.CreateRule(ctx, tenantID.String(), AlertRuleInput{
+		Name:      "Workspace Offline",
+		Type:      "offline",
+		Severity:  "critical",
+		Condition: json.RawMessage(`{"offline_minutes_gt":15}`),
+	})
+	if err != nil {
+		t.Fatalf("CreateRule offline returned error: %v", err)
+	}
+
+	result, err := repo.ListRulesWorkspace(ctx, tenantID.String(), AlertRuleListFilter{
+		Keyword: "Workspace",
+		Page:    PageRequest{Page: 1, PageSize: 1},
+	})
+	if err != nil {
+		t.Fatalf("ListRulesWorkspace returned error: %v", err)
+	}
+	if result.Pagination.Page != 1 || result.Pagination.PageSize != 1 || result.Pagination.Total != 2 {
+		t.Fatalf("unexpected pagination: %#v", result.Pagination)
+	}
+	if len(result.Items) != 1 {
+		t.Fatalf("expected one paged rule, got %d", len(result.Items))
+	}
+
+	filtered, err := repo.ListRulesWorkspace(ctx, tenantID.String(), AlertRuleListFilter{
+		Type: "offline",
+		Page: PageRequest{Page: 1, PageSize: 20},
+	})
+	if err != nil {
+		t.Fatalf("ListRulesWorkspace filtered returned error: %v", err)
+	}
+	if filtered.Pagination.Total != 1 || len(filtered.Items) != 1 || filtered.Items[0].Type != "offline" {
+		t.Fatalf("unexpected filtered result pagination=%#v items=%#v", filtered.Pagination, filtered.Items)
+	}
+}
+
 func TestAlertRepositoryListScoped(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()

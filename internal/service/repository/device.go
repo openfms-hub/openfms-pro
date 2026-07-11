@@ -73,6 +73,17 @@ type BoundAssetSummary struct {
 	Name      string
 }
 
+type DeviceListFilter struct {
+	OrganizationID *uuid.UUID
+	Keyword        string
+	Status         string
+	DeviceType     string
+	Protocol       string
+	BindingState   string
+	Sort           string
+	Page           PageRequest
+}
+
 type DeviceRepository interface {
 	Create(ctx context.Context, d *Device) error
 	GetByID(ctx context.Context, id uuid.UUID) (*Device, error)
@@ -85,6 +96,7 @@ type DeviceRepository interface {
 	GetBoundAsset(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID, ts time.Time) (*BoundAssetSummary, error)
 	List(ctx context.Context, tenantID string) ([]*Device, error)
 	ListScoped(ctx context.Context, tenantID string, scope *AccountScope) ([]*Device, error)
+	ListDevicesWorkspace(ctx context.Context, tenantID string, filter DeviceListFilter, scope *AccountScope) (*PagedResult[*Device], error)
 	Update(ctx context.Context, d *Device) error
 	UpdateStatusByIMEI(ctx context.Context, imei string, status string) error
 	UpdateStatusByDeviceID(ctx context.Context, deviceID string, status string) error
@@ -497,6 +509,55 @@ func (r *pgDeviceRepository) ListScoped(ctx context.Context, tenantID string, sc
 	return devices, rows.Err()
 }
 
+func (r *pgDeviceRepository) ListDevicesWorkspace(ctx context.Context, tenantID string, filter DeviceListFilter, scope *AccountScope) (*PagedResult[*Device], error) {
+	resolvedTenantID, err := r.resolveDeviceTenantID(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	page := filter.Page.Normalize()
+	if scope != nil {
+		if !scope.HasBusinessScope() || (scope.TenantID != uuid.Nil && scope.TenantID != resolvedTenantID) {
+			return &PagedResult[*Device]{Items: []*Device{}, Pagination: NewPagination(page, 0)}, nil
+		}
+	}
+
+	where, args, visible := buildDeviceListWhere(resolvedTenantID, filter, scope)
+	if !visible {
+		return &PagedResult[*Device]{Items: []*Device{}, Pagination: NewPagination(page, 0)}, nil
+	}
+	sortExpr, err := deviceListSortExpression(filter.Sort)
+	if err != nil {
+		return nil, err
+	}
+
+	countQuery := `SELECT COUNT(*) FROM devices d LEFT JOIN device_models m ON m.id = d.model_id ` + where
+	var total int
+	if err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+		return nil, fmt.Errorf("count workspace devices: %w", err)
+	}
+
+	args = append(args, page.PageSize, page.Offset())
+	query := deviceSelect() + where + ` ORDER BY ` + sortExpr + fmt.Sprintf(` LIMIT $%d OFFSET $%d`, len(args)-1, len(args))
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list workspace devices: %w", err)
+	}
+	defer rows.Close()
+
+	items := []*Device{}
+	for rows.Next() {
+		device, err := scanDeviceRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, device)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return &PagedResult[*Device]{Items: items, Pagination: NewPagination(page, total)}, nil
+}
+
 func (r *pgDeviceRepository) Update(ctx context.Context, d *Device) error {
 	tenantID, err := r.resolveDeviceTenantID(ctx, d.TenantID)
 	if err != nil {
@@ -539,6 +600,116 @@ func (r *pgDeviceRepository) Update(ctx context.Context, d *Device) error {
 		}
 	}
 	return nil
+}
+
+func buildDeviceListWhere(tenantID uuid.UUID, filter DeviceListFilter, scope *AccountScope) (string, []any, bool) {
+	args := []any{tenantID}
+	conditions := []string{`d.tenant_id = $1`}
+
+	scopeConditions := make([]string, 0, 3)
+	if scope != nil && !scope.HasTenantScope {
+		boundAssetConditions := make([]string, 0, 2)
+		if len(scope.OrganizationIDs) > 0 {
+			boundAssetConditions = append(boundAssetConditions, uuidInCondition("asset.org_id", scope.OrganizationIDs, &args))
+		}
+		if len(scope.AssetIDs) > 0 {
+			boundAssetConditions = append(boundAssetConditions, uuidInCondition("asset.id", scope.AssetIDs, &args))
+		}
+		if len(boundAssetConditions) > 0 {
+			scopeConditions = append(scopeConditions, `EXISTS (
+				SELECT 1
+				FROM asset_device_bindings binding
+				JOIN assets asset ON asset.id = binding.asset_id AND asset.tenant_id = binding.tenant_id
+				WHERE binding.tenant_id = d.tenant_id
+				  AND binding.device_id = d.id
+				  AND binding.status = 'active'
+				  AND binding.effective_from <= NOW()
+				  AND (binding.effective_to IS NULL OR binding.effective_to > NOW())
+				  AND asset.status <> 'archived'
+				  AND (`+strings.Join(boundAssetConditions, ` OR `)+`)
+			)`)
+		}
+		if len(scope.DeviceIDs) > 0 {
+			scopeConditions = append(scopeConditions, uuidInCondition("d.id", scope.DeviceIDs, &args))
+		}
+		if len(scopeConditions) == 0 {
+			return "", nil, false
+		}
+		conditions = append(conditions, `(`+strings.Join(scopeConditions, ` OR `)+`)`)
+	}
+
+	if filter.OrganizationID != nil {
+		args = append(args, *filter.OrganizationID)
+		conditions = append(conditions, fmt.Sprintf(`(d.org_id = $%d OR EXISTS (
+			SELECT 1
+			FROM asset_device_bindings binding
+			JOIN assets asset ON asset.id = binding.asset_id AND asset.tenant_id = binding.tenant_id
+			WHERE binding.tenant_id = d.tenant_id
+			  AND binding.device_id = d.id
+			  AND binding.status = 'active'
+			  AND binding.effective_from <= NOW()
+			  AND (binding.effective_to IS NULL OR binding.effective_to > NOW())
+			  AND asset.org_id = $%d
+		))`, len(args), len(args)))
+	}
+	if strings.TrimSpace(filter.Keyword) != "" {
+		args = append(args, "%"+strings.ToLower(strings.TrimSpace(filter.Keyword))+"%")
+		conditions = append(conditions, fmt.Sprintf(`(
+			LOWER(COALESCE(d.name, '')) LIKE $%d OR
+			LOWER(COALESCE(d.serial_no, '')) LIKE $%d OR
+			EXISTS (
+				SELECT 1
+				FROM device_identities identity
+				WHERE identity.tenant_id = d.tenant_id
+				  AND identity.device_id = d.id
+				  AND LOWER(identity.raw_value) LIKE $%d
+			)
+		)`, len(args), len(args), len(args)))
+	}
+	if filter.Status != "" {
+		args = append(args, filter.Status)
+		conditions = append(conditions, fmt.Sprintf(`d.status = $%d`, len(args)))
+	}
+	if filter.DeviceType != "" {
+		args = append(args, filter.DeviceType)
+		conditions = append(conditions, fmt.Sprintf(`m.device_type = $%d`, len(args)))
+	}
+	if filter.Protocol != "" {
+		args = append(args, filter.Protocol)
+		conditions = append(conditions, fmt.Sprintf(`d.protocol_hint = $%d`, len(args)))
+	}
+	if filter.BindingState == "bound" || filter.BindingState == "unbound" {
+		exists := `EXISTS (
+			SELECT 1 FROM asset_device_bindings binding
+			WHERE binding.tenant_id = d.tenant_id
+			  AND binding.device_id = d.id
+			  AND binding.status = 'active'
+			  AND binding.effective_from <= NOW()
+			  AND (binding.effective_to IS NULL OR binding.effective_to > NOW())
+		)`
+		if filter.BindingState == "unbound" {
+			exists = "NOT " + exists
+		}
+		conditions = append(conditions, exists)
+	}
+	return ` WHERE ` + strings.Join(conditions, ` AND `), args, true
+}
+
+func deviceListSortExpression(sort string) (string, error) {
+	switch sort {
+	case "", "created_at:desc":
+		return "d.created_at DESC", nil
+	case "created_at:asc":
+		return "d.created_at ASC", nil
+	case "name:asc":
+		return "d.name ASC", nil
+	case "name:desc":
+		return "d.name DESC", nil
+	case "last_seen_at:desc":
+		return "d.updated_at DESC, d.created_at DESC", nil
+	default:
+		return "", ErrInvalidArgument
+	}
 }
 
 func (r *pgDeviceRepository) UpdateStatusByIMEI(ctx context.Context, imei string, status string) error {

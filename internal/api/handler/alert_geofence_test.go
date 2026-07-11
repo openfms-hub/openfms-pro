@@ -157,6 +157,13 @@ func (r *fakeScopedAlertRepository) ListRules(ctx context.Context, tenantID stri
 	return nil, nil
 }
 
+func (r *fakeScopedAlertRepository) ListRulesWorkspace(ctx context.Context, tenantID string, filter repository.AlertRuleListFilter) (*repository.PagedResult[*repository.AlertRule], error) {
+	return &repository.PagedResult[*repository.AlertRule]{
+		Items:      []*repository.AlertRule{},
+		Pagination: repository.NewPagination(filter.Page.Normalize(), 0),
+	}, nil
+}
+
 func (r *fakeScopedAlertRepository) CreateRule(ctx context.Context, tenantID string, input repository.AlertRuleInput) (*repository.AlertRule, error) {
 	return nil, nil
 }

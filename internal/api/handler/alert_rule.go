@@ -32,15 +32,40 @@ func (h *AlertRuleHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !scope.CanManageTenantConfiguration() {
-		middleware.JSON(w, http.StatusOK, newAlertRuleResponses(nil))
+		page, ok := parsePageRequest(w, r)
+		if !ok {
+			return
+		}
+		middleware.JSON(w, http.StatusOK, newListResponse(newAlertRuleResponses(nil), repository.NewPagination(page, 0)))
 		return
 	}
-	rules, err := h.repos.Alerts.ListRules(r.Context(), claims.TenantID)
+	page, ok := parsePageRequest(w, r)
+	if !ok {
+		return
+	}
+	filter := parseAlertRuleListFilter(r, page)
+	result, err := h.repos.Alerts.ListRulesWorkspace(r.Context(), claims.TenantID, filter)
 	if err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list alert rules")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, newAlertRuleResponses(rules))
+	middleware.JSON(w, http.StatusOK, newListResponse(newAlertRuleResponses(result.Items), result.Pagination))
+}
+
+func parseAlertRuleListFilter(r *http.Request, page repository.PageRequest) repository.AlertRuleListFilter {
+	query := r.URL.Query()
+	filter := repository.AlertRuleListFilter{
+		Keyword:  query.Get("keyword"),
+		Type:     query.Get("type"),
+		Severity: query.Get("severity"),
+		Sort:     query.Get("sort"),
+		Page:     page,
+	}
+	if enabled := query.Get("enabled"); enabled == "true" || enabled == "false" {
+		value := enabled == "true"
+		filter.Enabled = &value
+	}
+	return filter
 }
 
 func (h *AlertRuleHandler) Create(w http.ResponseWriter, r *http.Request) {

@@ -195,16 +195,36 @@ func (h *GeofenceHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !scope.CanManageTenantConfiguration() {
-		middleware.JSON(w, http.StatusOK, newGeofenceResponses(nil))
+		page, ok := parsePageRequest(w, r)
+		if !ok {
+			return
+		}
+		middleware.JSON(w, http.StatusOK, newListResponse(newGeofenceResponses(nil), repository.NewPagination(page, 0)))
 		return
 	}
 
-	geofences, err := h.repos.Geofences.List(r.Context(), claims.TenantID)
+	page, ok := parsePageRequest(w, r)
+	if !ok {
+		return
+	}
+	filter := parseGeofenceListFilter(r, page)
+	result, err := h.repos.Geofences.ListGeofencesWorkspace(r.Context(), claims.TenantID, filter)
 	if err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list geofences")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, newGeofenceResponses(geofences))
+	middleware.JSON(w, http.StatusOK, newListResponse(newGeofenceResponses(result.Items), result.Pagination))
+}
+
+func parseGeofenceListFilter(r *http.Request, page repository.PageRequest) repository.GeofenceListFilter {
+	query := r.URL.Query()
+	return repository.GeofenceListFilter{
+		Keyword: query.Get("keyword"),
+		Status:  query.Get("status"),
+		Type:    query.Get("type"),
+		Sort:    query.Get("sort"),
+		Page:    page,
+	}
 }
 
 func (h *GeofenceHandler) Update(w http.ResponseWriter, r *http.Request) {

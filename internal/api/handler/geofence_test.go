@@ -88,6 +88,14 @@ func TestGeofenceHandlerTenantScopeCanManage(t *testing.T) {
 	if listRec.Code != http.StatusOK {
 		t.Fatalf("expected list 200, got %d: %s", listRec.Code, listRec.Body.String())
 	}
+	var listBody map[string]any
+	if err := json.Unmarshal(listRec.Body.Bytes(), &listBody); err != nil {
+		t.Fatalf("unmarshal list: %v", err)
+	}
+	listData := listBody["data"].(map[string]any)
+	if items := listData["items"].([]any); len(items) != 1 || listData["pagination"].(map[string]any)["total"].(float64) != 1 {
+		t.Fatalf("unexpected list payload: %#v", listBody)
+	}
 
 	createRec := serveGeofenceRequest(t, repo, scope, tenantID, accountID, http.MethodPost, "/api/geofences", []byte(`{
 		"name":"New Fence",
@@ -129,7 +137,8 @@ func TestGeofenceHandlerOrganizationScopeListEmptyAndDetailsForbidden(t *testing
 	if err := json.Unmarshal(listRec.Body.Bytes(), &listBody); err != nil {
 		t.Fatalf("unmarshal list: %v", err)
 	}
-	if got := listBody["data"].([]any); len(got) != 0 {
+	listData := listBody["data"].(map[string]any)
+	if got := listData["items"].([]any); len(got) != 0 {
 		t.Fatalf("expected empty organization-scope geofence list, got %#v", got)
 	}
 
@@ -204,6 +213,13 @@ func (r *fakeGeofenceRepository) GetByID(ctx context.Context, id uuid.UUID) (*re
 
 func (r *fakeGeofenceRepository) List(ctx context.Context, tenantID string) ([]*repository.Geofence, error) {
 	return r.geofences, nil
+}
+
+func (r *fakeGeofenceRepository) ListGeofencesWorkspace(ctx context.Context, tenantID string, filter repository.GeofenceListFilter) (*repository.PagedResult[*repository.Geofence], error) {
+	return &repository.PagedResult[*repository.Geofence]{
+		Items:      r.geofences,
+		Pagination: repository.NewPagination(filter.Page.Normalize(), len(r.geofences)),
+	}, nil
 }
 
 func (r *fakeGeofenceRepository) Update(ctx context.Context, g *repository.Geofence) error {

@@ -88,6 +88,47 @@ func TestUnknownDeviceRepositoryUpsertIncrementsSeenCount(t *testing.T) {
 	}
 }
 
+func TestUnknownDeviceRepositoryListWorkspacePaginatesAndFilters(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	slug := "unknown-workspace-test-" + tenantID.String()
+	mustExec(t, db, `INSERT INTO tenants (id, slug, name, status) VALUES ($1, $2, 'Unknown Workspace Tenant', 'active')`, tenantID, slug)
+	mustExec(t, db, `
+		INSERT INTO unknown_devices (id, tenant_hint, protocol, identity_type, raw_value, normalized_value, first_seen_at, last_seen_at, seen_count, status)
+		VALUES
+			($1, $3, 'jtt808', 'terminal_id', '013800000001', '013800000001', NOW() - INTERVAL '10 minutes', NOW() - INTERVAL '5 minutes', 2, 'new'),
+			($2, $3, 'teltonika_fmb', 'imei', '861234567890001', '861234567890001', NOW() - INTERVAL '20 minutes', NOW() - INTERVAL '1 minute', 4, 'blocked')`,
+		uuid.New(), uuid.New(), tenantID)
+
+	repo := NewUnknownDeviceRepository(db)
+	result, err := repo.ListUnknownDevicesWorkspace(ctx, tenantID, UnknownDeviceListFilter{
+		Keyword: "0138",
+		Page:    PageRequest{Page: 1, PageSize: 1},
+	})
+	if err != nil {
+		t.Fatalf("ListUnknownDevicesWorkspace returned error: %v", err)
+	}
+	if result.Pagination.Page != 1 || result.Pagination.PageSize != 1 || result.Pagination.Total != 1 {
+		t.Fatalf("unexpected pagination: %#v", result.Pagination)
+	}
+	if len(result.Items) != 1 {
+		t.Fatalf("expected one paged unknown device, got %d", len(result.Items))
+	}
+
+	filtered, err := repo.ListUnknownDevicesWorkspace(ctx, tenantID, UnknownDeviceListFilter{
+		Status: "blocked",
+		Page:   PageRequest{Page: 1, PageSize: 20},
+	})
+	if err != nil {
+		t.Fatalf("ListUnknownDevicesWorkspace filtered returned error: %v", err)
+	}
+	if filtered.Pagination.Total != 1 || len(filtered.Items) != 1 || filtered.Items[0].Status != "blocked" {
+		t.Fatalf("unexpected filtered result pagination=%#v items=%#v", filtered.Pagination, filtered.Items)
+	}
+}
+
 func TestUnknownDeviceRepositoryClaimNewDevice(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()

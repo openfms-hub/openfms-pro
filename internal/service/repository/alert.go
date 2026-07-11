@@ -64,6 +64,15 @@ type AlertRuleInput struct {
 	Metadata           json.RawMessage
 }
 
+type AlertRuleListFilter struct {
+	Keyword  string
+	Type     string
+	Severity string
+	Enabled  *bool
+	Sort     string
+	Page     PageRequest
+}
+
 type AlertRepository interface {
 	Create(ctx context.Context, a *Alert) error
 	GetByID(ctx context.Context, id uuid.UUID) (*Alert, error)
@@ -72,6 +81,7 @@ type AlertRepository interface {
 	ListScoped(ctx context.Context, tenantID string, deviceID *string, acknowledged *bool, scope *AccountScope) ([]*Alert, error)
 	Acknowledge(ctx context.Context, id uuid.UUID, userID uuid.UUID) error
 	ListRules(ctx context.Context, tenantID string) ([]*AlertRule, error)
+	ListRulesWorkspace(ctx context.Context, tenantID string, filter AlertRuleListFilter) (*PagedResult[*AlertRule], error)
 	CreateRule(ctx context.Context, tenantID string, input AlertRuleInput) (*AlertRule, error)
 	UpdateRule(ctx context.Context, tenantID string, id string, input AlertRuleInput) (*AlertRule, error)
 }
@@ -577,6 +587,43 @@ func (r *pgAlertRepository) ListRules(ctx context.Context, tenantID string) ([]*
 	return rules, rows.Err()
 }
 
+func (r *pgAlertRepository) ListRulesWorkspace(ctx context.Context, tenantID string, filter AlertRuleListFilter) (*PagedResult[*AlertRule], error) {
+	resolvedTenantID, err := r.resolveAlertTenantID(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	page := filter.Page.Normalize()
+	where, args := buildAlertRuleListWhere(resolvedTenantID, filter)
+	sortExpr, err := alertRuleListSortExpression(filter.Sort)
+	if err != nil {
+		return nil, err
+	}
+
+	var total int
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM alert_rules rule `+where, args...).Scan(&total); err != nil {
+		return nil, fmt.Errorf("count workspace alert rules: %w", err)
+	}
+	args = append(args, page.PageSize, page.Offset())
+	rows, err := r.db.QueryContext(ctx, alertRuleSelect()+where+` ORDER BY `+sortExpr+fmt.Sprintf(` LIMIT $%d OFFSET $%d`, len(args)-1, len(args)), args...)
+	if err != nil {
+		return nil, fmt.Errorf("list workspace alert rules: %w", err)
+	}
+	defer rows.Close()
+
+	items := []*AlertRule{}
+	for rows.Next() {
+		rule, err := scanAlertRuleRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, rule)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return &PagedResult[*AlertRule]{Items: items, Pagination: NewPagination(page, total)}, nil
+}
+
 func (r *pgAlertRepository) CreateRule(ctx context.Context, tenantID string, input AlertRuleInput) (*AlertRule, error) {
 	resolvedTenantID, err := r.resolveAlertTenantID(ctx, tenantID)
 	if err != nil {
@@ -612,6 +659,43 @@ func (r *pgAlertRepository) CreateRule(ctx context.Context, tenantID string, inp
 		return nil, fmt.Errorf("create alert rule: %w", err)
 	}
 	return rule, nil
+}
+
+func buildAlertRuleListWhere(tenantID uuid.UUID, filter AlertRuleListFilter) (string, []any) {
+	args := []any{tenantID}
+	conditions := []string{`rule.tenant_id = $1`}
+	if strings.TrimSpace(filter.Keyword) != "" {
+		args = append(args, "%"+strings.ToLower(strings.TrimSpace(filter.Keyword))+"%")
+		conditions = append(conditions, fmt.Sprintf(`(LOWER(rule.name) LIKE $%d OR LOWER(COALESCE(rule.code, '')) LIKE $%d)`, len(args), len(args)))
+	}
+	if filter.Type != "" {
+		args = append(args, filter.Type)
+		conditions = append(conditions, fmt.Sprintf(`rule.type = $%d`, len(args)))
+	}
+	if filter.Severity != "" {
+		args = append(args, filter.Severity)
+		conditions = append(conditions, fmt.Sprintf(`rule.severity = $%d`, len(args)))
+	}
+	if filter.Enabled != nil {
+		args = append(args, *filter.Enabled)
+		conditions = append(conditions, fmt.Sprintf(`rule.enabled = $%d`, len(args)))
+	}
+	return ` WHERE ` + strings.Join(conditions, ` AND `), args
+}
+
+func alertRuleListSortExpression(sort string) (string, error) {
+	switch sort {
+	case "", "created_at:desc":
+		return "rule.created_at DESC", nil
+	case "name:asc":
+		return "rule.name ASC", nil
+	case "name:desc":
+		return "rule.name DESC", nil
+	case "severity:asc":
+		return "rule.severity ASC", nil
+	default:
+		return "", ErrInvalidArgument
+	}
 }
 
 func (r *pgAlertRepository) UpdateRule(ctx context.Context, tenantID string, id string, input AlertRuleInput) (*AlertRule, error) {

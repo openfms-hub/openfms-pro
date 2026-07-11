@@ -207,8 +207,9 @@ func TestDeviceHandlerNoScopeListReturnsEmpty(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("unmarshal response: %v", err)
 	}
-	data := body["data"].([]any)
-	if len(data) != 0 {
+	data := body["data"].(map[string]any)
+	items := data["items"].([]any)
+	if len(items) != 0 {
 		t.Fatalf("expected empty device list, got %#v", data)
 	}
 	if devices.gotListScope == nil {
@@ -305,6 +306,14 @@ func (r *fakeDeviceRepository) List(ctx context.Context, tenantID string) ([]*re
 func (r *fakeDeviceRepository) ListScoped(ctx context.Context, tenantID string, scope *repository.AccountScope) ([]*repository.Device, error) {
 	r.gotListScope = scope
 	return r.scopedList, nil
+}
+
+func (r *fakeDeviceRepository) ListDevicesWorkspace(ctx context.Context, tenantID string, filter repository.DeviceListFilter, scope *repository.AccountScope) (*repository.PagedResult[*repository.Device], error) {
+	r.gotListScope = scope
+	return &repository.PagedResult[*repository.Device]{
+		Items:      r.scopedList,
+		Pagination: repository.NewPagination(filter.Page.Normalize(), len(r.scopedList)),
+	}, nil
 }
 
 func (r *fakeDeviceRepository) Update(ctx context.Context, d *repository.Device) error {

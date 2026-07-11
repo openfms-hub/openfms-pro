@@ -94,6 +94,7 @@ type UnknownDeviceClaimResult struct {
 type UnknownDeviceRepository interface {
 	UpsertSeen(ctx context.Context, seen UnknownDeviceSeen) (*UnknownDevice, error)
 	List(ctx context.Context, tenantHint *uuid.UUID, status *string) ([]*UnknownDevice, error)
+	ListUnknownDevicesWorkspace(ctx context.Context, tenantID uuid.UUID, filter UnknownDeviceListFilter) (*PagedResult[*UnknownDevice], error)
 	GetByID(ctx context.Context, id uuid.UUID) (*UnknownDevice, error)
 	GetDetail(ctx context.Context, id uuid.UUID, observationLimit int) (*UnknownDeviceDetail, error)
 	Ignore(ctx context.Context, id uuid.UUID) error
@@ -101,6 +102,14 @@ type UnknownDeviceRepository interface {
 	Claim(ctx context.Context, id uuid.UUID, deviceID uuid.UUID, identityID uuid.UUID, actorID uuid.UUID) error
 	ClaimNewDevice(ctx context.Context, input UnknownDeviceClaimNewDevice) (*UnknownDeviceClaimResult, error)
 	ClaimExistingDevice(ctx context.Context, input UnknownDeviceClaimExistingDevice) (*UnknownDeviceClaimResult, error)
+}
+
+type UnknownDeviceListFilter struct {
+	Status   string
+	Protocol string
+	Keyword  string
+	Sort     string
+	Page     PageRequest
 }
 
 type pgUnknownDeviceRepository struct {
@@ -242,9 +251,76 @@ func (r *pgUnknownDeviceRepository) List(ctx context.Context, tenantHint *uuid.U
 	return devices, rows.Err()
 }
 
+func (r *pgUnknownDeviceRepository) ListUnknownDevicesWorkspace(ctx context.Context, tenantID uuid.UUID, filter UnknownDeviceListFilter) (*PagedResult[*UnknownDevice], error) {
+	page := filter.Page.Normalize()
+	where, args := buildUnknownDeviceListWhere(tenantID, filter)
+	sortExpr, err := unknownDeviceListSortExpression(filter.Sort)
+	if err != nil {
+		return nil, err
+	}
+
+	var total int
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM unknown_devices unknown_device `+where, args...).Scan(&total); err != nil {
+		return nil, fmt.Errorf("count workspace unknown devices: %w", err)
+	}
+	args = append(args, page.PageSize, page.Offset())
+	rows, err := r.db.QueryContext(ctx, unknownDeviceSelect()+where+` ORDER BY `+sortExpr+fmt.Sprintf(` LIMIT $%d OFFSET $%d`, len(args)-1, len(args)), args...)
+	if err != nil {
+		return nil, fmt.Errorf("list workspace unknown devices: %w", err)
+	}
+	defer rows.Close()
+
+	items := []*UnknownDevice{}
+	for rows.Next() {
+		device, err := scanUnknownDeviceRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, device)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return &PagedResult[*UnknownDevice]{Items: items, Pagination: NewPagination(page, total)}, nil
+}
+
 func (r *pgUnknownDeviceRepository) GetByID(ctx context.Context, id uuid.UUID) (*UnknownDevice, error) {
 	row := r.db.QueryRowContext(ctx, unknownDeviceSelect()+` WHERE unknown_device.id = $1`, id)
 	return scanUnknownDeviceRow(row)
+}
+
+func buildUnknownDeviceListWhere(tenantID uuid.UUID, filter UnknownDeviceListFilter) (string, []any) {
+	args := []any{tenantID}
+	conditions := []string{`unknown_device.tenant_hint = $1`}
+	if filter.Status != "" {
+		args = append(args, filter.Status)
+		conditions = append(conditions, fmt.Sprintf(`unknown_device.status = $%d`, len(args)))
+	}
+	if filter.Protocol != "" {
+		args = append(args, filter.Protocol)
+		conditions = append(conditions, fmt.Sprintf(`unknown_device.protocol = $%d`, len(args)))
+	}
+	if strings.TrimSpace(filter.Keyword) != "" {
+		args = append(args, "%"+strings.ToLower(strings.TrimSpace(filter.Keyword))+"%")
+		conditions = append(conditions, fmt.Sprintf(`(
+			LOWER(unknown_device.raw_value) LIKE $%d OR
+			LOWER(unknown_device.normalized_value) LIKE $%d
+		)`, len(args), len(args)))
+	}
+	return ` WHERE ` + strings.Join(conditions, ` AND `), args
+}
+
+func unknownDeviceListSortExpression(sort string) (string, error) {
+	switch sort {
+	case "", "last_seen_at:desc":
+		return "unknown_device.last_seen_at DESC, unknown_device.created_at DESC", nil
+	case "first_seen_at:desc":
+		return "unknown_device.first_seen_at DESC", nil
+	case "seen_count:desc":
+		return "unknown_device.seen_count DESC", nil
+	default:
+		return "", ErrInvalidArgument
+	}
 }
 
 func (r *pgUnknownDeviceRepository) GetDetail(ctx context.Context, id uuid.UUID, observationLimit int) (*UnknownDeviceDetail, error) {

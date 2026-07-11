@@ -35,20 +35,36 @@ func (h *UnknownDeviceHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !scope.CanSeeUnknownDevices() {
-		middleware.JSON(w, http.StatusOK, newUnknownDeviceResponses(nil))
+		page, ok := parsePageRequest(w, r)
+		if !ok {
+			return
+		}
+		middleware.JSON(w, http.StatusOK, newListResponse(newUnknownDeviceResponses(nil), repository.NewPagination(page, 0)))
 		return
 	}
-	var status *string
-	if value := r.URL.Query().Get("status"); value != "" {
-		status = &value
+	page, ok := parsePageRequest(w, r)
+	if !ok {
+		return
 	}
+	filter := parseUnknownDeviceListFilter(r, page)
 
-	devices, err := h.repos.Unknowns.List(r.Context(), &tenantID, status)
+	result, err := h.repos.Unknowns.ListUnknownDevicesWorkspace(r.Context(), tenantID, filter)
 	if err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list unknown devices")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, newUnknownDeviceResponses(devices))
+	middleware.JSON(w, http.StatusOK, newListResponse(newUnknownDeviceResponses(result.Items), result.Pagination))
+}
+
+func parseUnknownDeviceListFilter(r *http.Request, page repository.PageRequest) repository.UnknownDeviceListFilter {
+	query := r.URL.Query()
+	return repository.UnknownDeviceListFilter{
+		Status:   query.Get("status"),
+		Protocol: query.Get("protocol"),
+		Keyword:  query.Get("keyword"),
+		Sort:     query.Get("sort"),
+		Page:     page,
+	}
 }
 
 func (h *UnknownDeviceHandler) Get(w http.ResponseWriter, r *http.Request) {

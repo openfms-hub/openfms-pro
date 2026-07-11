@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,10 +38,19 @@ type GeofenceScope struct {
 	IncludeDescendants bool
 }
 
+type GeofenceListFilter struct {
+	Keyword string
+	Status  string
+	Type    string
+	Sort    string
+	Page    PageRequest
+}
+
 type GeofenceRepository interface {
 	Create(ctx context.Context, g *Geofence) error
 	GetByID(ctx context.Context, id uuid.UUID) (*Geofence, error)
 	List(ctx context.Context, tenantID string) ([]*Geofence, error)
+	ListGeofencesWorkspace(ctx context.Context, tenantID string, filter GeofenceListFilter) (*PagedResult[*Geofence], error)
 	Update(ctx context.Context, g *Geofence) error
 	Delete(ctx context.Context, id uuid.UUID) error
 }
@@ -129,6 +139,48 @@ func (r *pgGeofenceRepository) List(ctx context.Context, tenantID string) ([]*Ge
 	return geofences, nil
 }
 
+func (r *pgGeofenceRepository) ListGeofencesWorkspace(ctx context.Context, tenantID string, filter GeofenceListFilter) (*PagedResult[*Geofence], error) {
+	resolvedTenantID, err := r.resolveGeofenceTenantID(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	page := filter.Page.Normalize()
+	where, args := buildGeofenceListWhere(resolvedTenantID, filter)
+	sortExpr, err := geofenceListSortExpression(filter.Sort)
+	if err != nil {
+		return nil, err
+	}
+
+	var total int
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM geofences geofence `+where, args...).Scan(&total); err != nil {
+		return nil, fmt.Errorf("count workspace geofences: %w", err)
+	}
+	args = append(args, page.PageSize, page.Offset())
+	rows, err := r.db.QueryContext(ctx, geofenceSelect()+where+` ORDER BY `+sortExpr+fmt.Sprintf(` LIMIT $%d OFFSET $%d`, len(args)-1, len(args)), args...)
+	if err != nil {
+		return nil, fmt.Errorf("list workspace geofences: %w", err)
+	}
+	defer rows.Close()
+
+	items := []*Geofence{}
+	for rows.Next() {
+		geofence, err := scanGeofenceRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, geofence)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, geofence := range items {
+		if err := r.loadGeofenceScopes(ctx, geofence); err != nil {
+			return nil, err
+		}
+	}
+	return &PagedResult[*Geofence]{Items: items, Pagination: NewPagination(page, total)}, nil
+}
+
 func (r *pgGeofenceRepository) Update(ctx context.Context, g *Geofence) error {
 	tenantID, err := r.resolveGeofenceTenantID(ctx, g.TenantID)
 	if err != nil {
@@ -157,6 +209,37 @@ func (r *pgGeofenceRepository) Update(ctx context.Context, g *Geofence) error {
 		return fmt.Errorf("update geofence: %w", err)
 	}
 	return checkRowsAffected(res)
+}
+
+func buildGeofenceListWhere(tenantID uuid.UUID, filter GeofenceListFilter) (string, []any) {
+	args := []any{tenantID}
+	conditions := []string{`geofence.tenant_id = $1`}
+	if strings.TrimSpace(filter.Keyword) != "" {
+		args = append(args, "%"+strings.ToLower(strings.TrimSpace(filter.Keyword))+"%")
+		conditions = append(conditions, fmt.Sprintf(`LOWER(geofence.name) LIKE $%d`, len(args)))
+	}
+	if filter.Status != "" {
+		args = append(args, filter.Status)
+		conditions = append(conditions, fmt.Sprintf(`geofence.status = $%d`, len(args)))
+	}
+	if filter.Type != "" {
+		args = append(args, filter.Type)
+		conditions = append(conditions, fmt.Sprintf(`geofence.type = $%d`, len(args)))
+	}
+	return ` WHERE ` + strings.Join(conditions, ` AND `), args
+}
+
+func geofenceListSortExpression(sort string) (string, error) {
+	switch sort {
+	case "", "created_at:desc":
+		return "geofence.created_at DESC", nil
+	case "name:asc":
+		return "geofence.name ASC", nil
+	case "name:desc":
+		return "geofence.name DESC", nil
+	default:
+		return "", ErrInvalidArgument
+	}
 }
 
 func (r *pgGeofenceRepository) Delete(ctx context.Context, id uuid.UUID) error {

@@ -93,7 +93,8 @@ func TestUnknownDeviceHandlerListReturnsEmptyWithoutUnknownDeviceScope(t *testin
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("unmarshal response: %v", err)
 	}
-	if got := body["data"].([]any); len(got) != 0 {
+	data := body["data"].(map[string]any)
+	if got := data["items"].([]any); len(got) != 0 {
 		t.Fatalf("expected empty unknown-device list, got %#v", got)
 	}
 	if repo.listCalled {
@@ -246,6 +247,14 @@ func (r *fakeUnknownDeviceRepository) UpsertSeen(ctx context.Context, seen repos
 func (r *fakeUnknownDeviceRepository) List(ctx context.Context, tenantHint *uuid.UUID, status *string) ([]*repository.UnknownDevice, error) {
 	r.listCalled = true
 	return r.devices, nil
+}
+
+func (r *fakeUnknownDeviceRepository) ListUnknownDevicesWorkspace(ctx context.Context, tenantID uuid.UUID, filter repository.UnknownDeviceListFilter) (*repository.PagedResult[*repository.UnknownDevice], error) {
+	r.listCalled = true
+	return &repository.PagedResult[*repository.UnknownDevice]{
+		Items:      r.devices,
+		Pagination: repository.NewPagination(filter.Page.Normalize(), len(r.devices)),
+	}, nil
 }
 
 func (r *fakeUnknownDeviceRepository) GetByID(ctx context.Context, id uuid.UUID) (*repository.UnknownDevice, error) {

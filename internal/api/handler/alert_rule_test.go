@@ -48,8 +48,9 @@ func TestAlertRuleHandlerTenantScopeListCreateUpdate(t *testing.T) {
 	if err := json.Unmarshal(listRec.Body.Bytes(), &listBody); err != nil {
 		t.Fatalf("unmarshal list: %v", err)
 	}
-	list := listBody["data"].([]any)
-	if len(list) != 1 || list[0].(map[string]any)["name"] != "Default Overspeed" {
+	listData := listBody["data"].(map[string]any)
+	list := listData["items"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["name"] != "Default Overspeed" || listData["pagination"].(map[string]any)["total"].(float64) != 1 {
 		t.Fatalf("unexpected list payload: %#v", listBody)
 	}
 
@@ -110,7 +111,8 @@ func TestAlertRuleHandlerOrganizationScopeListEmptyAndWritesForbidden(t *testing
 	if err := json.Unmarshal(listRec.Body.Bytes(), &listBody); err != nil {
 		t.Fatalf("unmarshal list: %v", err)
 	}
-	if got := listBody["data"].([]any); len(got) != 0 {
+	listData := listBody["data"].(map[string]any)
+	if got := listData["items"].([]any); len(got) != 0 {
 		t.Fatalf("expected empty organization-scope rule list, got %#v", got)
 	}
 
@@ -189,6 +191,13 @@ func (r *fakeAlertRuleRepository) Acknowledge(ctx context.Context, id uuid.UUID,
 
 func (r *fakeAlertRuleRepository) ListRules(ctx context.Context, tenantID string) ([]*repository.AlertRule, error) {
 	return r.rules, nil
+}
+
+func (r *fakeAlertRuleRepository) ListRulesWorkspace(ctx context.Context, tenantID string, filter repository.AlertRuleListFilter) (*repository.PagedResult[*repository.AlertRule], error) {
+	return &repository.PagedResult[*repository.AlertRule]{
+		Items:      r.rules,
+		Pagination: repository.NewPagination(filter.Page.Normalize(), len(r.rules)),
+	}, nil
 }
 
 func (r *fakeAlertRuleRepository) CreateRule(ctx context.Context, tenantID string, input repository.AlertRuleInput) (*repository.AlertRule, error) {

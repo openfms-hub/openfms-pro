@@ -101,16 +101,24 @@ func (h *DeviceHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	devices, err := h.repos.Devices.ListScoped(r.Context(), claims.TenantID, scope)
+	page, ok := parsePageRequest(w, r)
+	if !ok {
+		return
+	}
+	filter, ok := parseDeviceListFilter(w, r, page)
+	if !ok {
+		return
+	}
+	result, err := h.repos.Devices.ListDevicesWorkspace(r.Context(), claims.TenantID, filter, scope)
 	if err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list devices")
 		return
 	}
-	if err := h.enrichDeviceResponses(r.Context(), devices, scope); err != nil {
+	if err := h.enrichDeviceResponses(r.Context(), result.Items, scope); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, newDeviceResponses(devices))
+	middleware.JSON(w, http.StatusOK, newListResponse(newDeviceResponses(result.Items), result.Pagination))
 }
 
 func (h *DeviceHandler) Update(w http.ResponseWriter, r *http.Request) {
@@ -181,6 +189,32 @@ func (h *DeviceHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func parseDeviceListFilter(w http.ResponseWriter, r *http.Request, page repository.PageRequest) (repository.DeviceListFilter, bool) {
+	query := r.URL.Query()
+	filter := repository.DeviceListFilter{
+		Keyword:      query.Get("keyword"),
+		Status:       query.Get("status"),
+		DeviceType:   query.Get("device_type"),
+		Protocol:     query.Get("protocol"),
+		BindingState: query.Get("binding_state"),
+		Sort:         query.Get("sort"),
+		Page:         page,
+	}
+	orgValue := query.Get("organization_id")
+	if orgValue == "" {
+		orgValue = query.Get("org_id")
+	}
+	if orgValue != "" {
+		orgID, err := uuid.Parse(orgValue)
+		if err != nil {
+			middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid organization ID")
+			return repository.DeviceListFilter{}, false
+		}
+		filter.OrganizationID = &orgID
+	}
+	return filter, true
 }
 
 func (h *DeviceHandler) GetLocation(w http.ResponseWriter, r *http.Request) {
