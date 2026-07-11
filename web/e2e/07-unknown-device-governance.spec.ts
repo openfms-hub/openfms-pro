@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { apiGet, apiPost } from './helpers'
+import { apiGet, apiPost, listItems } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/login')
@@ -44,10 +44,10 @@ test.describe('Unknown Device Governance Flow', () => {
     const response = await apiGet(page, '/api/unknown-devices')
     expect(response.ok()).toBeTruthy()
     const body = await response.json()
-    expect(Array.isArray(body.data)).toBeTruthy()
-    expect(body.data.length).toBeGreaterThan(0)
+    const unknownDevices = listItems(body.data)
+    expect(unknownDevices.length).toBeGreaterThan(0)
 
-    const unknown = body.data[0]
+    const unknown = unknownDevices[0]
     expect(unknown.id).toBeTruthy()
     expect(unknown.protocol).toBeTruthy()
     expect(unknown.identity_type).toBeTruthy()
@@ -59,7 +59,8 @@ test.describe('Unknown Device Governance Flow', () => {
     const listResponse = await apiGet(page, '/api/unknown-devices')
     expect(listResponse.ok()).toBeTruthy()
     const listBody = await listResponse.json()
-    const unknown = listBody.data.find((item: any) => item.raw_value === 'UNKNOWN-TEST-001') ?? listBody.data[0]
+    const unknownDevices = listItems(listBody.data)
+    const unknown = unknownDevices.find((item: any) => item.raw_value === 'UNKNOWN-TEST-001') ?? unknownDevices[0]
     expect(unknown).toBeTruthy()
 
     const ignoreResponse = await apiPost(page, `/api/unknown-devices/${unknown.id}/ignore`, {})

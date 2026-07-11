@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { apiGet } from './helpers'
+import { apiGet, listItems } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/login')
@@ -42,9 +42,10 @@ test.describe('Asset and Device Detail Flow', () => {
     const assetsResponse = await apiGet(page, '/api/assets')
     expect(assetsResponse.ok()).toBeTruthy()
     const assetsBody = await assetsResponse.json()
-    expect(assetsBody.data.length).toBeGreaterThan(0)
+    const assets = listItems(assetsBody.data)
+    expect(assets.length).toBeGreaterThan(0)
 
-    const asset = assetsBody.data[0]
+    const asset = assets[0]
     const detailResponse = await apiGet(page, `/api/assets/${asset.id}`)
     expect(detailResponse.ok()).toBeTruthy()
     const detailBody = await detailResponse.json()
@@ -58,7 +59,8 @@ test.describe('Asset and Device Detail Flow', () => {
     const devicesResponse = await apiGet(page, '/api/devices')
     expect(devicesResponse.ok()).toBeTruthy()
     const devicesBody = await devicesResponse.json()
-    const mdvr = devicesBody.data.find((device: any) => device.model_code === 'demo-mdvr') ?? devicesBody.data[0]
+    const devices = listItems(devicesBody.data)
+    const mdvr = devices.find((device: any) => device.model_code === 'demo-mdvr') ?? devices[0]
     expect(mdvr).toBeTruthy()
 
     const detailResponse = await apiGet(page, `/api/devices/${mdvr.id}`)

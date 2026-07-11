@@ -81,7 +81,7 @@ npm run build
 npm run test:e2e
 ```
 
-The E2E test suite covers 11 key user-flow files:
+The E2E test suite covers 12 key user-flow files:
 1. **Login** — authentication, redirect, logout
 2. **Device Detail** — target device fields, identities, components, bound asset, location API
 3. **Real-time Map** — map rendering, WebSocket, asset-aware telemetry points, and `/api/map-settings`
@@ -93,6 +93,7 @@ The E2E test suite covers 11 key user-flow files:
 9. **Scope Enforcement** — tenant, organization, and no-scope Web states for Product Runtime v1.1
 10. **Map Settings** — provider listing, renderable/default state, and switching workflow
 11. **Notifications** — notification center listing, unread count, mark-read behavior, and alert links
+12. **Resource Workspace** — asset workspace selection/drawer behavior and first-batch resource pagination shell
 
 ## Writing Tests
 
@@ -185,7 +186,8 @@ web/e2e/
 ├── 08-track-and-alert-rules.spec.ts
 ├── 09-scope-enforcement.spec.ts
 ├── 10-map-settings.spec.ts
-└── 11-notifications.spec.ts
+├── 11-notifications.spec.ts
+└── 12-resource-workspace.spec.ts
 ```
 
 #### Example: Writing an E2E Test

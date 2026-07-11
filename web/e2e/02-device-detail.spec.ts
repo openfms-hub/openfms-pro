@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { apiGet } from './helpers'
+import { apiGet, listItems } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/login')
@@ -22,7 +22,8 @@ test.describe('Device Detail Flow', () => {
     expect(response.ok()).toBeTruthy()
     const body = await response.json()
     expect(body.data).toBeDefined()
-    const mdvr = body.data.find((device: any) => device.model_code === 'demo-mdvr')
+    const devices = listItems(body.data)
+    const mdvr = devices.find((device: any) => device.model_code === 'demo-mdvr')
     expect(mdvr).toBeTruthy()
     expect(mdvr.device_type).toBe('mdvr')
     expect(mdvr.identities.length).toBeGreaterThan(0)
@@ -63,9 +64,10 @@ test.describe('Device Detail Flow', () => {
   test('can fetch device location via API', async ({ page }) => {
     const devicesResponse = await apiGet(page, '/api/devices')
     const devicesBody = await devicesResponse.json()
+    const devices = listItems(devicesBody.data)
 
-    if (devicesBody.data && devicesBody.data.length > 0) {
-      const deviceId = devicesBody.data.find((device: any) => device.model_code === 'demo-mdvr')?.id ?? devicesBody.data[0].id
+    if (devices.length > 0) {
+      const deviceId = devices.find((device: any) => device.model_code === 'demo-mdvr')?.id ?? devices[0].id
       const locationResponse = await apiGet(page, `/api/devices/${deviceId}/location`)
       expect(locationResponse.ok()).toBeTruthy()
       const locationBody = await locationResponse.json()

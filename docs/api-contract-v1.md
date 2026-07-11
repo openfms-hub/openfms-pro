@@ -105,17 +105,20 @@ P0 runtime 统一使用响应 envelope。所有 JSON 成功响应外层为：
 | 参数 | 类型 | 默认 | 说明 |
 |---|---|---|---|
 | `page` | integer | 1 | 页码 |
-| `page_size` | integer | 20 | 每页数量，最大 200 |
+| `page_size` | integer | 20 | 每页数量，最大 100 |
 | `sort` | string | 资源默认 | 例如 `created_at:desc` |
 
 分页 payload：
 
 ```json
 {
-  "data": [],
-  "page": 1,
-  "page_size": 20,
-  "total": 0
+  "items": [],
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "total": 0,
+    "total_pages": 0
+  }
 }
 ```
 
@@ -124,14 +127,21 @@ P0 runtime 统一使用响应 envelope。所有 JSON 成功响应外层为：
 ```json
 {
   "data": {
-    "data": [],
-    "page": 1,
-    "page_size": 20,
-    "total": 0
+    "items": [],
+    "pagination": {
+      "page": 1,
+      "page_size": 20,
+      "total": 0,
+      "total_pages": 0
+    }
   },
   "request_id": "request-id"
 }
 ```
+
+Product Runtime v1.4 首批标准化资源包括 `/assets`、`/devices`、`/alert-rules`、`/geofences`、`/unknown-devices`。这些接口应使用 `items + pagination` 作为列表 payload。
+
+Telemetry、event、raw message 等时间序列或高吞吐流式资源，后续可以按场景引入 cursor 或 time-window pagination；不强制套用本节的 page/page_size 形态。
 
 ### 2.6 错误格式
 

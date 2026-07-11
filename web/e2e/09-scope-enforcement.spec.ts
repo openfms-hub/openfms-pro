@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { apiGet, loginAs } from './helpers'
+import { apiGet, listItems, loginAs } from './helpers'
 
 test.describe('Scope Enforcement Flow', () => {
   test('tenant admin can see unknown devices', async ({ page }) => {
@@ -8,8 +8,7 @@ test.describe('Scope Enforcement Flow', () => {
     const res = await apiGet(page, '/api/unknown-devices')
     expect(res.status()).toBe(200)
     const body = await res.json()
-    expect(Array.isArray(body.data)).toBe(true)
-    expect(body.data.length).toBeGreaterThan(0)
+    expect(listItems(body.data).length).toBeGreaterThan(0)
   })
 
   test('organization user cannot see unknown devices', async ({ page }) => {

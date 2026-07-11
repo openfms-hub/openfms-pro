@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { apiGet } from './helpers'
+import { apiGet, listItems } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/login')
@@ -14,8 +14,9 @@ test.describe('Track History Flow', () => {
     const assetsResponse = await apiGet(page, '/api/assets')
     expect(assetsResponse.ok()).toBeTruthy()
     const assetsBody = await assetsResponse.json()
-    expect(assetsBody.data.length).toBeGreaterThan(0)
-    const asset = assetsBody.data.find((item: any) => item.id === '30000000-0000-0000-0000-000000000002') ?? assetsBody.data[0]
+    const assets = listItems(assetsBody.data)
+    expect(assets.length).toBeGreaterThan(0)
+    const asset = assets.find((item: any) => item.id === '30000000-0000-0000-0000-000000000002') ?? assets[0]
 
     await page.click('a[href="/tracks"]')
     await expect(page).toHaveURL('/tracks')

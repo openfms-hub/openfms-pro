@@ -22,3 +22,9 @@ export async function apiPost(page: Page, path: string, data: any) {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   })
 }
+
+export function listItems<T = any>(payload: T[] | { items?: T[] } | null | undefined): T[] {
+  if (Array.isArray(payload)) return payload
+  if (Array.isArray(payload?.items)) return payload.items
+  return []
+}
