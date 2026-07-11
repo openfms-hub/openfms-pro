@@ -35,6 +35,7 @@ This index separates active project documents from historical AI-generated miles
 - [Product Runtime v1.3 Plan](product-runtime-v1.3-plan.md)
 - [Product Runtime v1.3 Status](product-runtime-v1.3-status.md)
 - [Product Runtime v1.4 Resource Workspace Design](superpowers/specs/2026-07-10-product-runtime-v1.4-resource-workspace-design.md)
+- [Product Runtime v1.4 Resource Workspace Implementation Plan](superpowers/plans/2026-07-11-product-runtime-v1.4-resource-workspace.md)
 
 These documents supersede the old MVP table model.
 
@@ -69,7 +70,7 @@ These documents supersede the old MVP table model.
 
 - [Product Runtime v1 Implementation Plan](superpowers/plans/2026-07-07-product-runtime-v1.md)
 - [Product Runtime v1.1 Scope Enforcement Design](superpowers/specs/2026-07-07-product-runtime-v1.1-scope-enforcement-design.md)
-- Product Runtime v1.4 planning should start from [Product Runtime v1.3 Status](product-runtime-v1.3-status.md) and [Product Runtime v1.4 Resource Workspace Design](superpowers/specs/2026-07-10-product-runtime-v1.4-resource-workspace-design.md).
+- Product Runtime v1.4 planning should start from [Product Runtime v1.3 Status](product-runtime-v1.3-status.md), [Product Runtime v1.4 Resource Workspace Design](superpowers/specs/2026-07-10-product-runtime-v1.4-resource-workspace-design.md), and [Product Runtime v1.4 Resource Workspace Implementation Plan](superpowers/plans/2026-07-11-product-runtime-v1.4-resource-workspace.md).
 
 ---
 
