@@ -90,21 +90,30 @@ func TestAssetHandlerList(t *testing.T) {
 	assetID := uuid.New()
 	now := time.Now().UTC()
 	repo := &fakeAssetRepository{
-		vehicles: []*repository.VehicleAsset{
-			{
-				ID:              assetID,
-				TenantID:        tenantID,
-				Code:            "vehicle-list",
-				Name:            "沪F9002",
-				Status:          "active",
-				LifecycleStatus: "operating",
-				PlateNo:         "沪F9002",
-				CreatedAt:       now,
-				UpdatedAt:       now,
+		workspaceResult: &repository.PagedResult[repository.AssetListItem]{
+			Items: []repository.AssetListItem{
+				{
+					VehicleAsset: repository.VehicleAsset{
+						ID:              assetID,
+						TenantID:        tenantID,
+						Code:            "vehicle-list",
+						Name:            "沪F9002",
+						Status:          "active",
+						LifecycleStatus: "operating",
+						PlateNo:         "沪F9002",
+						CreatedAt:       now,
+						UpdatedAt:       now,
+					},
+					OnlineStatus:     "online",
+					MotionStatus:     "moving",
+					BoundDeviceCount: 1,
+					OpenAlertCount:   0,
+				},
 			},
+			Pagination: repository.Pagination{Page: 1, PageSize: 20, Total: 1, TotalPages: 1},
 		},
 	}
-	rec := serveAssetRequest(t, repo, nil, tenantID, accountID, http.MethodGet, "/api/assets")
+	rec := serveAssetRequest(t, repo, nil, tenantID, accountID, http.MethodGet, "/api/assets?page=1&page_size=20&keyword=沪F")
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
@@ -113,9 +122,17 @@ func TestAssetHandlerList(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("unmarshal response: %v", err)
 	}
-	data := body["data"].([]any)
-	if len(data) != 1 {
-		t.Fatalf("expected one asset, got %#v", data)
+	data := body["data"].(map[string]any)
+	items := data["items"].([]any)
+	pagination := data["pagination"].(map[string]any)
+	if len(items) != 1 {
+		t.Fatalf("expected one asset item, got %#v", items)
+	}
+	if pagination["total"].(float64) != 1 {
+		t.Fatalf("expected total 1, got %#v", pagination)
+	}
+	if repo.gotWorkspaceFilter.Keyword != "沪F" {
+		t.Fatalf("expected keyword filter 沪F, got %#v", repo.gotWorkspaceFilter)
 	}
 }
 
@@ -212,6 +229,9 @@ func serveAssetRequestWithScope(t *testing.T, assets repository.AssetRepository,
 type fakeAssetRepository struct {
 	vehicles             []*repository.VehicleAsset
 	detail               *repository.AssetDetail
+	workspaceResult      *repository.PagedResult[repository.AssetListItem]
+	gotWorkspaceFilter   repository.AssetListFilter
+	gotWorkspaceScope    *repository.AccountScope
 	scopedDetailErr      error
 	gotListScope         *repository.AccountScope
 	gotScopedDetailScope *repository.AccountScope
@@ -224,6 +244,22 @@ func (r *fakeAssetRepository) ListVehicles(ctx context.Context, tenantID uuid.UU
 func (r *fakeAssetRepository) ListVehiclesScoped(ctx context.Context, tenantID uuid.UUID, orgID *uuid.UUID, scope *repository.AccountScope) ([]*repository.VehicleAsset, error) {
 	r.gotListScope = scope
 	return r.vehicles, nil
+}
+
+func (r *fakeAssetRepository) ListVehiclesWorkspace(ctx context.Context, tenantID uuid.UUID, filter repository.AssetListFilter, scope *repository.AccountScope) (*repository.PagedResult[repository.AssetListItem], error) {
+	r.gotWorkspaceFilter = filter
+	r.gotWorkspaceScope = scope
+	if r.workspaceResult != nil {
+		return r.workspaceResult, nil
+	}
+	items := make([]repository.AssetListItem, 0, len(r.vehicles))
+	for _, vehicle := range r.vehicles {
+		items = append(items, repository.AssetListItem{VehicleAsset: *vehicle})
+	}
+	return &repository.PagedResult[repository.AssetListItem]{
+		Items:      items,
+		Pagination: repository.NewPagination(filter.Page.Normalize(), len(items)),
+	}, nil
 }
 
 func (r *fakeAssetRepository) GetVehicleByID(ctx context.Context, tenantID uuid.UUID, id uuid.UUID) (*repository.VehicleAsset, error) {

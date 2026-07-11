@@ -63,9 +63,33 @@ type AssetDetail struct {
 	BoundDevices []BoundDeviceSummary
 }
 
+type AssetListFilter struct {
+	OrganizationID *uuid.UUID
+	Keyword        string
+	Status         string
+	AssetType      string
+	OnlineStatus   string
+	MotionStatus   string
+	HasOpenAlerts  *bool
+	Sort           string
+	Page           PageRequest
+}
+
+type AssetListItem struct {
+	VehicleAsset
+	OrgName              string
+	OnlineStatus         string
+	MotionStatus         string
+	LastTelemetryAt      *time.Time
+	BoundDeviceCount     int
+	OpenAlertCount       int
+	HighestAlertSeverity string
+}
+
 type AssetRepository interface {
 	ListVehicles(ctx context.Context, tenantID uuid.UUID, fleetID *uuid.UUID) ([]*VehicleAsset, error)
 	ListVehiclesScoped(ctx context.Context, tenantID uuid.UUID, orgID *uuid.UUID, scope *AccountScope) ([]*VehicleAsset, error)
+	ListVehiclesWorkspace(ctx context.Context, tenantID uuid.UUID, filter AssetListFilter, scope *AccountScope) (*PagedResult[AssetListItem], error)
 	GetVehicleByID(ctx context.Context, tenantID uuid.UUID, id uuid.UUID) (*VehicleAsset, error)
 	GetDetail(ctx context.Context, tenantID uuid.UUID, id uuid.UUID) (*AssetDetail, error)
 	GetDetailScoped(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, scope *AccountScope) (*AssetDetail, error)
@@ -157,6 +181,46 @@ func (r *pgAssetRepository) ListVehiclesScoped(ctx context.Context, tenantID uui
 		vehicles = append(vehicles, vehicle)
 	}
 	return vehicles, rows.Err()
+}
+
+func (r *pgAssetRepository) ListVehiclesWorkspace(ctx context.Context, tenantID uuid.UUID, filter AssetListFilter, scope *AccountScope) (*PagedResult[AssetListItem], error) {
+	page := filter.Page.Normalize()
+	if scope == nil || !scope.HasBusinessScope() {
+		return &PagedResult[AssetListItem]{Items: []AssetListItem{}, Pagination: NewPagination(page, 0)}, nil
+	}
+
+	sortExpr, err := assetListSortExpression(filter.Sort)
+	if err != nil {
+		return nil, err
+	}
+
+	where, args := buildAssetListWhere(tenantID, filter, scope)
+	countQuery := `SELECT COUNT(*) ` + assetWorkspaceFrom() + where
+	var total int
+	if err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+		return nil, fmt.Errorf("count workspace vehicle assets: %w", err)
+	}
+
+	args = append(args, page.PageSize, page.Offset())
+	query := assetWorkspaceSelect() + assetWorkspaceFrom() + where + ` ORDER BY ` + sortExpr + fmt.Sprintf(` LIMIT $%d OFFSET $%d`, len(args)-1, len(args))
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list workspace vehicle assets: %w", err)
+	}
+	defer rows.Close()
+
+	items := []AssetListItem{}
+	for rows.Next() {
+		item, err := scanAssetListItem(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return &PagedResult[AssetListItem]{Items: items, Pagination: NewPagination(page, total)}, nil
 }
 
 func (r *pgAssetRepository) GetVehicleByID(ctx context.Context, tenantID uuid.UUID, id uuid.UUID) (*VehicleAsset, error) {
@@ -290,6 +354,158 @@ func uuidInCondition(column string, ids []uuid.UUID, args *[]any) string {
 		return "FALSE"
 	}
 	return fmt.Sprintf("%s IN (%s)", column, strings.Join(placeholders, ", "))
+}
+
+func assetWorkspaceSelect() string {
+	return `
+		SELECT
+			a.id,
+			a.tenant_id,
+			a.org_id,
+			a.code,
+			a.name,
+			a.status,
+			a.lifecycle_status,
+			COALESCE(vp.plate_no, ''),
+			COALESCE(vp.vin, ''),
+			COALESCE(vp.brand, ''),
+			COALESCE(vp.model, ''),
+			COALESCE(vp.color, ''),
+			s.current_device_id,
+			a.created_at,
+			a.updated_at,
+			COALESCE(org.name, ''),
+			COALESCE(s.online_status, 'unknown'),
+			COALESCE(s.motion_status, 'unknown'),
+			s.last_telemetry_at,
+			COALESCE(bound.bound_device_count, 0),
+			COALESCE(open_alerts.open_alert_count, 0),
+			COALESCE(open_alerts.highest_alert_severity, '')`
+}
+
+func assetWorkspaceFrom() string {
+	return `
+		FROM assets a
+		JOIN asset_types at ON at.id = a.asset_type_id
+		LEFT JOIN organizations org ON org.id = a.org_id AND org.tenant_id = a.tenant_id
+		LEFT JOIN vehicle_profiles vp ON vp.asset_id = a.id
+		LEFT JOIN asset_state_snapshots s ON s.asset_id = a.id AND s.tenant_id = a.tenant_id
+		LEFT JOIN (
+			SELECT tenant_id, asset_id, COUNT(*) AS bound_device_count
+			FROM asset_device_bindings
+			WHERE status = 'active' AND effective_to IS NULL
+			GROUP BY tenant_id, asset_id
+		) bound ON bound.tenant_id = a.tenant_id AND bound.asset_id = a.id
+		LEFT JOIN (
+			SELECT tenant_id, asset_id, COUNT(*) AS open_alert_count, MAX(severity) AS highest_alert_severity
+			FROM alerts
+			WHERE status <> 'acknowledged'
+			GROUP BY tenant_id, asset_id
+		) open_alerts ON open_alerts.tenant_id = a.tenant_id AND open_alerts.asset_id = a.id`
+}
+
+func buildAssetListWhere(tenantID uuid.UUID, filter AssetListFilter, scope *AccountScope) (string, []any) {
+	args := []any{tenantID}
+	where := `
+		WHERE a.tenant_id = $1
+		  AND at.code = 'vehicle'
+		  AND a.status <> 'archived'`
+
+	scopeConditions := make([]string, 0, 2)
+	if scope != nil && !scope.HasTenantScope {
+		if len(scope.OrganizationIDs) > 0 {
+			scopeConditions = append(scopeConditions, uuidInCondition("a.org_id", scope.OrganizationIDs, &args))
+		}
+		if len(scope.AssetIDs) > 0 {
+			scopeConditions = append(scopeConditions, uuidInCondition("a.id", scope.AssetIDs, &args))
+		}
+		if len(scopeConditions) == 0 {
+			where += ` AND FALSE`
+		} else {
+			where += ` AND (` + strings.Join(scopeConditions, ` OR `) + `)`
+		}
+	}
+
+	if filter.OrganizationID != nil {
+		args = append(args, *filter.OrganizationID)
+		where += fmt.Sprintf(` AND a.org_id = $%d`, len(args))
+	}
+	if filter.Keyword != "" {
+		args = append(args, "%"+filter.Keyword+"%")
+		where += fmt.Sprintf(` AND (a.name ILIKE $%d OR a.code ILIKE $%d OR vp.plate_no ILIKE $%d)`, len(args), len(args), len(args))
+	}
+	if filter.Status != "" {
+		args = append(args, filter.Status)
+		where += fmt.Sprintf(` AND a.status = $%d`, len(args))
+	}
+	if filter.OnlineStatus != "" {
+		args = append(args, filter.OnlineStatus)
+		where += fmt.Sprintf(` AND COALESCE(s.online_status, 'unknown') = $%d`, len(args))
+	}
+	if filter.MotionStatus != "" {
+		args = append(args, filter.MotionStatus)
+		where += fmt.Sprintf(` AND COALESCE(s.motion_status, 'unknown') = $%d`, len(args))
+	}
+	if filter.HasOpenAlerts != nil {
+		if *filter.HasOpenAlerts {
+			where += ` AND COALESCE(open_alerts.open_alert_count, 0) > 0`
+		} else {
+			where += ` AND COALESCE(open_alerts.open_alert_count, 0) = 0`
+		}
+	}
+	return where, args
+}
+
+func assetListSortExpression(sort string) (string, error) {
+	switch sort {
+	case "", "last_seen_at:desc":
+		return "s.last_telemetry_at DESC NULLS LAST, a.created_at DESC", nil
+	case "last_seen_at:asc":
+		return "s.last_telemetry_at ASC NULLS LAST, a.created_at ASC", nil
+	case "created_at:desc":
+		return "a.created_at DESC", nil
+	case "created_at:asc":
+		return "a.created_at ASC", nil
+	case "name:asc":
+		return "a.name ASC", nil
+	case "name:desc":
+		return "a.name DESC", nil
+	default:
+		return "", ErrInvalidArgument
+	}
+}
+
+func scanAssetListItem(scanner interface {
+	Scan(dest ...any) error
+}) (AssetListItem, error) {
+	var item AssetListItem
+	if err := scanner.Scan(
+		&item.ID,
+		&item.TenantID,
+		&item.OrgID,
+		&item.Code,
+		&item.Name,
+		&item.Status,
+		&item.LifecycleStatus,
+		&item.PlateNo,
+		&item.VIN,
+		&item.Brand,
+		&item.Model,
+		&item.Color,
+		&item.CurrentDeviceID,
+		&item.CreatedAt,
+		&item.UpdatedAt,
+		&item.OrgName,
+		&item.OnlineStatus,
+		&item.MotionStatus,
+		&item.LastTelemetryAt,
+		&item.BoundDeviceCount,
+		&item.OpenAlertCount,
+		&item.HighestAlertSeverity,
+	); err != nil {
+		return AssetListItem{}, err
+	}
+	return item, nil
 }
 
 func (r *pgAssetRepository) getAssetState(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID) (*AssetStateSnapshot, error) {

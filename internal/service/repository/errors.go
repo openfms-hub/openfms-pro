@@ -6,6 +6,7 @@ import (
 )
 
 var ErrNotFound = errors.New("record not found")
+var ErrInvalidArgument = errors.New("invalid argument")
 
 func checkRowsAffected(res sql.Result) error {
 	n, err := res.RowsAffected()

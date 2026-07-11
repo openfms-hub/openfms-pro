@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -31,21 +33,24 @@ func (h *AssetHandler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var orgID *uuid.UUID
-	if raw := r.URL.Query().Get("org_id"); raw != "" {
-		parsed, err := uuid.Parse(raw)
-		if err != nil {
-			middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid organization ID")
+	page, ok := parsePageRequest(w, r)
+	if !ok {
+		return
+	}
+	filter, ok := parseAssetListFilter(w, r, page)
+	if !ok {
+		return
+	}
+	result, err := h.repos.Assets.ListVehiclesWorkspace(r.Context(), tenantID, filter, scope)
+	if err != nil {
+		if errors.Is(err, repository.ErrInvalidArgument) {
+			middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid asset list parameter")
 			return
 		}
-		orgID = &parsed
-	}
-	assets, err := h.repos.Assets.ListVehiclesScoped(r.Context(), tenantID, orgID, scope)
-	if err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list assets")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, newAssetSummaryResponses(assets))
+	middleware.JSON(w, http.StatusOK, newListResponse(newAssetListItemResponses(result.Items), result.Pagination))
 }
 
 func (h *AssetHandler) Get(w http.ResponseWriter, r *http.Request) {
@@ -158,6 +163,17 @@ type assetSummaryResponse struct {
 	UpdatedAt       time.Time `json:"updated_at"`
 }
 
+type assetListItemResponse struct {
+	assetSummaryResponse
+	OrgName              string     `json:"org_name"`
+	OnlineStatus         string     `json:"online_status"`
+	MotionStatus         string     `json:"motion_status"`
+	LastTelemetryAt      *time.Time `json:"last_telemetry_at"`
+	BoundDeviceCount     int        `json:"bound_device_count"`
+	OpenAlertCount       int        `json:"open_alert_count"`
+	HighestAlertSeverity string     `json:"highest_alert_severity"`
+}
+
 type assetDetailResponse struct {
 	Asset        assetSummaryResponse        `json:"asset"`
 	CurrentState *assetStateResponse         `json:"current_state"`
@@ -203,6 +219,43 @@ type assetTrackPointResponse struct {
 	Heading  float64   `json:"heading"`
 }
 
+func parseAssetListFilter(w http.ResponseWriter, r *http.Request, page repository.PageRequest) (repository.AssetListFilter, bool) {
+	query := r.URL.Query()
+	var orgID *uuid.UUID
+	rawOrgID := query.Get("organization_id")
+	if rawOrgID == "" {
+		rawOrgID = query.Get("org_id")
+	}
+	if rawOrgID != "" {
+		parsed, err := uuid.Parse(rawOrgID)
+		if err != nil {
+			middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid organization ID")
+			return repository.AssetListFilter{}, false
+		}
+		orgID = &parsed
+	}
+	var hasOpenAlerts *bool
+	if raw := query.Get("has_open_alerts"); raw != "" {
+		parsed, err := strconv.ParseBool(raw)
+		if err != nil {
+			middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid alert state filter")
+			return repository.AssetListFilter{}, false
+		}
+		hasOpenAlerts = &parsed
+	}
+	return repository.AssetListFilter{
+		OrganizationID: orgID,
+		Keyword:        query.Get("keyword"),
+		Status:         query.Get("status"),
+		AssetType:      query.Get("asset_type"),
+		OnlineStatus:   query.Get("online_status"),
+		MotionStatus:   query.Get("motion_status"),
+		HasOpenAlerts:  hasOpenAlerts,
+		Sort:           query.Get("sort"),
+		Page:           page,
+	}, true
+}
+
 func newAssetSummaryResponses(assets []*repository.VehicleAsset) []assetSummaryResponse {
 	out := make([]assetSummaryResponse, 0, len(assets))
 	for _, asset := range assets {
@@ -239,6 +292,27 @@ func newAssetSummaryResponse(asset *repository.VehicleAsset) assetSummaryRespons
 		CurrentDeviceID: currentDeviceID,
 		CreatedAt:       asset.CreatedAt,
 		UpdatedAt:       asset.UpdatedAt,
+	}
+}
+
+func newAssetListItemResponses(assets []repository.AssetListItem) []assetListItemResponse {
+	out := make([]assetListItemResponse, 0, len(assets))
+	for _, asset := range assets {
+		out = append(out, newAssetListItemResponse(asset))
+	}
+	return out
+}
+
+func newAssetListItemResponse(asset repository.AssetListItem) assetListItemResponse {
+	return assetListItemResponse{
+		assetSummaryResponse: newAssetSummaryResponse(&asset.VehicleAsset),
+		OrgName:              asset.OrgName,
+		OnlineStatus:         asset.OnlineStatus,
+		MotionStatus:         asset.MotionStatus,
+		LastTelemetryAt:      asset.LastTelemetryAt,
+		BoundDeviceCount:     asset.BoundDeviceCount,
+		OpenAlertCount:       asset.OpenAlertCount,
+		HighestAlertSeverity: asset.HighestAlertSeverity,
 	}
 }
 

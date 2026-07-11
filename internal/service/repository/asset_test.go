@@ -392,6 +392,49 @@ func TestAssetRepositoryListVehiclesScoped(t *testing.T) {
 	}
 }
 
+func TestAssetRepositoryListVehiclesWorkspacePaginatesAndFilters(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	orgID := uuid.New()
+	otherOrgID := uuid.New()
+	slug := "asset-workspace-" + tenantID.String()
+
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Asset Workspace Tenant', 'active')`, tenantID, slug); err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO organizations (id, tenant_id, name, code, type, status, path, depth)
+		VALUES
+			($1, $3, 'East Fleet', 'east', 'fleet', 'active', '/east', 1),
+			($2, $3, 'West Fleet', 'west', 'fleet', 'active', '/west', 1)`, orgID, otherOrgID, tenantID); err != nil {
+		t.Fatalf("seed organizations: %v", err)
+	}
+	seedVehicleAsset(t, db, tenantID, uuid.New(), &orgID, "VH-001", "沪A1001")
+	seedVehicleAsset(t, db, tenantID, uuid.New(), &orgID, "VH-002", "沪A1002")
+	seedVehicleAsset(t, db, tenantID, uuid.New(), &otherOrgID, "VH-003", "沪B1003")
+
+	repo := NewAssetRepository(db)
+	result, err := repo.ListVehiclesWorkspace(ctx, tenantID, AssetListFilter{
+		OrganizationID: &orgID,
+		Keyword:        "沪A",
+		Sort:           "name:asc",
+		Page:           PageRequest{Page: 1, PageSize: 1},
+	}, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListVehiclesWorkspace returned error: %v", err)
+	}
+	if result.Pagination.Total != 2 || result.Pagination.TotalPages != 2 {
+		t.Fatalf("unexpected pagination: %#v", result.Pagination)
+	}
+	if len(result.Items) != 1 || result.Items[0].PlateNo != "沪A1001" {
+		t.Fatalf("unexpected first page items: %#v", result.Items)
+	}
+}
+
 func TestAssetRepositoryGetDetailScopedOutOfScope(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
