@@ -8,6 +8,7 @@ export function ResourceWorkspace({
   actions,
   filters,
   bulkBar,
+  state,
   table,
   pagination,
   drawer,
@@ -17,6 +18,7 @@ export function ResourceWorkspace({
   actions?: ReactNode
   filters?: ReactNode
   bulkBar?: ReactNode
+  state?: ReactNode
   table: ReactNode
   pagination?: ReactNode
   drawer?: ReactNode
@@ -28,8 +30,12 @@ export function ResourceWorkspace({
       {bulkBar}
       <div className={`resource-workspace-main${drawer ? ' has-drawer' : ''}`}>
         <div className="resource-workspace-list">
-          {table}
-          {pagination}
+          {state || (
+            <>
+              {table}
+              {pagination}
+            </>
+          )}
         </div>
         {drawer}
       </div>

@@ -3,9 +3,13 @@ import type { Pagination } from '../../types'
 export function ResourcePagination({
   pagination,
   onPageChange,
+  pageSizeOptions,
+  onPageSizeChange,
 }: {
   pagination: Pagination
   onPageChange: (page: number) => void
+  pageSizeOptions?: number[]
+  onPageSizeChange?: (pageSize: number) => void
 }) {
   const page = pagination.page || 1
   const totalPages = pagination.total_pages || 1
@@ -29,6 +33,20 @@ export function ResourcePagination({
       >
         Next page
       </button>
+      {pageSizeOptions?.length ? (
+        <label className="resource-page-size">
+          <span>Page size</span>
+          <select
+            value={pagination.page_size}
+            disabled={!onPageSizeChange}
+            onChange={event => onPageSizeChange?.(Number(event.target.value))}
+          >
+            {pageSizeOptions.map(option => (
+              <option key={option} value={option}>{option}</option>
+            ))}
+          </select>
+        </label>
+      ) : null}
     </nav>
   )
 }

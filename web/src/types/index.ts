@@ -17,8 +17,14 @@ export interface ResourceListParams {
   status?: string
   organization_id?: string
   sort?: string
-  [key: string]: string | number | boolean | undefined
+  [key: string]: string | number | boolean | null | undefined
 }
+
+export type ResourceSort = string
+
+export type ResourceQuery = ResourceListParams
+
+export type ResourceListState = 'idle' | 'loading' | 'empty' | 'error' | 'no_scope' | 'unauthorized'
 
 export interface Device {
   id: string
