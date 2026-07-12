@@ -252,7 +252,7 @@
 .resource-table { min-width: 720px; box-shadow: none; }
 .resource-table-select { width: 44px; text-align: center !important; }
 .resource-table-select input { width: 16px; height: 16px; margin: 0; }
-.resource-state { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 1rem; text-align: center; }
+.resource-state { padding: 1rem; text-align: center; }
 .resource-bulk-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; background: #eef6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 0.65rem 0.85rem; color: #1f2937; font-size: 0.85rem; }
 .resource-bulk-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .resource-bulk-clear { white-space: nowrap; }

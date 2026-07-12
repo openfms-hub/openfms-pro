@@ -1,8 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../../utils'
-import { ResourceBulkBar, ResourceDrawer, ResourceWorkspace } from '../../../components/resource'
+import {
+  ResourceBulkBar,
+  ResourceDrawer,
+  ResourceErrorState,
+  ResourceUnauthorizedState,
+  ResourceWorkspace,
+} from '../../../components/resource'
+
+const appCss = readFileSync(resolve(process.cwd(), 'src/App.css'), 'utf8')
 
 describe('ResourceWorkspace', () => {
   it('renders header, filters, table, bulk bar, and drawer regions', () => {
@@ -63,5 +73,23 @@ describe('ResourceWorkspace', () => {
 
     await user.click(screen.getByRole('button', { name: /close/i }))
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('preserves semantic error styles for error resource states', () => {
+    renderWithProviders(
+      <>
+        <ResourceErrorState label="加载失败" />
+        <ResourceUnauthorizedState label="没有权限" />
+      </>,
+    )
+
+    const [errorState, unauthorizedState] = screen.getAllByRole('alert')
+    const resourceStateRule = appCss.match(/\.resource-state\s*\{(?<body>[^}]*)\}/)?.groups?.body
+
+    expect(errorState).toHaveClass('resource-state', 'error-text')
+    expect(unauthorizedState).toHaveClass('resource-state', 'error-text')
+    expect(resourceStateRule).toBeDefined()
+    expect(resourceStateRule).not.toMatch(/\bbackground\s*:/)
+    expect(resourceStateRule).not.toMatch(/\bborder\s*:/)
   })
 })
