@@ -12,15 +12,20 @@ vi.mock('../../api/client', () => ({
   deleteVehicle: vi.fn().mockResolvedValue(undefined),
 }))
 
+const i18nMock = vi.hoisted(() => ({
+  t: (key: string) => key,
+  changeLanguage: vi.fn(),
+}))
+
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
-    i18n: { language: 'en', changeLanguage: vi.fn() },
+    t: i18nMock.t,
+    i18n: { language: 'en', changeLanguage: i18nMock.changeLanguage },
   }),
 }))
 
 import Vehicles from '../../pages/Vehicles'
-import { getAssetsPage, getFleets, getOrganizationScope } from '../../api/client'
+import { deleteVehicle, getAssetsPage, getFleets, getOrganizationScope } from '../../api/client'
 
 const vehicleRows = [
   {
@@ -212,6 +217,38 @@ describe('Vehicles', () => {
         page_size: 50,
       }))
     })
+  })
+
+  it('reloads the current query after deleting a filtered row', async () => {
+    const user = userEvent.setup()
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    try {
+      renderWithProviders(<Vehicles />)
+
+      await screen.findAllByText('沪A12345')
+      fireEvent.change(screen.getByLabelText('common.search'), { target: { value: '沪A' } })
+
+      await waitFor(() => {
+        expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
+          keyword: '沪A',
+        }))
+      })
+      const callsAfterFilter = vi.mocked(getAssetsPage).mock.calls.length
+
+      await user.click(screen.getByRole('button', { name: 'vehicle.delete' }))
+
+      await waitFor(() => {
+        expect(deleteVehicle).toHaveBeenCalledWith('1')
+      })
+      await waitFor(() => {
+        expect(vi.mocked(getAssetsPage).mock.calls.length).toBeGreaterThan(callsAfterFilter)
+      })
+      expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        keyword: '沪A',
+      }))
+    } finally {
+      confirmSpy.mockRestore()
+    }
   })
 
   it('shows no-scope state when account has no visible business scope', async () => {

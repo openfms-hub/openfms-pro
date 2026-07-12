@@ -135,11 +135,11 @@ export default function Vehicles() {
     load()
   }
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = useCallback(async (id: string) => {
     if (!window.confirm(t('common.confirm_delete'))) return
     await deleteVehicle(id)
     load()
-  }
+  }, [load, t])
 
   const columns = useMemo<ResourceColumn<VehicleAsset>[]>(() => [
     {
@@ -184,7 +184,7 @@ export default function Vehicles() {
         </div>
       ),
     },
-  ], [fleets, t])
+  ], [fleets, handleDelete, t])
 
   const filters = (
     <>
