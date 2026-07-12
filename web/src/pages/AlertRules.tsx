@@ -1,7 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import { createAlertRule, getAlertRulesPage, updateAlertRule } from '../api/client'
 import {
+  buildResourceSearchParams,
+  parseResourceQuery,
+  resetResourcePage,
+  ResourceBulkBar,
   ResourceEmptyState,
   ResourcePagination,
   ResourceTable,
@@ -16,13 +21,14 @@ import {
   validateAlertPolicyDraft,
   type AlertPolicyDraft,
 } from '../utils/alertPolicyBuilder'
-import type { AlertRule, AlertRuleInput, Pagination } from '../types'
+import type { AlertRule, AlertRuleInput, Pagination, ResourceListParams } from '../types'
 
-const pageSize = 20
+const defaultPageSize = 20
+const defaultSort = 'created_at:desc'
 
 const emptyPagination: Pagination = {
   page: 1,
-  page_size: pageSize,
+  page_size: defaultPageSize,
   total: 0,
   total_pages: 0,
 }
@@ -34,33 +40,53 @@ function prettyJSON(value: unknown) {
 export default function AlertRules() {
   const { t } = useTranslation()
   const { loading: scopeLoading, hasTenantScope } = useOrganizationScope()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const query = useMemo(
+    () => parseResourceQuery(searchParams, { defaultSort, defaultPageSize }),
+    [searchParams],
+  )
   const [rules, setRules] = useState<AlertRule[]>([])
   const [pagination, setPagination] = useState<Pagination>(emptyPagination)
   const [loading, setLoading] = useState(true)
-  const [page, setPage] = useState(1)
-  const [keyword, setKeyword] = useState('')
-  const [type, setType] = useState('')
-  const [severity, setSeverity] = useState('')
-  const [enabled, setEnabled] = useState('')
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([])
   const [draft, setDraft] = useState<AlertPolicyDraft | null>(null)
   const [error, setError] = useState('')
 
-  const load = () => {
+  const stringParam = (key: string) => {
+    const value = query[key]
+    return typeof value === 'string' && value !== '' ? value : undefined
+  }
+
+  const currentPage = typeof query.page === 'number' ? query.page : 1
+  const currentPageSize = typeof query.page_size === 'number' ? query.page_size : defaultPageSize
+
+  const updateQuery = useCallback((nextQuery: ResourceListParams) => {
+    setSearchParams(buildResourceSearchParams(nextQuery))
+  }, [setSearchParams])
+
+  const updateFilter = (key: string, value: string) => {
+    updateQuery(resetResourcePage({
+      ...query,
+      [key]: value || undefined,
+    }))
+  }
+
+  const load = useCallback(() => {
     if (!hasTenantScope) {
       setRules([])
-      setPagination(emptyPagination)
+      setPagination({ ...emptyPagination, page_size: currentPageSize })
       setLoading(false)
       return
     }
     setLoading(true)
     getAlertRulesPage({
-      page,
-      page_size: pageSize,
-      keyword: keyword || undefined,
-      type: type || undefined,
-      severity: severity || undefined,
-      enabled: enabled || undefined,
-      sort: 'created_at:desc',
+      page: currentPage,
+      page_size: currentPageSize,
+      keyword: stringParam('keyword'),
+      type: stringParam('type'),
+      severity: stringParam('severity'),
+      enabled: stringParam('enabled'),
+      sort: stringParam('sort') || defaultSort,
     })
       .then(res => {
         setRules(res.items)
@@ -68,14 +94,18 @@ export default function AlertRules() {
       })
       .catch(() => {
         setRules([])
-        setPagination(emptyPagination)
+        setPagination({ ...emptyPagination, page_size: currentPageSize })
       })
       .finally(() => setLoading(false))
-  }
+  }, [hasTenantScope, currentPage, currentPageSize, query])
 
   useEffect(() => {
     if (!scopeLoading) load()
-  }, [scopeLoading, hasTenantScope, page, keyword, type, severity, enabled])
+  }, [scopeLoading, load])
+
+  useEffect(() => {
+    setSelectedKeys(keys => keys.filter(key => rules.some(rule => rule.id === key)))
+  }, [rules])
 
   const updateRow = (updated: AlertRule) => {
     setRules(prev => {
@@ -121,11 +151,10 @@ export default function AlertRules() {
   }
 
   const resetFilters = () => {
-    setKeyword('')
-    setType('')
-    setSeverity('')
-    setEnabled('')
-    setPage(1)
+    updateQuery(resetResourcePage({
+      page_size: currentPageSize,
+      sort: stringParam('sort') || defaultSort,
+    }))
   }
 
   const columns = useMemo<ResourceColumn<AlertRule>[]>(() => [
@@ -164,14 +193,14 @@ export default function AlertRules() {
         <span>{t('common.search')}</span>
         <input
           aria-label={t('common.search')}
-          value={keyword}
-          onChange={event => { setKeyword(event.target.value); setPage(1) }}
+          value={stringParam('keyword') || ''}
+          onChange={event => updateFilter('keyword', event.target.value)}
           placeholder={t('alert_rule.name')}
         />
       </label>
       <label className="field-inline">
         <span>{t('common.filter')}</span>
-        <select aria-label="alert_rule.type_filter" value={type} onChange={event => { setType(event.target.value); setPage(1) }}>
+        <select aria-label="alert_rule.type_filter" value={stringParam('type') || ''} onChange={event => updateFilter('type', event.target.value)}>
           <option value="">{t('common.filter')}</option>
           <option value="overspeed">{t('alert.types.overspeed')}</option>
           <option value="geofence_enter">{t('alert.types.geofence_enter')}</option>
@@ -181,7 +210,7 @@ export default function AlertRules() {
       </label>
       <label className="field-inline">
         <span>{t('common.filter')}</span>
-        <select aria-label="alert_rule.severity_filter" value={severity} onChange={event => { setSeverity(event.target.value); setPage(1) }}>
+        <select aria-label="alert_rule.severity_filter" value={stringParam('severity') || ''} onChange={event => updateFilter('severity', event.target.value)}>
           <option value="">{t('common.filter')}</option>
           <option value="info">{t('alert.severities.info')}</option>
           <option value="warning">{t('alert.severities.warning')}</option>
@@ -190,7 +219,7 @@ export default function AlertRules() {
       </label>
       <label className="field-inline">
         <span>{t('common.filter')}</span>
-        <select aria-label="alert_rule.enabled_filter" value={enabled} onChange={event => { setEnabled(event.target.value); setPage(1) }}>
+        <select aria-label="alert_rule.enabled_filter" value={stringParam('enabled') || ''} onChange={event => updateFilter('enabled', event.target.value)}>
           <option value="">{t('common.filter')}</option>
           <option value="true">{t('alert_rule.enabled')}</option>
           <option value="false">disabled</option>
@@ -379,15 +408,25 @@ export default function AlertRules() {
           countLabel={`${t('common.total')} ${pagination.total}`}
           actions={<button className="btn-primary" onClick={() => { setDraft(draftFromAlertRule()); setError('') }}>{t('alert_rule.create')}</button>}
           filters={filters}
+          bulkBar={<ResourceBulkBar selectedCount={selectedKeys.length} onClear={() => setSelectedKeys([])} />}
           table={
             <ResourceTable
               rows={rules}
               rowKey={rule => rule.id}
               columns={columns}
+              selectedKeys={selectedKeys}
+              onSelectionChange={setSelectedKeys}
               empty={<ResourceEmptyState label={t('alert_rule.no_data')} />}
             />
           }
-          pagination={<ResourcePagination pagination={pagination} onPageChange={setPage} />}
+          pagination={(
+            <ResourcePagination
+              pagination={pagination}
+              onPageChange={nextPage => updateQuery({ ...query, page: nextPage })}
+              pageSizeOptions={[20, 50, 100]}
+              onPageSizeChange={nextPageSize => updateQuery(resetResourcePage({ ...query, page_size: nextPageSize }))}
+            />
+          )}
         />
       )}
     </div>

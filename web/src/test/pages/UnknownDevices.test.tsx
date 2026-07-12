@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
@@ -88,27 +88,69 @@ describe('UnknownDevices', () => {
 
   it('reloads when status filter changes', async () => {
     const user = userEvent.setup()
-    renderWithProviders(<UnknownDevices />)
+    renderWithProviders(<UnknownDevices />, { initialEntries: ['/?page=2&page_size=20'] })
 
     await waitFor(() => expect(screen.getAllByText('013800009999').length).toBeGreaterThan(0))
+    await waitFor(() => expect(getUnknownDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
     await user.selectOptions(screen.getByLabelText('unknown_device.status_filter'), 'ignored')
 
     await waitFor(() => {
-      expect(getUnknownDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'ignored' }))
+      expect(getUnknownDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        status: 'ignored',
+      }))
     })
   })
 
   it('loads unknown devices with standard workspace query params', async () => {
-    renderWithProviders(<UnknownDevices />)
+    renderWithProviders(<UnknownDevices />, { initialEntries: ['/?page=2&page_size=50'] })
 
     await waitFor(() => expect(screen.getAllByText('013800009999').length).toBeGreaterThan(0))
 
-    expect(getUnknownDevicesPage).toHaveBeenCalledWith(expect.objectContaining({
-      page: 1,
-      page_size: 20,
+    expect(getUnknownDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      page: 2,
+      page_size: 50,
       sort: 'last_seen_at:desc',
     }))
     expect(screen.getByText('1 / 1')).toBeInTheDocument()
+  })
+
+  it('resets to page 1 when keyword filter changes', async () => {
+    renderWithProviders(<UnknownDevices />, { initialEntries: ['/?page=2&page_size=20'] })
+
+    await waitFor(() => expect(getUnknownDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+
+    fireEvent.change(screen.getByLabelText('common.search'), { target: { value: '9999' } })
+
+    await waitFor(() => {
+      expect(getUnknownDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        keyword: '9999',
+      }))
+    })
+  })
+
+  it('renders resource empty state when there are no unknown devices', async () => {
+    vi.mocked(getUnknownDevicesPage).mockResolvedValue({
+      items: [],
+      pagination: { page: 1, page_size: 20, total: 0, total_pages: 0 },
+    })
+
+    renderWithProviders(<UnknownDevices />)
+
+    expect(await screen.findByText('unknown_device.no_data')).toBeInTheDocument()
+  })
+
+  it('shows and clears the resource bulk bar when a row is selected', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<UnknownDevices />)
+
+    await user.click(await screen.findByRole('checkbox', { name: /select row/i }))
+
+    expect(screen.getByText(/selected/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /clear selection/i }))
+
+    expect(screen.queryByText(/selected/i)).not.toBeInTheDocument()
   })
 
   it('can ignore and block an unknown device', async () => {

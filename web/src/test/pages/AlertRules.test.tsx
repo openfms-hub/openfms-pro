@@ -85,16 +85,70 @@ describe('AlertRules', () => {
   })
 
   it('loads alert rules with standard workspace query params', async () => {
-    renderWithProviders(<AlertRules />)
+    renderWithProviders(<AlertRules />, { initialEntries: ['/?page=2&page_size=50'] })
 
     await waitFor(() => expect(screen.getByText('Default Overspeed')).toBeInTheDocument())
 
-    expect(getAlertRulesPage).toHaveBeenCalledWith(expect.objectContaining({
-      page: 1,
-      page_size: 20,
+    expect(getAlertRulesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      page: 2,
+      page_size: 50,
       sort: 'created_at:desc',
     }))
     expect(screen.getByText('1 / 1')).toBeInTheDocument()
+  })
+
+  it('resets to page 1 when keyword filter changes', async () => {
+    renderWithProviders(<AlertRules />, { initialEntries: ['/?page=2&page_size=20'] })
+
+    await waitFor(() => expect(getAlertRulesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+
+    fireEvent.change(screen.getByLabelText('common.search'), { target: { value: 'Default' } })
+
+    await waitFor(() => {
+      expect(getAlertRulesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        keyword: 'Default',
+      }))
+    })
+  })
+
+  it('resets to page 1 when enabled status filter changes', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<AlertRules />, { initialEntries: ['/?page=2&page_size=20'] })
+
+    await waitFor(() => expect(getAlertRulesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+
+    await user.selectOptions(screen.getByLabelText('alert_rule.enabled_filter'), 'false')
+
+    await waitFor(() => {
+      expect(getAlertRulesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        enabled: 'false',
+      }))
+    })
+  })
+
+  it('renders resource empty state when there are no alert rules', async () => {
+    vi.mocked(getAlertRulesPage).mockResolvedValue({
+      items: [],
+      pagination: { page: 1, page_size: 20, total: 0, total_pages: 0 },
+    })
+
+    renderWithProviders(<AlertRules />)
+
+    expect(await screen.findByText('alert_rule.no_data')).toBeInTheDocument()
+  })
+
+  it('shows and clears the resource bulk bar when a row is selected', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<AlertRules />)
+
+    await user.click(await screen.findByRole('checkbox', { name: /select row/i }))
+
+    expect(screen.getByText(/selected/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /clear selection/i }))
+
+    expect(screen.queryByText(/selected/i)).not.toBeInTheDocument()
   })
 
   it('can create an alert policy with typed condition and notifications', async () => {

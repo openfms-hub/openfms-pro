@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import {
   blockUnknownDevice,
   claimUnknownDeviceAsExistingDevice,
@@ -9,6 +10,10 @@ import {
   ignoreUnknownDevice,
 } from '../api/client'
 import {
+  buildResourceSearchParams,
+  parseResourceQuery,
+  resetResourcePage,
+  ResourceBulkBar,
   ResourceEmptyState,
   ResourcePagination,
   ResourceTable,
@@ -17,7 +22,7 @@ import {
 } from '../components/resource'
 import { PermissionDeniedState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
-import type { Pagination, UnknownDevice, UnknownDeviceDetail } from '../types'
+import type { Pagination, ResourceListParams, UnknownDevice, UnknownDeviceDetail } from '../types'
 
 type ClaimMode = 'new_device' | 'existing_device'
 
@@ -29,11 +34,12 @@ type ClaimDraft = {
   assetId: string
 }
 
-const pageSize = 20
+const defaultPageSize = 20
+const defaultSort = 'last_seen_at:desc'
 
 const emptyPagination: Pagination = {
   page: 1,
-  page_size: pageSize,
+  page_size: defaultPageSize,
   total: 0,
   total_pages: 0,
 }
@@ -50,30 +56,51 @@ function seenCount(device: UnknownDevice) {
 export default function UnknownDevices() {
   const { t } = useTranslation()
   const { loading: scopeLoading, hasTenantScope } = useOrganizationScope()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const query = useMemo(
+    () => parseResourceQuery(searchParams, { defaultSort, defaultPageSize }),
+    [searchParams],
+  )
   const [devices, setDevices] = useState<UnknownDevice[]>([])
   const [pagination, setPagination] = useState<Pagination>(emptyPagination)
-  const [status, setStatus] = useState('')
-  const [protocol, setProtocol] = useState('')
-  const [keyword, setKeyword] = useState('')
-  const [page, setPage] = useState(1)
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [claimDraft, setClaimDraft] = useState<ClaimDraft | null>(null)
 
-  const load = () => {
+  const stringParam = (key: string) => {
+    const value = query[key]
+    return typeof value === 'string' && value !== '' ? value : undefined
+  }
+
+  const currentPage = typeof query.page === 'number' ? query.page : 1
+  const currentPageSize = typeof query.page_size === 'number' ? query.page_size : defaultPageSize
+
+  const updateQuery = useCallback((nextQuery: ResourceListParams) => {
+    setSearchParams(buildResourceSearchParams(nextQuery))
+  }, [setSearchParams])
+
+  const updateFilter = (key: string, value: string) => {
+    updateQuery(resetResourcePage({
+      ...query,
+      [key]: value || undefined,
+    }))
+  }
+
+  const load = useCallback(() => {
     if (!hasTenantScope) {
       setDevices([])
-      setPagination(emptyPagination)
+      setPagination({ ...emptyPagination, page_size: currentPageSize })
       setLoading(false)
       return
     }
     setLoading(true)
     getUnknownDevicesPage({
-      page,
-      page_size: pageSize,
-      status: status || undefined,
-      protocol: protocol || undefined,
-      keyword: keyword || undefined,
-      sort: 'last_seen_at:desc',
+      page: currentPage,
+      page_size: currentPageSize,
+      status: stringParam('status'),
+      protocol: stringParam('protocol'),
+      keyword: stringParam('keyword'),
+      sort: stringParam('sort') || defaultSort,
     })
       .then(res => {
         setDevices(res.items)
@@ -81,14 +108,18 @@ export default function UnknownDevices() {
       })
       .catch(() => {
         setDevices([])
-        setPagination(emptyPagination)
+        setPagination({ ...emptyPagination, page_size: currentPageSize })
       })
       .finally(() => setLoading(false))
-  }
+  }, [hasTenantScope, currentPage, currentPageSize, query])
 
   useEffect(() => {
     if (!scopeLoading) load()
-  }, [scopeLoading, hasTenantScope, page, status, protocol, keyword])
+  }, [scopeLoading, load])
+
+  useEffect(() => {
+    setSelectedKeys(keys => keys.filter(key => devices.some(device => device.id === key)))
+  }, [devices])
 
   const updateRow = (updated?: UnknownDevice) => {
     if (!updated?.id) {
@@ -152,10 +183,10 @@ export default function UnknownDevices() {
   }
 
   const resetFilters = () => {
-    setStatus('')
-    setProtocol('')
-    setKeyword('')
-    setPage(1)
+    updateQuery(resetResourcePage({
+      page_size: currentPageSize,
+      sort: stringParam('sort') || defaultSort,
+    }))
   }
 
   const columns = useMemo<ResourceColumn<UnknownDevice>[]>(() => [
@@ -190,8 +221,8 @@ export default function UnknownDevices() {
         <span>{t('common.search')}</span>
         <input
           aria-label={t('common.search')}
-          value={keyword}
-          onChange={event => { setKeyword(event.target.value); setPage(1) }}
+          value={stringParam('keyword') || ''}
+          onChange={event => updateFilter('keyword', event.target.value)}
           placeholder={t('unknown_device.raw_value')}
         />
       </label>
@@ -199,8 +230,8 @@ export default function UnknownDevices() {
         <span>{t('common.filter')}</span>
         <select
           aria-label={t('unknown_device.status_filter')}
-          value={status}
-          onChange={event => { setStatus(event.target.value); setPage(1) }}
+          value={stringParam('status') || ''}
+          onChange={event => updateFilter('status', event.target.value)}
         >
           <option value="">{t('common.filter')}</option>
           <option value="new">{t('unknown_device.status_new')}</option>
@@ -211,7 +242,7 @@ export default function UnknownDevices() {
       </label>
       <label className="field-inline">
         <span>{t('common.filter')}</span>
-        <select aria-label={t('unknown_device.protocol')} value={protocol} onChange={event => { setProtocol(event.target.value); setPage(1) }}>
+        <select aria-label={t('unknown_device.protocol')} value={stringParam('protocol') || ''} onChange={event => updateFilter('protocol', event.target.value)}>
           <option value="">{t('common.filter')}</option>
           <option value="jtt808">unknown_device.protocol_jtt808</option>
           <option value="openfms-demo">unknown_device.protocol_openfms_demo</option>
@@ -306,8 +337,8 @@ export default function UnknownDevices() {
               <span>{t('common.filter')}</span>
               <select
                 aria-label={t('unknown_device.status_filter')}
-                value={status}
-                onChange={event => { setStatus(event.target.value); setPage(1) }}
+                value={stringParam('status') || ''}
+                onChange={event => updateFilter('status', event.target.value)}
               >
                 <option value="">{t('common.filter')}</option>
                 <option value="new">{t('unknown_device.status_new')}</option>
@@ -324,15 +355,25 @@ export default function UnknownDevices() {
           title={t('unknown_device.title')}
           countLabel={`${t('common.total')} ${pagination.total}`}
           filters={filters}
+          bulkBar={<ResourceBulkBar selectedCount={selectedKeys.length} onClear={() => setSelectedKeys([])} />}
           table={
             <ResourceTable
               rows={devices}
               rowKey={device => device.id}
               columns={columns}
+              selectedKeys={selectedKeys}
+              onSelectionChange={setSelectedKeys}
               empty={<ResourceEmptyState label={t('unknown_device.no_data')} />}
             />
           }
-          pagination={<ResourcePagination pagination={pagination} onPageChange={setPage} />}
+          pagination={(
+            <ResourcePagination
+              pagination={pagination}
+              onPageChange={nextPage => updateQuery({ ...query, page: nextPage })}
+              pageSizeOptions={[20, 50, 100]}
+              onPageSizeChange={nextPageSize => updateQuery(resetResourcePage({ ...query, page_size: nextPageSize }))}
+            />
+          )}
         />
       )}
     </div>

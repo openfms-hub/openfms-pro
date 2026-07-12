@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
@@ -99,26 +99,76 @@ describe('Devices', () => {
   })
 
   it('loads devices with standard workspace query params', async () => {
-    renderWithProviders(<Devices />)
+    renderWithProviders(<Devices />, { initialEntries: ['/?page=2&page_size=50'] })
 
     await screen.findByText('MDVR-001')
 
-    expect(getDevicesPage).toHaveBeenCalledWith(expect.objectContaining({
-      page: 1,
-      page_size: 20,
+    expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      page: 2,
+      page_size: 50,
       sort: 'last_seen_at:desc',
     }))
   })
 
-  it('reloads with keyword filter', async () => {
+  it('resets to page 1 when keyword filter changes', async () => {
     const user = userEvent.setup()
-    renderWithProviders(<Devices />)
+    renderWithProviders(<Devices />, { initialEntries: ['/?page=2&page_size=20'] })
+
+    await screen.findByText('MDVR-001')
+    await waitFor(() => {
+      expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }))
+    })
 
     await user.type(await screen.findByLabelText('common.search'), 'MDVR')
 
-    expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
-      keyword: 'MDVR',
-    }))
+    await waitFor(() => {
+      expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        keyword: 'MDVR',
+      }))
+    })
+  })
+
+  it('resets to page 1 when status filter changes', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Devices />, { initialEntries: ['/?page=2&page_size=20'] })
+
+    await screen.findByText('MDVR-001')
+    await waitFor(() => {
+      expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }))
+    })
+
+    await user.selectOptions(screen.getByLabelText('device.status'), 'offline')
+
+    await waitFor(() => {
+      expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        status: 'offline',
+      }))
+    })
+  })
+
+  it('renders resource empty state when there are no devices', async () => {
+    vi.mocked(getDevicesPage).mockResolvedValue({
+      items: [],
+      pagination: { page: 1, page_size: 20, total: 0, total_pages: 0 },
+    })
+
+    renderWithProviders(<Devices />)
+
+    expect(await screen.findByText('device.no_data')).toBeInTheDocument()
+  })
+
+  it('shows and clears the resource bulk bar when a row is selected', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Devices />)
+
+    await user.click(await screen.findByRole('checkbox', { name: /select row/i }))
+
+    expect(screen.getByText(/selected/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /clear selection/i }))
+
+    expect(screen.queryByText(/selected/i)).not.toBeInTheDocument()
   })
 
   it('shows no-scope state when account has no business scope', async () => {

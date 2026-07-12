@@ -1,8 +1,12 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useCallback, useState, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { getDevicesPage, deleteDevice } from '../api/client'
 import {
+  buildResourceSearchParams,
+  parseResourceQuery,
+  resetResourcePage,
+  ResourceBulkBar,
   ResourceEmptyState,
   ResourcePagination,
   ResourceTable,
@@ -11,13 +15,14 @@ import {
 } from '../components/resource'
 import { NoScopeState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
-import type { Device, Pagination } from '../types'
+import type { Device, Pagination, ResourceListParams } from '../types'
 
-const pageSize = 20
+const defaultPageSize = 20
+const defaultSort = 'last_seen_at:desc'
 
 const emptyPagination: Pagination = {
   page: 1,
-  page_size: pageSize,
+  page_size: defaultPageSize,
   total: 0,
   total_pages: 0,
 }
@@ -25,42 +30,65 @@ const emptyPagination: Pagination = {
 export default function Devices() {
   const { t } = useTranslation()
   const { loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const query = useMemo(
+    () => parseResourceQuery(searchParams, { defaultSort, defaultPageSize }),
+    [searchParams],
+  )
   const [devices, setDevices] = useState<Device[]>([])
   const [pagination, setPagination] = useState<Pagination>(emptyPagination)
   const [loading, setLoading] = useState(true)
-  const [keyword, setKeyword] = useState('')
-  const [status, setStatus] = useState('')
-  const [deviceType, setDeviceType] = useState('')
-  const [protocol, setProtocol] = useState('')
-  const [bindingState, setBindingState] = useState('')
-  const [page, setPage] = useState(1)
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([])
+
+  const stringParam = (key: string) => {
+    const value = query[key]
+    return typeof value === 'string' && value !== '' ? value : undefined
+  }
+
+  const currentPage = typeof query.page === 'number' ? query.page : 1
+  const currentPageSize = typeof query.page_size === 'number' ? query.page_size : defaultPageSize
+
+  const updateQuery = useCallback((nextQuery: ResourceListParams) => {
+    setSearchParams(buildResourceSearchParams(nextQuery))
+  }, [setSearchParams])
+
+  const updateFilter = (key: string, value: string) => {
+    updateQuery(resetResourcePage({
+      ...query,
+      [key]: value || undefined,
+    }))
+  }
 
   useEffect(() => {
     if (scopeLoading) return
     if (!hasBusinessScope) {
       setDevices([])
-      setPagination(emptyPagination)
+      setPagination({ ...emptyPagination, page_size: currentPageSize })
       setLoading(false)
       return
     }
     setLoading(true)
     getDevicesPage({
-      page,
-      page_size: pageSize,
-      keyword: keyword || undefined,
-      status: status || undefined,
-      device_type: deviceType || undefined,
-      protocol: protocol || undefined,
-      binding_state: bindingState || undefined,
-      sort: 'last_seen_at:desc',
+      page: currentPage,
+      page_size: currentPageSize,
+      keyword: stringParam('keyword'),
+      status: stringParam('status'),
+      device_type: stringParam('device_type'),
+      protocol: stringParam('protocol'),
+      binding_state: stringParam('binding_state'),
+      sort: stringParam('sort') || defaultSort,
     }).then(res => {
       setDevices(res.items)
       setPagination(res.pagination)
     }).catch(() => {
       setDevices([])
-      setPagination(emptyPagination)
+      setPagination({ ...emptyPagination, page_size: currentPageSize })
     }).finally(() => setLoading(false))
-  }, [scopeLoading, hasBusinessScope, page, keyword, status, deviceType, protocol, bindingState])
+  }, [scopeLoading, hasBusinessScope, currentPage, currentPageSize, query])
+
+  useEffect(() => {
+    setSelectedKeys(keys => keys.filter(key => devices.some(device => device.id === key)))
+  }, [devices])
 
   const handleDelete = async (id: string) => {
     if (!window.confirm(t('common.confirm_delete'))) return
@@ -69,12 +97,10 @@ export default function Devices() {
   }
 
   const resetFilters = () => {
-    setKeyword('')
-    setStatus('')
-    setDeviceType('')
-    setProtocol('')
-    setBindingState('')
-    setPage(1)
+    updateQuery(resetResourcePage({
+      page_size: currentPageSize,
+      sort: stringParam('sort') || defaultSort,
+    }))
   }
 
   const columns = useMemo<ResourceColumn<Device>[]>(() => [
@@ -111,13 +137,13 @@ export default function Devices() {
           aria-label={t('common.search')}
           className="search-input"
           placeholder={t('device.search')}
-          value={keyword}
-          onChange={event => { setKeyword(event.target.value); setPage(1) }}
+          value={stringParam('keyword') || ''}
+          onChange={event => updateFilter('keyword', event.target.value)}
         />
       </label>
       <label className="field-inline">
         <span>{t('common.filter')}</span>
-        <select aria-label={t('device.status')} value={status} onChange={event => { setStatus(event.target.value); setPage(1) }}>
+        <select aria-label={t('device.status')} value={stringParam('status') || ''} onChange={event => updateFilter('status', event.target.value)}>
           <option value="">{t('common.filter')}</option>
           <option value="active">device.status_active</option>
           <option value="inactive">device.status_inactive</option>
@@ -126,7 +152,7 @@ export default function Devices() {
       </label>
       <label className="field-inline">
         <span>{t('common.filter')}</span>
-        <select aria-label={t('device.type')} value={deviceType} onChange={event => { setDeviceType(event.target.value); setPage(1) }}>
+        <select aria-label={t('device.type')} value={stringParam('device_type') || ''} onChange={event => updateFilter('device_type', event.target.value)}>
           <option value="">{t('common.filter')}</option>
           <option value="gps_tracker">device.type_gps_tracker</option>
           <option value="mdvr">device.type_mdvr</option>
@@ -135,7 +161,7 @@ export default function Devices() {
       </label>
       <label className="field-inline">
         <span>{t('common.filter')}</span>
-        <select aria-label={t('device.protocol')} value={protocol} onChange={event => { setProtocol(event.target.value); setPage(1) }}>
+        <select aria-label={t('device.protocol')} value={stringParam('protocol') || ''} onChange={event => updateFilter('protocol', event.target.value)}>
           <option value="">{t('common.filter')}</option>
           <option value="jtt808">device.protocol_jtt808</option>
           <option value="openfms-demo">device.protocol_openfms_demo</option>
@@ -143,7 +169,7 @@ export default function Devices() {
       </label>
       <label className="field-inline">
         <span>{t('common.filter')}</span>
-        <select aria-label={t('device.asset')} value={bindingState} onChange={event => { setBindingState(event.target.value); setPage(1) }}>
+        <select aria-label={t('device.asset')} value={stringParam('binding_state') || ''} onChange={event => updateFilter('binding_state', event.target.value)}>
           <option value="">{t('common.filter')}</option>
           <option value="bound">device.binding_bound</option>
           <option value="unbound">device.binding_unbound</option>
@@ -153,7 +179,7 @@ export default function Devices() {
     </>
   )
 
-  const showInitialLoading = scopeLoading || (loading && devices.length === 0 && !keyword)
+  const showInitialLoading = scopeLoading || (loading && devices.length === 0 && !stringParam('keyword'))
 
   return (
     <div className="page">
@@ -164,8 +190,8 @@ export default function Devices() {
             <input
               className="search-input"
               placeholder={t('device.search')}
-              value={keyword}
-              onChange={event => { setKeyword(event.target.value); setPage(1) }}
+              value={stringParam('keyword') || ''}
+              onChange={event => updateFilter('keyword', event.target.value)}
             />
           </div>
           <p>{t('common.loading')}</p>
@@ -175,15 +201,25 @@ export default function Devices() {
           title={t('device.title')}
           countLabel={`${t('common.total')} ${pagination.total}`}
           filters={filters}
+          bulkBar={<ResourceBulkBar selectedCount={selectedKeys.length} onClear={() => setSelectedKeys([])} />}
           table={
             <ResourceTable
               rows={devices}
               rowKey={device => device.id}
               columns={columns}
+              selectedKeys={selectedKeys}
+              onSelectionChange={setSelectedKeys}
               empty={<ResourceEmptyState label={t('device.no_data')} />}
             />
           }
-          pagination={<ResourcePagination pagination={pagination} onPageChange={setPage} />}
+          pagination={(
+            <ResourcePagination
+              pagination={pagination}
+              onPageChange={nextPage => updateQuery({ ...query, page: nextPage })}
+              pageSizeOptions={[20, 50, 100]}
+              onPageSizeChange={nextPageSize => updateQuery(resetResourcePage({ ...query, page_size: nextPageSize }))}
+            />
+          )}
         />
       )}
     </div>

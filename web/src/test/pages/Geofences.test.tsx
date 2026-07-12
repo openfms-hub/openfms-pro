@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
@@ -89,16 +90,70 @@ describe('Geofences', () => {
   })
 
   it('loads geofences with standard workspace query params', async () => {
-    renderWithProviders(<Geofences />)
+    renderWithProviders(<Geofences />, { initialEntries: ['/?page=2&page_size=50'] })
 
     await screen.findByText('Test Zone')
 
-    expect(getGeofencesPage).toHaveBeenCalledWith(expect.objectContaining({
-      page: 1,
-      page_size: 20,
+    expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      page: 2,
+      page_size: 50,
       sort: 'created_at:desc',
     }))
     expect(screen.getByText('1 / 1')).toBeInTheDocument()
+  })
+
+  it('resets to page 1 when keyword filter changes', async () => {
+    renderWithProviders(<Geofences />, { initialEntries: ['/?page=2&page_size=20'] })
+
+    await waitFor(() => expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+
+    fireEvent.change(screen.getByLabelText('common.search'), { target: { value: 'Zone' } })
+
+    await waitFor(() => {
+      expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        keyword: 'Zone',
+      }))
+    })
+  })
+
+  it('resets to page 1 when status filter changes', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Geofences />, { initialEntries: ['/?page=2&page_size=20'] })
+
+    await waitFor(() => expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+
+    await user.selectOptions(screen.getByLabelText('geofence.status'), 'disabled')
+
+    await waitFor(() => {
+      expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        status: 'disabled',
+      }))
+    })
+  })
+
+  it('renders resource empty state when there are no geofences', async () => {
+    vi.mocked(getGeofencesPage).mockResolvedValue({
+      items: [],
+      pagination: { page: 1, page_size: 20, total: 0, total_pages: 0 },
+    })
+
+    renderWithProviders(<Geofences />)
+
+    expect(await screen.findByText('geofence.no_data')).toBeInTheDocument()
+  })
+
+  it('shows and clears the resource bulk bar when a row is selected', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Geofences />)
+
+    await user.click(await screen.findByRole('checkbox', { name: /select row/i }))
+
+    expect(screen.getByText(/selected/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /clear selection/i }))
+
+    expect(screen.queryByText(/selected/i)).not.toBeInTheDocument()
   })
 
   it('shows permission state for non-tenant scope accounts', async () => {
