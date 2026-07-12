@@ -1,8 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { createVehicle, deleteVehicle, getAssetsPage, getFleets, updateVehicle } from '../api/client'
 import {
+  buildResourceSearchParams,
+  parseResourceQuery,
+  resetResourcePage,
+  ResourceBulkBar,
   ResourceDrawer,
   ResourceEmptyState,
   ResourcePagination,
@@ -12,13 +16,14 @@ import {
 } from '../components/resource'
 import { NoScopeState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
-import type { Fleet, Pagination, VehicleAsset } from '../types'
+import type { Fleet, Pagination, ResourceListParams, VehicleAsset } from '../types'
 
-const pageSize = 20
+const defaultPageSize = 20
+const defaultSort = 'last_seen_at:desc'
 
 const emptyPagination: Pagination = {
   page: 1,
-  page_size: pageSize,
+  page_size: defaultPageSize,
   total: 0,
   total_pages: 0,
 }
@@ -35,26 +40,44 @@ function valueOrDash(value?: string | number | null) {
 export default function Vehicles() {
   const { t } = useTranslation()
   const { scope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const query = useMemo(
+    () => parseResourceQuery(searchParams, { defaultSort, defaultPageSize }),
+    [searchParams],
+  )
   const [vehicles, setVehicles] = useState<VehicleAsset[]>([])
   const [fleets, setFleets] = useState<Fleet[]>([])
   const [pagination, setPagination] = useState<Pagination>(emptyPagination)
   const [loading, setLoading] = useState(true)
-  const [page, setPage] = useState(1)
-  const [keyword, setKeyword] = useState('')
-  const [organizationID, setOrganizationID] = useState('')
-  const [onlineStatus, setOnlineStatus] = useState('')
-  const [motionStatus, setMotionStatus] = useState('')
-  const [hasOpenAlerts, setHasOpenAlerts] = useState('')
   const [selectedKeys, setSelectedKeys] = useState<string[]>([])
   const [drawerAsset, setDrawerAsset] = useState<VehicleAsset | null>(null)
   const [editing, setEditing] = useState<Partial<VehicleAsset> | null>(null)
   const [showForm, setShowForm] = useState(false)
 
-  const load = async () => {
+  const stringParam = (key: string) => {
+    const value = query[key]
+    return typeof value === 'string' && value !== '' ? value : undefined
+  }
+
+  const currentPage = typeof query.page === 'number' ? query.page : 1
+  const currentPageSize = typeof query.page_size === 'number' ? query.page_size : defaultPageSize
+
+  const updateQuery = useCallback((nextQuery: ResourceListParams) => {
+    setSearchParams(buildResourceSearchParams(nextQuery))
+  }, [setSearchParams])
+
+  const updateFilter = (key: string, value: string) => {
+    updateQuery(resetResourcePage({
+      ...query,
+      [key]: value || undefined,
+    }))
+  }
+
+  const load = useCallback(async () => {
     if (!hasBusinessScope) {
       setVehicles([])
       setFleets([])
-      setPagination(emptyPagination)
+      setPagination({ ...emptyPagination, page_size: currentPageSize })
       setLoading(false)
       return
     }
@@ -62,14 +85,15 @@ export default function Vehicles() {
     try {
       const [assetPage, fleetRows] = await Promise.all([
         getAssetsPage({
-          page,
-          page_size: pageSize,
-          keyword: keyword || undefined,
-          organization_id: organizationID || undefined,
-          online_status: onlineStatus || undefined,
-          motion_status: motionStatus || undefined,
-          has_open_alerts: hasOpenAlerts || undefined,
-          sort: 'last_seen_at:desc',
+          page: currentPage,
+          page_size: currentPageSize,
+          keyword: stringParam('keyword'),
+          status: stringParam('status'),
+          organization_id: stringParam('organization_id'),
+          online_status: stringParam('online_status'),
+          motion_status: stringParam('motion_status'),
+          has_open_alerts: stringParam('has_open_alerts'),
+          sort: stringParam('sort') || defaultSort,
         }),
         getFleets(),
       ])
@@ -81,11 +105,11 @@ export default function Vehicles() {
       setPagination(emptyPagination)
     }
     setLoading(false)
-  }
+  }, [currentPage, currentPageSize, hasBusinessScope, query])
 
   useEffect(() => {
     if (!scopeLoading) load()
-  }, [scopeLoading, hasBusinessScope, page, keyword, organizationID, onlineStatus, motionStatus, hasOpenAlerts])
+  }, [scopeLoading, load])
 
   useEffect(() => {
     setSelectedKeys(keys => keys.filter(key => vehicles.some(asset => asset.id === key)))
@@ -93,12 +117,10 @@ export default function Vehicles() {
   }, [vehicles])
 
   const resetFilters = () => {
-    setKeyword('')
-    setOrganizationID('')
-    setOnlineStatus('')
-    setMotionStatus('')
-    setHasOpenAlerts('')
-    setPage(1)
+    updateQuery(resetResourcePage({
+      page_size: currentPageSize,
+      sort: stringParam('sort') || defaultSort,
+    }))
   }
 
   const handleSave = async () => {
@@ -170,8 +192,8 @@ export default function Vehicles() {
         <span>{t('common.search')}</span>
         <input
           aria-label={t('common.search')}
-          value={keyword}
-          onChange={event => { setKeyword(event.target.value); setPage(1) }}
+          value={stringParam('keyword') || ''}
+          onChange={event => updateFilter('keyword', event.target.value)}
           placeholder={t('vehicle.name')}
         />
       </label>
@@ -180,8 +202,8 @@ export default function Vehicles() {
           <span>{t('scope.organization_filter')}</span>
           <select
             aria-label={t('scope.organization_filter')}
-            value={organizationID}
-            onChange={event => { setOrganizationID(event.target.value); setPage(1) }}
+            value={stringParam('organization_id') || ''}
+            onChange={event => updateFilter('organization_id', event.target.value)}
           >
             <option value="">{t('scope.all_organizations')}</option>
             {scope.organizations.map(org => (
@@ -194,8 +216,8 @@ export default function Vehicles() {
         <span>{t('asset_workspace.online_status')}</span>
         <select
           aria-label={t('asset_workspace.online_status')}
-          value={onlineStatus}
-          onChange={event => { setOnlineStatus(event.target.value); setPage(1) }}
+          value={stringParam('online_status') || ''}
+          onChange={event => updateFilter('online_status', event.target.value)}
         >
           <option value="">{t('status.online_count')}</option>
           <option value="online">{t('status.online')}</option>
@@ -206,8 +228,8 @@ export default function Vehicles() {
         <span>{t('asset_workspace.motion_status')}</span>
         <select
           aria-label={t('asset_workspace.motion_status')}
-          value={motionStatus}
-          onChange={event => { setMotionStatus(event.target.value); setPage(1) }}
+          value={stringParam('motion_status') || ''}
+          onChange={event => updateFilter('motion_status', event.target.value)}
         >
           <option value="">{t('common.filter')}</option>
           <option value="moving">moving</option>
@@ -219,8 +241,8 @@ export default function Vehicles() {
         <span>{t('asset_workspace.has_open_alerts')}</span>
         <select
           aria-label={t('asset_workspace.has_open_alerts')}
-          value={hasOpenAlerts}
-          onChange={event => { setHasOpenAlerts(event.target.value); setPage(1) }}
+          value={stringParam('has_open_alerts') || ''}
+          onChange={event => updateFilter('has_open_alerts', event.target.value)}
         >
           <option value="">{t('asset_workspace.all_alert_states')}</option>
           <option value="true">{t('asset_workspace.alerting_only')}</option>
@@ -233,7 +255,7 @@ export default function Vehicles() {
   )
 
   const drawer = drawerAsset ? (
-    <ResourceDrawer title={t('asset_workspace.drawer_title')}>
+    <ResourceDrawer title={t('asset_workspace.drawer_title')} onClose={() => setDrawerAsset(null)}>
       <div className="detail-grid">
         <div><span>{t('vehicle.name')}</span><strong>{valueOrDash(drawerAsset.plate_no || drawerAsset.name || drawerAsset.code)}</strong></div>
         <div><span>{t('vehicle.fleet')}</span><strong>{valueOrDash(drawerAsset.org_name || fleets.find(fleet => fleet.id === drawerAsset.org_id)?.name)}</strong></div>
@@ -288,11 +310,7 @@ export default function Vehicles() {
           countLabel={`${t('common.total')} ${pagination.total}`}
           actions={<button className="btn-primary" type="button" onClick={() => { setEditing({}); setShowForm(true) }}>{t('vehicle.create')}</button>}
           filters={filters}
-          bulkBar={selectedKeys.length > 0 ? (
-            <div className="resource-bulk-bar">
-              <span>{t('resource.selected_count')} {selectedKeys.length}</span>
-            </div>
-          ) : undefined}
+          bulkBar={<ResourceBulkBar selectedCount={selectedKeys.length} onClear={() => setSelectedKeys([])} />}
           table={
             <ResourceTable
               rows={vehicles}
@@ -303,7 +321,14 @@ export default function Vehicles() {
               empty={<ResourceEmptyState label={t('vehicle.no_data')} />}
             />
           }
-          pagination={<ResourcePagination pagination={pagination} onPageChange={setPage} />}
+          pagination={(
+            <ResourcePagination
+              pagination={pagination}
+              onPageChange={nextPage => updateQuery({ ...query, page: nextPage })}
+              pageSizeOptions={[20, 50, 100]}
+              onPageSizeChange={nextPageSize => updateQuery(resetResourcePage({ ...query, page_size: nextPageSize }))}
+            />
+          )}
           drawer={drawer}
         />
       )}

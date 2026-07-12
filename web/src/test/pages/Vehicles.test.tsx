@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
@@ -119,6 +119,31 @@ describe('Vehicles', () => {
     }))
   })
 
+  it('resets to page 1 when a filter changes', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getAssetsPage).mockResolvedValue({
+      items: vehicleRows,
+      pagination: { page: 1, page_size: 20, total: 21, total_pages: 2 },
+    })
+    renderWithProviders(<Vehicles />)
+
+    await screen.findAllByText('沪A12345')
+    await user.click(screen.getByRole('button', { name: /next page/i }))
+
+    await waitFor(() => {
+      expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }))
+    })
+
+    fireEvent.change(screen.getByLabelText('common.search'), { target: { value: '沪A' } })
+
+    await waitFor(() => {
+      expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        keyword: '沪A',
+      }))
+    })
+  })
+
   it('loads assets with standard workspace query params', async () => {
     renderWithProviders(<Vehicles />)
 
@@ -141,13 +166,52 @@ describe('Vehicles', () => {
     expect(screen.getAllByText('resource.bound_devices').length).toBeGreaterThan(0)
   })
 
+  it('closes asset drawer from the drawer close button', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Vehicles />)
+
+    await user.click(await screen.findByRole('button', { name: 'asset_workspace.inspect' }))
+    expect(screen.getByText('asset_workspace.drawer_title')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /close drawer/i }))
+
+    expect(screen.queryByText('asset_workspace.drawer_title')).not.toBeInTheDocument()
+  })
+
   it('shows selected count in bulk bar', async () => {
     const user = userEvent.setup()
     renderWithProviders(<Vehicles />)
 
     await user.click(await screen.findByRole('checkbox', { name: /select row/i }))
 
-    expect(screen.getByText(/resource.selected_count/)).toBeInTheDocument()
+    expect(screen.getByText(/selected/i)).toBeInTheDocument()
+  })
+
+  it('clears selected assets from the bulk bar', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Vehicles />)
+
+    await user.click(await screen.findByRole('checkbox', { name: /select row/i }))
+
+    expect(screen.getByText(/selected/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /clear selection/i }))
+
+    expect(screen.queryByText(/selected/i)).not.toBeInTheDocument()
+  })
+
+  it('resets to page 1 when page size changes', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Vehicles />, { initialEntries: ['/?page=2&page_size=20'] })
+
+    await screen.findAllByText('沪A12345')
+    await user.selectOptions(screen.getByLabelText(/page size/i), '50')
+
+    await waitFor(() => {
+      expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        page_size: 50,
+      }))
+    })
   })
 
   it('shows no-scope state when account has no visible business scope', async () => {
