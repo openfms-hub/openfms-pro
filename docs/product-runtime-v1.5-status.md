@@ -43,14 +43,14 @@ Current v1.5 task commits available in local git log:
 
 | Area | Command | Status |
 |---|---|---|
-| Backend repository tests | `docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -count=1` | Pending Task 9 |
-| Backend handler tests | `docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -count=1` | Pending Task 9 |
-| Focused Web unit tests | `cd web && npm run test:unit -- src/test/api/client-2.test.ts src/test/version.test.ts src/test/components/resource/query.test.ts src/test/components/resource/ResourceWorkspace.test.tsx src/test/components/resource/ResourceTable.test.tsx src/test/components/resource/ResourcePagination.test.tsx src/test/pages/Vehicles.test.tsx src/test/pages/Devices.test.tsx src/test/pages/AlertRules.test.tsx src/test/pages/Geofences.test.tsx src/test/pages/UnknownDevices.test.tsx` | Pending Task 9 |
-| Web build | `cd web && npm run build` | Pending Task 9 |
-| Resource Workspace E2E | `cd web && npm run test:e2e -- 12-resource-workspace.spec.ts 13-resource-workspace-operations.spec.ts` | Pending Task 9 |
-| Whitespace check | `git diff --check` | Passed in Task 8 |
+| Backend repository tests | `docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -count=1` | Passed |
+| Backend handler tests | `docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -count=1` | Passed |
+| Focused Web unit tests | `cd web && npm run test:unit -- src/test/api/client-2.test.ts src/test/version.test.ts src/test/components/resource/query.test.ts src/test/components/resource/ResourceWorkspace.test.tsx src/test/components/resource/ResourceTable.test.tsx src/test/components/resource/ResourcePagination.test.tsx src/test/pages/Vehicles.test.tsx src/test/pages/Devices.test.tsx src/test/pages/AlertRules.test.tsx src/test/pages/Geofences.test.tsx src/test/pages/UnknownDevices.test.tsx` | Passed, 11 files / 123 tests |
+| Web build | `cd web && npm run build` | Passed with existing Vite chunk-size warning |
+| Resource Workspace E2E | `cd web && npm run test:e2e -- 12-resource-workspace.spec.ts 13-resource-workspace-operations.spec.ts` | Passed, 4 tests |
+| Whitespace check | `git diff --check` | Passed |
 
-Focused implementation commits before Task 8 include backend, Web unit, and E2E coverage, but this status page does not claim Task 9 full verification has passed.
+Task 9 full automated verification passed on 2026-07-12. Go verification is intentionally run inside Docker because the local development environment does not require a host Go toolchain.
 
 ## Docker Manual Acceptance Checklist
 
@@ -76,7 +76,6 @@ Pending Task 10. Manual acceptance must be run in Docker before release completi
 
 ## Deferred Items
 
-- Task 9 full automated verification.
 - Task 10 Docker runtime and developer manual acceptance.
 - Saved views, column configuration, advanced filters, export workflow, and bulk domain operations.
 - Full alert detail workflow and alert/track/video linkage.
@@ -85,6 +84,5 @@ Pending Task 10. Manual acceptance must be run in Docker before release completi
 
 ## Recommended Next Focus
 
-1. Run Task 9 full automated verification and update this status page only with commands that actually passed.
-2. Run Task 10 Docker developer manual acceptance and record the results, including any no-scope deferral.
-3. After v1.5 acceptance is recorded, choose the next product focus from alert detail workflow, geofence map editing, or multimedia foundations.
+1. Run Task 10 Docker developer manual acceptance and record the results, including any no-scope deferral.
+2. After v1.5 acceptance is recorded, choose the next product focus from alert detail workflow, geofence map editing, or multimedia foundations.
