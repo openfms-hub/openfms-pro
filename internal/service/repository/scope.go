@@ -35,6 +35,19 @@ func (scope *AccountScope) CanSeeAssetOrg(orgID *uuid.UUID) bool {
 	return orgID != nil && uuidSliceContains(scope.OrganizationIDs, *orgID)
 }
 
+func (scope *AccountScope) CanUseOrganizationFilter(orgID *uuid.UUID) bool {
+	if orgID == nil {
+		return true
+	}
+	if scope == nil {
+		return false
+	}
+	if scope.HasTenantScope {
+		return true
+	}
+	return uuidSliceContains(scope.OrganizationIDs, *orgID)
+}
+
 func (scope *AccountScope) CanSeeDevice(deviceID *uuid.UUID, boundAssetOrgID *uuid.UUID) bool {
 	if scope == nil {
 		return false

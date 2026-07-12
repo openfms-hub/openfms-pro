@@ -136,6 +136,34 @@ func TestAssetHandlerList(t *testing.T) {
 	}
 }
 
+func TestAssetHandlerListRejectsOutOfScopeOrganizationFilter(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	visibleOrgID := uuid.New()
+	hiddenOrgID := uuid.New()
+	repo := &fakeAssetRepository{}
+
+	rec := serveAssetRequestWithScope(t, repo, nil, &repository.AccountScope{
+		TenantID:        tenantID,
+		OrganizationIDs: []uuid.UUID{visibleOrgID},
+	}, tenantID, accountID, http.MethodGet, "/api/assets?organization_id="+hiddenOrgID.String())
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	errBody := body["error"].(map[string]any)
+	if errBody["code"] != "scope.out_of_scope" {
+		t.Fatalf("expected scope.out_of_scope, got %#v", errBody)
+	}
+	if repo.workspaceCalls != 0 {
+		t.Fatalf("expected repository not to be called, got %d calls", repo.workspaceCalls)
+	}
+}
+
 func TestAssetHandlerGetTrack(t *testing.T) {
 	tenantID := uuid.New()
 	accountID := uuid.New()
@@ -232,6 +260,7 @@ type fakeAssetRepository struct {
 	workspaceResult      *repository.PagedResult[repository.AssetListItem]
 	gotWorkspaceFilter   repository.AssetListFilter
 	gotWorkspaceScope    *repository.AccountScope
+	workspaceCalls       int
 	scopedDetailErr      error
 	gotListScope         *repository.AccountScope
 	gotScopedDetailScope *repository.AccountScope
@@ -247,6 +276,7 @@ func (r *fakeAssetRepository) ListVehiclesScoped(ctx context.Context, tenantID u
 }
 
 func (r *fakeAssetRepository) ListVehiclesWorkspace(ctx context.Context, tenantID uuid.UUID, filter repository.AssetListFilter, scope *repository.AccountScope) (*repository.PagedResult[repository.AssetListItem], error) {
+	r.workspaceCalls++
 	r.gotWorkspaceFilter = filter
 	r.gotWorkspaceScope = scope
 	if r.workspaceResult != nil {

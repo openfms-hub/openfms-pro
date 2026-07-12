@@ -96,6 +96,32 @@ func TestAccountScopeCanSeeAssetOrg(t *testing.T) {
 	}
 }
 
+func TestAccountScopeCanUseOrganizationFilter(t *testing.T) {
+	visibleOrgID := uuid.New()
+	hiddenOrgID := uuid.New()
+
+	tests := []struct {
+		name  string
+		scope *AccountScope
+		orgID *uuid.UUID
+		want  bool
+	}{
+		{name: "tenant scope can use any explicit organization filter", scope: &AccountScope{HasTenantScope: true}, orgID: &hiddenOrgID, want: true},
+		{name: "org scope can use visible organization filter", scope: &AccountScope{OrganizationIDs: []uuid.UUID{visibleOrgID}}, orgID: &visibleOrgID, want: true},
+		{name: "org scope rejects hidden organization filter", scope: &AccountScope{OrganizationIDs: []uuid.UUID{visibleOrgID}}, orgID: &hiddenOrgID, want: false},
+		{name: "nil organization filter is allowed", scope: &AccountScope{OrganizationIDs: []uuid.UUID{visibleOrgID}}, orgID: nil, want: true},
+		{name: "no-scope account rejects explicit organization filter", scope: &AccountScope{}, orgID: &hiddenOrgID, want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.scope.CanUseOrganizationFilter(tt.orgID); got != tt.want {
+				t.Fatalf("CanUseOrganizationFilter() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestAccountScopeCanSeeDevice(t *testing.T) {
 	orgID := uuid.New()
 	otherOrgID := uuid.New()

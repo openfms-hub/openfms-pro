@@ -41,6 +41,10 @@ func (h *AssetHandler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !scope.CanUseOrganizationFilter(filter.OrganizationID) {
+		middleware.JSONError(w, http.StatusForbidden, "scope.out_of_scope", "Organization is outside the active scope")
+		return
+	}
 	result, err := h.repos.Assets.ListVehiclesWorkspace(r.Context(), tenantID, filter, scope)
 	if err != nil {
 		if errors.Is(err, repository.ErrInvalidArgument) {

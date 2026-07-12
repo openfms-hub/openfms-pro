@@ -217,6 +217,34 @@ func TestDeviceHandlerNoScopeListReturnsEmpty(t *testing.T) {
 	}
 }
 
+func TestDeviceHandlerListRejectsOutOfScopeOrganizationFilter(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	visibleOrgID := uuid.New()
+	hiddenOrgID := uuid.New()
+	devices := &fakeDeviceRepository{}
+
+	rec := serveDeviceRequest(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{
+		TenantID:        tenantID,
+		OrganizationIDs: []uuid.UUID{visibleOrgID},
+	}, tenantID, accountID, http.MethodGet, "/api/devices?organization_id="+hiddenOrgID.String())
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	errBody := body["error"].(map[string]any)
+	if errBody["code"] != "scope.out_of_scope" {
+		t.Fatalf("expected scope.out_of_scope, got %#v", errBody)
+	}
+	if devices.workspaceListCalls != 0 {
+		t.Fatalf("expected repository not to be called, got %d calls", devices.workspaceListCalls)
+	}
+}
+
 func serveDeviceRequest(t *testing.T, devices repository.DeviceRepository, telemetry repository.TelemetryRepository, scope *repository.AccountScope, tenantID uuid.UUID, accountID uuid.UUID, method string, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	jwtSvc := auth.NewJWTService("test-secret")
@@ -242,12 +270,13 @@ func serveDeviceRequest(t *testing.T, devices repository.DeviceRepository, telem
 }
 
 type fakeDeviceRepository struct {
-	byID              *repository.Device
-	boundAsset        *repository.BoundAssetSummary
-	scopedGetErr      error
-	scopedList        []*repository.Device
-	gotScopedGetScope *repository.AccountScope
-	gotListScope      *repository.AccountScope
+	byID               *repository.Device
+	boundAsset         *repository.BoundAssetSummary
+	scopedGetErr       error
+	scopedList         []*repository.Device
+	gotScopedGetScope  *repository.AccountScope
+	gotListScope       *repository.AccountScope
+	workspaceListCalls int
 }
 
 func (r *fakeDeviceRepository) Create(ctx context.Context, d *repository.Device) error {
@@ -309,6 +338,7 @@ func (r *fakeDeviceRepository) ListScoped(ctx context.Context, tenantID string, 
 }
 
 func (r *fakeDeviceRepository) ListDevicesWorkspace(ctx context.Context, tenantID string, filter repository.DeviceListFilter, scope *repository.AccountScope) (*repository.PagedResult[*repository.Device], error) {
+	r.workspaceListCalls++
 	r.gotListScope = scope
 	return &repository.PagedResult[*repository.Device]{
 		Items:      r.scopedList,

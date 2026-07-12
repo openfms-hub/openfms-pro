@@ -109,6 +109,10 @@ func (h *DeviceHandler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !scope.CanUseOrganizationFilter(filter.OrganizationID) {
+		middleware.JSONError(w, http.StatusForbidden, "scope.out_of_scope", "Organization is outside the active scope")
+		return
+	}
 	result, err := h.repos.Devices.ListDevicesWorkspace(r.Context(), claims.TenantID, filter, scope)
 	if err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list devices")
