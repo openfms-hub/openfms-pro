@@ -753,6 +753,10 @@ P0:
 - 资产、设备、告警、围栏、未知设备使用一致列表语法。
 - 资产列表作为首个 Resource Workspace 样板页；设备、告警规则、围栏、未知设备跟随同一页面语法。
 - 首批资源列表使用统一分页 API 契约：`items + pagination`。
+- Product Runtime v1.5 将 Resource Workspace operations 作为发布基线：URL query、分页、page size、sort、关键词、状态、组织筛选、选择态、清除选择、详情抽屉关闭和错误/空/无 scope 状态必须由共享语法承载。
+- 资产页是完整样板页，负责证明筛选重置页码、分页与 page size、选择态、批量栏、检查抽屉、详情/轨迹/地图快捷入口和 API query 同步可以形成闭环。
+- 设备、告警规则、围栏和未知设备是 follower pages：它们应复用同一页面结构和 list-state expectations，同时保留各自领域行为，例如告警规则策略编辑、围栏字段和未知设备治理操作。
+- Product Runtime 发布不能只依赖自动化测试；Docker runtime 下的开发者手动验收是 release gate，至少覆盖版本显示、资产样板页、follower pages、无 scope/错误状态，以及关键导航是否仍可用。
 
 P1:
 
@@ -1385,11 +1389,13 @@ OpenFMS 可以支持自定义字段、自定义表单、自定义字典和保存
 
 建议目标：
 
-- 视频与多媒体基础能力。
-- MDVR 通道管理。
-- 事件视频元数据。
-- ADAS/DMS 告警联动。
-- 驾驶行为分析基础版。
+- Resource Workspace operations baseline：将 v1.4 的列表标准化推进到可操作的资源管理基线。
+- 资产页作为 complete sample，覆盖筛选、排序、分页、page size、选择态、详情抽屉关闭、快捷入口和状态展示。
+- 设备、告警规则、围栏、未知设备作为 follower pages，保持统一 list grammar，并保留各自领域操作。
+- API 和 Web 均按首批资源的通用 query contract 收敛：`page`、`page_size`、`sort`、`keyword`、`status`、`organization_id`，以及无效参数和越权组织筛选的稳定错误码。
+- 自动化验证之后必须完成 Docker developer manual acceptance，作为 product runtime work 的 release gate。
+
+原先候选的多媒体、MDVR 通道、事件视频、ADAS/DMS 联动和驾驶行为分析基础版，后移到 Resource Workspace 操作基线稳定后的 P1/P2 候选。
 
 ### 18.4 v2.0 前置方向
 

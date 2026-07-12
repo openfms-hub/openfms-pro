@@ -139,7 +139,40 @@ P0 runtime 统一使用响应 envelope。所有 JSON 成功响应外层为：
 }
 ```
 
-Product Runtime v1.4 首批标准化资源包括 `/assets`、`/devices`、`/alert-rules`、`/geofences`、`/unknown-devices`。这些接口应使用 `items + pagination` 作为列表 payload。
+Product Runtime v1.5 首批标准化资源包括 `/assets`、`/devices`、`/alert-rules`、`/geofences`、`/unknown-devices`。这些接口必须继续使用 `items + pagination` 作为列表 payload，不回退为裸数组。payload 仍包在统一 envelope 的 `data` 字段中。
+
+首批 Resource Workspace 列表的通用查询参数：
+
+| 参数 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `page` | integer | 1 | 页码，必须大于等于 1 |
+| `page_size` | integer | 20 | 每页数量，必须大于等于 1，最大 100 |
+| `sort` | string | 资源默认 | 必须命中对应资源的 allowlist |
+| `keyword` | string | 空 | 关键词搜索；空值应按未提供处理 |
+| `status` | string | 空 | 资源状态筛选；空值应按未提供处理 |
+| `organization_id` | UUID | 空 | 显式组织范围筛选 |
+| `org_id` | UUID | 空 | `organization_id` 的兼容别名 |
+
+首批资源 sort allowlist：
+
+| 资源 | 默认 sort | 允许 sort |
+|---|---|---|
+| `/assets` | `last_seen_at:desc` | `last_seen_at:desc`, `last_seen_at:asc`, `created_at:desc`, `created_at:asc`, `name:asc`, `name:desc` |
+| `/devices` | `created_at:desc` | `created_at:desc`, `created_at:asc`, `name:asc`, `name:desc`, `last_seen_at:desc` |
+| `/alert-rules` | `created_at:desc` | `created_at:desc`, `created_at:asc`, `name:asc`, `name:desc`, `severity:asc`, `updated_at:desc` |
+| `/geofences` | `created_at:desc` | `created_at:desc`, `created_at:asc`, `updated_at:desc`, `name:asc`, `name:desc` |
+| `/unknown-devices` | `last_seen_at:desc` | `last_seen_at:desc`, `first_seen_at:desc`, `seen_count:desc`, `observation_count:desc` |
+
+列表参数错误使用稳定错误码：
+
+| 场景 | HTTP | `error.code` |
+|---|---|---|
+| `page` 不是有效正整数 | 400 | `list.invalid_page` |
+| `page_size` 不是有效范围内正整数 | 400 | `list.invalid_page_size` |
+| `sort` 未命中资源 allowlist | 400 | `list.invalid_sort` |
+| `organization_id` / `org_id` 不是 UUID 或其他筛选参数格式非法 | 400 | `list.invalid_filter` |
+
+如果请求显式提供 `organization_id` 或 `org_id`，但该组织不在当前账号可见业务范围内，接口必须返回 `403` 和 `scope.out_of_scope`。这类请求不能静默降级为当前账号的默认范围，也不能伪装为空列表。
 
 Telemetry、event、raw message 等时间序列或高吞吐流式资源，后续可以按场景引入 cursor 或 time-window pagination；不强制套用本节的 page/page_size 形态。
 

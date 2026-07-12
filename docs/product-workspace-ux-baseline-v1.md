@@ -92,6 +92,32 @@ The goal is to keep backend API work and Web implementation aligned. OpenFMS sho
 5. The map runtime continues to use `/api/map-settings`.
 6. Map, track playback, and asset detail views show coordinate warnings when provider settings and available point coordinates do not match.
 
+### 4.8 Operate Resource Workspaces
+
+Product Runtime v1.5 makes Resource Workspace operations a baseline release requirement for the first-batch resource pages: Assets, Devices, Alert Rules, Geofences, and Unknown Devices.
+
+Asset page expectations:
+
+- Assets is the complete sample page for the shared Resource Workspace grammar.
+- It must support keyword, status, organization, online/motion/open-alert filters where available.
+- Filter changes reset `page` to `1`.
+- URL query state, API query state, table state, pagination, and page size stay aligned.
+- Row selection shows a selected count and clear-selection action.
+- Inspect drawer opens and closes without losing the current list context.
+- Detail, track, and map quick actions remain usable.
+
+Follower page expectations:
+
+- Devices, Alert Rules, Geofences, and Unknown Devices follow the same title, filter, table, pagination, page-size, empty/error/no-scope, selection, and clear-selection behavior.
+- Follower pages keep their domain-specific affordances: device status and binding context, Alert Policy Builder behavior, geofence lifecycle fields, and unknown-device governance actions.
+- Follower pages should not fork the shared query and list-state rules unless a later design defines a resource-specific exception.
+
+Release gate:
+
+- Product runtime work requires automated verification plus developer manual acceptance in Docker.
+- Manual acceptance must explicitly cover the asset sample page, follower pages, Web version display, and practical no-scope/error behavior.
+- If a manual no-scope account or path is unavailable, the status document must record the deferral and point to the automated coverage instead of claiming it passed.
+
 ## 5. Common UI States
 
 - `loading`: show a compact skeleton or spinner inside the active content region.

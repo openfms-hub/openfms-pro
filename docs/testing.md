@@ -81,7 +81,7 @@ npm run build
 npm run test:e2e
 ```
 
-The E2E test suite covers 12 key user-flow files:
+The E2E test suite covers 13 key user-flow files:
 1. **Login** — authentication, redirect, logout
 2. **Device Detail** — target device fields, identities, components, bound asset, location API
 3. **Real-time Map** — map rendering, WebSocket, asset-aware telemetry points, and `/api/map-settings`
@@ -94,6 +94,20 @@ The E2E test suite covers 12 key user-flow files:
 10. **Map Settings** — provider listing, renderable/default state, and switching workflow
 11. **Notifications** — notification center listing, unread count, mark-read behavior, and alert links
 12. **Resource Workspace** — asset workspace selection/drawer behavior and first-batch resource pagination shell
+13. **Resource Workspace Operations** — asset operations baseline plus follower page page-size, selection, and query-state behavior
+
+For Product Runtime v1.5 focused verification, Task 9 runs:
+
+```bash
+docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -count=1
+docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -count=1
+cd web && npm run test:unit -- src/test/api/client-2.test.ts src/test/version.test.ts src/test/components/resource/query.test.ts src/test/components/resource/ResourceWorkspace.test.tsx src/test/components/resource/ResourceTable.test.tsx src/test/components/resource/ResourcePagination.test.tsx src/test/pages/Vehicles.test.tsx src/test/pages/Devices.test.tsx src/test/pages/AlertRules.test.tsx src/test/pages/Geofences.test.tsx src/test/pages/UnknownDevices.test.tsx
+cd web && npm run build
+cd web && npm run test:e2e -- 12-resource-workspace.spec.ts 13-resource-workspace-operations.spec.ts
+git diff --check
+```
+
+Task 8 documents these commands but does not run Task 9 full verification.
 
 ## Writing Tests
 
@@ -187,7 +201,8 @@ web/e2e/
 ├── 09-scope-enforcement.spec.ts
 ├── 10-map-settings.spec.ts
 ├── 11-notifications.spec.ts
-└── 12-resource-workspace.spec.ts
+├── 12-resource-workspace.spec.ts
+└── 13-resource-workspace-operations.spec.ts
 ```
 
 #### Example: Writing an E2E Test
