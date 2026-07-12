@@ -61,11 +61,11 @@ The first Docker manual acceptance pass found four issues:
 - Devices, Alert Rules, Geofences, and Unknown Devices reused generic filter labels.
 - Alert Rule Builder opened in a modal that was too tall to operate comfortably.
 
-These fixes are implemented locally and the Docker demo runtime has been rebuilt. API smoke verification confirms `沪A1002` now reports `bound_device_count = 2`, `detail_bound_devices = 2`, and `unique_device_ids = 2`. Manual acceptance remains pending until the rebuilt Web UI is checked in the browser.
+These fixes are implemented locally and the Docker demo runtime has been rebuilt. API smoke verification confirms `沪A1002` now reports `bound_device_count = 2`, `detail_bound_devices = 2`, and `unique_device_ids = 2`. The rebuilt Web UI was manually verified after these fixes.
 
 ## Docker Manual Acceptance Checklist
 
-Pending Task 10. Manual acceptance must be run in Docker before release completion:
+Task 10 manual acceptance passed on 2026-07-12 after the feedback fixes above were verified in the rebuilt Docker Web UI:
 
 - Docker demo runtime rebuilds successfully.
 - Web version display shows `v1.5` and is not serving stale v1.4 assets.
@@ -87,7 +87,6 @@ Pending Task 10. Manual acceptance must be run in Docker before release completi
 
 ## Deferred Items
 
-- Task 10 Docker runtime and developer manual acceptance.
 - Saved views, column configuration, advanced filters, export workflow, and bulk domain operations.
 - Full alert detail workflow and alert/track/video linkage.
 - Geofence map drawing and richer map editing.
@@ -95,5 +94,5 @@ Pending Task 10. Manual acceptance must be run in Docker before release completi
 
 ## Recommended Next Focus
 
-1. Run Task 10 Docker developer manual acceptance and record the results, including any no-scope deferral.
-2. After v1.5 acceptance is recorded, choose the next product focus from alert detail workflow, geofence map editing, or multimedia foundations.
+1. Merge the accepted v1.5 branch back to `main` locally when ready.
+2. Choose the next product focus from alert detail workflow, geofence map editing, or multimedia foundations.
