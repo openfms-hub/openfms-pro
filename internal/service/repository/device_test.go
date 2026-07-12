@@ -310,7 +310,8 @@ func seedTargetDevice(t *testing.T, db execer, tenantID uuid.UUID, deviceID uuid
 
 	_, err := db.ExecContext(ctx, `
 		INSERT INTO tenants (id, slug, name, status)
-		VALUES ($1, $2, 'Device Test Tenant', 'active')`,
+		VALUES ($1, $2, 'Device Test Tenant', 'active')
+		ON CONFLICT (id) DO NOTHING`,
 		tenantID, slug,
 	)
 	if err != nil {

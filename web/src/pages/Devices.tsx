@@ -6,6 +6,7 @@ import {
   buildResourceSearchParams,
   parseResourceQuery,
   resetResourcePage,
+  RESOURCE_PAGE_SIZE_OPTIONS,
   ResourceBulkBar,
   ResourceEmptyState,
   ResourcePagination,
@@ -142,37 +143,37 @@ export default function Devices() {
         />
       </label>
       <label className="field-inline">
-        <span>{t('common.filter')}</span>
+        <span>{t('device.status')}</span>
         <select aria-label={t('device.status')} value={stringParam('status') || ''} onChange={event => updateFilter('status', event.target.value)}>
           <option value="">{t('common.filter')}</option>
-          <option value="active">device.status_active</option>
-          <option value="inactive">device.status_inactive</option>
-          <option value="offline">device.status_offline</option>
+          <option value="active">{t('device.status_active')}</option>
+          <option value="inactive">{t('device.status_inactive')}</option>
+          <option value="offline">{t('device.status_offline')}</option>
         </select>
       </label>
       <label className="field-inline">
-        <span>{t('common.filter')}</span>
+        <span>{t('device.type')}</span>
         <select aria-label={t('device.type')} value={stringParam('device_type') || ''} onChange={event => updateFilter('device_type', event.target.value)}>
           <option value="">{t('common.filter')}</option>
-          <option value="gps_tracker">device.type_gps_tracker</option>
-          <option value="mdvr">device.type_mdvr</option>
-          <option value="dashcam">device.type_dashcam</option>
+          <option value="gps_tracker">{t('device.type_gps_tracker')}</option>
+          <option value="mdvr">{t('device.type_mdvr')}</option>
+          <option value="dashcam">{t('device.type_dashcam')}</option>
         </select>
       </label>
       <label className="field-inline">
-        <span>{t('common.filter')}</span>
+        <span>{t('device.protocol')}</span>
         <select aria-label={t('device.protocol')} value={stringParam('protocol') || ''} onChange={event => updateFilter('protocol', event.target.value)}>
           <option value="">{t('common.filter')}</option>
-          <option value="jtt808">device.protocol_jtt808</option>
-          <option value="openfms-demo">device.protocol_openfms_demo</option>
+          <option value="jtt808">{t('device.protocol_jtt808')}</option>
+          <option value="openfms-demo">{t('device.protocol_openfms_demo')}</option>
         </select>
       </label>
       <label className="field-inline">
-        <span>{t('common.filter')}</span>
+        <span>{t('device.asset')}</span>
         <select aria-label={t('device.asset')} value={stringParam('binding_state') || ''} onChange={event => updateFilter('binding_state', event.target.value)}>
           <option value="">{t('common.filter')}</option>
-          <option value="bound">device.binding_bound</option>
-          <option value="unbound">device.binding_unbound</option>
+          <option value="bound">{t('device.binding_bound')}</option>
+          <option value="unbound">{t('device.binding_unbound')}</option>
         </select>
       </label>
       <button className="btn-secondary" type="button" onClick={resetFilters}>{t('resource.reset_filters')}</button>
@@ -216,7 +217,7 @@ export default function Devices() {
             <ResourcePagination
               pagination={pagination}
               onPageChange={nextPage => updateQuery({ ...query, page: nextPage })}
-              pageSizeOptions={[20, 50, 100]}
+              pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS}
               onPageSizeChange={nextPageSize => updateQuery(resetResourcePage({ ...query, page_size: nextPageSize }))}
             />
           )}

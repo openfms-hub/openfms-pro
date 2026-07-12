@@ -316,6 +316,16 @@ func TestAssetRepositoryGetDetail(t *testing.T) {
 		t.Fatalf("seed binding: %v", err)
 	}
 	_, err = db.ExecContext(ctx, `
+		INSERT INTO device_identities (id, tenant_id, device_id, protocol, identity_type, raw_value, normalized_value, status)
+		VALUES
+			($1, $3, $4, 'jtt808', 'terminal_id', '013800001001', '013800001001', 'verified'),
+			($2, $3, $4, 'jtt808', 'phone', '13800001001', '13800001001', 'verified')`,
+		uuid.New(), uuid.New(), tenantID, deviceID,
+	)
+	if err != nil {
+		t.Fatalf("seed identities: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
 		INSERT INTO asset_state_snapshots (
 			asset_id, tenant_id, last_telemetry_at, last_position, coord_system,
 			speed, heading, online_status, motion_status, ignition, current_device_id

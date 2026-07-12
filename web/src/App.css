@@ -213,6 +213,8 @@
 /* === Modal === */
 .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 100; }
 .modal { background: #fff; border-radius: 12px; padding: 1.5rem; width: 400px; max-width: 90vw; box-shadow: 0 8px 32px rgba(0,0,0,0.2); }
+.modal-large { width: 680px; }
+.modal-scrollable { max-height: min(86vh, 780px); overflow-y: auto; }
 .modal h3 { margin-bottom: 1rem; }
 .modal input, .modal textarea, .modal select { width: 100%; padding: 0.6rem; margin-bottom: 0.6rem; border: 1px solid #ddd; border-radius: 6px; font-size: 0.85rem; }
 .modal textarea { min-height: 80px; resize: vertical; }
@@ -227,6 +229,7 @@
 .modal-section h4 { margin: 0 0 0.5rem; font-size: 0.85rem; color: #374151; }
 .compact-list { margin: 0; padding-left: 1rem; color: #6b7280; font-size: 0.8rem; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 0.5rem; }
+.modal-scrollable .modal-actions { position: sticky; bottom: -1.5rem; background: #fff; border-top: 1px solid #e5e7eb; margin: 0 -1.5rem -1.5rem; padding: 0.85rem 1.5rem; }
 .modal-actions button { padding: 0.5rem 1rem; border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
 .modal-actions button:first-child { background: #e5e7eb; border: none; color: #374151; }
 .modal-actions button:first-child:hover { background: #d1d5db; }

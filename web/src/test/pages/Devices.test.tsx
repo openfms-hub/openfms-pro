@@ -72,9 +72,9 @@ describe('Devices', () => {
     renderWithProviders(<Devices />)
     expect(await screen.findByText('device.name')).toBeInTheDocument()
     expect(screen.getByText('device.model')).toBeInTheDocument()
-    expect(screen.getByText('device.type')).toBeInTheDocument()
-    expect(screen.getByText('device.protocol')).toBeInTheDocument()
-    expect(screen.getByText('device.status')).toBeInTheDocument()
+    expect(screen.getAllByText('device.type').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('device.protocol').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('device.status').length).toBeGreaterThan(0)
   })
 
   it('renders device rows after loading', async () => {
@@ -165,6 +165,32 @@ describe('Devices', () => {
         page_size: 50,
       }))
     })
+  })
+
+  it('offers 10 rows as a standard page size', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Devices />, { initialEntries: ['/?page=2&page_size=20'] })
+
+    await screen.findByText('MDVR-001')
+    await user.selectOptions(screen.getByLabelText(/page size/i), '10')
+
+    await waitFor(() => {
+      expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        page_size: 10,
+      }))
+    })
+  })
+
+  it('shows concrete filter labels', async () => {
+    renderWithProviders(<Devices />)
+
+    await screen.findByText('MDVR-001')
+
+    expect(screen.getAllByText('device.status').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('device.type').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('device.protocol').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('device.asset').length).toBeGreaterThan(0)
   })
 
   it('renders resource empty state when there are no devices', async () => {

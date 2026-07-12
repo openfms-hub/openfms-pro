@@ -52,6 +52,17 @@ Current v1.5 task commits available in local git log:
 
 Task 9 full automated verification passed on 2026-07-12. Go verification is intentionally run inside Docker because the local development environment does not require a host Go toolchain.
 
+## Manual Acceptance Feedback Fixes
+
+The first Docker manual acceptance pass found four issues:
+
+- Asset detail for `沪A1002` showed duplicate bound-device rows while the list count showed `2`.
+- Resource Workspace page-size options were missing `10`.
+- Devices, Alert Rules, Geofences, and Unknown Devices reused generic filter labels.
+- Alert Rule Builder opened in a modal that was too tall to operate comfortably.
+
+These fixes are implemented locally and the Docker demo runtime has been rebuilt. API smoke verification confirms `沪A1002` now reports `bound_device_count = 2`, `detail_bound_devices = 2`, and `unique_device_ids = 2`. Manual acceptance remains pending until the rebuilt Web UI is checked in the browser.
+
 ## Docker Manual Acceptance Checklist
 
 Pending Task 10. Manual acceptance must be run in Docker before release completion:

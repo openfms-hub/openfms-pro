@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
@@ -144,6 +144,31 @@ describe('AlertRules', () => {
     })
   })
 
+  it('offers 10 rows as a standard page size', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<AlertRules />, { initialEntries: ['/?page=2&page_size=20'] })
+
+    await waitFor(() => expect(getAlertRulesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+    await user.selectOptions(screen.getByLabelText(/page size/i), '10')
+
+    await waitFor(() => {
+      expect(getAlertRulesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        page_size: 10,
+      }))
+    })
+  })
+
+  it('shows concrete filter labels', async () => {
+    renderWithProviders(<AlertRules />)
+
+    await waitFor(() => expect(screen.getByText('Default Overspeed')).toBeInTheDocument())
+
+    expect(screen.getAllByText('alert_rule.type').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('alert_rule.severity').length).toBeGreaterThan(0)
+    expect(screen.getByText('alert_rule.enabled_filter')).toBeInTheDocument()
+  })
+
   it('renders resource empty state when there are no alert rules', async () => {
     vi.mocked(getAlertRulesPage).mockResolvedValue({
       items: [],
@@ -172,17 +197,18 @@ describe('AlertRules', () => {
     renderWithProviders(<AlertRules />)
 
     await user.click(await screen.findByRole('button', { name: 'alert_rule.create' }))
-    await user.type(screen.getByLabelText('alert_rule.name'), 'Overspeed Rule')
-    await user.selectOptions(screen.getByLabelText('alert_rule.type'), 'overspeed')
-    await user.selectOptions(screen.getByLabelText('alert_rule.severity'), 'warning')
-    await user.clear(screen.getByLabelText('alert_rule.threshold'))
-    await user.type(screen.getByLabelText('alert_rule.threshold'), '80')
-    await user.clear(screen.getByLabelText('alert_rule.duration_seconds'))
-    await user.type(screen.getByLabelText('alert_rule.duration_seconds'), '30')
-    await user.clear(screen.getByLabelText('alert_rule.dedup_window'))
-    await user.type(screen.getByLabelText('alert_rule.dedup_window'), '300')
-    await user.click(screen.getByLabelText('alert_rule.email'))
-    await user.click(screen.getByRole('button', { name: 'common.save' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'alert_rule.create' }))
+    await user.type(dialog.getByLabelText('alert_rule.name'), 'Overspeed Rule')
+    await user.selectOptions(dialog.getByLabelText('alert_rule.type'), 'overspeed')
+    await user.selectOptions(dialog.getByLabelText('alert_rule.severity'), 'warning')
+    await user.clear(dialog.getByLabelText('alert_rule.threshold'))
+    await user.type(dialog.getByLabelText('alert_rule.threshold'), '80')
+    await user.clear(dialog.getByLabelText('alert_rule.duration_seconds'))
+    await user.type(dialog.getByLabelText('alert_rule.duration_seconds'), '30')
+    await user.clear(dialog.getByLabelText('alert_rule.dedup_window'))
+    await user.type(dialog.getByLabelText('alert_rule.dedup_window'), '300')
+    await user.click(dialog.getByLabelText('alert_rule.email'))
+    await user.click(dialog.getByRole('button', { name: 'common.save' }))
 
     expect(createAlertRule).toHaveBeenCalledWith(expect.objectContaining({
       name: 'Overspeed Rule',
@@ -197,17 +223,30 @@ describe('AlertRules', () => {
     }))
   })
 
+  it('opens the alert rule builder in a large scrollable modal', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<AlertRules />)
+
+    await user.click(await screen.findByRole('button', { name: 'alert_rule.create' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'alert_rule.create' })
+    expect(dialog).toHaveClass('modal-large')
+    expect(dialog).toHaveClass('modal-scrollable')
+    expect(screen.getByRole('button', { name: 'common.cancel' })).toBeInTheDocument()
+  })
+
   it('can edit an existing alert rule', async () => {
     const user = userEvent.setup()
     renderWithProviders(<AlertRules />)
 
     await waitFor(() => expect(screen.getByText('Default Overspeed')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'alert_rule.edit' }))
-    await user.clear(screen.getByLabelText('alert_rule.name'))
-    await user.type(screen.getByLabelText('alert_rule.name'), 'Updated Overspeed')
-    await user.click(screen.getByText('alert_rule.advanced_json'))
-    fireEvent.change(screen.getByLabelText('alert_rule.condition'), { target: { value: '{"speed_kph_gt":100}' } })
-    await user.click(screen.getByRole('button', { name: 'common.save' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'alert_rule.edit' }))
+    await user.clear(dialog.getByLabelText('alert_rule.name'))
+    await user.type(dialog.getByLabelText('alert_rule.name'), 'Updated Overspeed')
+    await user.click(dialog.getByText('alert_rule.advanced_json'))
+    fireEvent.change(dialog.getByLabelText('alert_rule.condition'), { target: { value: '{"speed_kph_gt":100}' } })
+    await user.click(dialog.getByRole('button', { name: 'common.save' }))
 
     expect(updateAlertRule).toHaveBeenCalledWith('rule-1', expect.objectContaining({
       name: 'Updated Overspeed',

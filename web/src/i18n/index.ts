@@ -11,6 +11,10 @@ const resources = {
         title: 'Devices', name: 'Name', device_id: 'Device ID', phone: 'Phone', protocol: 'Protocol', status: 'Status', vehicle: 'Vehicle',
         model: 'Model', type: 'Type', asset: 'Asset',
         search: 'Search devices...', bind: 'Bind', unbind: 'Unbind', delete: 'Delete', create: 'Add Device', edit: 'Edit Device',
+        status_active: 'Active', status_inactive: 'Inactive', status_offline: 'Offline',
+        type_gps_tracker: 'GPS Tracker', type_mdvr: 'MDVR', type_dashcam: 'Dashcam',
+        protocol_jtt808: 'JT/T 808', protocol_openfms_demo: 'OpenFMS Demo',
+        binding_bound: 'Bound', binding_unbound: 'Unbound',
         detail: 'Device Details', location: 'Location', track: 'Track', stats: 'Statistics', no_data: 'No devices found',
       },
       vehicle: {
@@ -73,6 +77,7 @@ const resources = {
       alert_rule: {
         title: 'Alert Rules', create: 'Create Rule', edit: 'Edit', enabled: 'Enabled',
         name: 'Name', type: 'Type', severity: 'Severity', condition: 'Condition JSON',
+        enabled_filter: 'Enabled State', disabled: 'Disabled',
         invalid_json: 'Invalid JSON condition', no_data: 'No alert rules',
         policy_builder: 'Policy Builder', basic_info: 'Basic Info', trigger_condition: 'Trigger Condition',
         notifications: 'Notifications', web_sound: 'Web Sound', email: 'Email', sms: 'SMS',
@@ -87,6 +92,8 @@ const resources = {
       geofence: {
         title: 'Geofences', name: 'Name', description: 'Description', geometry: 'Geometry',
         type: 'Type', status: 'Status', scope: 'Scope',
+        status_active: 'Active', status_disabled: 'Disabled',
+        type_polygon: 'Polygon', type_circle: 'Circle', type_line: 'Line',
         create: 'Create Geofence', edit: 'Edit Geofence', delete: 'Delete', no_data: 'No geofences',
       },
       unknown_device: {
@@ -94,6 +101,7 @@ const resources = {
         normalized_value: 'Normalized Value', status: 'Status', first_seen: 'First Seen', last_seen: 'Last Seen',
         count: 'Count', status_filter: 'Status Filter', status_new: 'New', status_ignored: 'Ignored',
         status_blocked: 'Blocked', status_claimed: 'Claimed', claim: 'Claim', ignore: 'Ignore', block: 'Block',
+        protocol_jtt808: 'JT/T 808', protocol_openfms_demo: 'OpenFMS Demo',
         device_id: 'Device ID', identity_id: 'Identity ID', claim_mode: 'Claim Mode',
         claim_as_new_device: 'Claim as New Device', claim_existing_device: 'Claim Existing Device',
         device_name: 'Device Name', existing_device_id: 'Existing Device ID',
@@ -144,6 +152,10 @@ const resources = {
         title: '设备管理', name: '名称', device_id: '设备ID', phone: '电话号码', protocol: '协议', status: '状态', vehicle: '绑定车辆',
         model: '型号', type: '类型', asset: '资产',
         search: '搜索设备...', bind: '绑定', unbind: '解绑', delete: '删除', create: '添加设备', edit: '编辑设备',
+        status_active: '启用', status_inactive: '停用', status_offline: '离线',
+        type_gps_tracker: 'GPS定位器', type_mdvr: 'MDVR', type_dashcam: '行车记录仪',
+        protocol_jtt808: 'JT/T 808', protocol_openfms_demo: 'OpenFMS Demo',
+        binding_bound: '已绑定', binding_unbound: '未绑定',
         detail: '设备详情', location: '当前位置', track: '轨迹回放', stats: '统计数据', no_data: '暂无设备',
       },
       vehicle: {
@@ -205,6 +217,7 @@ const resources = {
       alert_rule: {
         title: '告警规则', create: '创建规则', edit: '编辑', enabled: '启用',
         name: '名称', type: '类型', severity: '严重程度', condition: '条件 JSON',
+        enabled_filter: '启用状态', disabled: '停用',
         invalid_json: '条件 JSON 格式错误', no_data: '暂无告警规则',
         policy_builder: '规则构建器', basic_info: '基础信息', trigger_condition: '触发条件',
         notifications: '通知动作', web_sound: '网页声音', email: '邮件', sms: '短信',
@@ -219,6 +232,8 @@ const resources = {
       geofence: {
         title: '地理围栏', name: '名称', description: '描述', geometry: '几何形状',
         type: '类型', status: '状态', scope: '范围',
+        status_active: '启用', status_disabled: '停用',
+        type_polygon: '多边形', type_circle: '圆形', type_line: '线路',
         create: '创建围栏', edit: '编辑围栏', delete: '删除', no_data: '暂无围栏',
       },
       unknown_device: {
@@ -226,6 +241,7 @@ const resources = {
         normalized_value: '归一化值', status: '状态', first_seen: '首次出现', last_seen: '最后出现',
         count: '次数', status_filter: '状态筛选', status_new: '新增', status_ignored: '已忽略',
         status_blocked: '已阻断', status_claimed: '已认领', claim: '认领', ignore: '忽略', block: '阻断',
+        protocol_jtt808: 'JT/T 808', protocol_openfms_demo: 'OpenFMS Demo',
         device_id: '设备ID', identity_id: '设备身份ID', claim_mode: '认领方式',
         claim_as_new_device: '作为新设备认领', claim_existing_device: '认领到已有设备',
         device_name: '设备名称', existing_device_id: '已有设备ID',

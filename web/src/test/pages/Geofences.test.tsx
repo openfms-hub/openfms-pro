@@ -75,8 +75,8 @@ describe('Geofences', () => {
   it('renders geofence table headers', async () => {
     renderWithProviders(<Geofences />)
     expect(await screen.findByText('geofence.name')).toBeInTheDocument()
-    expect(screen.getByText('geofence.type')).toBeInTheDocument()
-    expect(screen.getByText('geofence.status')).toBeInTheDocument()
+    expect(screen.getAllByText('geofence.type').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('geofence.status').length).toBeGreaterThan(0)
     expect(screen.getByText('geofence.scope')).toBeInTheDocument()
     expect(screen.getByText('common.action')).toBeInTheDocument()
   })
@@ -152,6 +152,30 @@ describe('Geofences', () => {
         page_size: 50,
       }))
     })
+  })
+
+  it('offers 10 rows as a standard page size', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Geofences />, { initialEntries: ['/?page=2&page_size=20'] })
+
+    await waitFor(() => expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+    await user.selectOptions(screen.getByLabelText(/page size/i), '10')
+
+    await waitFor(() => {
+      expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        page_size: 10,
+      }))
+    })
+  })
+
+  it('shows concrete filter labels', async () => {
+    renderWithProviders(<Geofences />)
+
+    await screen.findByText('Test Zone')
+
+    expect(screen.getAllByText('geofence.status').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('geofence.type').length).toBeGreaterThan(0)
   })
 
   it('renders resource empty state when there are no geofences', async () => {

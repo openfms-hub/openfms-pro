@@ -6,6 +6,7 @@ import {
   buildResourceSearchParams,
   parseResourceQuery,
   resetResourcePage,
+  RESOURCE_PAGE_SIZE_OPTIONS,
   ResourceBulkBar,
   ResourceEmptyState,
   ResourcePagination,
@@ -148,20 +149,20 @@ export default function Geofences() {
         />
       </label>
       <label className="field-inline">
-        <span>{t('common.filter')}</span>
+        <span>{t('geofence.status')}</span>
         <select aria-label={t('geofence.status')} value={stringParam('status') || ''} onChange={event => updateFilter('status', event.target.value)}>
           <option value="">{t('common.filter')}</option>
-          <option value="active">geofence.status_active</option>
-          <option value="disabled">geofence.status_disabled</option>
+          <option value="active">{t('geofence.status_active')}</option>
+          <option value="disabled">{t('geofence.status_disabled')}</option>
         </select>
       </label>
       <label className="field-inline">
-        <span>{t('common.filter')}</span>
+        <span>{t('geofence.type')}</span>
         <select aria-label={t('geofence.type')} value={stringParam('type') || ''} onChange={event => updateFilter('type', event.target.value)}>
           <option value="">{t('common.filter')}</option>
-          <option value="polygon">geofence.type_polygon</option>
-          <option value="circle">geofence.type_circle</option>
-          <option value="line">geofence.type_line</option>
+          <option value="polygon">{t('geofence.type_polygon')}</option>
+          <option value="circle">{t('geofence.type_circle')}</option>
+          <option value="line">{t('geofence.type_line')}</option>
         </select>
       </label>
       <button className="btn-secondary" type="button" onClick={resetFilters}>{t('resource.reset_filters')}</button>
@@ -213,7 +214,7 @@ export default function Geofences() {
             <ResourcePagination
               pagination={pagination}
               onPageChange={nextPage => updateQuery({ ...query, page: nextPage })}
-              pageSizeOptions={[20, 50, 100]}
+              pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS}
               onPageSizeChange={nextPageSize => updateQuery(resetResourcePage({ ...query, page_size: nextPageSize }))}
             />
           )}

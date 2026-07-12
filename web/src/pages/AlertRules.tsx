@@ -6,6 +6,7 @@ import {
   buildResourceSearchParams,
   parseResourceQuery,
   resetResourcePage,
+  RESOURCE_PAGE_SIZE_OPTIONS,
   ResourceBulkBar,
   ResourceEmptyState,
   ResourcePagination,
@@ -199,7 +200,7 @@ export default function AlertRules() {
         />
       </label>
       <label className="field-inline">
-        <span>{t('common.filter')}</span>
+        <span>{t('alert_rule.type')}</span>
         <select aria-label="alert_rule.type_filter" value={stringParam('type') || ''} onChange={event => updateFilter('type', event.target.value)}>
           <option value="">{t('common.filter')}</option>
           <option value="overspeed">{t('alert.types.overspeed')}</option>
@@ -209,7 +210,7 @@ export default function AlertRules() {
         </select>
       </label>
       <label className="field-inline">
-        <span>{t('common.filter')}</span>
+        <span>{t('alert_rule.severity')}</span>
         <select aria-label="alert_rule.severity_filter" value={stringParam('severity') || ''} onChange={event => updateFilter('severity', event.target.value)}>
           <option value="">{t('common.filter')}</option>
           <option value="info">{t('alert.severities.info')}</option>
@@ -218,11 +219,11 @@ export default function AlertRules() {
         </select>
       </label>
       <label className="field-inline">
-        <span>{t('common.filter')}</span>
+        <span>{t('alert_rule.enabled_filter')}</span>
         <select aria-label="alert_rule.enabled_filter" value={stringParam('enabled') || ''} onChange={event => updateFilter('enabled', event.target.value)}>
           <option value="">{t('common.filter')}</option>
           <option value="true">{t('alert_rule.enabled')}</option>
-          <option value="false">disabled</option>
+          <option value="false">{t('alert_rule.disabled')}</option>
         </select>
       </label>
       <button className="btn-secondary" type="button" onClick={resetFilters}>{t('resource.reset_filters')}</button>
@@ -234,8 +235,14 @@ export default function AlertRules() {
     <div className="page">
       {draft && (
         <div className="modal-overlay" onClick={() => setDraft(null)}>
-          <div className="modal" onClick={event => event.stopPropagation()}>
-            <h3>{draft.id ? t('alert_rule.edit') : t('alert_rule.create')}</h3>
+          <div
+            className="modal modal-large modal-scrollable"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="alert-rule-builder-title"
+            onClick={event => event.stopPropagation()}
+          >
+            <h3 id="alert-rule-builder-title">{draft.id ? t('alert_rule.edit') : t('alert_rule.create')}</h3>
             <div className="modal-section">
               <h4>{t('alert_rule.basic_info')}</h4>
               <label className="modal-field">
@@ -423,7 +430,7 @@ export default function AlertRules() {
             <ResourcePagination
               pagination={pagination}
               onPageChange={nextPage => updateQuery({ ...query, page: nextPage })}
-              pageSizeOptions={[20, 50, 100]}
+              pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS}
               onPageSizeChange={nextPageSize => updateQuery(resetResourcePage({ ...query, page_size: nextPageSize }))}
             />
           )}

@@ -6,6 +6,7 @@ import {
   buildResourceSearchParams,
   parseResourceQuery,
   resetResourcePage,
+  RESOURCE_PAGE_SIZE_OPTIONS,
   ResourceBulkBar,
   ResourceDrawer,
   ResourceEmptyState,
@@ -325,7 +326,7 @@ export default function Vehicles() {
             <ResourcePagination
               pagination={pagination}
               onPageChange={nextPage => updateQuery({ ...query, page: nextPage })}
-              pageSizeOptions={[20, 50, 100]}
+              pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS}
               onPageSizeChange={nextPageSize => updateQuery(resetResourcePage({ ...query, page_size: nextPageSize }))}
             />
           )}

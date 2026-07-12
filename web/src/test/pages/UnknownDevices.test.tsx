@@ -146,6 +146,30 @@ describe('UnknownDevices', () => {
     })
   })
 
+  it('offers 10 rows as a standard page size', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<UnknownDevices />, { initialEntries: ['/?page=2&page_size=20'] })
+
+    await waitFor(() => expect(getUnknownDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+    await user.selectOptions(screen.getByLabelText(/page size/i), '10')
+
+    await waitFor(() => {
+      expect(getUnknownDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        page_size: 10,
+      }))
+    })
+  })
+
+  it('shows concrete filter labels', async () => {
+    renderWithProviders(<UnknownDevices />)
+
+    await waitFor(() => expect(screen.getAllByText('013800009999').length).toBeGreaterThan(0))
+
+    expect(screen.getByText('unknown_device.status_filter')).toBeInTheDocument()
+    expect(screen.getAllByText('unknown_device.protocol').length).toBeGreaterThan(0)
+  })
+
   it('renders resource empty state when there are no unknown devices', async () => {
     vi.mocked(getUnknownDevicesPage).mockResolvedValue({
       items: [],

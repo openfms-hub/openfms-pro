@@ -13,6 +13,7 @@ import {
   buildResourceSearchParams,
   parseResourceQuery,
   resetResourcePage,
+  RESOURCE_PAGE_SIZE_OPTIONS,
   ResourceBulkBar,
   ResourceEmptyState,
   ResourcePagination,
@@ -227,7 +228,7 @@ export default function UnknownDevices() {
         />
       </label>
       <label className="field-inline">
-        <span>{t('common.filter')}</span>
+        <span>{t('unknown_device.status_filter')}</span>
         <select
           aria-label={t('unknown_device.status_filter')}
           value={stringParam('status') || ''}
@@ -241,11 +242,11 @@ export default function UnknownDevices() {
         </select>
       </label>
       <label className="field-inline">
-        <span>{t('common.filter')}</span>
+        <span>{t('unknown_device.protocol')}</span>
         <select aria-label={t('unknown_device.protocol')} value={stringParam('protocol') || ''} onChange={event => updateFilter('protocol', event.target.value)}>
           <option value="">{t('common.filter')}</option>
-          <option value="jtt808">unknown_device.protocol_jtt808</option>
-          <option value="openfms-demo">unknown_device.protocol_openfms_demo</option>
+          <option value="jtt808">{t('unknown_device.protocol_jtt808')}</option>
+          <option value="openfms-demo">{t('unknown_device.protocol_openfms_demo')}</option>
         </select>
       </label>
       <button className="btn-secondary" type="button" onClick={resetFilters}>{t('resource.reset_filters')}</button>
@@ -334,7 +335,7 @@ export default function UnknownDevices() {
           <div className="page-header">
             <h2>{t('unknown_device.title')}</h2>
             <label className="field-inline">
-              <span>{t('common.filter')}</span>
+              <span>{t('unknown_device.status_filter')}</span>
               <select
                 aria-label={t('unknown_device.status_filter')}
                 value={stringParam('status') || ''}
@@ -370,7 +371,7 @@ export default function UnknownDevices() {
             <ResourcePagination
               pagination={pagination}
               onPageChange={nextPage => updateQuery({ ...query, page: nextPage })}
-              pageSizeOptions={[20, 50, 100]}
+              pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS}
               onPageSizeChange={nextPageSize => updateQuery(resetResourcePage({ ...query, page_size: nextPageSize }))}
             />
           )}

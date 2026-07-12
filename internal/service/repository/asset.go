@@ -599,16 +599,29 @@ func (r *pgAssetRepository) listBoundDevices(ctx context.Context, tenantID uuid.
 		FROM asset_device_bindings binding
 		JOIN devices device ON device.id = binding.device_id AND device.tenant_id = binding.tenant_id
 		LEFT JOIN device_models model ON model.id = device.model_id
-		LEFT JOIN device_identities imei_identity
-			ON imei_identity.device_id = device.id
-			AND imei_identity.tenant_id = device.tenant_id
-			AND imei_identity.identity_type = 'imei'
-			AND imei_identity.status NOT IN ('released', 'blocked')
-		LEFT JOIN device_identities phone_identity
-			ON phone_identity.device_id = device.id
-			AND phone_identity.tenant_id = device.tenant_id
-			AND phone_identity.identity_type IN ('phone', 'terminal_id')
-			AND phone_identity.status NOT IN ('released', 'blocked')
+		LEFT JOIN LATERAL (
+			SELECT raw_value
+			FROM device_identities identity
+			WHERE identity.device_id = device.id
+			  AND identity.tenant_id = device.tenant_id
+			  AND identity.identity_type = 'imei'
+			  AND identity.status NOT IN ('released', 'blocked')
+			ORDER BY identity.verified_at DESC NULLS LAST, identity.created_at DESC
+			LIMIT 1
+		) imei_identity ON TRUE
+		LEFT JOIN LATERAL (
+			SELECT raw_value
+			FROM device_identities identity
+			WHERE identity.device_id = device.id
+			  AND identity.tenant_id = device.tenant_id
+			  AND identity.identity_type IN ('phone', 'msisdn', 'terminal_id')
+			  AND identity.status NOT IN ('released', 'blocked')
+			ORDER BY
+				CASE identity.identity_type WHEN 'phone' THEN 0 WHEN 'msisdn' THEN 1 ELSE 2 END,
+				identity.verified_at DESC NULLS LAST,
+				identity.created_at DESC
+			LIMIT 1
+		) phone_identity ON TRUE
 		WHERE binding.tenant_id = $1
 		  AND binding.asset_id = $2
 		  AND binding.status = 'active'

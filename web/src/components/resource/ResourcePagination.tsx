@@ -1,5 +1,7 @@
 import type { Pagination } from '../../types'
 
+export const RESOURCE_PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
+
 export function ResourcePagination({
   pagination,
   onPageChange,
