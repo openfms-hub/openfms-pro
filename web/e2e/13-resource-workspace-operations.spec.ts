@@ -42,11 +42,15 @@ test.describe('Resource workspace operations', () => {
     await page.getByRole('button', { name: /Close drawer|关闭/i }).click()
     await expect(page.getByRole('heading', { name: /Asset Summary|资产摘要/i })).toHaveCount(0)
 
-    await expect(page.getByRole('navigation', { name: /Resource pagination|资源分页/i })).toBeVisible()
-    const pageSize = page.locator('.resource-page-size select')
+    const pagination = page.getByRole('navigation', { name: /Resource pagination|资源分页/i })
+    await expect(pagination).toBeVisible()
+    const pageSize = page.getByLabel(/Page size|每页/i)
     await expect(pageSize).toBeVisible()
     await pageSize.selectOption('50')
     await expect(page).toHaveURL(/page_size=50/)
+    await expect(page.getByRole('table')).toBeVisible()
+    await expect(pagination).toBeVisible()
+    await expect(pageSize).toHaveValue('50')
   })
 
   test('follower resource pages expose heading, filters, table, and pagination shell', async ({ page }) => {
