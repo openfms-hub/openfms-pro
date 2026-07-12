@@ -12,15 +12,20 @@ vi.mock('../../api/client', () => ({
   deleteGeofence: vi.fn().mockResolvedValue(undefined),
 }))
 
+const i18nMock = vi.hoisted(() => ({
+  t: (key: string) => key,
+  changeLanguage: vi.fn(),
+}))
+
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
-    i18n: { language: 'en', changeLanguage: vi.fn() },
+    t: i18nMock.t,
+    i18n: { language: 'en', changeLanguage: i18nMock.changeLanguage },
   }),
 }))
 
 import Geofences from '../../pages/Geofences'
-import { getGeofences, getGeofencesPage, getOrganizationScope } from '../../api/client'
+import { deleteGeofence, getGeofences, getGeofencesPage, getOrganizationScope } from '../../api/client'
 
 const geofenceRows = [
   {
@@ -133,6 +138,22 @@ describe('Geofences', () => {
     })
   })
 
+  it('resets to page 1 when page size changes', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Geofences />, { initialEntries: ['/?page=2&page_size=20'] })
+
+    await waitFor(() => expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+
+    await user.selectOptions(screen.getByLabelText(/page size/i), '50')
+
+    await waitFor(() => {
+      expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        page_size: 50,
+      }))
+    })
+  })
+
   it('renders resource empty state when there are no geofences', async () => {
     vi.mocked(getGeofencesPage).mockResolvedValue({
       items: [],
@@ -154,6 +175,50 @@ describe('Geofences', () => {
     await user.click(screen.getByRole('button', { name: /clear selection/i }))
 
     expect(screen.queryByText(/selected/i)).not.toBeInTheDocument()
+  })
+
+  it('reloads the current query after deleting a filtered geofence', async () => {
+    const user = userEvent.setup()
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    try {
+      renderWithProviders(<Geofences />, { initialEntries: ['/?page=2&page_size=20'] })
+
+      await waitFor(() => expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+      fireEvent.change(screen.getByLabelText('common.search'), { target: { value: 'Zone' } })
+
+      await waitFor(() => {
+        expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+          page: 1,
+          keyword: 'Zone',
+        }))
+      })
+      const callsAfterFilter = vi.mocked(getGeofencesPage).mock.calls.length
+
+      await user.click(screen.getByRole('button', { name: 'geofence.delete' }))
+
+      await waitFor(() => {
+        expect(deleteGeofence).toHaveBeenCalledWith('1')
+      })
+      await waitFor(() => {
+        expect(vi.mocked(getGeofencesPage).mock.calls.length).toBeGreaterThan(callsAfterFilter)
+      })
+      expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        keyword: 'Zone',
+      }))
+    } finally {
+      confirmSpy.mockRestore()
+    }
+  })
+
+  it('opens the edit modal from a geofence row action', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Geofences />)
+
+    await user.click(await screen.findByRole('button', { name: 'geofence.edit' }))
+
+    expect(screen.getByRole('heading', { name: 'geofence.edit' })).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Test Zone')).toBeInTheDocument()
   })
 
   it('shows permission state for non-tenant scope accounts', async () => {

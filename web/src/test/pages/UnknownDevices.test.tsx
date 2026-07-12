@@ -130,6 +130,22 @@ describe('UnknownDevices', () => {
     })
   })
 
+  it('resets to page 1 when page size changes', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<UnknownDevices />, { initialEntries: ['/?page=2&page_size=20'] })
+
+    await waitFor(() => expect(getUnknownDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+
+    await user.selectOptions(screen.getByLabelText(/page size/i), '50')
+
+    await waitFor(() => {
+      expect(getUnknownDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        page_size: 50,
+      }))
+    })
+  })
+
   it('renders resource empty state when there are no unknown devices', async () => {
     vi.mocked(getUnknownDevicesPage).mockResolvedValue({
       items: [],

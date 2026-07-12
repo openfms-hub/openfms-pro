@@ -103,10 +103,10 @@ export default function Geofences() {
     setShowForm(false); setEditing(null); load()
   }
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = useCallback(async (id: string) => {
     if (!window.confirm(t('common.confirm_delete'))) return
     await deleteGeofence(id); load()
-  }
+  }, [load, t])
 
   const resetFilters = () => {
     updateQuery(resetResourcePage({
@@ -127,9 +127,14 @@ export default function Geofences() {
     {
       key: 'actions',
       header: t('common.action'),
-      render: geofence => <button className="btn-danger" onClick={() => handleDelete(geofence.id)}>{t('geofence.delete')}</button>,
+      render: geofence => (
+        <div className="table-actions">
+          <button className="btn-secondary" onClick={() => { setEditing(geofence); setShowForm(true) }}>{t('geofence.edit')}</button>
+          <button className="btn-danger" onClick={() => handleDelete(geofence.id)}>{t('geofence.delete')}</button>
+        </div>
+      ),
     },
-  ], [t])
+  ], [handleDelete, t])
 
   const filters = (
     <>
