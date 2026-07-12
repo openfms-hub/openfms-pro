@@ -156,6 +156,29 @@ func TestGeofenceHandlerOrganizationScopeListEmptyAndDetailsForbidden(t *testing
 	}
 }
 
+func TestGeofenceHandlerListRejectsInvalidSort(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	repo := &fakeGeofenceRepository{}
+
+	rec := serveGeofenceRequest(t, repo, &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}, tenantID, accountID, http.MethodGet, "/api/geofences?sort=raw_sql:desc", nil)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	errBody := body["error"].(map[string]any)
+	if errBody["code"] != "list.invalid_sort" {
+		t.Fatalf("expected list.invalid_sort, got %#v", errBody)
+	}
+	if repo.workspaceListCalls != 0 {
+		t.Fatalf("expected repository not to be called, got %d calls", repo.workspaceListCalls)
+	}
+}
+
 func serveGeofenceRequest(t *testing.T, geofences repository.GeofenceRepository, scope *repository.AccountScope, tenantID uuid.UUID, accountID uuid.UUID, method string, path string, body []byte) *httptest.ResponseRecorder {
 	t.Helper()
 	jwtSvc := auth.NewJWTService("test-secret")
@@ -182,10 +205,11 @@ func serveGeofenceRequest(t *testing.T, geofences repository.GeofenceRepository,
 }
 
 type fakeGeofenceRepository struct {
-	geofences []*repository.Geofence
-	created   *repository.Geofence
-	updated   *repository.Geofence
-	deletedID uuid.UUID
+	geofences          []*repository.Geofence
+	created            *repository.Geofence
+	updated            *repository.Geofence
+	deletedID          uuid.UUID
+	workspaceListCalls int
 }
 
 func (r *fakeGeofenceRepository) Create(ctx context.Context, g *repository.Geofence) error {
@@ -216,6 +240,7 @@ func (r *fakeGeofenceRepository) List(ctx context.Context, tenantID string) ([]*
 }
 
 func (r *fakeGeofenceRepository) ListGeofencesWorkspace(ctx context.Context, tenantID string, filter repository.GeofenceListFilter) (*repository.PagedResult[*repository.Geofence], error) {
+	r.workspaceListCalls++
 	return &repository.PagedResult[*repository.Geofence]{
 		Items:      r.geofences,
 		Pagination: repository.NewPagination(filter.Page.Normalize(), len(r.geofences)),

@@ -135,6 +135,29 @@ func TestAlertRuleHandlerOrganizationScopeListEmptyAndWritesForbidden(t *testing
 	}
 }
 
+func TestAlertRuleHandlerListRejectsInvalidSort(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	repo := &fakeAlertRuleRepository{}
+
+	rec := serveAlertRuleRequest(t, repo, &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}, tenantID, accountID, http.MethodGet, "/api/alert-rules?sort=raw_sql:desc", nil)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	errBody := body["error"].(map[string]any)
+	if errBody["code"] != "list.invalid_sort" {
+		t.Fatalf("expected list.invalid_sort, got %#v", errBody)
+	}
+	if repo.listRulesWorkspaceCalls != 0 {
+		t.Fatalf("expected repository not to be called, got %d calls", repo.listRulesWorkspaceCalls)
+	}
+}
+
 func serveAlertRuleRequest(t *testing.T, alerts repository.AlertRepository, scope *repository.AccountScope, tenantID uuid.UUID, accountID uuid.UUID, method string, path string, body []byte) *httptest.ResponseRecorder {
 	t.Helper()
 	jwtSvc := auth.NewJWTService("test-secret")
@@ -159,10 +182,11 @@ func serveAlertRuleRequest(t *testing.T, alerts repository.AlertRepository, scop
 }
 
 type fakeAlertRuleRepository struct {
-	rules     []*repository.AlertRule
-	created   *repository.AlertRuleInput
-	updated   *repository.AlertRuleInput
-	updatedID string
+	rules                   []*repository.AlertRule
+	created                 *repository.AlertRuleInput
+	updated                 *repository.AlertRuleInput
+	updatedID               string
+	listRulesWorkspaceCalls int
 }
 
 func (r *fakeAlertRuleRepository) Create(ctx context.Context, a *repository.Alert) error {
@@ -194,6 +218,7 @@ func (r *fakeAlertRuleRepository) ListRules(ctx context.Context, tenantID string
 }
 
 func (r *fakeAlertRuleRepository) ListRulesWorkspace(ctx context.Context, tenantID string, filter repository.AlertRuleListFilter) (*repository.PagedResult[*repository.AlertRule], error) {
+	r.listRulesWorkspaceCalls++
 	return &repository.PagedResult[*repository.AlertRule]{
 		Items:      r.rules,
 		Pagination: repository.NewPagination(filter.Page.Normalize(), len(r.rules)),

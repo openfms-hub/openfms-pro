@@ -23,6 +23,8 @@ func NewUnknownDeviceHandler(repos *repository.Repositories, msgs *auth.MessageS
 	return &UnknownDeviceHandler{repos: repos, msgs: msgs}
 }
 
+var unknownDeviceListSorts = []string{"last_seen_at:desc", "first_seen_at:desc", "seen_count:desc", "observation_count:desc"}
+
 func (h *UnknownDeviceHandler) List(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
 	tenantID, err := uuid.Parse(claims.TenantID)
@@ -34,19 +36,18 @@ func (h *UnknownDeviceHandler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !scope.CanSeeUnknownDevices() {
-		page, ok := parsePageRequest(w, r)
-		if !ok {
-			return
-		}
-		middleware.JSON(w, http.StatusOK, newListResponse(newUnknownDeviceResponses(nil), repository.NewPagination(page, 0)))
-		return
-	}
-	page, ok := parsePageRequest(w, r)
+	query, ok := parseListQuery(w, r, listQueryOptions{
+		DefaultSort:  "last_seen_at:desc",
+		AllowedSorts: unknownDeviceListSorts,
+	})
 	if !ok {
 		return
 	}
-	filter := parseUnknownDeviceListFilter(r, page)
+	if !scope.CanSeeUnknownDevices() {
+		middleware.JSON(w, http.StatusOK, newListResponse(newUnknownDeviceResponses(nil), repository.NewPagination(query.Page, 0)))
+		return
+	}
+	filter := parseUnknownDeviceListFilter(r, query)
 
 	result, err := h.repos.Unknowns.ListUnknownDevicesWorkspace(r.Context(), tenantID, filter)
 	if err != nil {
@@ -56,14 +57,14 @@ func (h *UnknownDeviceHandler) List(w http.ResponseWriter, r *http.Request) {
 	middleware.JSON(w, http.StatusOK, newListResponse(newUnknownDeviceResponses(result.Items), result.Pagination))
 }
 
-func parseUnknownDeviceListFilter(r *http.Request, page repository.PageRequest) repository.UnknownDeviceListFilter {
-	query := r.URL.Query()
+func parseUnknownDeviceListFilter(r *http.Request, query listQuery) repository.UnknownDeviceListFilter {
+	values := r.URL.Query()
 	return repository.UnknownDeviceListFilter{
-		Status:   query.Get("status"),
-		Protocol: query.Get("protocol"),
-		Keyword:  query.Get("keyword"),
-		Sort:     query.Get("sort"),
-		Page:     page,
+		Status:   query.Status,
+		Protocol: values.Get("protocol"),
+		Keyword:  query.Keyword,
+		Sort:     query.Sort,
+		Page:     query.Page,
 	}
 }
 

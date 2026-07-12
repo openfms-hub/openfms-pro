@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -20,6 +21,8 @@ func NewAlertRuleHandler(repos *repository.Repositories, msgs *auth.MessageStore
 	return &AlertRuleHandler{repos: repos, msgs: msgs}
 }
 
+var alertRuleListSorts = []string{"created_at:desc", "created_at:asc", "name:asc", "name:desc", "severity:asc", "updated_at:desc"}
+
 func (h *AlertRuleHandler) List(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
 	tenantID, err := uuid.Parse(claims.TenantID)
@@ -31,19 +34,21 @@ func (h *AlertRuleHandler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !scope.CanManageTenantConfiguration() {
-		page, ok := parsePageRequest(w, r)
-		if !ok {
-			return
-		}
-		middleware.JSON(w, http.StatusOK, newListResponse(newAlertRuleResponses(nil), repository.NewPagination(page, 0)))
-		return
-	}
-	page, ok := parsePageRequest(w, r)
+	query, ok := parseListQuery(w, r, listQueryOptions{
+		DefaultSort:  "created_at:desc",
+		AllowedSorts: alertRuleListSorts,
+	})
 	if !ok {
 		return
 	}
-	filter := parseAlertRuleListFilter(r, page)
+	if !scope.CanManageTenantConfiguration() {
+		middleware.JSON(w, http.StatusOK, newListResponse(newAlertRuleResponses(nil), repository.NewPagination(query.Page, 0)))
+		return
+	}
+	filter, ok := parseAlertRuleListFilter(w, r, query)
+	if !ok {
+		return
+	}
 	result, err := h.repos.Alerts.ListRulesWorkspace(r.Context(), claims.TenantID, filter)
 	if err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list alert rules")
@@ -52,20 +57,24 @@ func (h *AlertRuleHandler) List(w http.ResponseWriter, r *http.Request) {
 	middleware.JSON(w, http.StatusOK, newListResponse(newAlertRuleResponses(result.Items), result.Pagination))
 }
 
-func parseAlertRuleListFilter(r *http.Request, page repository.PageRequest) repository.AlertRuleListFilter {
-	query := r.URL.Query()
+func parseAlertRuleListFilter(w http.ResponseWriter, r *http.Request, query listQuery) (repository.AlertRuleListFilter, bool) {
+	values := r.URL.Query()
 	filter := repository.AlertRuleListFilter{
-		Keyword:  query.Get("keyword"),
-		Type:     query.Get("type"),
-		Severity: query.Get("severity"),
-		Sort:     query.Get("sort"),
-		Page:     page,
+		Keyword:  query.Keyword,
+		Type:     values.Get("type"),
+		Severity: values.Get("severity"),
+		Sort:     query.Sort,
+		Page:     query.Page,
 	}
-	if enabled := query.Get("enabled"); enabled == "true" || enabled == "false" {
-		value := enabled == "true"
+	if enabled := values.Get("enabled"); enabled != "" {
+		value, err := strconv.ParseBool(enabled)
+		if err != nil {
+			middleware.JSONError(w, http.StatusBadRequest, "list.invalid_filter", "Invalid enabled filter")
+			return repository.AlertRuleListFilter{}, false
+		}
 		filter.Enabled = &value
 	}
-	return filter
+	return filter, true
 }
 
 func (h *AlertRuleHandler) Create(w http.ResponseWriter, r *http.Request) {

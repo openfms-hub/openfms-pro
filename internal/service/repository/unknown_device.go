@@ -316,7 +316,7 @@ func unknownDeviceListSortExpression(sort string) (string, error) {
 		return "unknown_device.last_seen_at DESC, unknown_device.created_at DESC", nil
 	case "first_seen_at:desc":
 		return "unknown_device.first_seen_at DESC", nil
-	case "seen_count:desc":
+	case "seen_count:desc", "observation_count:desc":
 		return "unknown_device.seen_count DESC", nil
 	default:
 		return "", ErrInvalidArgument

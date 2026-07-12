@@ -116,6 +116,8 @@ func NewGeofenceHandler(repos *repository.Repositories, msgs *auth.MessageStore)
 	return &GeofenceHandler{repos: repos, msgs: msgs}
 }
 
+var geofenceListSorts = []string{"created_at:desc", "created_at:asc", "updated_at:desc", "name:asc", "name:desc"}
+
 func (h *GeofenceHandler) Create(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
 	tenantID, err := uuid.Parse(claims.TenantID)
@@ -194,20 +196,19 @@ func (h *GeofenceHandler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !scope.CanManageTenantConfiguration() {
-		page, ok := parsePageRequest(w, r)
-		if !ok {
-			return
-		}
-		middleware.JSON(w, http.StatusOK, newListResponse(newGeofenceResponses(nil), repository.NewPagination(page, 0)))
-		return
-	}
-
-	page, ok := parsePageRequest(w, r)
+	query, ok := parseListQuery(w, r, listQueryOptions{
+		DefaultSort:  "created_at:desc",
+		AllowedSorts: geofenceListSorts,
+	})
 	if !ok {
 		return
 	}
-	filter := parseGeofenceListFilter(r, page)
+	if !scope.CanManageTenantConfiguration() {
+		middleware.JSON(w, http.StatusOK, newListResponse(newGeofenceResponses(nil), repository.NewPagination(query.Page, 0)))
+		return
+	}
+
+	filter := parseGeofenceListFilter(r, query)
 	result, err := h.repos.Geofences.ListGeofencesWorkspace(r.Context(), claims.TenantID, filter)
 	if err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list geofences")
@@ -216,14 +217,14 @@ func (h *GeofenceHandler) List(w http.ResponseWriter, r *http.Request) {
 	middleware.JSON(w, http.StatusOK, newListResponse(newGeofenceResponses(result.Items), result.Pagination))
 }
 
-func parseGeofenceListFilter(r *http.Request, page repository.PageRequest) repository.GeofenceListFilter {
-	query := r.URL.Query()
+func parseGeofenceListFilter(r *http.Request, query listQuery) repository.GeofenceListFilter {
+	values := r.URL.Query()
 	return repository.GeofenceListFilter{
-		Keyword: query.Get("keyword"),
-		Status:  query.Get("status"),
-		Type:    query.Get("type"),
-		Sort:    query.Get("sort"),
-		Page:    page,
+		Keyword: query.Keyword,
+		Status:  query.Status,
+		Type:    values.Get("type"),
+		Sort:    query.Sort,
+		Page:    query.Page,
 	}
 }
 

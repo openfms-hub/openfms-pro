@@ -245,6 +245,29 @@ func TestDeviceHandlerListRejectsOutOfScopeOrganizationFilter(t *testing.T) {
 	}
 }
 
+func TestDeviceHandlerListRejectsInvalidSort(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	devices := &fakeDeviceRepository{}
+
+	rec := serveDeviceRequest(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}, tenantID, accountID, http.MethodGet, "/api/devices?sort=raw_sql:desc")
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	errBody := body["error"].(map[string]any)
+	if errBody["code"] != "list.invalid_sort" {
+		t.Fatalf("expected list.invalid_sort, got %#v", errBody)
+	}
+	if devices.workspaceListCalls != 0 {
+		t.Fatalf("expected repository not to be called, got %d calls", devices.workspaceListCalls)
+	}
+}
+
 func serveDeviceRequest(t *testing.T, devices repository.DeviceRepository, telemetry repository.TelemetryRepository, scope *repository.AccountScope, tenantID uuid.UUID, accountID uuid.UUID, method string, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	jwtSvc := auth.NewJWTService("test-secret")

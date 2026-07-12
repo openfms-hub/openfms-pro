@@ -22,6 +22,8 @@ func NewAssetHandler(repos *repository.Repositories, msgs *auth.MessageStore) *A
 	return &AssetHandler{repos: repos, msgs: msgs}
 }
 
+var assetListSorts = []string{"last_seen_at:desc", "last_seen_at:asc", "created_at:desc", "created_at:asc", "name:asc", "name:desc"}
+
 func (h *AssetHandler) List(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
 	tenantID, err := uuid.Parse(claims.TenantID)
@@ -33,11 +35,14 @@ func (h *AssetHandler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	page, ok := parsePageRequest(w, r)
+	query, ok := parseListQuery(w, r, listQueryOptions{
+		DefaultSort:  "last_seen_at:desc",
+		AllowedSorts: assetListSorts,
+	})
 	if !ok {
 		return
 	}
-	filter, ok := parseAssetListFilter(w, r, page)
+	filter, ok := parseAssetListFilter(w, r, query)
 	if !ok {
 		return
 	}
@@ -223,40 +228,27 @@ type assetTrackPointResponse struct {
 	Heading  float64   `json:"heading"`
 }
 
-func parseAssetListFilter(w http.ResponseWriter, r *http.Request, page repository.PageRequest) (repository.AssetListFilter, bool) {
-	query := r.URL.Query()
-	var orgID *uuid.UUID
-	rawOrgID := query.Get("organization_id")
-	if rawOrgID == "" {
-		rawOrgID = query.Get("org_id")
-	}
-	if rawOrgID != "" {
-		parsed, err := uuid.Parse(rawOrgID)
-		if err != nil {
-			middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid organization ID")
-			return repository.AssetListFilter{}, false
-		}
-		orgID = &parsed
-	}
+func parseAssetListFilter(w http.ResponseWriter, r *http.Request, query listQuery) (repository.AssetListFilter, bool) {
+	values := r.URL.Query()
 	var hasOpenAlerts *bool
-	if raw := query.Get("has_open_alerts"); raw != "" {
+	if raw := values.Get("has_open_alerts"); raw != "" {
 		parsed, err := strconv.ParseBool(raw)
 		if err != nil {
-			middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid alert state filter")
+			middleware.JSONError(w, http.StatusBadRequest, "list.invalid_filter", "Invalid alert state filter")
 			return repository.AssetListFilter{}, false
 		}
 		hasOpenAlerts = &parsed
 	}
 	return repository.AssetListFilter{
-		OrganizationID: orgID,
-		Keyword:        query.Get("keyword"),
-		Status:         query.Get("status"),
-		AssetType:      query.Get("asset_type"),
-		OnlineStatus:   query.Get("online_status"),
-		MotionStatus:   query.Get("motion_status"),
+		OrganizationID: query.OrganizationID,
+		Keyword:        query.Keyword,
+		Status:         query.Status,
+		AssetType:      values.Get("asset_type"),
+		OnlineStatus:   values.Get("online_status"),
+		MotionStatus:   values.Get("motion_status"),
 		HasOpenAlerts:  hasOpenAlerts,
-		Sort:           query.Get("sort"),
-		Page:           page,
+		Sort:           query.Sort,
+		Page:           query.Page,
 	}, true
 }
 

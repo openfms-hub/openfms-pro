@@ -687,12 +687,16 @@ func alertRuleListSortExpression(sort string) (string, error) {
 	switch sort {
 	case "", "created_at:desc":
 		return "rule.created_at DESC", nil
+	case "created_at:asc":
+		return "rule.created_at ASC", nil
 	case "name:asc":
 		return "rule.name ASC", nil
 	case "name:desc":
 		return "rule.name DESC", nil
 	case "severity:asc":
 		return "rule.severity ASC", nil
+	case "updated_at:desc":
+		return "rule.updated_at DESC, rule.created_at DESC", nil
 	default:
 		return "", ErrInvalidArgument
 	}

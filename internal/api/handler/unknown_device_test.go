@@ -158,6 +158,29 @@ func TestUnknownDeviceHandlerMutationsForbiddenWithoutTenantScope(t *testing.T) 
 	}
 }
 
+func TestUnknownDeviceHandlerListRejectsInvalidSort(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	repo := &fakeUnknownDeviceRepository{}
+
+	rec := serveUnknownDeviceRequest(t, repo, &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}, tenantID, accountID, http.MethodGet, "/api/unknown-devices?sort=raw_sql:desc", nil)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	errBody := body["error"].(map[string]any)
+	if errBody["code"] != "list.invalid_sort" {
+		t.Fatalf("expected list.invalid_sort, got %#v", errBody)
+	}
+	if repo.listCalled {
+		t.Fatalf("expected repository not to be called")
+	}
+}
+
 func TestUnknownDeviceHandlerGuidedClaimsRequireTenantScope(t *testing.T) {
 	tenantID := uuid.New()
 	accountID := uuid.New()

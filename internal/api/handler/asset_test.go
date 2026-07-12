@@ -164,6 +164,29 @@ func TestAssetHandlerListRejectsOutOfScopeOrganizationFilter(t *testing.T) {
 	}
 }
 
+func TestAssetHandlerListRejectsInvalidSort(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	repo := &fakeAssetRepository{}
+
+	rec := serveAssetRequest(t, repo, nil, tenantID, accountID, http.MethodGet, "/api/assets?sort=raw_sql:desc")
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	errBody := body["error"].(map[string]any)
+	if errBody["code"] != "list.invalid_sort" {
+		t.Fatalf("expected list.invalid_sort, got %#v", errBody)
+	}
+	if repo.workspaceCalls != 0 {
+		t.Fatalf("expected repository not to be called, got %d calls", repo.workspaceCalls)
+	}
+}
+
 func TestAssetHandlerGetTrack(t *testing.T) {
 	tenantID := uuid.New()
 	accountID := uuid.New()

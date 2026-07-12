@@ -23,6 +23,8 @@ func NewDeviceHandler(repos *repository.Repositories, msgs *auth.MessageStore) *
 	return &DeviceHandler{repos: repos, msgs: msgs}
 }
 
+var deviceListSorts = []string{"created_at:desc", "created_at:asc", "name:asc", "name:desc", "last_seen_at:desc"}
+
 func (h *DeviceHandler) Create(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
 
@@ -101,11 +103,14 @@ func (h *DeviceHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	page, ok := parsePageRequest(w, r)
+	query, ok := parseListQuery(w, r, listQueryOptions{
+		DefaultSort:  "created_at:desc",
+		AllowedSorts: deviceListSorts,
+	})
 	if !ok {
 		return
 	}
-	filter, ok := parseDeviceListFilter(w, r, page)
+	filter, ok := parseDeviceListFilter(r, query)
 	if !ok {
 		return
 	}
@@ -195,28 +200,17 @@ func (h *DeviceHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func parseDeviceListFilter(w http.ResponseWriter, r *http.Request, page repository.PageRequest) (repository.DeviceListFilter, bool) {
-	query := r.URL.Query()
+func parseDeviceListFilter(r *http.Request, query listQuery) (repository.DeviceListFilter, bool) {
+	values := r.URL.Query()
 	filter := repository.DeviceListFilter{
-		Keyword:      query.Get("keyword"),
-		Status:       query.Get("status"),
-		DeviceType:   query.Get("device_type"),
-		Protocol:     query.Get("protocol"),
-		BindingState: query.Get("binding_state"),
-		Sort:         query.Get("sort"),
-		Page:         page,
-	}
-	orgValue := query.Get("organization_id")
-	if orgValue == "" {
-		orgValue = query.Get("org_id")
-	}
-	if orgValue != "" {
-		orgID, err := uuid.Parse(orgValue)
-		if err != nil {
-			middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid organization ID")
-			return repository.DeviceListFilter{}, false
-		}
-		filter.OrganizationID = &orgID
+		OrganizationID: query.OrganizationID,
+		Keyword:        query.Keyword,
+		Status:         query.Status,
+		DeviceType:     values.Get("device_type"),
+		Protocol:       values.Get("protocol"),
+		BindingState:   values.Get("binding_state"),
+		Sort:           query.Sort,
+		Page:           query.Page,
 	}
 	return filter, true
 }

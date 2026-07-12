@@ -233,6 +233,10 @@ func geofenceListSortExpression(sort string) (string, error) {
 	switch sort {
 	case "", "created_at:desc":
 		return "geofence.created_at DESC", nil
+	case "created_at:asc":
+		return "geofence.created_at ASC", nil
+	case "updated_at:desc":
+		return "geofence.updated_at DESC, geofence.created_at DESC", nil
 	case "name:asc":
 		return "geofence.name ASC", nil
 	case "name:desc":
