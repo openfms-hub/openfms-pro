@@ -81,7 +81,7 @@ npm run build
 npm run test:e2e
 ```
 
-The E2E test suite covers 13 key user-flow files:
+The E2E test suite covers 14 key user-flow files:
 1. **Login** — authentication, redirect, logout
 2. **Device Detail** — target device fields, identities, components, bound asset, location API
 3. **Real-time Map** — map rendering, WebSocket, asset-aware telemetry points, and `/api/map-settings`
@@ -95,6 +95,19 @@ The E2E test suite covers 13 key user-flow files:
 11. **Notifications** — notification center listing, unread count, mark-read behavior, and alert links
 12. **Resource Workspace** — asset workspace selection/drawer behavior and first-batch resource pagination shell
 13. **Resource Workspace Operations** — asset operations baseline plus follower page page-size, selection, and query-state behavior
+14. **Alert Workflow** — alert Resource Workspace, detail drawer, timeline, and comment disposition workflow
+
+For Product Runtime v1.6 focused verification, run:
+
+```bash
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'TestAlert' -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'TestAlertHandler' -count=1
+cd web && npm run test:unit -- src/test/pages/Alerts.test.tsx src/test/api/client-2.test.ts src/test/version.test.ts
+cd web && npm run build
+docker compose -f deploy/docker-compose.yml --profile demo up -d --build
+cd web && npm run test:e2e -- 14-alert-workflow.spec.ts
+git diff --check
+```
 
 For Product Runtime v1.5 focused verification, Task 9 runs:
 

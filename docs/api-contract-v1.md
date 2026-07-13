@@ -1221,13 +1221,14 @@ Response item:
 
 | Method | Path | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/alerts` | `alert:read` | 告警列表 |
-| GET | `/alerts/{id}` | `alert:read` | 告警详情 |
-| PATCH | `/alerts/{id}/acknowledge` | `alert:write` | 确认 |
+| GET | `/alerts` | `alert:read` | 告警 Resource Workspace 列表 |
+| GET | `/alerts/{id}` | `alert:read` | 告警详情，含资产、设备、规则、事件和媒体证据线索 |
+| GET | `/alerts/{id}/events` | `alert:read` | 告警生命周期时间线 |
+| PATCH | `/alerts/{id}/acknowledge` | `alert:write` | 确认，并返回刷新后的告警详情 |
+| PATCH | `/alerts/{id}/ack` | `alert:write` | 旧 API 兼容确认入口 |
 | PATCH | `/alerts/{id}/clear` | `alert:write` | 清除 |
-| PATCH | `/alerts/{id}/close` | `alert:write` | 关闭 |
-| POST | `/alerts/{id}/comments` | `alert:write` | 添加备注 |
-| GET | `/alerts/{id}/events` | `alert:read` | 生命周期事件 |
+| PATCH | `/alerts/{id}/close` | `alert:write` | 关闭，并返回刷新后的告警详情 |
+| POST | `/alerts/{id}/comments` | `alert:write` | 添加备注，并返回创建的时间线事件 |
 
 ### 17.2 GET /alerts
 
@@ -1240,31 +1241,90 @@ Query:
 | `type` | 告警类型 |
 | `asset_id` | 资产 |
 | `device_id` | 设备 |
-| `org_id` | 组织范围 |
+| `organization_id` | 当前全局组织范围内的子组织筛选 |
 | `start` / `end` | 触发时间 |
+| `keyword` | 标题、描述、资产、设备等关键词 |
+| `page` / `page_size` | 标准分页参数 |
+| `sort` | `last_seen_at:desc` 等安全排序白名单 |
 
-Response item:
+Response:
 
 ```json
 {
-  "id": "alert-uuid",
-  "asset_id": "asset-uuid",
-  "device_id": "device-uuid",
-  "rule_id": "rule-uuid",
-  "event_id": "event-uuid",
-  "type": "overspeed",
-  "severity": "warning",
-  "status": "active",
-  "fingerprint": "overspeed:asset-uuid",
-  "title": "Vehicle overspeed",
-  "description": "Speed exceeded 80 km/h",
-  "triggered_at": "2026-07-05T10:30:00+08:00",
-  "last_seen_at": "2026-07-05T10:32:00+08:00",
-  "metadata": {}
+  "items": [
+    {
+      "id": "alert-uuid",
+      "asset_id": "asset-uuid",
+      "asset_name": "沪A1002",
+      "asset_code": "A1002",
+      "device_id": "device-uuid",
+      "device_name": "MDVR-1002",
+      "rule_id": "rule-uuid",
+      "rule_name": "Default Overspeed Rule",
+      "event_id": "event-uuid",
+      "type": "overspeed",
+      "severity": "warning",
+      "status": "active",
+      "fingerprint": "overspeed:asset-uuid",
+      "title": "Vehicle overspeed",
+      "description": "Speed exceeded 80 km/h",
+      "triggered_at": "2026-07-05T10:30:00+08:00",
+      "last_seen_at": "2026-07-05T10:32:00+08:00",
+      "metadata": {}
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "total": 1,
+    "total_pages": 1
+  }
 }
 ```
 
-### 17.3 PATCH /alerts/{id}/acknowledge
+### 17.3 GET /alerts/{id}
+
+Response:
+
+```json
+{
+  "alert": {
+    "id": "alert-uuid",
+    "type": "overspeed",
+    "severity": "warning",
+    "status": "active",
+    "title": "Vehicle overspeed",
+    "description": "Speed exceeded 80 km/h"
+  },
+  "asset": { "id": "asset-uuid", "name": "沪A1002", "asset_type": "vehicle" },
+  "device": { "id": "device-uuid", "name": "MDVR-1002", "device_type": "mdvr" },
+  "rule": { "id": "rule-uuid", "name": "Default Overspeed Rule", "type": "overspeed" },
+  "event": { "id": "event-uuid", "event_type": "overspeed", "ts": "2026-07-05T10:30:00+08:00" },
+  "media_hints": [
+    { "media_type": "event_video", "channel_no": "1", "status": "placeholder" }
+  ]
+}
+```
+
+### 17.4 GET /alerts/{id}/events
+
+Returns alert lifecycle events in chronological order. Events include system transitions and operator actions such as `triggered`, `acknowledged`, `commented`, and `closed`.
+
+```json
+[
+  {
+    "id": "event-uuid",
+    "alert_id": "alert-uuid",
+    "event_type": "commented",
+    "actor_account_id": "account-uuid",
+    "actor_display_name": "Operator",
+    "occurred_at": "2026-07-05T10:35:00+08:00",
+    "payload": { "comment": "Driver contacted" }
+  }
+]
+```
+
+### 17.5 PATCH /alerts/{id}/acknowledge
 
 Request:
 
@@ -1279,6 +1339,41 @@ Rules:
 - 设置 `status = acknowledged`。
 - 写入 `alert_events(event_type = acknowledged)`。
 - 保留 `acknowledged_by` 和 `acknowledged_at`。
+- `/alerts/{id}/ack` 保持兼容旧客户端，但新 Web 应使用 `/acknowledge`。
+
+### 17.6 POST /alerts/{id}/comments
+
+Request:
+
+```json
+{
+  "comment": "Checked event video placeholder"
+}
+```
+
+Rules:
+
+- 空备注返回 `400`。
+- 写入 `alert_events(event_type = commented)`。
+- 返回创建的时间线事件。
+
+### 17.7 PATCH /alerts/{id}/close
+
+Request:
+
+```json
+{
+  "comment": "Handled by operations team"
+}
+```
+
+Rules:
+
+- 设置 `status = closed`。
+- 写入一次 `alert_events(event_type = closed)`。
+- 重复关闭应幂等，不重复写入 `closed` 事件。
+- 返回刷新后的告警详情。
+- v1.6 复用 `cleared_by` 与 `cleared_at` 表达关闭人和关闭时间，后续如进入工单化流程再拆分字段。
 
 ---
 
