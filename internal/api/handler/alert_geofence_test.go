@@ -97,6 +97,10 @@ func TestAlertHandlerGetDetailAndEvents(t *testing.T) {
 	tenantID := uuid.New()
 	accountID := uuid.New()
 	alertID := uuid.New()
+	assetDeviceID := uuid.New()
+	deviceID := uuid.New()
+	assetTelemetryAt := time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC)
+	deviceTelemetryAt := time.Date(2026, 1, 1, 0, 2, 0, 0, time.UTC)
 	alerts := &fakeScopedAlertRepository{
 		detail: &repository.AlertDetail{
 			Alert: &repository.Alert{
@@ -111,6 +115,20 @@ func TestAlertHandlerGetDetailAndEvents(t *testing.T) {
 				Ts:         time.Now().UTC(),
 				CreatedAt:  time.Now().UTC(),
 				UpdatedAt:  time.Now().UTC(),
+			},
+			AssetRuntime: &repository.RuntimeSummary{
+				FreshnessStatus:   repository.RuntimeFreshnessFresh,
+				FreshnessReason:   "telemetry_recent",
+				LatestTelemetryAt: &assetTelemetryAt,
+				SourceDeviceID:    &assetDeviceID,
+				SourceDeviceName:  "Asset GPS",
+			},
+			DeviceRuntime: &repository.RuntimeSummary{
+				FreshnessStatus:   repository.RuntimeFreshnessStale,
+				FreshnessReason:   "position_missing",
+				LatestTelemetryAt: &deviceTelemetryAt,
+				SourceDeviceID:    &deviceID,
+				SourceDeviceName:  "Device GPS",
 			},
 		},
 		events: []*repository.AlertTimelineEvent{
@@ -138,6 +156,20 @@ func TestAlertHandlerGetDetailAndEvents(t *testing.T) {
 	alert := data["alert"].(map[string]any)
 	if alert["id"] != alertID.String() {
 		t.Fatalf("unexpected detail payload: %#v", body)
+	}
+	assetRuntime := data["asset_runtime"].(map[string]any)
+	if assetRuntime["freshness_status"] != string(repository.RuntimeFreshnessFresh) ||
+		assetRuntime["freshness_reason"] != "telemetry_recent" ||
+		assetRuntime["source_device_id"] != assetDeviceID.String() ||
+		assetRuntime["source_device_name"] != "Asset GPS" {
+		t.Fatalf("unexpected asset runtime payload: %#v", assetRuntime)
+	}
+	deviceRuntime := data["device_runtime"].(map[string]any)
+	if deviceRuntime["freshness_status"] != string(repository.RuntimeFreshnessStale) ||
+		deviceRuntime["freshness_reason"] != "position_missing" ||
+		deviceRuntime["source_device_id"] != deviceID.String() ||
+		deviceRuntime["source_device_name"] != "Device GPS" {
+		t.Fatalf("unexpected device runtime payload: %#v", deviceRuntime)
 	}
 
 	rec = serveAlertRequest(t, alerts, scope, tenantID, accountID, http.MethodGet, "/api/alerts/"+alertID.String()+"/events")

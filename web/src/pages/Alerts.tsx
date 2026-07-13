@@ -24,7 +24,7 @@ import {
 } from '../components/resource'
 import { NoScopeState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
-import type { AlertDetail, AlertListItem, AlertTimelineEvent, Pagination, ResourceListParams } from '../types'
+import type { AlertDetail, AlertListItem, AlertTimelineEvent, Pagination, ResourceListParams, RuntimeSummary } from '../types'
 
 const defaultPageSize = 20
 const defaultSort = 'last_seen_at:desc'
@@ -61,6 +61,16 @@ function alertTime(alert: AlertListItem) {
 function timelineComment(event: AlertTimelineEvent) {
   const value = event.payload?.comment
   return typeof value === 'string' ? value : ''
+}
+
+function runtimeStatusLabel(runtime?: RuntimeSummary | null) {
+  if (!runtime) return '-'
+  return `${runtime.freshness_status || '-'} / ${runtime.freshness_reason || '-'}`
+}
+
+function runtimeSourceDevice(runtime?: RuntimeSummary | null) {
+  if (!runtime) return '-'
+  return runtime.source_device_name || runtime.source_device_id || '-'
 }
 
 export default function Alerts() {
@@ -345,6 +355,7 @@ export default function Alerts() {
         : undefined
 
   const selectedAlert = detail?.alert || alerts.find(alert => alert.id === drawerAlertID) || null
+  const hasRuntimeContext = Boolean(detail?.asset_runtime || detail?.device_runtime)
 
   const drawer = drawerAlertID ? (
     <ResourceDrawer title={t('alert.drawer_title')} onClose={closeDrawer}>
@@ -376,6 +387,22 @@ export default function Alerts() {
               {detail?.asset?.id ? <Link className="text-link" to={`/map?asset_id=${detail.asset.id}`}>{t('alert.view_map')}</Link> : null}
               {detail?.rule?.id ? <Link className="text-link" to={`/alert-rules?rule_id=${detail.rule.id}`}>{t('alert.view_rule')}</Link> : null}
             </div>
+            {hasRuntimeContext ? (
+              <div className="detail-grid">
+                {detail?.asset_runtime ? (
+                  <>
+                    <div><span>{t('alert.asset')} {t('alert.status')}</span><strong>{runtimeStatusLabel(detail.asset_runtime)}</strong></div>
+                    <div><span>{t('alert.asset')} {t('track_history.source_device')}</span><strong>{runtimeSourceDevice(detail.asset_runtime)}</strong></div>
+                  </>
+                ) : null}
+                {detail?.device_runtime ? (
+                  <>
+                    <div><span>{t('alert.device')} {t('alert.status')}</span><strong>{runtimeStatusLabel(detail.device_runtime)}</strong></div>
+                    <div><span>{t('alert.device')} {t('track_history.source_device')}</span><strong>{runtimeSourceDevice(detail.device_runtime)}</strong></div>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
           </section>
 
           <section className="alert-detail-section">

@@ -26,6 +26,17 @@ export type ResourceQuery = ResourceListParams
 
 export type ResourceListState = 'idle' | 'loading' | 'empty' | 'error' | 'no_scope' | 'unauthorized'
 
+export interface RuntimeSummary {
+  freshness_status: 'fresh' | 'stale' | 'missing'
+  freshness_reason: string
+  latest_telemetry_at?: string | null
+  last_received_at?: string | null
+  data_age_seconds?: number | null
+  data_delay_seconds?: number | null
+  source_device_id?: string | null
+  source_device_name?: string
+}
+
 export interface Device {
   id: string
   name: string
@@ -223,6 +234,8 @@ export interface AlertDetail {
     channel_no?: string
     status?: string
   }>
+  asset_runtime?: RuntimeSummary | null
+  device_runtime?: RuntimeSummary | null
 }
 
 export interface AlertActionInput {

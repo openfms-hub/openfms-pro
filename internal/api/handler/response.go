@@ -309,12 +309,14 @@ func newAlertListItemResponses(items []*repository.AlertListItem) []alertListIte
 }
 
 type alertDetailResponse struct {
-	Alert      alertResponse               `json:"alert"`
-	Asset      *alertAssetContextResponse  `json:"asset,omitempty"`
-	Device     *alertDeviceContextResponse `json:"device,omitempty"`
-	Rule       *alertRuleContextResponse   `json:"rule,omitempty"`
-	Event      *alertEventContextResponse  `json:"event,omitempty"`
-	MediaHints []alertMediaHintResponse    `json:"media_hints"`
+	Alert         alertResponse               `json:"alert"`
+	Asset         *alertAssetContextResponse  `json:"asset,omitempty"`
+	Device        *alertDeviceContextResponse `json:"device,omitempty"`
+	Rule          *alertRuleContextResponse   `json:"rule,omitempty"`
+	Event         *alertEventContextResponse  `json:"event,omitempty"`
+	MediaHints    []alertMediaHintResponse    `json:"media_hints"`
+	AssetRuntime  *runtimeSummaryResponse     `json:"asset_runtime,omitempty"`
+	DeviceRuntime *runtimeSummaryResponse     `json:"device_runtime,omitempty"`
 }
 
 type alertAssetContextResponse struct {
@@ -365,8 +367,10 @@ type alertTimelineEventResponse struct {
 
 func newAlertDetailResponse(detail *repository.AlertDetail) alertDetailResponse {
 	response := alertDetailResponse{
-		Alert:      newAlertResponse(detail.Alert),
-		MediaHints: newAlertMediaHintResponses(detail.MediaHints),
+		Alert:         newAlertResponse(detail.Alert),
+		MediaHints:    newAlertMediaHintResponses(detail.MediaHints),
+		AssetRuntime:  newRuntimeSummaryResponsePtr(detail.AssetRuntime),
+		DeviceRuntime: newRuntimeSummaryResponsePtr(detail.DeviceRuntime),
 	}
 	if detail.Asset != nil {
 		var orgID *string
@@ -408,6 +412,14 @@ func newAlertDetailResponse(detail *repository.AlertDetail) alertDetailResponse 
 		}
 	}
 	return response
+}
+
+func newRuntimeSummaryResponsePtr(runtime *repository.RuntimeSummary) *runtimeSummaryResponse {
+	if runtime == nil {
+		return nil
+	}
+	response := newRuntimeSummaryResponse(*runtime)
+	return &response
 }
 
 func newAlertMediaHintResponses(hints []repository.AlertMediaHint) []alertMediaHintResponse {

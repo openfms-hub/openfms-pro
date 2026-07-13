@@ -95,12 +95,14 @@ type AlertListItem struct {
 }
 
 type AlertDetail struct {
-	Alert      *Alert
-	Asset      *AlertAssetContext
-	Device     *AlertDeviceContext
-	Rule       *AlertRuleContext
-	Event      *AlertEventContext
-	MediaHints []AlertMediaHint
+	Alert         *Alert
+	Asset         *AlertAssetContext
+	Device        *AlertDeviceContext
+	Rule          *AlertRuleContext
+	Event         *AlertEventContext
+	MediaHints    []AlertMediaHint
+	AssetRuntime  *RuntimeSummary
+	DeviceRuntime *RuntimeSummary
 }
 
 type AlertAssetContext struct {
@@ -470,6 +472,12 @@ func (r *pgAlertRepository) GetDetailScoped(ctx context.Context, id uuid.UUID, s
 	if detail.MediaHints, err = r.loadAlertMediaHints(ctx, alert); err != nil {
 		return nil, err
 	}
+	if detail.AssetRuntime, err = r.loadAlertAssetRuntime(ctx, alert); err != nil {
+		return nil, err
+	}
+	if detail.DeviceRuntime, err = r.loadAlertDeviceRuntime(ctx, alert); err != nil {
+		return nil, err
+	}
 	return detail, nil
 }
 
@@ -807,6 +815,81 @@ func (r *pgAlertRepository) loadAlertMediaHints(ctx context.Context, alert *Aler
 		hints = append(hints, hint)
 	}
 	return hints, rows.Err()
+}
+
+func (r *pgAlertRepository) loadAlertAssetRuntime(ctx context.Context, alert *Alert) (*RuntimeSummary, error) {
+	if alert.AssetID == nil {
+		return nil, nil
+	}
+	var latestTelemetryAt *time.Time
+	var lat *float64
+	var lng *float64
+	var currentDeviceID *uuid.UUID
+	err := r.db.QueryRowContext(ctx, `
+		SELECT
+			last_telemetry_at,
+			ST_Y(last_position),
+			ST_X(last_position),
+			current_device_id
+		FROM asset_state_snapshots
+		WHERE tenant_id = $1 AND asset_id = $2`,
+		alert.TenantUUID, *alert.AssetID,
+	).Scan(&latestTelemetryAt, &lat, &lng, &currentDeviceID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("load alert asset runtime: %w", err)
+	}
+	summary := BuildRuntimeSummary(RuntimeSummaryInput{
+		LatestTelemetryAt: latestTelemetryAt,
+		RequiresPosition:  true,
+		HasPosition:       lat != nil && lng != nil,
+		SourceDeviceID:    currentDeviceID,
+	})
+	return &summary, nil
+}
+
+func (r *pgAlertRepository) loadAlertDeviceRuntime(ctx context.Context, alert *Alert) (*RuntimeSummary, error) {
+	if alert.DeviceUUID == nil {
+		return nil, nil
+	}
+	var latestTelemetryAt time.Time
+	var lastReceivedAt time.Time
+	var lat sql.NullFloat64
+	var lng sql.NullFloat64
+	var sourceDeviceName string
+	err := r.db.QueryRowContext(ctx, `
+		SELECT
+			observation.ts,
+			observation.received_at,
+			observation.lat,
+			observation.lng,
+			COALESCE(device.name, '')
+		FROM telemetry_observations observation
+		LEFT JOIN devices device ON device.id = observation.device_id AND device.tenant_id = observation.tenant_id
+		WHERE observation.tenant_id = $1
+		  AND observation.device_id = $2
+		ORDER BY observation.ts DESC, observation.ingest_seq DESC
+		LIMIT 1`,
+		alert.TenantUUID, *alert.DeviceUUID,
+	).Scan(&latestTelemetryAt, &lastReceivedAt, &lat, &lng, &sourceDeviceName)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("load alert device runtime: %w", err)
+	}
+	sourceDeviceID := *alert.DeviceUUID
+	summary := BuildRuntimeSummary(RuntimeSummaryInput{
+		LatestTelemetryAt: &latestTelemetryAt,
+		LastReceivedAt:    &lastReceivedAt,
+		RequiresPosition:  true,
+		HasPosition:       lat.Valid && lng.Valid,
+		SourceDeviceID:    &sourceDeviceID,
+		SourceDeviceName:  sourceDeviceName,
+	})
+	return &summary, nil
 }
 
 type alertNotificationIntent struct {

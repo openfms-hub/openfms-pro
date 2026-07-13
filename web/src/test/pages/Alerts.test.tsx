@@ -55,6 +55,20 @@ const alertDetail = {
   device: { id: 'device-1', name: 'MDVR-1002', device_type: 'mdvr', protocol: 'jt808' },
   rule: { id: 'rule-1', name: 'Overspeed Rule', type: 'overspeed', severity: 'warning' },
   event: { id: 'event-source-1', event_type: 'overspeed', ts: '2026-01-01T00:00:00Z' },
+  asset_runtime: {
+    freshness_status: 'fresh',
+    freshness_reason: 'telemetry_recent',
+    latest_telemetry_at: '2026-01-01T00:01:00Z',
+    source_device_id: 'device-asset',
+    source_device_name: 'Asset GPS',
+  },
+  device_runtime: {
+    freshness_status: 'stale',
+    freshness_reason: 'position_missing',
+    latest_telemetry_at: '2026-01-01T00:02:00Z',
+    source_device_id: 'device-runtime',
+    source_device_name: 'Device GPS',
+  },
   media_hints: [{ media_type: 'event_video', channel_no: '1', status: 'placeholder' }],
 }
 
@@ -143,6 +157,18 @@ describe('Alerts', () => {
     expect(getAlertDetail).toHaveBeenCalledWith('1')
     expect(getAlertEvents).toHaveBeenCalledWith('1')
     expect(screen.getByText('alert.timeline')).toBeInTheDocument()
+  })
+
+  it('shows runtime context in the alert detail drawer', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Alerts />)
+
+    await user.click(await screen.findByRole('button', { name: 'alert.detail' }))
+
+    expect(await screen.findByText('fresh / telemetry_recent')).toBeInTheDocument()
+    expect(screen.getByText('stale / position_missing')).toBeInTheDocument()
+    expect(screen.getByText('Asset GPS')).toBeInTheDocument()
+    expect(screen.getByText('Device GPS')).toBeInTheDocument()
   })
 
   it('opens alert detail from alert_id query', async () => {
