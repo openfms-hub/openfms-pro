@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -437,7 +438,75 @@ func TestDeviceHandlerListRejectsInvalidSort(t *testing.T) {
 	}
 }
 
+func TestDeviceHandlerUpdateOutOfScopeDeviceReturnsNotFound(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Out Of Scope Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       time.Now().UTC(),
+			UpdatedAt:       time.Now().UTC(),
+		},
+		scopedGetErr: repository.ErrNotFound,
+	}
+
+	rec := serveDeviceRequestWithBody(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{uuid.New()}}, tenantID, accountID, http.MethodPut, "/api/devices/"+deviceID.String(), `{"name":"Should Not Update"}`)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if devices.updateCalls != 0 {
+		t.Fatalf("expected Update not to be called, got %d calls", devices.updateCalls)
+	}
+	if devices.gotScopedGetScope == nil {
+		t.Fatal("expected scoped get to receive account scope")
+	}
+}
+
+func TestDeviceHandlerDeleteOutOfScopeDeviceReturnsNotFound(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Out Of Scope Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       time.Now().UTC(),
+			UpdatedAt:       time.Now().UTC(),
+		},
+		scopedGetErr: repository.ErrNotFound,
+	}
+
+	rec := serveDeviceRequest(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{uuid.New()}}, tenantID, accountID, http.MethodDelete, "/api/devices/"+deviceID.String())
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if devices.deleteCalls != 0 {
+		t.Fatalf("expected Delete not to be called, got %d calls", devices.deleteCalls)
+	}
+	if devices.gotScopedGetScope == nil {
+		t.Fatal("expected scoped get to receive account scope")
+	}
+}
+
 func serveDeviceRequest(t *testing.T, devices repository.DeviceRepository, telemetry repository.TelemetryRepository, scope *repository.AccountScope, tenantID uuid.UUID, accountID uuid.UUID, method string, path string) *httptest.ResponseRecorder {
+	return serveDeviceRequestWithBody(t, devices, telemetry, scope, tenantID, accountID, method, path, "")
+}
+
+func serveDeviceRequestWithBody(t *testing.T, devices repository.DeviceRepository, telemetry repository.TelemetryRepository, scope *repository.AccountScope, tenantID uuid.UUID, accountID uuid.UUID, method string, path string, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	jwtSvc := auth.NewJWTService("test-secret")
 	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "device-user", tenantID.String(), []string{"admin"})
@@ -445,7 +514,7 @@ func serveDeviceRequest(t *testing.T, devices repository.DeviceRepository, telem
 		t.Fatalf("generate token: %v", err)
 	}
 	h := NewDeviceHandler(&repository.Repositories{Devices: devices, Telemetry: telemetry, Orgs: &fakeOrganizationScopeRepository{scope: scope}}, nil)
-	req := httptest.NewRequest(method, path, nil)
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("X-Request-ID", "device-test-request-id")
 	rec := httptest.NewRecorder()
@@ -456,6 +525,8 @@ func serveDeviceRequest(t *testing.T, devices repository.DeviceRepository, telem
 	router.Get("/api/devices/{id}/location", h.GetLocation)
 	router.Get("/api/devices/{id}/track", h.GetTrack)
 	router.Get("/api/devices/{id}/stats", h.GetStats)
+	router.Put("/api/devices/{id}", h.Update)
+	router.Delete("/api/devices/{id}", h.Delete)
 	handler := apimiddleware.RequestID(auth.AuthMiddleware(jwtSvc)(router))
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -473,6 +544,8 @@ type fakeDeviceRepository struct {
 	gotScopedGetScope  *repository.AccountScope
 	gotListScope       *repository.AccountScope
 	workspaceListCalls int
+	updateCalls        int
+	deleteCalls        int
 }
 
 func (r *fakeDeviceRepository) Create(ctx context.Context, d *repository.Device) error {
@@ -553,6 +626,7 @@ func (r *fakeDeviceRepository) ListDevicesWorkspace(ctx context.Context, tenantI
 }
 
 func (r *fakeDeviceRepository) Update(ctx context.Context, d *repository.Device) error {
+	r.updateCalls++
 	return nil
 }
 
@@ -565,6 +639,7 @@ func (r *fakeDeviceRepository) UpdateStatusByDeviceID(ctx context.Context, devic
 }
 
 func (r *fakeDeviceRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	r.deleteCalls++
 	return nil
 }
 

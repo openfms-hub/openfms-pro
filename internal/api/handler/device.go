@@ -137,14 +137,23 @@ func (h *DeviceHandler) List(w http.ResponseWriter, r *http.Request) {
 
 func (h *DeviceHandler) Update(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid device ID")
 		return
 	}
+	scope, ok := h.resolveAccountScope(w, r, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
 
-	dev, err := h.repos.Devices.GetByID(r.Context(), id)
-	if err != nil || dev.TenantID != claims.TenantID {
+	dev, err := h.repos.Devices.GetByIDScoped(r.Context(), tenantID, id, scope)
+	if err != nil {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Device not found")
 		return
 	}
@@ -177,7 +186,7 @@ func (h *DeviceHandler) Update(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to update device")
 		return
 	}
-	if err := h.enrichDeviceResponse(r.Context(), dev, nil); err != nil {
+	if err := h.enrichDeviceResponse(r.Context(), dev, scope); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
 		return
 	}
@@ -186,14 +195,23 @@ func (h *DeviceHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 func (h *DeviceHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid device ID")
 		return
 	}
+	scope, ok := h.resolveAccountScope(w, r, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
 
-	dev, err := h.repos.Devices.GetByID(r.Context(), id)
-	if err != nil || dev.TenantID != claims.TenantID {
+	_, err = h.repos.Devices.GetByIDScoped(r.Context(), tenantID, id, scope)
+	if err != nil {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Device not found")
 		return
 	}
