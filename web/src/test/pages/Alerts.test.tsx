@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
   getOrganizationScope: vi.fn(),
-  getAlerts: vi.fn(),
-  acknowledgeAlert: vi.fn().mockResolvedValue(undefined),
+  getAlertsPage: vi.fn(),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -16,10 +16,24 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Alerts from '../../pages/Alerts'
-import { getAlerts, getOrganizationScope } from '../../api/client'
+import { getAlertsPage, getOrganizationScope } from '../../api/client'
 
 const alertRows = [
-  { id: '1', type: 'overspeed', severity: 'warning', status: 'active', title: 'Overspeed', detail: 'Speed 150km/h', acknowledged: false, ts: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z' },
+  {
+    id: '1',
+    type: 'overspeed',
+    severity: 'warning',
+    status: 'active',
+    title: 'Overspeed',
+    detail: 'Speed 150km/h',
+    acknowledged: false,
+    ts: '2026-01-01T00:00:00Z',
+    triggered_at: '2026-01-01T00:00:00Z',
+    last_seen_at: '2026-01-01T00:01:00Z',
+    created_at: '2026-01-01T00:00:00Z',
+    asset_name: '沪A1002',
+    device_name: 'MDVR-1002',
+  },
 ]
 
 describe('Alerts', () => {
@@ -29,10 +43,15 @@ describe('Alerts', () => {
       has_tenant_scope: true,
       direct_scopes: [],
       root_organization_ids: [],
-      organization_ids: [],
-      organizations: [],
+      organization_ids: ['org-1'],
+      organizations: [
+        { id: 'org-1', code: 'sh', name: 'Shanghai Fleet', type: 'fleet', path: '/sh', status: 'active' },
+      ],
     })
-    vi.mocked(getAlerts).mockResolvedValue(alertRows)
+    vi.mocked(getAlertsPage).mockResolvedValue({
+      items: alertRows,
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -43,33 +62,45 @@ describe('Alerts', () => {
     vi.clearAllMocks()
   })
 
-  it('renders alert title', () => {
+  it('renders alert resource workspace filters and pagination', async () => {
     renderWithProviders(<Alerts />)
-    expect(screen.getByText('alert.title')).toBeInTheDocument()
-  })
 
-  it('renders filter dropdown', () => {
-    renderWithProviders(<Alerts />)
-    expect(screen.getByText('common.filter')).toBeInTheDocument()
-  })
-
-  it('renders alert table headers', async () => {
-    renderWithProviders(<Alerts />)
-    expect(await screen.findByText('alert.type')).toBeInTheDocument()
-    expect(screen.getByText('alert.status')).toBeInTheDocument()
-    expect(screen.getByText('alert.severity')).toBeInTheDocument()
-    expect(screen.getByText('alert.title_text')).toBeInTheDocument()
-  })
-
-  it('renders alert rows with details', async () => {
-    renderWithProviders(<Alerts />)
+    expect(await screen.findByText('alert.workspace_title')).toBeInTheDocument()
+    expect(screen.getByLabelText('common.search')).toBeInTheDocument()
+    expect(screen.getByLabelText('scope.organization_filter')).toBeInTheDocument()
+    expect(screen.getByLabelText('alert.status_filter')).toBeInTheDocument()
+    expect(screen.getByLabelText('alert.severity_filter')).toBeInTheDocument()
+    expect(screen.getByLabelText('alert.type_filter')).toBeInTheDocument()
     expect(await screen.findByText('Overspeed')).toBeInTheDocument()
-    expect(screen.getByText('active')).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Resource pagination' })).toBeInTheDocument()
   })
 
-  it('renders acknowledge button for unacknowledged alerts', async () => {
+  it('resets page when status filter changes', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Alerts />, { initialEntries: ['/?page=2&page_size=20'] })
+
+    await waitFor(() => expect(getAlertsPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+    await user.selectOptions(screen.getByLabelText('alert.status_filter'), 'active')
+
+    await waitFor(() => expect(getAlertsPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      page: 1,
+      status: 'active',
+    })))
+  })
+
+  it('does not load alert rows when account has no business scope', async () => {
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: false,
+      direct_scopes: [],
+      root_organization_ids: [],
+      organization_ids: [],
+      organizations: [],
+    })
+
     renderWithProviders(<Alerts />)
-    await screen.findByText('alert.type')
-    expect(screen.getAllByText('alert.acknowledge')).toHaveLength(2)
+
+    expect(await screen.findByText('scope.no_scope')).toBeInTheDocument()
+    expect(getAlertsPage).not.toHaveBeenCalled()
   })
 })
