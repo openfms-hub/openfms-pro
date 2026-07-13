@@ -243,9 +243,13 @@ func (r *pgAssetRepository) GetDetail(ctx context.Context, tenantID uuid.UUID, i
 	if err != nil {
 		return nil, err
 	}
+	return r.getDetailForAsset(ctx, tenantID, asset)
+}
+
+func (r *pgAssetRepository) getDetailForAsset(ctx context.Context, tenantID uuid.UUID, asset *VehicleAsset) (*AssetDetail, error) {
 	detail := &AssetDetail{Asset: *asset, BoundDevices: []BoundDeviceSummary{}, OpenAlerts: []*AlertListItem{}}
 
-	state, err := r.getAssetState(ctx, tenantID, id)
+	state, err := r.getAssetState(ctx, tenantID, asset.ID)
 	if err != nil {
 		if !errors.Is(err, ErrNotFound) {
 			return nil, err
@@ -254,13 +258,13 @@ func (r *pgAssetRepository) GetDetail(ctx context.Context, tenantID uuid.UUID, i
 		detail.CurrentState = state
 	}
 
-	boundDevices, err := r.listBoundDevices(ctx, tenantID, id)
+	boundDevices, err := r.listBoundDevices(ctx, tenantID, asset.ID)
 	if err != nil {
 		return nil, err
 	}
 	detail.BoundDevices = boundDevices
 
-	openAlerts, err := r.listAssetOpenAlerts(ctx, tenantID, id)
+	openAlerts, err := r.listAssetOpenAlerts(ctx, tenantID, asset.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -270,14 +274,14 @@ func (r *pgAssetRepository) GetDetail(ctx context.Context, tenantID uuid.UUID, i
 }
 
 func (r *pgAssetRepository) GetDetailScoped(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, scope *AccountScope) (*AssetDetail, error) {
-	detail, err := r.GetDetail(ctx, tenantID, id)
+	asset, err := r.GetVehicleByID(ctx, tenantID, id)
 	if err != nil {
 		return nil, err
 	}
-	if !scope.CanSeeAsset(&detail.Asset.ID, detail.Asset.OrgID) {
+	if !scope.CanSeeAsset(&asset.ID, asset.OrgID) {
 		return nil, ErrNotFound
 	}
-	return detail, nil
+	return r.getDetailForAsset(ctx, tenantID, asset)
 }
 
 func (r *pgAssetRepository) CreateVehicle(ctx context.Context, vehicle *VehicleAsset) error {
@@ -406,9 +410,25 @@ func assetWorkspaceFrom() string {
 			GROUP BY tenant_id, asset_id
 		) bound ON bound.tenant_id = a.tenant_id AND bound.asset_id = a.id
 		LEFT JOIN (
-			SELECT tenant_id, asset_id, COUNT(*) AS open_alert_count, MAX(severity) AS highest_alert_severity
+			SELECT
+				tenant_id,
+				asset_id,
+				COUNT(*) AS open_alert_count,
+				CASE MAX(
+					CASE severity
+						WHEN 'critical' THEN 3
+						WHEN 'warning' THEN 2
+						WHEN 'info' THEN 1
+						ELSE 1
+					END
+				)
+					WHEN 3 THEN 'critical'
+					WHEN 2 THEN 'warning'
+					WHEN 1 THEN 'info'
+					ELSE ''
+				END AS highest_alert_severity
 			FROM alerts
-			WHERE status <> 'acknowledged'
+			WHERE status <> 'closed'
 			GROUP BY tenant_id, asset_id
 		) open_alerts ON open_alerts.tenant_id = a.tenant_id AND open_alerts.asset_id = a.id`
 }

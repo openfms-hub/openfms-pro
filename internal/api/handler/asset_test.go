@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -151,6 +152,29 @@ func TestAssetHandlerGetDetail(t *testing.T) {
 	}
 	if body["request_id"] == "" {
 		t.Fatalf("expected request_id, got %#v", body)
+	}
+}
+
+func TestAssetHandlerGetDetailReturnsInternalErrorForRepositoryFailure(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	assetID := uuid.New()
+	repo := &fakeAssetRepository{
+		scopedDetailErr: errors.New("database unavailable"),
+	}
+
+	rec := serveAssetRequest(t, repo, nil, tenantID, accountID, http.MethodGet, "/api/assets/"+assetID.String())
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	errBody := body["error"].(map[string]any)
+	if errBody["code"] != "common.internal_error" || errBody["message"] != "Failed to load asset details" {
+		t.Fatalf("unexpected error payload: %#v", errBody)
 	}
 }
 

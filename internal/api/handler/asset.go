@@ -80,7 +80,11 @@ func (h *AssetHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	detail, err := h.repos.Assets.GetDetailScoped(r.Context(), tenantID, assetID, scope)
 	if err != nil {
-		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Asset not found")
+		if errors.Is(err, repository.ErrNotFound) {
+			middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Asset not found")
+			return
+		}
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load asset details")
 		return
 	}
 	middleware.JSON(w, http.StatusOK, newAssetDetailResponse(detail))

@@ -505,6 +505,72 @@ func TestAssetRepositoryListVehiclesWorkspacePaginatesAndFilters(t *testing.T) {
 	}
 }
 
+func TestAssetRepositoryOpenAlertAggregationCountsAcknowledgedAndRanksSeverity(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	orgID := uuid.New()
+	siblingOrgID := uuid.New()
+	acknowledgedAssetID := uuid.New()
+	criticalAssetID := uuid.New()
+	closedAssetID := uuid.New()
+	slug := "asset-open-alerts-" + tenantID.String()
+	now := time.Date(2026, 7, 7, 10, 0, 0, 0, time.UTC)
+
+	seedAssetScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
+	seedVehicleAsset(t, db, tenantID, acknowledgedAssetID, &orgID, "open-alert-ack", "沪O1001")
+	seedVehicleAsset(t, db, tenantID, criticalAssetID, &orgID, "open-alert-critical", "沪O1002")
+	seedVehicleAsset(t, db, tenantID, closedAssetID, &orgID, "open-alert-closed", "沪O1003")
+	seedAssetAlert(t, db, tenantID, acknowledgedAssetID, "acknowledged", "warning", now.Add(-3*time.Minute))
+	seedAssetAlert(t, db, tenantID, acknowledgedAssetID, "closed", "critical", now.Add(-2*time.Minute))
+	seedAssetAlert(t, db, tenantID, criticalAssetID, "active", "warning", now.Add(-3*time.Minute))
+	seedAssetAlert(t, db, tenantID, criticalAssetID, "acknowledged", "critical", now.Add(-2*time.Minute))
+	seedAssetAlert(t, db, tenantID, closedAssetID, "closed", "warning", now.Add(-time.Minute))
+
+	repo := NewAssetRepository(db)
+	result, err := repo.ListVehiclesWorkspace(ctx, tenantID, AssetListFilter{
+		Page: PageRequest{Page: 1, PageSize: 20},
+	}, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListVehiclesWorkspace returned error: %v", err)
+	}
+	items := assetListItemsByID(result.Items)
+
+	acknowledgedItem := items[acknowledgedAssetID]
+	if acknowledgedItem.OpenAlertCount != 1 || acknowledgedItem.HighestAlertSeverity != "warning" {
+		t.Fatalf("expected acknowledged alert to count as warning open alert, got %#v", acknowledgedItem)
+	}
+	criticalItem := items[criticalAssetID]
+	if criticalItem.OpenAlertCount != 2 || criticalItem.HighestAlertSeverity != "critical" {
+		t.Fatalf("expected critical to outrank warning across open alerts, got %#v", criticalItem)
+	}
+	closedItem := items[closedAssetID]
+	if closedItem.OpenAlertCount != 0 || closedItem.HighestAlertSeverity != "" {
+		t.Fatalf("expected closed alert to be excluded, got %#v", closedItem)
+	}
+
+	withOpenAlerts := true
+	openResult, err := repo.ListVehiclesWorkspace(ctx, tenantID, AssetListFilter{
+		HasOpenAlerts: &withOpenAlerts,
+		Page:          PageRequest{Page: 1, PageSize: 20},
+	}, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListVehiclesWorkspace with open filter returned error: %v", err)
+	}
+	assertAssetListItemIDs(t, openResult.Items, acknowledgedAssetID, criticalAssetID)
+
+	withoutOpenAlerts := false
+	closedResult, err := repo.ListVehiclesWorkspace(ctx, tenantID, AssetListFilter{
+		HasOpenAlerts: &withoutOpenAlerts,
+		Page:          PageRequest{Page: 1, PageSize: 20},
+	}, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListVehiclesWorkspace without open filter returned error: %v", err)
+	}
+	assertAssetListItemIDs(t, closedResult.Items, closedAssetID)
+}
+
 func TestAssetRepositoryGetDetailScopedOutOfScope(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
@@ -568,6 +634,47 @@ func seedVehicleAsset(t *testing.T, db execer, tenantID uuid.UUID, assetID uuid.
 	)
 	if err != nil {
 		t.Fatalf("seed vehicle profile %s: %v", code, err)
+	}
+}
+
+func seedAssetAlert(t *testing.T, db execer, tenantID uuid.UUID, assetID uuid.UUID, status string, severity string, seenAt time.Time) {
+	t.Helper()
+	ctx := context.Background()
+	alertID := uuid.New()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO alerts (
+			id, tenant_id, asset_id, type, severity, status,
+			fingerprint, title, description, triggered_at, last_seen_at
+		)
+		VALUES ($1, $2, $3, 'overspeed', $4, $5, $6, 'Asset Alert', 'Asset alert', $7, $7)`,
+		alertID, tenantID, assetID, severity, status, "fp-"+alertID.String(), seenAt,
+	)
+	if err != nil {
+		t.Fatalf("seed %s %s asset alert: %v", status, severity, err)
+	}
+}
+
+func assetListItemsByID(items []AssetListItem) map[uuid.UUID]AssetListItem {
+	out := make(map[uuid.UUID]AssetListItem, len(items))
+	for _, item := range items {
+		out[item.ID] = item
+	}
+	return out
+}
+
+func assertAssetListItemIDs(t *testing.T, items []AssetListItem, want ...uuid.UUID) {
+	t.Helper()
+	got := make(map[uuid.UUID]bool, len(items))
+	for _, item := range items {
+		got[item.ID] = true
+	}
+	if len(got) != len(want) {
+		t.Fatalf("expected %d asset items, got %d: %#v", len(want), len(got), items)
+	}
+	for _, id := range want {
+		if !got[id] {
+			t.Fatalf("expected asset item %s in %#v", id, items)
+		}
 	}
 }
 
