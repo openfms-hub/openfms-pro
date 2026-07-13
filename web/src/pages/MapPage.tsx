@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -21,6 +22,16 @@ const FALLBACK_MAP_SETTINGS: MapSettings = {
   display_coord_system: 'wgs84',
   attribution: 'OpenStreetMap contributors',
   requires_coordinate_correction: false,
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[char] || char))
 }
 
 function buildRasterStyle(settings: MapSettings): maplibregl.StyleSpecification {
@@ -49,6 +60,7 @@ function buildRasterStyle(settings: MapSettings): maplibregl.StyleSpecification 
 
 export default function MapPage() {
   const { t } = useTranslation()
+  const location = useLocation()
   const { loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
   const mapContainer = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
@@ -59,6 +71,8 @@ export default function MapPage() {
   const popupRef = useRef<maplibregl.Popup | null>(null)
   const [mapReady, setMapReady] = useState(false)
   const hasFitBoundsRef = useRef(false)
+  const fitFocusRef = useRef<string | null>(null)
+  const focusAssetId = new URLSearchParams(location.search).get('asset_id')
 
   const onPositions = useCallback((ps: DevicePosition[]) => {
     setPositions(ps)
@@ -67,6 +81,10 @@ export default function MapPage() {
   useEffect(() => {
     const map = mapRef.current
     if (!mapReady || !map || positions.length === 0) return
+    if (fitFocusRef.current !== focusAssetId) {
+      hasFitBoundsRef.current = false
+      fitFocusRef.current = focusAssetId
+    }
 
     positions.forEach(pos => {
       const selectedPoint = selectDisplayPoint({
@@ -97,9 +115,12 @@ export default function MapPage() {
 
         el.addEventListener('click', () => {
           popupRef.current?.remove()
+          const assetLinks = pos.asset_id
+            ? `<br/><a href="/assets/${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('map.asset_detail'))}</a> · <a href="/tracks?asset_id=${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('map.view_track'))}</a>`
+            : ''
           popupRef.current = new maplibregl.Popup({ offset: 25 })
             .setLngLat([longitude, latitude])
-            .setHTML(`<strong>${markerKey}</strong><br/>Speed: ${pos.speed.toFixed(1)} km/h<br/>Status: ${pos.status}`)
+            .setHTML(`<strong>${escapeHtml(markerKey)}</strong><br/>Speed: ${pos.speed.toFixed(1)} km/h<br/>Status: ${escapeHtml(pos.status)}${assetLinks}`)
             .addTo(map)
         })
 
@@ -112,7 +133,9 @@ export default function MapPage() {
 
     if (!hasFitBoundsRef.current) {
       const bounds = new maplibregl.LngLatBounds()
-      positions.forEach(pos => {
+      const focusPositions = focusAssetId ? positions.filter(pos => pos.asset_id === focusAssetId) : []
+      const boundsPositions = focusPositions.length > 0 ? focusPositions : positions
+      boundsPositions.forEach(pos => {
         const selectedPoint = selectDisplayPoint({
           position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
           display_position: pos.display_position,
@@ -125,7 +148,7 @@ export default function MapPage() {
         hasFitBoundsRef.current = true
       }
     }
-  }, [mapReady, mapSettings.display_coord_system, positions])
+  }, [focusAssetId, mapReady, mapSettings.display_coord_system, positions, t])
 
   useEffect(() => {
     let cancelled = false

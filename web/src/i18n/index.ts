@@ -7,6 +7,11 @@ const resources = {
       app: { title: 'OpenFMS', subtitle: 'Fleet Management' },
       nav: { map: 'Map', devices: 'Devices', vehicles: 'Vehicles', fleets: 'Fleets', alerts: 'Alerts', alert_rules: 'Alert Rules', geofences: 'Geofences', unknown_devices: 'Unknown Devices', tracks: 'Track History', map_settings: 'Map Settings', notifications: 'Notifications', users: 'Users' },
       status: { online: 'Online', offline: 'Offline', alert: 'Alert', online_count: 'Online', alert_count: 'Alerts' },
+      runtime: {
+        freshness: 'Freshness', reason: 'Reason', source_device: 'Source Device',
+        data_age: 'Data Age', data_delay: 'Data Delay', latest_telemetry: 'Latest Telemetry',
+        last_received: 'Last Received',
+      },
       device: {
         title: 'Devices', name: 'Name', device_id: 'Device ID', phone: 'Phone', protocol: 'Protocol', status: 'Status', vehicle: 'Vehicle',
         model: 'Model', type: 'Type', asset: 'Asset',
@@ -24,7 +29,7 @@ const resources = {
       },
       asset_detail: {
         profile: 'Profile', current_state: 'Current State', bound_devices: 'Bound Devices', open_alerts: 'Open Alerts',
-        view_track: 'View Track', online_status: 'Online', motion_status: 'Motion', last_seen: 'Last Seen',
+        view_map: 'View Map', view_alerts: 'View Alerts', view_track: 'View Track', online_status: 'Online', motion_status: 'Motion', last_seen: 'Last Seen',
         speed: 'Speed', heading: 'Heading', display_position: 'Display Position', ignition: 'Ignition',
         fuel: 'Fuel', odometer: 'Odometer', binding_role: 'Binding Role', no_state: 'No current state',
         no_bound_devices: 'No bound devices', no_open_alerts: 'No open alerts', alert_title: 'Title',
@@ -58,9 +63,11 @@ const resources = {
         fuel: 'Fuel', identities: 'Identities', identity_type: 'Type', identity_raw: 'Raw Value',
         identity_normalized: 'Normalized Value', components: 'Components', component_name: 'Name',
         component_type: 'Type', semantic_type: 'Semantic Type', channel: 'Channel',
+        runtime: 'Runtime', view_asset: 'View Asset', view_map: 'View Map', view_track: 'View Track',
         no_bound_asset: 'No bound asset', no_latest_telemetry: 'No latest telemetry',
         no_identities: 'No identities', no_components: 'No components',
       },
+      map: { asset_detail: 'Asset', view_track: 'Track' },
       fleet: {
         title: 'Fleets', name: 'Name', description: 'Description', vehicle_count: 'Vehicles',
         code: 'Code', path: 'Path', status: 'Status',
@@ -157,6 +164,11 @@ const resources = {
       app: { title: 'OpenFMS', subtitle: '车队管理系统 {{version}}' },
       nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', alerts: '告警', alert_rules: '告警规则', geofences: '围栏', unknown_devices: '未知设备', tracks: '历史轨迹', map_settings: '地图设置', notifications: '通知', users: '用户' },
       status: { online: '在线', offline: '离线', alert: '告警', online_count: '在线设备', alert_count: '告警数' },
+      runtime: {
+        freshness: '新鲜度', reason: '原因', source_device: '来源设备',
+        data_age: '数据年龄', data_delay: '数据延迟', latest_telemetry: '最新遥测',
+        last_received: '最后接收',
+      },
       device: {
         title: '设备管理', name: '名称', device_id: '设备ID', phone: '电话号码', protocol: '协议', status: '状态', vehicle: '绑定车辆',
         model: '型号', type: '类型', asset: '资产',
@@ -174,7 +186,7 @@ const resources = {
       },
       asset_detail: {
         profile: '资产档案', current_state: '实时状态', bound_devices: '绑定设备', open_alerts: '未关闭告警',
-        view_track: '查看轨迹', online_status: '在线状态', motion_status: '运动状态', last_seen: '最后上报',
+        view_map: '查看地图', view_alerts: '查看告警', view_track: '查看轨迹', online_status: '在线状态', motion_status: '运动状态', last_seen: '最后上报',
         speed: '速度', heading: '方向', display_position: '显示坐标', ignition: '点火', fuel: '油量',
         odometer: '里程', binding_role: '绑定角色', no_state: '暂无实时状态', no_bound_devices: '暂无绑定设备',
         no_open_alerts: '暂无未关闭告警', alert_title: '标题', alert_type: '类型', alert_severity: '级别', alert_time: '时间',
@@ -207,9 +219,11 @@ const resources = {
         fuel: '油量', identities: '设备身份', identity_type: '身份类型', identity_raw: '原始值',
         identity_normalized: '归一化值', components: '设备组件', component_name: '名称',
         component_type: '组件类型', semantic_type: '语义类型', channel: '通道',
+        runtime: '运行状态', view_asset: '查看资产', view_map: '查看地图', view_track: '查看轨迹',
         no_bound_asset: '暂无绑定资产', no_latest_telemetry: '暂无最新遥测',
         no_identities: '暂无设备身份', no_components: '暂无设备组件',
       },
+      map: { asset_detail: '资产', view_track: '轨迹' },
       fleet: {
         title: '车队管理', name: '名称', description: '描述', vehicle_count: '车辆数',
         code: '编码', path: '路径', status: '状态',

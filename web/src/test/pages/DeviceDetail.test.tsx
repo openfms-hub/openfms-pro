@@ -61,6 +61,27 @@ const device = {
     code: 'VH-001',
     name: '沪A12345',
   },
+  latest_telemetry: {
+    device_id: 'device-1',
+    asset_id: 'asset-1',
+    ts: '2026-07-07T08:30:00Z',
+    latitude: 31.2304,
+    longitude: 121.4737,
+    speed: 36.2,
+    heading: 90,
+    ignition: true,
+    fuel_level: 65,
+  },
+  runtime: {
+    freshness_status: 'fresh',
+    freshness_reason: 'latest_device_telemetry',
+    latest_telemetry_at: '2026-07-07T08:30:00Z',
+    last_received_at: '2026-07-07T08:30:03Z',
+    data_age_seconds: 42,
+    data_delay_seconds: 3,
+    source_device_id: 'device-1',
+    source_device_name: 'MDVR-001',
+  },
 }
 
 const latestTelemetry = {
@@ -89,13 +110,13 @@ describe('DeviceDetail', () => {
     vi.clearAllMocks()
   })
 
-  it('renders device profile, identities, components, bound asset, and latest telemetry', async () => {
+  it('uses embedded latest telemetry and renders runtime plus bound asset quick links', async () => {
     renderWithProviders(
       <Routes><Route path="/devices/:id" element={<DeviceDetail />} /></Routes>,
       { initialEntries: ['/devices/device-1'] },
     )
 
-    expect(await screen.findByText('MDVR-001')).toBeInTheDocument()
+    expect((await screen.findAllByText('MDVR-001')).length).toBeGreaterThan(0)
     expect(screen.getAllByText('demo-mdvr').length).toBeGreaterThan(0)
     expect(screen.getAllByText('jtt808').length).toBeGreaterThan(0)
     expect(screen.getAllByText('013800001001').length).toBeGreaterThan(0)
@@ -103,7 +124,14 @@ describe('DeviceDetail', () => {
     expect(screen.getByText('Front Camera')).toBeInTheDocument()
     expect(screen.getByText('Fuel Sensor')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '沪A12345' })).toHaveAttribute('href', '/assets/asset-1')
+    expect(screen.getByRole('link', { name: 'device_detail.view_map' })).toHaveAttribute('href', '/?asset_id=asset-1')
+    expect(screen.getByRole('link', { name: 'device_detail.view_track' })).toHaveAttribute('href', '/tracks?asset_id=asset-1')
     expect(screen.getByText('36.2 km/h')).toBeInTheDocument()
     expect(screen.getByText('121.473700, 31.230400')).toBeInTheDocument()
+    expect(screen.getByText('fresh')).toBeInTheDocument()
+    expect(screen.getByText('latest_device_telemetry')).toBeInTheDocument()
+    expect(screen.getByText('42s')).toBeInTheDocument()
+    expect(screen.getByText('3s')).toBeInTheDocument()
+    expect(getDeviceLocation).not.toHaveBeenCalled()
   })
 })

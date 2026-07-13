@@ -34,7 +34,7 @@ export interface RuntimeSummary {
   data_age_seconds?: number | null
   data_delay_seconds?: number | null
   source_device_id?: string | null
-  source_device_name?: string
+  source_device_name?: string | null
 }
 
 export interface Device {
@@ -55,6 +55,8 @@ export interface Device {
   identities?: DeviceIdentity[]
   components?: DeviceComponent[]
   bound_asset?: BoundAsset | null
+  runtime?: RuntimeSummary | null
+  latest_telemetry?: TelemetryObservation | null
   created_at?: string
   updated_at?: string
 }
@@ -387,6 +389,7 @@ export interface AssetState {
   battery_level?: number | null
   odometer?: number | null
   current_device_id?: string | null
+  runtime?: RuntimeSummary | null
   updated_at?: string
 }
 
@@ -394,6 +397,7 @@ export interface BoundDeviceDetail {
   binding_role: string
   status: string
   device: Device
+  runtime?: RuntimeSummary | null
 }
 
 export interface AssetDetail {

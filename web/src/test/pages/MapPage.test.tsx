@@ -1,22 +1,64 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '../utils'
+
+const maplibreMocks = vi.hoisted(() => {
+  const mapMock = {
+    addControl: vi.fn(),
+    remove: vi.fn(),
+    on: vi.fn((_event: string, handler: () => void) => handler()),
+    fitBounds: vi.fn(),
+  }
+  const markerElements: HTMLElement[] = []
+  const createMarkerMock = () => {
+    const markerMock = {
+      setLngLat: vi.fn(() => markerMock),
+      addTo: vi.fn(() => markerMock),
+      remove: vi.fn(),
+      getElement: vi.fn(() => document.createElement('div')),
+    }
+    return markerMock
+  }
+  const popupMock = {
+    setLngLat: vi.fn(() => popupMock),
+    setHTML: vi.fn(() => popupMock),
+    addTo: vi.fn(() => popupMock),
+    remove: vi.fn(),
+  }
+  const boundsMock = {
+    extend: vi.fn(() => boundsMock),
+    isEmpty: vi.fn(() => false),
+  }
+
+  return {
+    mapMock,
+    markerElements,
+    popupMock,
+    boundsMock,
+    Map: vi.fn(() => mapMock),
+    NavigationControl: vi.fn(),
+    Marker: vi.fn(({ element }: { element: HTMLElement }) => {
+      markerElements.push(element)
+      return createMarkerMock()
+    }),
+    Popup: vi.fn(() => popupMock),
+    LngLatBounds: vi.fn(() => boundsMock),
+  }
+})
 
 vi.mock('maplibre-gl', () => ({
   default: {
-    Map: vi.fn(() => ({
-      addControl: vi.fn(),
-      remove: vi.fn(),
-      on: vi.fn(),
-    })),
-    NavigationControl: vi.fn(),
+    Map: maplibreMocks.Map,
+    NavigationControl: maplibreMocks.NavigationControl,
+    Marker: maplibreMocks.Marker,
+    Popup: maplibreMocks.Popup,
+    LngLatBounds: maplibreMocks.LngLatBounds,
   },
-  Map: vi.fn(() => ({
-    addControl: vi.fn(),
-    remove: vi.fn(),
-    on: vi.fn(),
-  })),
-  NavigationControl: vi.fn(),
+  Map: maplibreMocks.Map,
+  NavigationControl: maplibreMocks.NavigationControl,
+  Marker: maplibreMocks.Marker,
+  Popup: maplibreMocks.Popup,
+  LngLatBounds: maplibreMocks.LngLatBounds,
 }))
 
 vi.mock('../../hooks/useWebSocket', () => ({
@@ -47,11 +89,16 @@ vi.mock('../../api/client', () => ({
 vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}))
 
 import MapPage from '../../pages/MapPage'
-import { getMapSettings, getOrganizationScope } from '../../api/client'
+import { getDeviceLocation, getDevices, getMapSettings, getOrganizationScope } from '../../api/client'
 import { useWebSocket } from '../../hooks/useWebSocket'
 
 describe('MapPage', () => {
   beforeEach(() => {
+    maplibreMocks.markerElements.splice(0)
+    maplibreMocks.popupMock.setHTML.mockClear()
+    maplibreMocks.boundsMock.extend.mockClear()
+    maplibreMocks.mapMock.fitBounds.mockClear()
+    maplibreMocks.Marker.mockClear()
     vi.mocked(getOrganizationScope).mockResolvedValue({
       tenant_id: 'tenant-1',
       has_tenant_scope: true,
@@ -66,6 +113,16 @@ describe('MapPage', () => {
       display_coord_system: 'wgs84',
       attribution: 'OpenStreetMap contributors',
       requires_coordinate_correction: false,
+    })
+    vi.mocked(getDevices).mockResolvedValue([])
+    vi.mocked(getDeviceLocation).mockResolvedValue({
+      device_id: 'device-1',
+      asset_id: 'asset-1',
+      ts: '2026-07-07T08:30:00Z',
+      latitude: 31.2304,
+      longitude: 121.4737,
+      speed: 48.5,
+      heading: 180,
     })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
@@ -115,5 +172,42 @@ describe('MapPage', () => {
       subscribeAll: false,
       subscriptions: [],
     }))
+  })
+
+  it('adds asset detail and track links to marker popups and focuses requested asset bounds', async () => {
+    vi.mocked(getDevices).mockResolvedValue([
+      { id: 'device-1', name: 'MDVR-001', device_id: '013800001001', status: 'online' },
+      { id: 'device-2', name: 'MDVR-002', device_id: '013800001002', status: 'online' },
+    ])
+    vi.mocked(getDeviceLocation)
+      .mockResolvedValueOnce({
+        device_id: 'device-1',
+        asset_id: 'asset-1',
+        ts: '2026-07-07T08:30:00Z',
+        latitude: 31.2304,
+        longitude: 121.4737,
+        speed: 48.5,
+        heading: 180,
+      })
+      .mockResolvedValueOnce({
+        device_id: 'device-2',
+        asset_id: 'asset-2',
+        ts: '2026-07-07T08:31:00Z',
+        latitude: 30.2741,
+        longitude: 120.1551,
+        speed: 32,
+        heading: 90,
+      })
+
+    renderWithProviders(<MapPage />, { initialEntries: ['/?asset_id=asset-1'] })
+
+    await waitFor(() => expect(maplibreMocks.Marker).toHaveBeenCalledTimes(2))
+    fireEvent.click(maplibreMocks.markerElements[0])
+
+    expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/assets/asset-1'))
+    expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/tracks?asset_id=asset-1'))
+    expect(maplibreMocks.boundsMock.extend).toHaveBeenCalledTimes(1)
+    expect(maplibreMocks.boundsMock.extend).toHaveBeenCalledWith([121.4737, 31.2304])
+    expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalled()
   })
 })

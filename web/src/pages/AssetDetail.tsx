@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { getAssetDetail, getMapSettings } from '../api/client'
 import { selectDisplayPoint } from '../utils/coordinates'
-import type { Alert, AssetDetail as AssetDetailType, AssetState, GeoJSONPoint } from '../types'
+import type { Alert, AssetDetail as AssetDetailType, AssetState, GeoJSONPoint, RuntimeSummary } from '../types'
 
 function valueOrDash(value: unknown) {
   if (value === null || value === undefined || value === '') return '-'
@@ -24,6 +24,27 @@ function formatDate(value?: string | null) {
 
 function formatSpeed(value?: number | null) {
   return typeof value === 'number' ? `${value.toFixed(1)} km/h` : '-'
+}
+
+function formatSeconds(value?: number | null) {
+  return typeof value === 'number' ? `${Math.round(value)}s` : '-'
+}
+
+function runtimeSourceDevice(runtime?: RuntimeSummary | null) {
+  return runtime?.source_device_name || runtime?.source_device_id || '-'
+}
+
+function RuntimeGrid({ runtime, t }: { runtime?: RuntimeSummary | null; t: (key: string) => string }) {
+  if (!runtime) return null
+  return (
+    <>
+      <div><span>{t('runtime.freshness')}</span><strong>{runtime.freshness_status || '-'}</strong></div>
+      <div><span>{t('runtime.reason')}</span><strong>{runtime.freshness_reason || '-'}</strong></div>
+      <div><span>{t('runtime.source_device')}</span><strong>{runtimeSourceDevice(runtime)}</strong></div>
+      <div><span>{t('runtime.data_age')}</span><strong>{formatSeconds(runtime.data_age_seconds)}</strong></div>
+      <div><span>{t('runtime.data_delay')}</span><strong>{formatSeconds(runtime.data_delay_seconds)}</strong></div>
+    </>
+  )
 }
 
 function StateSummary({ state, t, displayCoordSystem }: { state?: AssetState | null; t: (key: string) => string; displayCoordSystem: string }) {
@@ -47,6 +68,7 @@ function StateSummary({ state, t, displayCoordSystem }: { state?: AssetState | n
       <div><span>{t('asset_detail.ignition')}</span><strong>{valueOrDash(state.ignition)}</strong></div>
       <div><span>{t('asset_detail.fuel')}</span><strong>{state.fuel_level ?? '-'}</strong></div>
       <div><span>{t('asset_detail.odometer')}</span><strong>{state.odometer ?? '-'}</strong></div>
+      <RuntimeGrid runtime={state.runtime} t={t} />
     </div>
   )
 }
@@ -128,7 +150,11 @@ export default function AssetDetail() {
             <span className={`badge badge-${asset.status || 'offline'}`}>{asset.status || '-'}</span>
           </div>
         </div>
-        <Link className="btn-primary" to={`/tracks?asset_id=${asset.id}`}>{t('asset_detail.view_track')}</Link>
+        <div>
+          <Link className="btn-secondary" to={`/?asset_id=${asset.id}`}>{t('asset_detail.view_map')}</Link>
+          <Link className="btn-secondary" to={`/alerts?asset_id=${asset.id}`}>{t('asset_detail.view_alerts')}</Link>
+          <Link className="btn-primary" to={`/tracks?asset_id=${asset.id}`}>{t('asset_detail.view_track')}</Link>
+        </div>
       </div>
 
       <section className="detail-section">
@@ -161,18 +187,25 @@ export default function AssetDetail() {
                 <th>{t('device.protocol')}</th>
                 <th>{t('asset_detail.binding_role')}</th>
                 <th>{t('device.status')}</th>
+                <th>{t('runtime.freshness')}</th>
+                <th>{t('runtime.source_device')}</th>
               </tr>
             </thead>
             <tbody>
-              {detail.bound_devices.map(item => (
-                <tr key={`${item.device.id}-${item.binding_role}`}>
-                  <td><Link className="text-link" to={`/devices/${item.device.id}`}>{item.device.name || item.device.device_id}</Link></td>
-                  <td>{item.device.model_code || '-'}</td>
-                  <td>{item.device.protocol_hint || item.device.protocol || '-'}</td>
-                  <td>{item.binding_role}</td>
-                  <td><span className={`badge badge-${item.status}`}>{item.status}</span></td>
-                </tr>
-              ))}
+              {detail.bound_devices.map(item => {
+                const runtime = item.runtime ?? item.device.runtime
+                return (
+                  <tr key={`${item.device.id}-${item.binding_role}`}>
+                    <td><Link className="text-link" to={`/devices/${item.device.id}`}>{item.device.name || item.device.device_id}</Link></td>
+                    <td>{item.device.model_code || '-'}</td>
+                    <td>{item.device.protocol_hint || item.device.protocol || '-'}</td>
+                    <td>{item.binding_role}</td>
+                    <td><span className={`badge badge-${item.status}`}>{item.status}</span></td>
+                    <td>{runtime ? `${runtime.freshness_status} / ${runtime.freshness_reason || '-'}` : '-'}</td>
+                    <td>{runtimeSourceDevice(runtime)}</td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         )}

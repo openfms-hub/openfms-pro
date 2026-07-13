@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { getDevice, getDeviceLocation } from '../api/client'
-import type { Device, TelemetryObservation } from '../types'
+import type { Device, RuntimeSummary, TelemetryObservation } from '../types'
 
 function valueOrDash(value: unknown) {
   if (value === null || value === undefined || value === '') return '-'
@@ -17,6 +17,31 @@ function formatDate(value?: string | null) {
 
 function formatSpeed(value?: number | null) {
   return typeof value === 'number' ? `${value.toFixed(1)} km/h` : '-'
+}
+
+function formatSeconds(value?: number | null) {
+  return typeof value === 'number' ? `${Math.round(value)}s` : '-'
+}
+
+function runtimeSourceDevice(runtime?: RuntimeSummary | null) {
+  return runtime?.source_device_name || runtime?.source_device_id || '-'
+}
+
+function RuntimeSection({ runtime, t }: { runtime?: RuntimeSummary | null; t: (key: string) => string }) {
+  if (!runtime) return null
+  return (
+    <section className="detail-section">
+      <h3>{t('device_detail.runtime')}</h3>
+      <div className="detail-grid">
+        <div><span>{t('runtime.freshness')}</span><strong>{runtime.freshness_status || '-'}</strong></div>
+        <div><span>{t('runtime.reason')}</span><strong>{runtime.freshness_reason || '-'}</strong></div>
+        <div><span>{t('runtime.source_device')}</span><strong>{runtimeSourceDevice(runtime)}</strong></div>
+        <div><span>{t('runtime.data_age')}</span><strong>{formatSeconds(runtime.data_age_seconds)}</strong></div>
+        <div><span>{t('runtime.data_delay')}</span><strong>{formatSeconds(runtime.data_delay_seconds)}</strong></div>
+        <div><span>{t('runtime.last_received')}</span><strong>{formatDate(runtime.last_received_at)}</strong></div>
+      </div>
+    </section>
+  )
 }
 
 function formatTelemetryPosition(telemetry?: TelemetryObservation | null) {
@@ -37,18 +62,28 @@ export default function DeviceDetail() {
 
   useEffect(() => {
     if (!id) return
+    let cancelled = false
     setLoading(true)
     setError(false)
-    Promise.all([
-      getDevice(id),
-      getDeviceLocation(id).catch(() => null),
-    ])
-      .then(([deviceData, latestData]) => {
+    async function load() {
+      try {
+        const deviceData = await getDevice(id as string)
+        if (cancelled) return
         setDevice(deviceData)
-        setLatest(latestData)
-      })
-      .catch(() => setError(true))
-      .finally(() => setLoading(false))
+        if (deviceData.latest_telemetry) {
+          setLatest(deviceData.latest_telemetry)
+        } else {
+          const latestData = await getDeviceLocation(id as string).catch(() => null)
+          if (!cancelled) setLatest(latestData)
+        }
+      } catch {
+        if (!cancelled) setError(true)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    load()
+    return () => { cancelled = true }
   }, [id])
 
   if (loading) return <div className="page"><p>{t('common.loading')}</p></div>
@@ -66,6 +101,13 @@ export default function DeviceDetail() {
             <span className={`badge badge-${device.status || 'offline'}`}>{device.status || '-'}</span>
           </div>
         </div>
+        {device.bound_asset ? (
+          <div>
+            <Link className="btn-secondary" to={`/assets/${device.bound_asset.id}`}>{t('device_detail.view_asset')}</Link>
+            <Link className="btn-secondary" to={`/?asset_id=${device.bound_asset.id}`}>{t('device_detail.view_map')}</Link>
+            <Link className="btn-primary" to={`/tracks?asset_id=${device.bound_asset.id}`}>{t('device_detail.view_track')}</Link>
+          </div>
+        ) : null}
       </div>
 
       <section className="detail-section">
@@ -108,6 +150,8 @@ export default function DeviceDetail() {
           <p className="empty-block">{t('device_detail.no_latest_telemetry')}</p>
         )}
       </section>
+
+      <RuntimeSection runtime={device.runtime} t={t} />
 
       <section className="detail-section">
         <h3>{t('device_detail.identities')}</h3>

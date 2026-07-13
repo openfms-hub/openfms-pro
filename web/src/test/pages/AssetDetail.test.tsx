@@ -43,6 +43,16 @@ const assetDetail = {
     ignition: true,
     fuel_level: 72,
     odometer: 12880,
+    runtime: {
+      freshness_status: 'fresh',
+      freshness_reason: 'recent_telemetry',
+      latest_telemetry_at: '2026-07-07T08:30:00Z',
+      last_received_at: '2026-07-07T08:30:05Z',
+      data_age_seconds: 35,
+      data_delay_seconds: 5,
+      source_device_id: 'device-1',
+      source_device_name: 'MDVR-001',
+    },
   },
   bound_devices: [
     {
@@ -55,6 +65,12 @@ const assetDetail = {
         model_code: 'demo-mdvr',
         protocol_hint: 'jtt808',
         status: 'online',
+        runtime: {
+          freshness_status: 'fresh',
+          freshness_reason: 'bound_device_current',
+          source_device_id: 'device-1',
+          source_device_name: 'MDVR-001',
+        },
       },
     },
   ],
@@ -91,7 +107,7 @@ describe('AssetDetail', () => {
     vi.clearAllMocks()
   })
 
-  it('renders asset profile, current state, devices, alerts, and track link', async () => {
+  it('renders asset profile, runtime context, devices, alerts, and quick links', async () => {
     renderWithProviders(
       <Routes><Route path="/assets/:id" element={<AssetDetail />} /></Routes>,
       { initialEntries: ['/assets/asset-1'] },
@@ -103,9 +119,17 @@ describe('AssetDetail', () => {
     expect(screen.getAllByText('online').length).toBeGreaterThan(0)
     expect(screen.getByText('48.5 km/h')).toBeInTheDocument()
     expect(screen.getByText('121.478000, 31.229000')).toBeInTheDocument()
-    expect(screen.getByText('MDVR-001')).toBeInTheDocument()
+    expect(screen.getAllByText('fresh').length).toBeGreaterThan(0)
+    expect(screen.getByText('recent_telemetry')).toBeInTheDocument()
+    expect(screen.getAllByText('MDVR-001').length).toBeGreaterThan(0)
+    expect(screen.getByText('35s')).toBeInTheDocument()
+    expect(screen.getByText('5s')).toBeInTheDocument()
+    expect(screen.getAllByText('MDVR-001').length).toBeGreaterThan(0)
     expect(screen.getByText('primary_tracker')).toBeInTheDocument()
+    expect(screen.getByText(/bound_device_current/)).toBeInTheDocument()
     expect(screen.getByText('Speeding')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'asset_detail.view_map' })).toHaveAttribute('href', '/?asset_id=asset-1')
+    expect(screen.getByRole('link', { name: 'asset_detail.view_alerts' })).toHaveAttribute('href', '/alerts?asset_id=asset-1')
     expect(screen.getByRole('link', { name: 'asset_detail.view_track' })).toHaveAttribute('href', '/tracks?asset_id=asset-1')
   })
 })
