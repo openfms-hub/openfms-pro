@@ -118,9 +118,11 @@ export default function MapPage() {
           const assetLinks = pos.asset_id
             ? `<br/><a href="/assets/${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('map.asset_detail'))}</a> · <a href="/tracks?asset_id=${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('map.view_track'))}</a>`
             : ''
+          const speedLabel = escapeHtml(t('map.speed'))
+          const statusLabel = escapeHtml(t('map.status'))
           popupRef.current = new maplibregl.Popup({ offset: 25 })
             .setLngLat([longitude, latitude])
-            .setHTML(`<strong>${escapeHtml(markerKey)}</strong><br/>Speed: ${pos.speed.toFixed(1)} km/h<br/>Status: ${escapeHtml(pos.status)}${assetLinks}`)
+            .setHTML(`<strong>${escapeHtml(markerKey)}</strong><br/>${speedLabel}: ${pos.speed.toFixed(1)} km/h<br/>${statusLabel}: ${escapeHtml(pos.status)}${assetLinks}`)
             .addTo(map)
         })
 
@@ -134,6 +136,7 @@ export default function MapPage() {
     if (!hasFitBoundsRef.current) {
       const bounds = new maplibregl.LngLatBounds()
       const focusPositions = focusAssetId ? positions.filter(pos => pos.asset_id === focusAssetId) : []
+      const matchedFocus = focusPositions.length > 0
       const boundsPositions = focusPositions.length > 0 ? focusPositions : positions
       boundsPositions.forEach(pos => {
         const selectedPoint = selectDisplayPoint({
@@ -145,7 +148,7 @@ export default function MapPage() {
       })
       if (!bounds.isEmpty()) {
         map.fitBounds(bounds, { padding: 80, maxZoom: 12, duration: 0 })
-        hasFitBoundsRef.current = true
+        hasFitBoundsRef.current = !focusAssetId || matchedFocus
       }
     }
   }, [focusAssetId, mapReady, mapSettings.display_coord_system, positions, t])
@@ -253,7 +256,7 @@ export default function MapPage() {
         <div className="map-status">
           <span className={`ws-indicator ${connected ? 'connected' : 'disconnected'}`} />
           {connected ? t('status.online') : t('common.loading')}
-          <span className="position-count">{positions.length} devices</span>
+          <span className="position-count">{t('map.device_count', { count: positions.length })}</span>
         </div>
       </div>
       {!scopeLoading && !hasBusinessScope ? <NoScopeState /> : <div ref={mapContainer} className="map-container" />}

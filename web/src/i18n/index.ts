@@ -67,7 +67,7 @@ const resources = {
         no_bound_asset: 'No bound asset', no_latest_telemetry: 'No latest telemetry',
         no_identities: 'No identities', no_components: 'No components',
       },
-      map: { asset_detail: 'Asset', view_track: 'Track' },
+      map: { asset_detail: 'Asset', view_track: 'Track', speed: 'Speed', status: 'Status', device_count: '{{count}} devices' },
       fleet: {
         title: 'Fleets', name: 'Name', description: 'Description', vehicle_count: 'Vehicles',
         code: 'Code', path: 'Path', status: 'Status',
@@ -223,7 +223,7 @@ const resources = {
         no_bound_asset: '暂无绑定资产', no_latest_telemetry: '暂无最新遥测',
         no_identities: '暂无设备身份', no_components: '暂无设备组件',
       },
-      map: { asset_detail: '资产', view_track: '轨迹' },
+      map: { asset_detail: '资产', view_track: '轨迹', speed: '速度', status: '状态', device_count: '{{count}} 台设备' },
       fleet: {
         title: '车队管理', name: '名称', description: '描述', vehicle_count: '车辆数',
         code: '编码', path: '路径', status: '状态',

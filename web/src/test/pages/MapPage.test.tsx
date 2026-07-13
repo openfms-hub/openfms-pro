@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '../utils'
 
 const maplibreMocks = vi.hoisted(() => {
+  let latestPositionsCallback: ((positions: any[]) => void) | null = null
   const mapMock = {
     addControl: vi.fn(),
     remove: vi.fn(),
@@ -43,6 +44,10 @@ const maplibreMocks = vi.hoisted(() => {
     }),
     Popup: vi.fn(() => popupMock),
     LngLatBounds: vi.fn(() => boundsMock),
+    getLatestPositionsCallback: () => latestPositionsCallback,
+    setLatestPositionsCallback: (callback: ((positions: any[]) => void) | null) => {
+      latestPositionsCallback = callback
+    },
   }
 })
 
@@ -63,7 +68,10 @@ vi.mock('maplibre-gl', () => ({
 
 vi.mock('../../hooks/useWebSocket', () => ({
   useWebSocket: vi.fn(() => ({ connected: false })),
-  useRealtimePositions: vi.fn(() => vi.fn()),
+  useRealtimePositions: vi.fn((callback: (positions: any[]) => void) => {
+    maplibreMocks.setLatestPositionsCallback(callback)
+    return vi.fn()
+  }),
 }))
 
 vi.mock('../../api/client', () => ({
@@ -99,6 +107,7 @@ describe('MapPage', () => {
     maplibreMocks.boundsMock.extend.mockClear()
     maplibreMocks.mapMock.fitBounds.mockClear()
     maplibreMocks.Marker.mockClear()
+    maplibreMocks.setLatestPositionsCallback(null)
     vi.mocked(getOrganizationScope).mockResolvedValue({
       tenant_id: 'tenant-1',
       has_tenant_scope: true,
@@ -151,7 +160,7 @@ describe('MapPage', () => {
 
   it('displays device count text', () => {
     renderWithProviders(<MapPage />)
-    expect(screen.getByText(/devices/)).toBeInTheDocument()
+    expect(screen.getByText('map.device_count')).toBeInTheDocument()
   })
 
   it('does not enable websocket subscription without business scope', async () => {
@@ -206,8 +215,49 @@ describe('MapPage', () => {
 
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/assets/asset-1'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/tracks?asset_id=asset-1'))
+    expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('map.speed'))
+    expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('map.status'))
     expect(maplibreMocks.boundsMock.extend).toHaveBeenCalledTimes(1)
     expect(maplibreMocks.boundsMock.extend).toHaveBeenCalledWith([121.4737, 31.2304])
     expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalled()
+  })
+
+  it('refits to the focused asset when it appears after a temporary fallback fit', async () => {
+    vi.mocked(getDevices).mockResolvedValue([
+      { id: 'device-2', name: 'MDVR-002', device_id: '013800001002', status: 'online' },
+    ])
+    vi.mocked(getDeviceLocation).mockResolvedValue({
+      device_id: 'device-2',
+      asset_id: 'asset-2',
+      ts: '2026-07-07T08:31:00Z',
+      latitude: 30.2741,
+      longitude: 120.1551,
+      speed: 32,
+      heading: 90,
+    })
+
+    renderWithProviders(<MapPage />, { initialEntries: ['/?asset_id=asset-1'] })
+
+    await waitFor(() => expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalledTimes(1))
+    expect(maplibreMocks.boundsMock.extend).toHaveBeenLastCalledWith([120.1551, 30.2741])
+
+    act(() => {
+      maplibreMocks.getLatestPositionsCallback()?.([
+        {
+          device_id: 'device-1',
+          asset_id: 'asset-1',
+          latitude: 31.2304,
+          longitude: 121.4737,
+          position: { type: 'Point', coordinates: [121.4737, 31.2304], coord_system: 'wgs84' },
+          speed: 48.5,
+          heading: 180,
+          ts: '2026-07-07T08:32:00Z',
+          status: 'online',
+        },
+      ])
+    })
+
+    await waitFor(() => expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalledTimes(2))
+    expect(maplibreMocks.boundsMock.extend).toHaveBeenLastCalledWith([121.4737, 31.2304])
   })
 })

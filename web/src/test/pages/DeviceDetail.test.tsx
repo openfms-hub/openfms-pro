@@ -134,4 +134,26 @@ describe('DeviceDetail', () => {
     expect(screen.getByText('3s')).toBeInTheDocument()
     expect(getDeviceLocation).not.toHaveBeenCalled()
   })
+
+  it('falls back to device location when embedded latest telemetry is absent', async () => {
+    vi.mocked(getDevice).mockResolvedValue({
+      ...device,
+      latest_telemetry: null,
+    })
+    vi.mocked(getDeviceLocation).mockResolvedValue({
+      ...latestTelemetry,
+      speed: 27.4,
+      longitude: 121.5001,
+      latitude: 31.2002,
+    })
+
+    renderWithProviders(
+      <Routes><Route path="/devices/:id" element={<DeviceDetail />} /></Routes>,
+      { initialEntries: ['/devices/device-1'] },
+    )
+
+    expect(await screen.findByText('27.4 km/h')).toBeInTheDocument()
+    expect(screen.getByText('121.500100, 31.200200')).toBeInTheDocument()
+    expect(getDeviceLocation).toHaveBeenCalledWith('device-1')
+  })
 })
