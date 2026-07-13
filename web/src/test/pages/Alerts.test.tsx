@@ -157,6 +157,7 @@ describe('Alerts', () => {
     expect(getAlertDetail).toHaveBeenCalledWith('1')
     expect(getAlertEvents).toHaveBeenCalledWith('1')
     expect(screen.getByText('alert.timeline')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'alert.view_map' })).toHaveAttribute('href', '/?asset_id=asset-1')
   })
 
   it('shows runtime context in the alert detail drawer', async () => {
