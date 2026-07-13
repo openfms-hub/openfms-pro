@@ -142,8 +142,18 @@ func New(deps *Deps) http.Handler {
 			r.Route("/alerts", func(r chi.Router) {
 				r.With(auth.RequirePermission("alert:read")).
 					Get("/", alertH.List)
+				r.With(auth.RequirePermission("alert:read")).
+					Get("/{id}", alertH.Get)
+				r.With(auth.RequirePermission("alert:read")).
+					Get("/{id}/events", alertH.Events)
 				r.With(auth.RequirePermission("alert:write")).
 					Patch("/{id}/ack", alertH.Acknowledge)
+				r.With(auth.RequirePermission("alert:write")).
+					Patch("/{id}/acknowledge", alertH.Acknowledge)
+				r.With(auth.RequirePermission("alert:write")).
+					Post("/{id}/comments", alertH.Comment)
+				r.With(auth.RequirePermission("alert:write")).
+					Patch("/{id}/close", alertH.Close)
 			})
 
 			notificationH := handler.NewNotificationHandler(deps.Repos, deps.Msgs)

@@ -313,6 +313,116 @@ func TestAlertRepositoryListWorkspacePaginatesAndFilters(t *testing.T) {
 	}
 }
 
+func TestAlertRepositoryDetailAndEvents(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	orgID := uuid.New()
+	siblingOrgID := uuid.New()
+	assetID := uuid.New()
+	deviceID := uuid.New()
+	alertID := uuid.New()
+	eventID := uuid.New()
+	slug := "alert-detail-test-" + tenantID.String()
+
+	seedDeviceScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
+	seedDeviceScopeVehicleAsset(t, db, tenantID, assetID, &orgID, "alert-detail-asset")
+	seedDeviceScopeDevice(t, db, tenantID, deviceID, "Alert Detail Device")
+	seedDeviceScopeBinding(t, db, tenantID, assetID, deviceID)
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO events (id, tenant_id, asset_id, device_id, event_type, severity, ts, source, payload)
+		VALUES ($1, $2, $3, $4, 'adas_warning', 'warning', NOW(), 'device', '{}'::jsonb)`,
+		eventID, tenantID, assetID, deviceID,
+	)
+	if err != nil {
+		t.Fatalf("seed event: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO alerts (
+			id, tenant_id, asset_id, device_id, event_id, type, severity, status,
+			fingerprint, title, description, triggered_at, last_seen_at
+		)
+		VALUES ($1, $2, $3, $4, $5, 'adas_warning', 'warning', 'active', $6, 'ADAS Alert', 'Forward collision', NOW(), NOW())`,
+		alertID, tenantID, assetID, deviceID, eventID, "fp-"+alertID.String(),
+	)
+	if err != nil {
+		t.Fatalf("seed alert: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO alert_events (tenant_id, alert_id, event_type, occurred_at, payload)
+		VALUES ($1, $2, 'triggered', NOW(), '{"source":"test"}'::jsonb)`,
+		tenantID, alertID,
+	)
+	if err != nil {
+		t.Fatalf("seed alert event: %v", err)
+	}
+
+	repo := NewAlertRepository(db)
+	detail, err := repo.GetDetailScoped(ctx, alertID, &AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}})
+	if err != nil {
+		t.Fatalf("GetDetailScoped returned error: %v", err)
+	}
+	if detail.Alert.ID != alertID || detail.Asset == nil || detail.Device == nil || detail.Event == nil {
+		t.Fatalf("unexpected detail: %#v", detail)
+	}
+	events, err := repo.ListEventsScoped(ctx, alertID, &AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}})
+	if err != nil {
+		t.Fatalf("ListEventsScoped returned error: %v", err)
+	}
+	if len(events) != 1 || events[0].EventType != "triggered" {
+		t.Fatalf("unexpected events: %#v", events)
+	}
+}
+
+func TestAlertRepositoryCommentAndClose(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	alertID := uuid.New()
+	accountID := uuid.New()
+	slug := "alert-disposition-test-" + tenantID.String()
+
+	seedTenant(t, db, tenantID, slug)
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO accounts (id, tenant_id, username, password_hash, display_name, status)
+		VALUES ($1, $2, $3, 'hash', 'Operator', 'active')`,
+		accountID, tenantID, "operator-"+tenantID.String(),
+	)
+	if err != nil {
+		t.Fatalf("seed account: %v", err)
+	}
+	seedAlert(t, db, tenantID, alertID, nil, nil, "Disposition Alert")
+	repo := NewAlertRepository(db)
+
+	if _, err := repo.Comment(ctx, alertID, accountID, "checked camera placeholder"); err != nil {
+		t.Fatalf("Comment returned error: %v", err)
+	}
+	closed, err := repo.Close(ctx, alertID, accountID, "handled")
+	if err != nil {
+		t.Fatalf("Close returned error: %v", err)
+	}
+	if closed.Status != "closed" {
+		t.Fatalf("expected closed status, got %#v", closed)
+	}
+	if _, err := repo.Close(ctx, alertID, accountID, "duplicate close"); err != nil {
+		t.Fatalf("Close idempotent returned error: %v", err)
+	}
+	var closedEvents int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM alert_events
+		WHERE tenant_id = $1 AND alert_id = $2 AND event_type = 'closed'`,
+		tenantID, alertID,
+	).Scan(&closedEvents); err != nil {
+		t.Fatalf("count close events: %v", err)
+	}
+	if closedEvents != 1 {
+		t.Fatalf("expected exactly one closed event, got %d", closedEvents)
+	}
+}
+
 func TestAlertRepositoryGetByIDScopedOutOfScope(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()

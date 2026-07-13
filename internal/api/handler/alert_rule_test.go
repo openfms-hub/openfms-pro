@@ -216,8 +216,24 @@ func (r *fakeAlertRuleRepository) ListWorkspace(ctx context.Context, tenantID st
 	}, nil
 }
 
+func (r *fakeAlertRuleRepository) GetDetailScoped(ctx context.Context, id uuid.UUID, scope *repository.AccountScope) (*repository.AlertDetail, error) {
+	return nil, repository.ErrNotFound
+}
+
+func (r *fakeAlertRuleRepository) ListEventsScoped(ctx context.Context, id uuid.UUID, scope *repository.AccountScope) ([]*repository.AlertTimelineEvent, error) {
+	return nil, nil
+}
+
 func (r *fakeAlertRuleRepository) Acknowledge(ctx context.Context, id uuid.UUID, userID uuid.UUID) error {
 	return nil
+}
+
+func (r *fakeAlertRuleRepository) Comment(ctx context.Context, id uuid.UUID, userID uuid.UUID, comment string) (*repository.AlertTimelineEvent, error) {
+	return nil, nil
+}
+
+func (r *fakeAlertRuleRepository) Close(ctx context.Context, id uuid.UUID, userID uuid.UUID, comment string) (*repository.Alert, error) {
+	return nil, nil
 }
 
 func (r *fakeAlertRuleRepository) ListRules(ctx context.Context, tenantID string) ([]*repository.AlertRule, error) {

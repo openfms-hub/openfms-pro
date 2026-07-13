@@ -66,8 +66,24 @@ func (m *mockTargetAlertRepository) ListWorkspace(context.Context, string, repos
 	}, nil
 }
 
+func (m *mockTargetAlertRepository) GetDetailScoped(context.Context, uuid.UUID, *repository.AccountScope) (*repository.AlertDetail, error) {
+	return nil, nil
+}
+
+func (m *mockTargetAlertRepository) ListEventsScoped(context.Context, uuid.UUID, *repository.AccountScope) ([]*repository.AlertTimelineEvent, error) {
+	return nil, nil
+}
+
 func (m *mockTargetAlertRepository) Acknowledge(context.Context, uuid.UUID, uuid.UUID) error {
 	return nil
+}
+
+func (m *mockTargetAlertRepository) Comment(context.Context, uuid.UUID, uuid.UUID, string) (*repository.AlertTimelineEvent, error) {
+	return nil, nil
+}
+
+func (m *mockTargetAlertRepository) Close(context.Context, uuid.UUID, uuid.UUID, string) (*repository.Alert, error) {
+	return nil, nil
 }
 
 func (m *mockTargetAlertRepository) ListRules(context.Context, string) ([]*repository.AlertRule, error) {

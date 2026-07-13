@@ -94,6 +94,62 @@ type AlertListItem struct {
 	LastSeenAt time.Time
 }
 
+type AlertDetail struct {
+	Alert      *Alert
+	Asset      *AlertAssetContext
+	Device     *AlertDeviceContext
+	Rule       *AlertRuleContext
+	Event      *AlertEventContext
+	MediaHints []AlertMediaHint
+}
+
+type AlertAssetContext struct {
+	ID        uuid.UUID
+	Code      string
+	Name      string
+	AssetType string
+	OrgID     *uuid.UUID
+	OrgName   string
+}
+
+type AlertDeviceContext struct {
+	ID         uuid.UUID
+	Name       string
+	DeviceType string
+	Protocol   string
+	ModelCode  string
+}
+
+type AlertRuleContext struct {
+	ID       uuid.UUID
+	Name     string
+	Type     string
+	Severity string
+}
+
+type AlertEventContext struct {
+	ID        uuid.UUID
+	EventType string
+	Ts        time.Time
+}
+
+type AlertMediaHint struct {
+	MediaType string
+	ChannelNo string
+	Status    string
+}
+
+type AlertTimelineEvent struct {
+	ID               uuid.UUID
+	TenantID         uuid.UUID
+	AlertID          uuid.UUID
+	EventType        string
+	ActorAccountID   *uuid.UUID
+	ActorDisplayName string
+	OccurredAt       time.Time
+	Payload          json.RawMessage
+}
+
 type AlertRepository interface {
 	Create(ctx context.Context, a *Alert) error
 	GetByID(ctx context.Context, id uuid.UUID) (*Alert, error)
@@ -101,7 +157,11 @@ type AlertRepository interface {
 	List(ctx context.Context, tenantID string, deviceID *string, acknowledged *bool) ([]*Alert, error)
 	ListScoped(ctx context.Context, tenantID string, deviceID *string, acknowledged *bool, scope *AccountScope) ([]*Alert, error)
 	ListWorkspace(ctx context.Context, tenantID string, filter AlertListFilter, scope *AccountScope) (*PagedResult[*AlertListItem], error)
+	GetDetailScoped(ctx context.Context, id uuid.UUID, scope *AccountScope) (*AlertDetail, error)
+	ListEventsScoped(ctx context.Context, id uuid.UUID, scope *AccountScope) ([]*AlertTimelineEvent, error)
 	Acknowledge(ctx context.Context, id uuid.UUID, userID uuid.UUID) error
+	Comment(ctx context.Context, id uuid.UUID, userID uuid.UUID, comment string) (*AlertTimelineEvent, error)
+	Close(ctx context.Context, id uuid.UUID, userID uuid.UUID, comment string) (*Alert, error)
 	ListRules(ctx context.Context, tenantID string) ([]*AlertRule, error)
 	ListRulesWorkspace(ctx context.Context, tenantID string, filter AlertRuleListFilter) (*PagedResult[*AlertRule], error)
 	CreateRule(ctx context.Context, tenantID string, input AlertRuleInput) (*AlertRule, error)
@@ -389,6 +449,148 @@ func (r *pgAlertRepository) ListWorkspace(ctx context.Context, tenantID string, 
 	return &PagedResult[*AlertListItem]{Items: items, Pagination: NewPagination(page, total)}, nil
 }
 
+func (r *pgAlertRepository) GetDetailScoped(ctx context.Context, id uuid.UUID, scope *AccountScope) (*AlertDetail, error) {
+	alert, err := r.GetByIDScoped(ctx, id, scope)
+	if err != nil {
+		return nil, err
+	}
+	detail := &AlertDetail{Alert: alert, MediaHints: []AlertMediaHint{}}
+	if detail.Asset, err = r.loadAlertAssetContext(ctx, alert); err != nil {
+		return nil, err
+	}
+	if detail.Device, err = r.loadAlertDeviceContext(ctx, alert); err != nil {
+		return nil, err
+	}
+	if detail.Rule, err = r.loadAlertRuleContext(ctx, alert); err != nil {
+		return nil, err
+	}
+	if detail.Event, err = r.loadAlertEventContext(ctx, alert); err != nil {
+		return nil, err
+	}
+	if detail.MediaHints, err = r.loadAlertMediaHints(ctx, alert); err != nil {
+		return nil, err
+	}
+	return detail, nil
+}
+
+func (r *pgAlertRepository) ListEventsScoped(ctx context.Context, id uuid.UUID, scope *AccountScope) ([]*AlertTimelineEvent, error) {
+	alert, err := r.GetByIDScoped(ctx, id, scope)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT
+			event.id,
+			event.tenant_id,
+			event.alert_id,
+			event.event_type,
+			event.actor_account_id,
+			COALESCE(NULLIF(account.display_name, ''), account.username, ''),
+			event.occurred_at,
+			event.payload
+		FROM alert_events event
+		LEFT JOIN accounts account ON account.id = event.actor_account_id AND account.tenant_id = event.tenant_id
+		WHERE event.tenant_id = $1 AND event.alert_id = $2
+		ORDER BY event.occurred_at ASC`,
+		alert.TenantUUID, id,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list alert events: %w", err)
+	}
+	defer rows.Close()
+
+	events := []*AlertTimelineEvent{}
+	for rows.Next() {
+		event, err := scanAlertTimelineEventRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, event)
+	}
+	return events, rows.Err()
+}
+
+func (r *pgAlertRepository) Comment(ctx context.Context, id uuid.UUID, userID uuid.UUID, comment string) (*AlertTimelineEvent, error) {
+	comment = strings.TrimSpace(comment)
+	if comment == "" {
+		return nil, ErrInvalidArgument
+	}
+	var tenantID uuid.UUID
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT tenant_id
+		FROM alerts
+		WHERE id = $1`,
+		id,
+	).Scan(&tenantID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, fmt.Errorf("get alert for comment: %w", err)
+	}
+	event, err := scanAlertTimelineEventRow(r.db.QueryRowContext(ctx, `
+		INSERT INTO alert_events (tenant_id, alert_id, event_type, actor_account_id, occurred_at, payload)
+		VALUES ($1, $2, 'commented', $3, $4, $5::jsonb)
+		RETURNING id, tenant_id, alert_id, event_type, actor_account_id, '', occurred_at, payload`,
+		tenantID, id, userID, time.Now().UTC(), alertEventPayload(comment),
+	))
+	if err != nil {
+		return nil, fmt.Errorf("insert alert comment: %w", err)
+	}
+	return event, nil
+}
+
+func (r *pgAlertRepository) Close(ctx context.Context, id uuid.UUID, userID uuid.UUID, comment string) (*Alert, error) {
+	now := time.Now().UTC()
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin close alert: %w", err)
+	}
+	defer tx.Rollback()
+
+	var tenantID uuid.UUID
+	var status string
+	if err := tx.QueryRowContext(ctx, `
+		SELECT tenant_id, status
+		FROM alerts
+		WHERE id = $1
+		FOR UPDATE`,
+		id,
+	).Scan(&tenantID, &status); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, fmt.Errorf("lock alert for close: %w", err)
+	}
+	if status != "closed" {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE alerts
+			SET status = 'closed',
+			    cleared_by = $1,
+			    cleared_at = $2,
+			    updated_at = $2
+			WHERE id = $3`,
+			userID, now, id,
+		); err != nil {
+			return nil, fmt.Errorf("close alert: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO alert_events (tenant_id, alert_id, event_type, actor_account_id, occurred_at, payload)
+			VALUES ($1, $2, 'closed', $3, $4, $5::jsonb)`,
+			tenantID, id, userID, now, alertEventPayload(comment),
+		); err != nil {
+			return nil, fmt.Errorf("insert closed alert event: %w", err)
+		}
+	}
+	alert, err := scanAlertRow(tx.QueryRowContext(ctx, alertSelect()+` WHERE alert.id = $1`, id))
+	if err != nil {
+		return nil, fmt.Errorf("reload closed alert: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit close alert: %w", err)
+	}
+	return alert, nil
+}
+
 func (r *pgAlertRepository) Acknowledge(ctx context.Context, id uuid.UUID, userID uuid.UUID) error {
 	now := time.Now().UTC()
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -485,6 +687,126 @@ func (r *pgAlertRepository) alertVisibleToScope(ctx context.Context, alert *Aler
 		}
 	}
 	return false, nil
+}
+
+func (r *pgAlertRepository) loadAlertAssetContext(ctx context.Context, alert *Alert) (*AlertAssetContext, error) {
+	if alert.AssetID == nil {
+		return nil, nil
+	}
+	var asset AlertAssetContext
+	err := r.db.QueryRowContext(ctx, `
+		SELECT
+			asset.id,
+			asset.code,
+			asset.name,
+			asset_type.code,
+			asset.org_id,
+			COALESCE(org.name, '')
+		FROM assets asset
+		JOIN asset_types asset_type ON asset_type.id = asset.asset_type_id
+		LEFT JOIN organizations org ON org.id = asset.org_id AND org.tenant_id = asset.tenant_id
+		WHERE asset.tenant_id = $1 AND asset.id = $2`,
+		alert.TenantUUID, *alert.AssetID,
+	).Scan(&asset.ID, &asset.Code, &asset.Name, &asset.AssetType, &asset.OrgID, &asset.OrgName)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("load alert asset context: %w", err)
+	}
+	return &asset, nil
+}
+
+func (r *pgAlertRepository) loadAlertDeviceContext(ctx context.Context, alert *Alert) (*AlertDeviceContext, error) {
+	if alert.DeviceUUID == nil {
+		return nil, nil
+	}
+	var device AlertDeviceContext
+	err := r.db.QueryRowContext(ctx, `
+		SELECT
+			device.id,
+			COALESCE(device.name, ''),
+			COALESCE(model.device_type, ''),
+			COALESCE(device.protocol_hint, ''),
+			COALESCE(model.model_code, '')
+		FROM devices device
+		LEFT JOIN device_models model ON model.id = device.model_id
+		WHERE device.tenant_id = $1 AND device.id = $2`,
+		alert.TenantUUID, *alert.DeviceUUID,
+	).Scan(&device.ID, &device.Name, &device.DeviceType, &device.Protocol, &device.ModelCode)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("load alert device context: %w", err)
+	}
+	return &device, nil
+}
+
+func (r *pgAlertRepository) loadAlertRuleContext(ctx context.Context, alert *Alert) (*AlertRuleContext, error) {
+	if alert.RuleID == nil {
+		return nil, nil
+	}
+	var rule AlertRuleContext
+	err := r.db.QueryRowContext(ctx, `
+		SELECT id, name, type, severity
+		FROM alert_rules
+		WHERE tenant_id = $1 AND id = $2`,
+		alert.TenantUUID, *alert.RuleID,
+	).Scan(&rule.ID, &rule.Name, &rule.Type, &rule.Severity)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("load alert rule context: %w", err)
+	}
+	return &rule, nil
+}
+
+func (r *pgAlertRepository) loadAlertEventContext(ctx context.Context, alert *Alert) (*AlertEventContext, error) {
+	if alert.EventID == nil {
+		return nil, nil
+	}
+	var event AlertEventContext
+	err := r.db.QueryRowContext(ctx, `
+		SELECT id, event_type, ts
+		FROM events
+		WHERE tenant_id = $1 AND id = $2`,
+		alert.TenantUUID, *alert.EventID,
+	).Scan(&event.ID, &event.EventType, &event.Ts)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("load alert event context: %w", err)
+	}
+	return &event, nil
+}
+
+func (r *pgAlertRepository) loadAlertMediaHints(ctx context.Context, alert *Alert) ([]AlertMediaHint, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT media.media_type, COALESCE(channel.channel_no, ''), 'available'
+		FROM media_objects media
+		LEFT JOIN media_channels channel ON channel.id = media.channel_id AND channel.tenant_id = media.tenant_id
+		WHERE media.tenant_id = $1 AND media.alert_id = $2
+		ORDER BY media.created_at DESC
+		LIMIT 5`,
+		alert.TenantUUID, alert.ID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("load alert media hints: %w", err)
+	}
+	defer rows.Close()
+
+	hints := []AlertMediaHint{}
+	for rows.Next() {
+		var hint AlertMediaHint
+		if err := rows.Scan(&hint.MediaType, &hint.ChannelNo, &hint.Status); err != nil {
+			return nil, err
+		}
+		hints = append(hints, hint)
+	}
+	return hints, rows.Err()
 }
 
 type alertNotificationIntent struct {
@@ -814,6 +1136,32 @@ func scanAlertListItemRow(scanner interface {
 		}
 	}
 	return &item, nil
+}
+
+func scanAlertTimelineEventRow(scanner interface {
+	Scan(dest ...any) error
+}) (*AlertTimelineEvent, error) {
+	var event AlertTimelineEvent
+	err := scanner.Scan(
+		&event.ID,
+		&event.TenantID,
+		&event.AlertID,
+		&event.EventType,
+		&event.ActorAccountID,
+		&event.ActorDisplayName,
+		&event.OccurredAt,
+		&event.Payload,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	if len(event.Payload) == 0 {
+		event.Payload = json.RawMessage(`{}`)
+	}
+	return &event, nil
 }
 
 func (r *pgAlertRepository) ListRules(ctx context.Context, tenantID string) ([]*AlertRule, error) {
@@ -1230,6 +1578,18 @@ func firstNonEmptyAlertString(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func alertEventPayload(comment string) string {
+	comment = strings.TrimSpace(comment)
+	if comment == "" {
+		return `{}`
+	}
+	encoded, err := json.Marshal(map[string]string{"comment": comment})
+	if err != nil {
+		return `{}`
+	}
+	return string(encoded)
 }
 
 func optionalAlertUUIDString(value *uuid.UUID) any {

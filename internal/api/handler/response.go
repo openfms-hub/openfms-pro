@@ -304,6 +304,145 @@ func newAlertListItemResponses(items []*repository.AlertListItem) []alertListIte
 	return out
 }
 
+type alertDetailResponse struct {
+	Alert      alertResponse               `json:"alert"`
+	Asset      *alertAssetContextResponse  `json:"asset,omitempty"`
+	Device     *alertDeviceContextResponse `json:"device,omitempty"`
+	Rule       *alertRuleContextResponse   `json:"rule,omitempty"`
+	Event      *alertEventContextResponse  `json:"event,omitempty"`
+	MediaHints []alertMediaHintResponse    `json:"media_hints"`
+}
+
+type alertAssetContextResponse struct {
+	ID        string  `json:"id"`
+	Code      string  `json:"code"`
+	Name      string  `json:"name"`
+	AssetType string  `json:"asset_type"`
+	OrgID     *string `json:"org_id,omitempty"`
+	OrgName   string  `json:"org_name,omitempty"`
+}
+
+type alertDeviceContextResponse struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	DeviceType string `json:"device_type"`
+	Protocol   string `json:"protocol"`
+	ModelCode  string `json:"model_code"`
+}
+
+type alertRuleContextResponse struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+	Severity string `json:"severity"`
+}
+
+type alertEventContextResponse struct {
+	ID        string    `json:"id"`
+	EventType string    `json:"event_type"`
+	Ts        time.Time `json:"ts"`
+}
+
+type alertMediaHintResponse struct {
+	MediaType string `json:"media_type"`
+	ChannelNo string `json:"channel_no,omitempty"`
+	Status    string `json:"status"`
+}
+
+type alertTimelineEventResponse struct {
+	ID               string          `json:"id"`
+	AlertID          string          `json:"alert_id"`
+	EventType        string          `json:"event_type"`
+	ActorAccountID   *string         `json:"actor_account_id"`
+	ActorDisplayName string          `json:"actor_display_name"`
+	OccurredAt       time.Time       `json:"occurred_at"`
+	Payload          json.RawMessage `json:"payload"`
+}
+
+func newAlertDetailResponse(detail *repository.AlertDetail) alertDetailResponse {
+	response := alertDetailResponse{
+		Alert:      newAlertResponse(detail.Alert),
+		MediaHints: newAlertMediaHintResponses(detail.MediaHints),
+	}
+	if detail.Asset != nil {
+		var orgID *string
+		if detail.Asset.OrgID != nil {
+			value := detail.Asset.OrgID.String()
+			orgID = &value
+		}
+		response.Asset = &alertAssetContextResponse{
+			ID:        detail.Asset.ID.String(),
+			Code:      detail.Asset.Code,
+			Name:      detail.Asset.Name,
+			AssetType: detail.Asset.AssetType,
+			OrgID:     orgID,
+			OrgName:   detail.Asset.OrgName,
+		}
+	}
+	if detail.Device != nil {
+		response.Device = &alertDeviceContextResponse{
+			ID:         detail.Device.ID.String(),
+			Name:       detail.Device.Name,
+			DeviceType: detail.Device.DeviceType,
+			Protocol:   detail.Device.Protocol,
+			ModelCode:  detail.Device.ModelCode,
+		}
+	}
+	if detail.Rule != nil {
+		response.Rule = &alertRuleContextResponse{
+			ID:       detail.Rule.ID.String(),
+			Name:     detail.Rule.Name,
+			Type:     detail.Rule.Type,
+			Severity: detail.Rule.Severity,
+		}
+	}
+	if detail.Event != nil {
+		response.Event = &alertEventContextResponse{
+			ID:        detail.Event.ID.String(),
+			EventType: detail.Event.EventType,
+			Ts:        detail.Event.Ts,
+		}
+	}
+	return response
+}
+
+func newAlertMediaHintResponses(hints []repository.AlertMediaHint) []alertMediaHintResponse {
+	out := make([]alertMediaHintResponse, 0, len(hints))
+	for _, hint := range hints {
+		out = append(out, alertMediaHintResponse{
+			MediaType: hint.MediaType,
+			ChannelNo: hint.ChannelNo,
+			Status:    hint.Status,
+		})
+	}
+	return out
+}
+
+func newAlertTimelineEventResponse(event *repository.AlertTimelineEvent) alertTimelineEventResponse {
+	var actorID *string
+	if event.ActorAccountID != nil {
+		value := event.ActorAccountID.String()
+		actorID = &value
+	}
+	return alertTimelineEventResponse{
+		ID:               event.ID.String(),
+		AlertID:          event.AlertID.String(),
+		EventType:        event.EventType,
+		ActorAccountID:   actorID,
+		ActorDisplayName: event.ActorDisplayName,
+		OccurredAt:       event.OccurredAt,
+		Payload:          event.Payload,
+	}
+}
+
+func newAlertTimelineEventResponses(events []*repository.AlertTimelineEvent) []alertTimelineEventResponse {
+	out := make([]alertTimelineEventResponse, 0, len(events))
+	for _, event := range events {
+		out = append(out, newAlertTimelineEventResponse(event))
+	}
+	return out
+}
+
 type alertRuleResponse struct {
 	ID                 string          `json:"id"`
 	Code               string          `json:"code"`

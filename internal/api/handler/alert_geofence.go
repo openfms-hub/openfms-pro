@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -69,6 +70,62 @@ func (h *AlertHandler) List(w http.ResponseWriter, r *http.Request) {
 	middleware.JSON(w, http.StatusOK, newListResponse(newAlertListItemResponses(result.Items), result.Pagination))
 }
 
+func (h *AlertHandler) Get(w http.ResponseWriter, r *http.Request) {
+	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid alert ID")
+		return
+	}
+	scope, ok := resolveHandlerAccountScope(w, r, h.repos, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	detail, err := h.repos.Alerts.GetDetailScoped(r.Context(), id, scope)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Alert not found")
+			return
+		}
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load alert")
+		return
+	}
+	middleware.JSON(w, http.StatusOK, newAlertDetailResponse(detail))
+}
+
+func (h *AlertHandler) Events(w http.ResponseWriter, r *http.Request) {
+	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid alert ID")
+		return
+	}
+	scope, ok := resolveHandlerAccountScope(w, r, h.repos, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	events, err := h.repos.Alerts.ListEventsScoped(r.Context(), id, scope)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Alert not found")
+			return
+		}
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load alert events")
+		return
+	}
+	middleware.JSON(w, http.StatusOK, newAlertTimelineEventResponses(events))
+}
+
 func (h *AlertHandler) Acknowledge(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
 	tenantID, err := uuid.Parse(claims.TenantID)
@@ -120,6 +177,109 @@ func (h *AlertHandler) Acknowledge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	middleware.JSON(w, http.StatusOK, newAlertResponse(alert))
+}
+
+type alertCommentRequest struct {
+	Comment string `json:"comment"`
+}
+
+func (h *AlertHandler) Comment(w http.ResponseWriter, r *http.Request) {
+	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid alert ID")
+		return
+	}
+	scope, ok := resolveHandlerAccountScope(w, r, h.repos, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	if _, err := h.repos.Alerts.GetByIDScoped(r.Context(), id, scope); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			middleware.JSONError(w, http.StatusForbidden, "common.forbidden", "Alert is outside account scope")
+			return
+		}
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to authorize alert")
+		return
+	}
+	var req alertCommentRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid request body")
+		return
+	}
+	if strings.TrimSpace(req.Comment) == "" {
+		middleware.JSONError(w, http.StatusBadRequest, "alert.comment_required", "Comment is required")
+		return
+	}
+	userID, err := uuid.Parse(claims.UserID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid user ID")
+		return
+	}
+	event, err := h.repos.Alerts.Comment(r.Context(), id, userID, req.Comment)
+	if err != nil {
+		if errors.Is(err, repository.ErrInvalidArgument) {
+			middleware.JSONError(w, http.StatusBadRequest, "alert.comment_required", "Comment is required")
+			return
+		}
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to comment alert")
+		return
+	}
+	middleware.JSON(w, http.StatusOK, newAlertTimelineEventResponse(event))
+}
+
+func (h *AlertHandler) Close(w http.ResponseWriter, r *http.Request) {
+	claims, _ := auth.ClaimsFromContext(r.Context())
+	tenantID, err := uuid.Parse(claims.TenantID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid tenant ID")
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid alert ID")
+		return
+	}
+	scope, ok := resolveHandlerAccountScope(w, r, h.repos, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	if _, err := h.repos.Alerts.GetByIDScoped(r.Context(), id, scope); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			middleware.JSONError(w, http.StatusForbidden, "common.forbidden", "Alert is outside account scope")
+			return
+		}
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to authorize alert")
+		return
+	}
+	var req alertCommentRequest
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&req)
+	}
+	userID, err := uuid.Parse(claims.UserID)
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid user ID")
+		return
+	}
+	if _, err := h.repos.Alerts.Close(r.Context(), id, userID, req.Comment); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Alert not found")
+			return
+		}
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to close alert")
+		return
+	}
+	detail, err := h.repos.Alerts.GetDetailScoped(r.Context(), id, scope)
+	if err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to reload alert")
+		return
+	}
+	middleware.JSON(w, http.StatusOK, newAlertDetailResponse(detail))
 }
 
 func parseAlertListFilter(w http.ResponseWriter, r *http.Request, query listQuery) (repository.AlertListFilter, bool) {
