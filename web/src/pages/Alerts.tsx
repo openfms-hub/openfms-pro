@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
-import { getAlertsPage } from '../api/client'
+import {
+  acknowledgeAlert,
+  closeAlert,
+  commentAlert,
+  getAlertDetail,
+  getAlertEvents,
+  getAlertsPage,
+} from '../api/client'
 import {
   buildResourceSearchParams,
   parseResourceQuery,
@@ -17,7 +24,7 @@ import {
 } from '../components/resource'
 import { NoScopeState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
-import type { AlertListItem, Pagination, ResourceListParams } from '../types'
+import type { AlertDetail, AlertListItem, AlertTimelineEvent, Pagination, ResourceListParams } from '../types'
 
 const defaultPageSize = 20
 const defaultSort = 'last_seen_at:desc'
@@ -51,6 +58,11 @@ function alertTime(alert: AlertListItem) {
   return alert.triggered_at || alert.ts || alert.created_at
 }
 
+function timelineComment(event: AlertTimelineEvent) {
+  const value = event.payload?.comment
+  return typeof value === 'string' ? value : ''
+}
+
 export default function Alerts() {
   const { t } = useTranslation()
   const { scope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
@@ -62,7 +74,12 @@ export default function Alerts() {
   const [alerts, setAlerts] = useState<AlertListItem[]>([])
   const [pagination, setPagination] = useState<Pagination>(emptyPagination)
   const [loading, setLoading] = useState(true)
-  const [drawerAlert, setDrawerAlert] = useState<AlertListItem | null>(null)
+  const [drawerAlertID, setDrawerAlertID] = useState<string | null>(null)
+  const [detail, setDetail] = useState<AlertDetail | null>(null)
+  const [timeline, setTimeline] = useState<AlertTimelineEvent[]>([])
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [comment, setComment] = useState('')
+  const [actionError, setActionError] = useState('')
 
   const stringParam = (key: string) => {
     const value = query[key]
@@ -111,19 +128,89 @@ export default function Alerts() {
     setLoading(false)
   }, [currentPage, currentPageSize, hasBusinessScope, query])
 
+  const loadDetail = useCallback(async (id: string) => {
+    setDetailLoading(true)
+    setActionError('')
+    try {
+      const [nextDetail, nextEvents] = await Promise.all([
+        getAlertDetail(id),
+        getAlertEvents(id),
+      ])
+      setDetail(nextDetail)
+      setTimeline(nextEvents)
+    } catch {
+      setDetail(null)
+      setTimeline([])
+    }
+    setDetailLoading(false)
+  }, [])
+
   useEffect(() => {
     if (!scopeLoading) load()
   }, [scopeLoading, load])
 
   useEffect(() => {
-    setDrawerAlert(alert => alert && alerts.some(item => item.id === alert.id) ? alert : null)
-  }, [alerts])
+    const alertID = stringParam('alert_id')
+    if (alertID && alertID !== drawerAlertID) {
+      setDrawerAlertID(alertID)
+      loadDetail(alertID)
+    }
+  }, [query, drawerAlertID, loadDetail])
 
   const resetFilters = () => {
     updateQuery(resetResourcePage({
       page_size: currentPageSize,
       sort: stringParam('sort') || defaultSort,
     }))
+  }
+
+  const openDrawer = (id: string) => {
+    setDrawerAlertID(id)
+    updateQuery({ ...query, alert_id: id })
+    loadDetail(id)
+  }
+
+  const closeDrawer = () => {
+    const nextQuery = { ...query }
+    delete nextQuery.alert_id
+    setDrawerAlertID(null)
+    setDetail(null)
+    setTimeline([])
+    setComment('')
+    setActionError('')
+    updateQuery(nextQuery)
+  }
+
+  const refreshAfterAction = async (id: string) => {
+    await Promise.all([load(), loadDetail(id)])
+  }
+
+  const handleAcknowledge = async () => {
+    if (!drawerAlertID) return
+    const text = comment.trim()
+    await acknowledgeAlert(drawerAlertID, { comment: text || undefined })
+    setComment('')
+    await refreshAfterAction(drawerAlertID)
+  }
+
+  const handleComment = async () => {
+    if (!drawerAlertID) return
+    const text = comment.trim()
+    if (!text) {
+      setActionError(t('alert.comment_required'))
+      return
+    }
+    await commentAlert(drawerAlertID, { comment: text })
+    setComment('')
+    await loadDetail(drawerAlertID)
+  }
+
+  const handleClose = async () => {
+    if (!drawerAlertID) return
+    const text = comment.trim()
+    await closeAlert(drawerAlertID, { comment: text || undefined })
+    setComment('')
+    await refreshAfterAction(drawerAlertID)
   }
 
   const columns = useMemo<ResourceColumn<AlertListItem>[]>(() => [
@@ -160,10 +247,10 @@ export default function Alerts() {
       key: 'actions',
       header: t('common.action'),
       render: alert => (
-        <button className="btn-secondary" type="button" onClick={() => setDrawerAlert(alert)}>{t('alert.detail')}</button>
+        <button className="btn-secondary" type="button" onClick={() => openDrawer(alert.id)}>{t('alert.detail')}</button>
       ),
     },
-  ], [t])
+  ], [t, query])
 
   const filters = (
     <>
@@ -257,15 +344,94 @@ export default function Alerts() {
         ? undefined
         : undefined
 
-  const drawer = drawerAlert ? (
-    <ResourceDrawer title={t('alert.drawer_title')} onClose={() => setDrawerAlert(null)}>
-      <div className="detail-grid">
-        <div><span>{t('alert.status')}</span><strong>{drawerAlert.status || '-'}</strong></div>
-        <div><span>{t('alert.severity')}</span><strong>{drawerAlert.severity}</strong></div>
-        <div><span>{t('alert.type')}</span><strong>{drawerAlert.type}</strong></div>
-        <div><span>{t('alert.triggered_at')}</span><strong>{formatDate(alertTime(drawerAlert))}</strong></div>
-      </div>
-      <p>{drawerAlert.detail}</p>
+  const selectedAlert = detail?.alert || alerts.find(alert => alert.id === drawerAlertID) || null
+
+  const drawer = drawerAlertID ? (
+    <ResourceDrawer title={t('alert.drawer_title')} onClose={closeDrawer}>
+      {detailLoading && !detail ? <ResourceLoadingState label={t('common.loading')} /> : null}
+      {selectedAlert ? (
+        <div className="alert-detail-body">
+          <section className="alert-detail-section">
+            <h4>{t('alert.summary')}</h4>
+            <div className="detail-grid">
+              <div><span>{t('alert.status')}</span><strong>{selectedAlert.status || '-'}</strong></div>
+              <div><span>{t('alert.severity')}</span><strong>{t(`alert.severities.${selectedAlert.severity}`)}</strong></div>
+              <div><span>{t('alert.type')}</span><strong>{t(TYPE_LABELS[selectedAlert.type] || selectedAlert.type)}</strong></div>
+              <div><span>{t('alert.triggered_at')}</span><strong>{formatDate(alertTime(selectedAlert))}</strong></div>
+              <div><span>{t('alert.last_seen')}</span><strong>{formatDate(selectedAlert.last_seen_at)}</strong></div>
+            </div>
+            <p className="alert-detail-text">{selectedAlert.detail || '-'}</p>
+          </section>
+
+          <section className="alert-detail-section">
+            <h4>{t('alert.context')}</h4>
+            <div className="detail-grid">
+              <div><span>{t('alert.asset')}</span><strong>{detail?.asset?.name || detail?.asset?.code || selectedAlert.asset_name || selectedAlert.asset_code || selectedAlert.asset_id || '-'}</strong></div>
+              <div><span>{t('alert.device')}</span><strong>{detail?.device?.name || selectedAlert.device_name || selectedAlert.device_id || '-'}</strong></div>
+              <div><span>{t('alert.rule')}</span><strong>{detail?.rule?.name || selectedAlert.rule_name || selectedAlert.rule_id || '-'}</strong></div>
+            </div>
+            <div className="alert-detail-links">
+              {detail?.asset?.id ? <Link className="text-link" to={`/assets/${detail.asset.id}`}>{t('alert.view_asset')}</Link> : null}
+              {detail?.asset?.id ? <Link className="text-link" to={`/tracks?asset_id=${detail.asset.id}`}>{t('alert.view_track')}</Link> : null}
+              {detail?.asset?.id ? <Link className="text-link" to={`/map?asset_id=${detail.asset.id}`}>{t('alert.view_map')}</Link> : null}
+              {detail?.rule?.id ? <Link className="text-link" to={`/alert-rules?rule_id=${detail.rule.id}`}>{t('alert.view_rule')}</Link> : null}
+            </div>
+          </section>
+
+          <section className="alert-detail-section">
+            <h4>{t('alert.evidence')}</h4>
+            {detail?.media_hints?.length ? (
+              <div className="alert-media-list">
+                {detail.media_hints.map((hint, index) => (
+                  <div key={`${hint.media_type}-${hint.channel_no || index}`} className="alert-media-hint">
+                    <strong>{hint.media_type}</strong>
+                    <span>{hint.channel_no || '-'} · {hint.status || t('alert.event_video_placeholder')}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="empty-block">{t('alert.event_video_placeholder')}</p>
+            )}
+          </section>
+
+          <section className="alert-detail-section">
+            <label className="alert-comment-field">
+              <span>{t('alert.comment')}</span>
+              <textarea
+                aria-label={t('alert.comment')}
+                value={comment}
+                placeholder={t('alert.comment_placeholder')}
+                onChange={event => {
+                  setComment(event.target.value)
+                  setActionError('')
+                }}
+              />
+            </label>
+            {actionError ? <p className="error-text">{actionError}</p> : null}
+          </section>
+
+          <section className="alert-detail-section">
+            <h4>{t('alert.timeline')}</h4>
+            <div className="alert-timeline">
+              {timeline.length ? timeline.map(event => (
+                <div key={event.id} className="alert-timeline-item">
+                  <strong>{event.event_type}</strong>
+                  <span>{formatDate(event.occurred_at)}{event.actor_display_name ? ` · ${event.actor_display_name}` : ''}</span>
+                  {timelineComment(event) ? <p>{timelineComment(event)}</p> : null}
+                </div>
+              )) : <p className="empty-block">{t('alert.no_data')}</p>}
+            </div>
+          </section>
+
+          <div className="alert-disposition-actions">
+            <button className="btn-secondary" type="button" onClick={handleComment}>{t('alert.add_comment')}</button>
+            <button className="btn-primary" type="button" onClick={handleAcknowledge}>{t('alert.acknowledge')}</button>
+            <button className="btn-danger" type="button" onClick={handleClose}>{t('alert.close')}</button>
+          </div>
+        </div>
+      ) : (
+        <ResourceEmptyState label={t('alert.no_data')} />
+      )}
     </ResourceDrawer>
   ) : null
 

@@ -6,6 +6,11 @@ import { renderWithProviders } from '../utils'
 vi.mock('../../api/client', () => ({
   getOrganizationScope: vi.fn(),
   getAlertsPage: vi.fn(),
+  getAlertDetail: vi.fn(),
+  getAlertEvents: vi.fn(),
+  acknowledgeAlert: vi.fn(),
+  commentAlert: vi.fn(),
+  closeAlert: vi.fn(),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -16,7 +21,15 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Alerts from '../../pages/Alerts'
-import { getAlertsPage, getOrganizationScope } from '../../api/client'
+import {
+  acknowledgeAlert,
+  closeAlert,
+  commentAlert,
+  getAlertDetail,
+  getAlertEvents,
+  getAlertsPage,
+  getOrganizationScope,
+} from '../../api/client'
 
 const alertRows = [
   {
@@ -36,6 +49,15 @@ const alertRows = [
   },
 ]
 
+const alertDetail = {
+  alert: alertRows[0],
+  asset: { id: 'asset-1', code: 'A1002', name: '沪A1002', asset_type: 'vehicle', org_name: 'Shanghai Fleet' },
+  device: { id: 'device-1', name: 'MDVR-1002', device_type: 'mdvr', protocol: 'jt808' },
+  rule: { id: 'rule-1', name: 'Overspeed Rule', type: 'overspeed', severity: 'warning' },
+  event: { id: 'event-source-1', event_type: 'overspeed', ts: '2026-01-01T00:00:00Z' },
+  media_hints: [{ media_type: 'event_video', channel_no: '1', status: 'placeholder' }],
+}
+
 describe('Alerts', () => {
   beforeEach(() => {
     vi.mocked(getOrganizationScope).mockResolvedValue({
@@ -52,6 +74,13 @@ describe('Alerts', () => {
       items: alertRows,
       pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
     })
+    vi.mocked(getAlertDetail).mockResolvedValue(alertDetail)
+    vi.mocked(getAlertEvents).mockResolvedValue([
+      { id: 'event-1', alert_id: '1', event_type: 'triggered', occurred_at: '2026-01-01T00:00:00Z', payload: {} },
+    ])
+    vi.mocked(acknowledgeAlert).mockResolvedValue(alertDetail)
+    vi.mocked(commentAlert).mockResolvedValue({ id: 'event-2', alert_id: '1', event_type: 'commented', occurred_at: '2026-01-01T00:01:00Z', payload: {} })
+    vi.mocked(closeAlert).mockResolvedValue({ ...alertDetail, alert: { ...alertRows[0], status: 'closed' } })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -102,5 +131,42 @@ describe('Alerts', () => {
 
     expect(await screen.findByText('scope.no_scope')).toBeInTheDocument()
     expect(getAlertsPage).not.toHaveBeenCalled()
+  })
+
+  it('opens alert detail drawer from row action', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Alerts />)
+
+    await user.click(await screen.findByRole('button', { name: 'alert.detail' }))
+
+    expect(await screen.findByText('alert.drawer_title')).toBeInTheDocument()
+    expect(getAlertDetail).toHaveBeenCalledWith('1')
+    expect(getAlertEvents).toHaveBeenCalledWith('1')
+    expect(screen.getByText('alert.timeline')).toBeInTheDocument()
+  })
+
+  it('opens alert detail from alert_id query', async () => {
+    renderWithProviders(<Alerts />, { initialEntries: ['/?alert_id=1'] })
+
+    expect(await screen.findByText('alert.drawer_title')).toBeInTheDocument()
+    expect(getAlertDetail).toHaveBeenCalledWith('1')
+  })
+
+  it('can comment acknowledge and close from drawer', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Alerts />)
+
+    await user.click(await screen.findByRole('button', { name: 'alert.detail' }))
+    await user.type(await screen.findByLabelText('alert.comment'), 'checked')
+    await user.click(screen.getByRole('button', { name: 'alert.add_comment' }))
+    expect(commentAlert).toHaveBeenCalledWith('1', { comment: 'checked' })
+
+    await user.type(await screen.findByLabelText('alert.comment'), 'ack note')
+    await user.click(screen.getByRole('button', { name: 'alert.acknowledge' }))
+    expect(acknowledgeAlert).toHaveBeenCalledWith('1', { comment: 'ack note' })
+
+    await user.type(await screen.findByLabelText('alert.comment'), 'close note')
+    await user.click(screen.getByRole('button', { name: 'alert.close' }))
+    expect(closeAlert).toHaveBeenCalledWith('1', { comment: 'close note' })
   })
 })
