@@ -92,6 +92,7 @@ func (h *DeviceHandler) Get(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device runtime")
 		return
 	}
+	filterDeviceRuntimeTelemetryScope(dev, scope)
 	middleware.JSON(w, http.StatusOK, newDeviceResponse(dev))
 }
 
@@ -367,4 +368,18 @@ func (h *DeviceHandler) enrichDeviceResponse(ctx context.Context, dev *repositor
 	dev.Components = components
 	dev.BoundAsset = boundAsset
 	return nil
+}
+
+func filterDeviceRuntimeTelemetryScope(dev *repository.Device, scope *repository.AccountScope) {
+	if dev == nil || dev.LatestTelemetry == nil || dev.LatestTelemetry.AssetID == nil {
+		return
+	}
+	if scope != nil && scope.HasTenantScope {
+		return
+	}
+
+	assetID := *dev.LatestTelemetry.AssetID
+	if dev.BoundAsset == nil || dev.BoundAsset.ID != assetID || scope == nil || !scope.CanSeeAsset(&assetID, dev.BoundAsset.OrgID) {
+		dev.LatestTelemetry.AssetID = nil
+	}
 }

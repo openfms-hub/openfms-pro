@@ -159,6 +159,7 @@ func TestDeviceRepositoryLoadRuntimeFresh(t *testing.T) {
 	ts := time.Now().UTC().Add(-2 * time.Minute).Truncate(time.Microsecond)
 	receivedAt := ts.Add(5 * time.Second)
 	fuelLevel := 72.5
+	temperature := 21.5
 
 	seedTargetDevice(t, db, tenantID, deviceID, slug, "Runtime Device", "demo-jtt808-tracker", "jtt808")
 	seedDeviceScopeVehicleAsset(t, db, tenantID, assetID, nil, "device-runtime-fresh-asset")
@@ -167,16 +168,16 @@ func TestDeviceRepositoryLoadRuntimeFresh(t *testing.T) {
 			tenant_id, asset_id, device_id, asset_type, device_type,
 			protocol, observed_device_id, ts, received_at, ingest_seq,
 			position, coord_system, lat, lng, altitude, speed, heading,
-			satellites, ignition, odometer, fuel_level
+			satellites, ignition, odometer, fuel_level, sensor_payload
 		)
 		VALUES (
 			$1, $2, $3, 'vehicle', 'tracker',
 			'jtt808', '013800001777', $4, $5, 7,
 			ST_SetSRID(ST_MakePoint(121.4737, 31.2304), 4326), 'wgs84',
 			31.2304, 121.4737, 8.5, 63.25, 91,
-			10, true, 12345.6, $6
+			10, true, 12345.6, $6, $7::jsonb
 		)`,
-		tenantID, assetID, deviceID, ts, receivedAt, fuelLevel,
+		tenantID, assetID, deviceID, ts, receivedAt, fuelLevel, `{"temperature":21.5}`,
 	)
 	if err != nil {
 		t.Fatalf("seed telemetry observation: %v", err)
@@ -197,6 +198,9 @@ func TestDeviceRepositoryLoadRuntimeFresh(t *testing.T) {
 	if device.LatestTelemetry.Speed != 63.25 {
 		t.Fatalf("expected latest telemetry speed 63.25, got %v", device.LatestTelemetry.Speed)
 	}
+	if device.LatestTelemetry.Temperature == nil || *device.LatestTelemetry.Temperature != temperature {
+		t.Fatalf("expected latest telemetry temperature %.1f, got %#v", temperature, device.LatestTelemetry.Temperature)
+	}
 	if device.LatestTelemetry.AssetID == nil || *device.LatestTelemetry.AssetID != assetID {
 		t.Fatalf("expected asset id %s, got %#v", assetID, device.LatestTelemetry.AssetID)
 	}
@@ -214,6 +218,56 @@ func TestDeviceRepositoryLoadRuntimeFresh(t *testing.T) {
 	}
 	if device.Runtime.SourceDeviceID == nil || *device.Runtime.SourceDeviceID != deviceID || device.Runtime.SourceDeviceName != "Runtime Device" {
 		t.Fatalf("unexpected source device: %#v", device.Runtime)
+	}
+}
+
+func TestDeviceRepositoryLoadRuntimePositionMissing(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	deviceID := uuid.New()
+	assetID := uuid.New()
+	slug := "device-runtime-position-" + tenantID.String()
+	ts := time.Now().UTC().Add(-2 * time.Minute).Truncate(time.Microsecond)
+	receivedAt := ts.Add(5 * time.Second)
+
+	seedTargetDevice(t, db, tenantID, deviceID, slug, "Runtime No Position Device", "demo-jtt808-tracker", "jtt808")
+	seedDeviceScopeVehicleAsset(t, db, tenantID, assetID, nil, "device-runtime-no-position-asset")
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO telemetry_observations (
+			tenant_id, asset_id, device_id, asset_type, device_type,
+			protocol, observed_device_id, ts, received_at, ingest_seq,
+			speed, heading, ignition
+		)
+		VALUES (
+			$1, $2, $3, 'vehicle', 'tracker',
+			'jtt808', '013800001778', $4, $5, 8,
+			48.5, 72, true
+		)`,
+		tenantID, assetID, deviceID, ts, receivedAt,
+	)
+	if err != nil {
+		t.Fatalf("seed telemetry observation without position: %v", err)
+	}
+
+	device := &Device{ID: deviceID, TenantUUID: tenantID, TenantID: tenantID.String(), Name: "Runtime No Position Device"}
+	repo := NewDeviceRepository(db)
+	if err := repo.LoadRuntime(ctx, tenantID, device); err != nil {
+		t.Fatalf("LoadRuntime returned error: %v", err)
+	}
+
+	if device.LatestTelemetry != nil {
+		t.Fatalf("expected latest telemetry to be hidden without position, got %#v", device.LatestTelemetry)
+	}
+	if device.Runtime.FreshnessStatus != RuntimeFreshnessStale || device.Runtime.FreshnessReason != "position_missing" {
+		t.Fatalf("expected position_missing runtime, got %#v", device.Runtime)
+	}
+	if device.Runtime.LatestTelemetryAt == nil || !device.Runtime.LatestTelemetryAt.Equal(ts) {
+		t.Fatalf("expected runtime telemetry timestamp %s, got %#v", ts, device.Runtime.LatestTelemetryAt)
+	}
+	if device.Runtime.LastReceivedAt == nil || !device.Runtime.LastReceivedAt.Equal(receivedAt) {
+		t.Fatalf("expected runtime received timestamp %s, got %#v", receivedAt, device.Runtime.LastReceivedAt)
 	}
 }
 

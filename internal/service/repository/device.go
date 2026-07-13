@@ -437,14 +437,15 @@ func (r *pgDeviceRepository) LoadRuntime(ctx context.Context, tenantID uuid.UUID
 			observation.device_id,
 			observation.ts,
 			observation.received_at,
-			COALESCE(observation.lat, 0),
-			COALESCE(observation.lng, 0),
+			observation.lat,
+			observation.lng,
 			COALESCE(observation.speed, 0),
 			COALESCE(observation.heading, 0),
 			COALESCE(observation.altitude, 0),
 			COALESCE(observation.ignition, FALSE),
 			COALESCE(observation.odometer, 0),
 			observation.fuel_level,
+			(NULLIF(observation.sensor_payload ->> 'temperature', ''))::DOUBLE PRECISION,
 			COALESCE(observation.satellites, 0),
 			COALESCE(observation.sensor_payload -> 'alarms', 'null'::jsonb),
 			observation.protocol,
@@ -460,20 +461,24 @@ func (r *pgDeviceRepository) LoadRuntime(ctx context.Context, tenantID uuid.UUID
 	var rawProtocol sql.NullString
 	var alarms []byte
 	var receivedAt time.Time
+	var lat sql.NullFloat64
+	var lng sql.NullFloat64
+	var temperature sql.NullFloat64
 	err := row.Scan(
 		&rec.DeviceID,
 		&rec.AssetID,
 		&deviceUUID,
 		&rec.Ts,
 		&receivedAt,
-		&rec.Lat,
-		&rec.Lng,
+		&lat,
+		&lng,
 		&rec.Speed,
 		&rec.Heading,
 		&rec.Altitude,
 		&rec.Ignition,
 		&rec.Odometer,
 		&rec.FuelLevel,
+		&temperature,
 		&rec.Satellites,
 		&alarms,
 		&rawProtocol,
@@ -484,7 +489,7 @@ func (r *pgDeviceRepository) LoadRuntime(ctx context.Context, tenantID uuid.UUID
 			device.LatestTelemetry = nil
 			device.Runtime = BuildRuntimeSummary(RuntimeSummaryInput{
 				RequiresPosition: true,
-				HasPosition:      true,
+				HasPosition:      false,
 				SourceDeviceID:   &sourceDeviceID,
 				SourceDeviceName: device.Name,
 			})
@@ -498,12 +503,22 @@ func (r *pgDeviceRepository) LoadRuntime(ctx context.Context, tenantID uuid.UUID
 	if rawProtocol.Valid {
 		rec.RawProtocol = rawProtocol.String
 	}
-	device.LatestTelemetry = &rec
+	hasPosition := lat.Valid && lng.Valid
+	if hasPosition {
+		rec.Lat = lat.Float64
+		rec.Lng = lng.Float64
+		if temperature.Valid {
+			rec.Temperature = &temperature.Float64
+		}
+		device.LatestTelemetry = &rec
+	} else {
+		device.LatestTelemetry = nil
+	}
 	device.Runtime = BuildRuntimeSummary(RuntimeSummaryInput{
 		LatestTelemetryAt: &rec.Ts,
 		LastReceivedAt:    &receivedAt,
 		RequiresPosition:  true,
-		HasPosition:       true,
+		HasPosition:       hasPosition,
 		SourceDeviceID:    &sourceDeviceID,
 		SourceDeviceName:  device.Name,
 	})

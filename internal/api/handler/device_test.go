@@ -112,6 +112,7 @@ func TestDeviceHandlerGetIncludesRuntimeAndLatestTelemetry(t *testing.T) {
 	deviceID := uuid.New()
 	ts := time.Now().UTC().Add(-3 * time.Minute)
 	receivedAt := ts.Add(4 * time.Second)
+	temperature := 21.5
 	devices := &fakeDeviceRepository{
 		byID: &repository.Device{
 			ID:              deviceID,
@@ -143,6 +144,7 @@ func TestDeviceHandlerGetIncludesRuntimeAndLatestTelemetry(t *testing.T) {
 			Altitude:    9,
 			Ignition:    true,
 			Odometer:    4567.8,
+			Temperature: &temperature,
 			RawProtocol: "jtt808",
 			TenantID:    tenantID.String(),
 		},
@@ -168,6 +170,9 @@ func TestDeviceHandlerGetIncludesRuntimeAndLatestTelemetry(t *testing.T) {
 	latestTelemetry := data["latest_telemetry"].(map[string]any)
 	if latestTelemetry["speed"] != 55.5 {
 		t.Fatalf("expected latest telemetry speed, got %#v", latestTelemetry)
+	}
+	if latestTelemetry["temperature"] != temperature {
+		t.Fatalf("expected latest telemetry temperature, got %#v", latestTelemetry)
 	}
 }
 
@@ -242,6 +247,70 @@ func TestDeviceHandlerDirectDeviceScopeDoesNotExposeOutOfScopeBoundAsset(t *test
 	data := body["data"].(map[string]any)
 	if data["bound_asset"] != nil {
 		t.Fatalf("expected out-of-scope bound_asset to be hidden, got %#v", data["bound_asset"])
+	}
+}
+
+func TestDeviceHandlerDirectDeviceScopeDoesNotExposeOutOfScopeLatestTelemetryAssetID(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	assetID := uuid.New()
+	ts := time.Now().UTC().Add(-3 * time.Minute)
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Direct Runtime Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       time.Now().UTC(),
+			UpdatedAt:       time.Now().UTC(),
+		},
+		boundAsset: &repository.BoundAssetSummary{
+			ID:        assetID,
+			AssetType: "vehicle",
+			Code:      "out-of-scope-asset",
+			Name:      "Out Of Scope Asset",
+		},
+		runtime: repository.BuildRuntimeSummary(repository.RuntimeSummaryInput{
+			LatestTelemetryAt: &ts,
+			LastReceivedAt:    &ts,
+			RequiresPosition:  true,
+			HasPosition:       true,
+			SourceDeviceID:    &deviceID,
+			SourceDeviceName:  "Direct Runtime Device",
+		}),
+		latestTelemetry: &repository.TelemetryRecord{
+			DeviceID:    "013800001889",
+			AssetID:     &assetID,
+			DeviceUUID:  &deviceID,
+			Ts:          ts,
+			Lat:         31.2304,
+			Lng:         121.4737,
+			Speed:       38.5,
+			RawProtocol: "jtt808",
+			TenantID:    tenantID.String(),
+		},
+	}
+
+	rec := serveDeviceRequest(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, DeviceIDs: []uuid.UUID{deviceID}}, tenantID, accountID, http.MethodGet, "/api/devices/"+deviceID.String())
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	data := body["data"].(map[string]any)
+	if data["bound_asset"] != nil {
+		t.Fatalf("expected out-of-scope bound_asset to be hidden, got %#v", data["bound_asset"])
+	}
+	latestTelemetry := data["latest_telemetry"].(map[string]any)
+	if _, ok := latestTelemetry["asset_id"]; ok {
+		t.Fatalf("expected out-of-scope latest telemetry asset_id to be omitted, got %#v", latestTelemetry)
 	}
 }
 
