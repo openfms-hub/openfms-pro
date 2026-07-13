@@ -81,7 +81,7 @@ npm run build
 npm run test:e2e
 ```
 
-The E2E test suite covers 14 key user-flow files:
+The E2E test suite covers 15 key user-flow files:
 1. **Login** — authentication, redirect, logout
 2. **Device Detail** — target device fields, identities, components, bound asset, location API
 3. **Real-time Map** — map rendering, WebSocket, asset-aware telemetry points, and `/api/map-settings`
@@ -96,6 +96,19 @@ The E2E test suite covers 14 key user-flow files:
 12. **Resource Workspace** — asset workspace selection/drawer behavior and first-batch resource pagination shell
 13. **Resource Workspace Operations** — asset operations baseline plus follower page page-size, selection, and query-state behavior
 14. **Alert Workflow** — alert Resource Workspace, detail drawer, timeline, and comment disposition workflow
+15. **Single-Device Runtime** — asset runtime freshness, bound device runtime, device latest telemetry, focused map/track links, and alert runtime context
+
+For Product Runtime v1.7 focused verification, run:
+
+```bash
+cd web && npm run test:unit -- src/test/pages/AssetDetail.test.tsx src/test/pages/DeviceDetail.test.tsx src/test/pages/MapPage.test.tsx src/test/pages/Alerts.test.tsx src/test/version.test.ts
+cd web && npm run build
+docker compose -f deploy/docker-compose.yml --profile demo up -d --build
+cd web && npm run test:e2e -- 15-single-device-runtime.spec.ts
+git diff --check
+```
+
+Parent final Docker acceptance should run the demo rebuild and Playwright E2E command. Task 6 does not require running Docker Compose locally during implementation.
 
 For Product Runtime v1.6 focused verification, run:
 
@@ -215,7 +228,9 @@ web/e2e/
 ├── 10-map-settings.spec.ts
 ├── 11-notifications.spec.ts
 ├── 12-resource-workspace.spec.ts
-└── 13-resource-workspace-operations.spec.ts
+├── 13-resource-workspace-operations.spec.ts
+├── 14-alert-workflow.spec.ts
+└── 15-single-device-runtime.spec.ts
 ```
 
 #### Example: Writing an E2E Test

@@ -241,6 +241,28 @@ Telemetry、event、raw message 等时间序列或高吞吐流式资源，后续
 
 数据库使用 `TIMESTAMPTZ`。
 
+### 2.9 Runtime freshness summary
+
+Product Runtime v1.7 exposes runtime summaries on asset, device, and alert detail responses so Web can show whether a single-device asset has usable current telemetry context.
+
+Common runtime fields:
+
+| 字段 | 说明 |
+|---|---|
+| `freshness_status` | `fresh`、`stale` 或 `missing` |
+| `freshness_reason` | 后端可读原因，例如 `recent_telemetry`、`telemetry_stale`、`position_missing`、`no_bound_device` |
+| `latest_telemetry_at` | 最新遥测时间；无遥测时为 `null` |
+| `last_received_at` | 后端收到最新遥测的时间；无遥测时为 `null` |
+| `source_device_id` / `source_device_name` | 当前 runtime 使用的来源设备；无来源时为 `null` |
+| `data_age_seconds` | 当前时间与遥测时间的差值；无法计算时为 `null` |
+| `data_delay_seconds` | 接收时间与遥测时间的差值；无法计算时为 `null` |
+
+Semantics:
+
+- `fresh`: 当前资产或设备有可用最新遥测，且仍在 freshness 窗口内。
+- `stale`: 曾经有可用遥测，但最新遥测已经超出 freshness 窗口，或缺少关键位置字段。
+- `missing`: 没有可用遥测、没有有效绑定设备，或 runtime 来源无法确定。
+
 ---
 
 ## 3. 权限点
@@ -651,7 +673,17 @@ P0 runtime response:
     "motion_status": "moving",
     "ignition": true,
     "fuel_level": 62.5,
-    "current_device_id": "device-uuid"
+    "current_device_id": "device-uuid",
+    "runtime": {
+      "freshness_status": "fresh",
+      "freshness_reason": "recent_telemetry",
+      "latest_telemetry_at": "2026-07-05T10:30:00+08:00",
+      "last_received_at": "2026-07-05T10:30:02+08:00",
+      "source_device_id": "device-uuid",
+      "source_device_name": "MDVR",
+      "data_age_seconds": 45,
+      "data_delay_seconds": 2
+    }
   },
   "bound_devices": [
     {
@@ -660,15 +692,44 @@ P0 runtime response:
       "device": {
         "id": "device-uuid",
         "name": "MDVR",
+        "model_code": "demo-mdvr",
         "protocol_hint": "jtt808",
         "status": "active",
         "lifecycle_status": "installed"
+      },
+      "runtime": {
+        "freshness_status": "fresh",
+        "freshness_reason": "bound_device_current",
+        "latest_telemetry_at": "2026-07-05T10:30:00+08:00",
+        "last_received_at": "2026-07-05T10:30:02+08:00",
+        "source_device_id": "device-uuid",
+        "source_device_name": "MDVR",
+        "data_age_seconds": 45,
+        "data_delay_seconds": 2
       }
     }
   ],
-  "open_alerts": []
+  "open_alerts": [
+    {
+      "id": "alert-uuid",
+      "asset_id": "asset-uuid",
+      "device_id": "device-uuid",
+      "type": "overspeed",
+      "severity": "warning",
+      "status": "active",
+      "title": "Vehicle overspeed",
+      "triggered_at": "2026-07-05T10:30:00+08:00",
+      "last_seen_at": "2026-07-05T10:32:00+08:00"
+    }
+  ]
 }
 ```
+
+v1.7 runtime notes:
+
+- `current_state.runtime` describes the asset-level runtime view selected from the active bound source device.
+- Each `bound_devices[].runtime` describes the bound device's own latest telemetry view. If omitted for compatibility, Web may fall back to `bound_devices[].device.runtime`.
+- `open_alerts` is the real unclosed alert list for the asset, not a placeholder count. It may be an empty array when no active, acknowledged, suppressed, or cleared-but-not-closed alerts exist.
 
 ### 7.4 GET /assets/{id}/track
 
@@ -853,7 +914,68 @@ Response item:
 }
 ```
 
-### 9.3 POST /devices
+### 9.3 GET /devices/{id}
+
+P0 runtime response:
+
+```json
+{
+  "id": "device-uuid",
+  "tenant_id": "tenant-uuid",
+  "org_id": "org-uuid",
+  "name": "MDVR-SH-001",
+  "device_id": "013800001001",
+  "model_code": "demo-mdvr",
+  "device_type": "mdvr",
+  "protocol_hint": "jtt808",
+  "status": "active",
+  "lifecycle_status": "installed",
+  "bound_asset": {
+    "id": "asset-uuid",
+    "code": "A1002",
+    "name": "沪A1002",
+    "asset_type": "vehicle"
+  },
+  "latest_telemetry": {
+    "ts": "2026-07-05T10:30:00+08:00",
+    "device_id": "device-uuid",
+    "asset_id": "asset-uuid",
+    "position": {
+      "type": "Point",
+      "coordinates": [121.4737, 31.2304],
+      "coord_system": "wgs84"
+    },
+    "display_position": {
+      "type": "Point",
+      "coordinates": [121.4782, 31.2289],
+      "coord_system": "gcj02"
+    },
+    "speed": 48.5,
+    "heading": 180,
+    "ignition": true,
+    "fuel_level": 62.5
+  },
+  "runtime": {
+    "freshness_status": "fresh",
+    "freshness_reason": "latest_device_telemetry",
+    "latest_telemetry_at": "2026-07-05T10:30:00+08:00",
+    "last_received_at": "2026-07-05T10:30:02+08:00",
+    "source_device_id": "device-uuid",
+    "source_device_name": "MDVR-SH-001",
+    "data_age_seconds": 45,
+    "data_delay_seconds": 2
+  },
+  "identities": [],
+  "components": []
+}
+```
+
+v1.7 runtime notes:
+
+- `runtime` is the device-level freshness summary for the same source device.
+- `latest_telemetry` is the latest telemetry observation used by the detail page. It may be `null` when `runtime.freshness_status = "missing"`.
+
+### 9.4 POST /devices
 
 Request:
 
@@ -1300,11 +1422,37 @@ Response:
   "device": { "id": "device-uuid", "name": "MDVR-1002", "device_type": "mdvr" },
   "rule": { "id": "rule-uuid", "name": "Default Overspeed Rule", "type": "overspeed" },
   "event": { "id": "event-uuid", "event_type": "overspeed", "ts": "2026-07-05T10:30:00+08:00" },
+  "asset_runtime": {
+    "freshness_status": "fresh",
+    "freshness_reason": "recent_telemetry",
+    "latest_telemetry_at": "2026-07-05T10:30:00+08:00",
+    "last_received_at": "2026-07-05T10:30:02+08:00",
+    "source_device_id": "device-uuid",
+    "source_device_name": "MDVR-1002",
+    "data_age_seconds": 45,
+    "data_delay_seconds": 2
+  },
+  "device_runtime": {
+    "freshness_status": "fresh",
+    "freshness_reason": "latest_device_telemetry",
+    "latest_telemetry_at": "2026-07-05T10:30:00+08:00",
+    "last_received_at": "2026-07-05T10:30:02+08:00",
+    "source_device_id": "device-uuid",
+    "source_device_name": "MDVR-1002",
+    "data_age_seconds": 45,
+    "data_delay_seconds": 2
+  },
   "media_hints": [
     { "media_type": "event_video", "channel_no": "1", "status": "placeholder" }
   ]
 }
 ```
+
+v1.7 runtime notes:
+
+- `asset_runtime` is the asset freshness view at the time the alert detail is loaded.
+- `device_runtime` is the triggering or associated device freshness view.
+- Either field may be `null` when the alert is not associated with that resource, but single-device asset runtime alerts should include both where data exists.
 
 ### 17.4 GET /alerts/{id}/events
 
