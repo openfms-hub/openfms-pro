@@ -178,6 +178,29 @@ func TestAssetHandlerGetDetailReturnsInternalErrorForRepositoryFailure(t *testin
 	}
 }
 
+func TestAssetHandlerGetDetailReturnsNotFoundForRepositoryNotFound(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	assetID := uuid.New()
+	repo := &fakeAssetRepository{
+		scopedDetailErr: repository.ErrNotFound,
+	}
+
+	rec := serveAssetRequest(t, repo, nil, tenantID, accountID, http.MethodGet, "/api/assets/"+assetID.String())
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	errBody := body["error"].(map[string]any)
+	if errBody["code"] != "common.not_found" || errBody["message"] != "Asset not found" {
+		t.Fatalf("unexpected error payload: %#v", errBody)
+	}
+}
+
 func TestAssetHandlerList(t *testing.T) {
 	tenantID := uuid.New()
 	accountID := uuid.New()
@@ -325,13 +348,20 @@ func TestAssetHandlerGetTrackReturnsNotFoundForOutOfScopeAsset(t *testing.T) {
 	tenantID := uuid.New()
 	accountID := uuid.New()
 	assetID := uuid.New()
+	hiddenOrgID := uuid.New()
+	visibleOrgID := uuid.New()
 	from := time.Date(2026, 7, 6, 8, 0, 0, 0, time.UTC)
 	assetRepo := &fakeAssetRepository{
-		scopedDetailErr: repository.ErrNotFound,
+		detail: &repository.AssetDetail{
+			Asset: repository.VehicleAsset{ID: assetID, TenantID: tenantID, OrgID: &hiddenOrgID},
+		},
 	}
 	telemetry := &fakeTelemetryRepository{}
 
-	rec := serveAssetRequestWithScope(t, assetRepo, telemetry, &repository.AccountScope{TenantID: tenantID}, tenantID, accountID, http.MethodGet, "/api/assets/"+assetID.String()+"/track?from="+from.Format(time.RFC3339)+"&to="+from.Add(time.Hour).Format(time.RFC3339))
+	rec := serveAssetRequestWithScope(t, assetRepo, telemetry, &repository.AccountScope{
+		TenantID:        tenantID,
+		OrganizationIDs: []uuid.UUID{visibleOrgID},
+	}, tenantID, accountID, http.MethodGet, "/api/assets/"+assetID.String()+"/track?from="+from.Format(time.RFC3339)+"&to="+from.Add(time.Hour).Format(time.RFC3339))
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d: %s", rec.Code, rec.Body.String())
@@ -339,8 +369,39 @@ func TestAssetHandlerGetTrackReturnsNotFoundForOutOfScopeAsset(t *testing.T) {
 	if telemetry.listAssetTrackCalls != 0 {
 		t.Fatalf("expected telemetry not to be queried for out-of-scope asset, got %d calls", telemetry.listAssetTrackCalls)
 	}
-	if assetRepo.gotScopedDetailScope == nil {
-		t.Fatalf("expected scoped detail precheck to receive account scope")
+	if assetRepo.getVehicleByIDCalls != 1 {
+		t.Fatalf("expected minimal asset lookup, got %d calls", assetRepo.getVehicleByIDCalls)
+	}
+	if assetRepo.gotScopedDetailScope != nil {
+		t.Fatalf("expected track precheck not to hydrate full detail, got scope %#v", assetRepo.gotScopedDetailScope)
+	}
+}
+
+func TestAssetHandlerGetTrackReturnsInternalErrorForAssetLookupFailure(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	assetID := uuid.New()
+	from := time.Date(2026, 7, 6, 8, 0, 0, 0, time.UTC)
+	assetRepo := &fakeAssetRepository{
+		vehicleErr: errors.New("database unavailable"),
+	}
+	telemetry := &fakeTelemetryRepository{}
+
+	rec := serveAssetRequest(t, assetRepo, telemetry, tenantID, accountID, http.MethodGet, "/api/assets/"+assetID.String()+"/track?from="+from.Format(time.RFC3339)+"&to="+from.Add(time.Hour).Format(time.RFC3339))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	errBody := body["error"].(map[string]any)
+	if errBody["code"] != "common.internal_error" || errBody["message"] != "Failed to load asset" {
+		t.Fatalf("unexpected error payload: %#v", errBody)
+	}
+	if telemetry.listAssetTrackCalls != 0 {
+		t.Fatalf("expected telemetry not to be queried on asset lookup failure, got %d calls", telemetry.listAssetTrackCalls)
 	}
 }
 
@@ -379,6 +440,8 @@ type fakeAssetRepository struct {
 	gotWorkspaceScope    *repository.AccountScope
 	workspaceCalls       int
 	scopedDetailErr      error
+	vehicleErr           error
+	getVehicleByIDCalls  int
 	gotListScope         *repository.AccountScope
 	gotScopedDetailScope *repository.AccountScope
 }
@@ -410,6 +473,10 @@ func (r *fakeAssetRepository) ListVehiclesWorkspace(ctx context.Context, tenantI
 }
 
 func (r *fakeAssetRepository) GetVehicleByID(ctx context.Context, tenantID uuid.UUID, id uuid.UUID) (*repository.VehicleAsset, error) {
+	r.getVehicleByIDCalls++
+	if r.vehicleErr != nil {
+		return nil, r.vehicleErr
+	}
 	if r.detail == nil {
 		return nil, repository.ErrNotFound
 	}

@@ -106,7 +106,16 @@ func (h *AssetHandler) GetTrack(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := h.repos.Assets.GetDetailScoped(r.Context(), tenantID, assetID, scope); err != nil {
+	asset, err := h.repos.Assets.GetVehicleByID(r.Context(), tenantID, assetID)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Asset not found")
+			return
+		}
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load asset")
+		return
+	}
+	if !scope.CanSeeAsset(&asset.ID, asset.OrgID) {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Asset not found")
 		return
 	}
