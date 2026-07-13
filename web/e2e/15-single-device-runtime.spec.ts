@@ -96,7 +96,7 @@ test.describe('Single-device asset runtime closure', () => {
 
     await page.goto(`/alerts?alert_id=${alert.id}`)
     await expect(page.getByRole('heading', { name: /Alert Detail|告警详情/i })).toBeVisible()
-    await expect(page.getByText(/Context|上下文/i)).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Context|上下文/i })).toBeVisible()
     await expect(page.getByText(/Source Device|来源设备/i).first()).toBeVisible()
   })
 })

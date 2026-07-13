@@ -18,10 +18,11 @@ Product Runtime v1.7 closes the single-device asset runtime path across asset de
 
 | Area | Command | Status |
 |---|---|---|
+| Backend focused Docker tests | `docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'TestBuildRuntimeSummary|TestAsset.*Runtime|TestAssetRepository.*OpenAlert|TestAssetHandler|TestDevice.*Runtime|TestDeviceHandler|TestAlert.*Detail|TestAlertHandlerGetDetail' -count=1` | Passed |
 | Web focused unit tests | `cd web && npm run test:unit -- src/test/pages/AssetDetail.test.tsx src/test/pages/DeviceDetail.test.tsx src/test/pages/MapPage.test.tsx src/test/pages/Alerts.test.tsx src/test/version.test.ts` | Passed: 5 files / 18 tests |
 | Web build | `cd web && npm run build` | Passed with known Vite chunk-size warning |
-| Single-device runtime E2E | `cd web && npm run test:e2e -- 15-single-device-runtime.spec.ts` | Pending; requires Docker demo stack |
-| Docker demo rebuild | `docker compose -f deploy/docker-compose.yml --profile demo up -d --build` | Pending; parent final acceptance |
+| Docker demo rebuild | `docker compose -f deploy/docker-compose.yml --profile demo up -d --build` | Passed |
+| Product Runtime v1.7 E2E | `cd web && npm run test:e2e -- 06-asset-device-detail.spec.ts 14-alert-workflow.spec.ts 15-single-device-runtime.spec.ts` | Passed: 7 tests |
 | Whitespace check | `git diff --check` | Passed |
 
 ## Manual Acceptance Checklist
@@ -40,4 +41,4 @@ Product Runtime v1.7 closes the single-device asset runtime path across asset de
 ## Notes
 
 - Product Runtime v1.7 remains Docker-first. Local Go is not required for Task 6 verification.
-- Task 6 intentionally does not run Docker Compose; the parent workflow owns final Docker acceptance.
+- The Docker nginx SPA fallback now keeps React detail routes such as `/assets/:id` available while still caching built static assets with file extensions.
