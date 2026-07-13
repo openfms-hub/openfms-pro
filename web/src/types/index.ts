@@ -156,6 +156,7 @@ export interface Alert {
   id: string
   asset_id?: string | null
   event_id?: string | null
+  rule_id?: string | null
   device_id?: string
   type: string
   severity: string
@@ -166,8 +167,66 @@ export interface Alert {
   acknowledged_by?: string | null
   acknowledged_at?: string | null
   ts?: string
+  triggered_at?: string
+  last_seen_at?: string
   tenant_id?: string
   created_at: string
+}
+
+export interface AlertListItem extends Alert {
+  asset_name?: string
+  asset_code?: string
+  device_name?: string
+  rule_name?: string
+}
+
+export interface AlertTimelineEvent {
+  id: string
+  alert_id: string
+  event_type: string
+  actor_account_id?: string | null
+  actor_display_name?: string | null
+  occurred_at: string
+  payload: Record<string, any>
+}
+
+export interface AlertDetail {
+  alert: AlertListItem
+  asset?: {
+    id: string
+    code?: string
+    name?: string
+    asset_type?: string
+    org_id?: string | null
+    org_name?: string
+  } | null
+  device?: {
+    id: string
+    name?: string
+    device_type?: string
+    protocol?: string
+    model_code?: string
+  } | null
+  rule?: {
+    id: string
+    name?: string
+    type?: string
+    severity?: string
+  } | null
+  event?: {
+    id: string
+    event_type?: string
+    ts?: string
+  } | null
+  media_hints?: Array<{
+    media_type: string
+    channel_no?: string
+    status?: string
+  }>
+}
+
+export interface AlertActionInput {
+  comment?: string
 }
 
 export interface AlertRule {

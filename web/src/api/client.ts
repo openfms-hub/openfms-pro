@@ -1,8 +1,12 @@
 import axios from 'axios'
 import type {
   Alert,
+  AlertActionInput,
+  AlertDetail,
+  AlertListItem,
   AlertRule,
   AlertRuleInput,
+  AlertTimelineEvent,
   AssetDetail,
   AssetTrackPoint,
   ClaimUnknownAsExistingDeviceInput,
@@ -200,11 +204,28 @@ export function deleteFleet(id: string) {
 }
 
 // Alerts
-export function getAlerts(params?: Record<string, any>) {
-  return api.get<any, { data: { data: Alert[] } }>('/alerts', { params }).then(r => r.data.data)
+export function getAlertsPage(params?: ResourceListParams) {
+  return api.get<any, { data: { data: AlertListItem[] | PaginatedResponse<AlertListItem> } }>('/alerts', { params })
+    .then(r => normalizePage(r.data.data))
 }
-export function acknowledgeAlert(id: string) {
-  return api.patch<any, { data: { data: Alert } }>(`/alerts/${id}/ack`).then(r => r.data.data)
+export function getAlerts(params?: Record<string, any>) {
+  return api.get<any, { data: { data: Alert[] | PaginatedResponse<AlertListItem> } }>('/alerts', { params })
+    .then(r => normalizePage(r.data.data).items)
+}
+export function getAlertDetail(id: string) {
+  return api.get<any, { data: { data: AlertDetail } }>(`/alerts/${id}`).then(r => r.data.data)
+}
+export function getAlertEvents(id: string) {
+  return api.get<any, { data: { data: AlertTimelineEvent[] } }>(`/alerts/${id}/events`).then(r => r.data.data)
+}
+export function acknowledgeAlert(id: string, input: AlertActionInput = {}) {
+  return api.patch<any, { data: { data: AlertDetail } }>(`/alerts/${id}/acknowledge`, input).then(r => r.data.data)
+}
+export function commentAlert(id: string, input: Required<Pick<AlertActionInput, 'comment'>>) {
+  return api.post<any, { data: { data: AlertTimelineEvent } }>(`/alerts/${id}/comments`, input).then(r => r.data.data)
+}
+export function closeAlert(id: string, input: AlertActionInput = {}) {
+  return api.patch<any, { data: { data: AlertDetail } }>(`/alerts/${id}/close`, input).then(r => r.data.data)
 }
 
 // Alert rules

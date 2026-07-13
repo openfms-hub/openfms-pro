@@ -35,7 +35,7 @@ import {
   getVehicles, getVehicle, createVehicle, updateVehicle, deleteVehicle,
   getAssetsPage,
   getFleets, getFleet, createFleet, updateFleet, deleteFleet,
-  getAlerts, acknowledgeAlert,
+  getAlerts, getAlertsPage, getAlertDetail, getAlertEvents, acknowledgeAlert, commentAlert, closeAlert,
   getAlertRules, getAlertRulesPage, createAlertRule, updateAlertRule,
   getGeofences, getGeofencesPage, getGeofence, createGeofence, updateGeofence, deleteGeofence,
   getUsers, createUser, deleteUser,
@@ -336,6 +336,16 @@ describe('Fleets API helpers', () => {
 })
 
 describe('Alerts API helpers', () => {
+  it('getAlertsPage() calls GET /alerts with resource params', async () => {
+    const page = { items: [], pagination: { page: 1, page_size: 20, total: 0, total_pages: 0 } }
+    api.get.mockResolvedValue(envelope(page))
+
+    const result = await getAlertsPage({ page: 2, page_size: 10, status: 'active' })
+
+    expect(api.get).toHaveBeenCalledWith('/alerts', { params: { page: 2, page_size: 10, status: 'active' } })
+    expect(result).toEqual(page)
+  })
+
   it('getAlerts() calls GET /alerts', async () => {
     const alerts = [{ id: 'a1', type: 'speed', severity: 'high' }]
     api.get.mockResolvedValue(envelope(alerts))
@@ -354,16 +364,55 @@ describe('Alerts API helpers', () => {
     expect(api.get).toHaveBeenCalledWith('/alerts', { params: { acknowledged: false } })
   })
 
-  it('acknowledgeAlert(id) calls PATCH /alerts/:id/ack', async () => {
-    const acked = { id: 'a1', acknowledged: true }
+  it('getAlertDetail(id) calls GET /alerts/:id', async () => {
+    const detail = { alert: { id: 'a1' } }
+    api.get.mockResolvedValue(envelope(detail))
+
+    const result = await getAlertDetail('a1')
+
+    expect(api.get).toHaveBeenCalledWith('/alerts/a1')
+    expect(result).toEqual(detail)
+  })
+
+  it('getAlertEvents(id) calls GET /alerts/:id/events', async () => {
+    const events = [{ id: 'e1', alert_id: 'a1', event_type: 'triggered' }]
+    api.get.mockResolvedValue(envelope(events))
+
+    const result = await getAlertEvents('a1')
+
+    expect(api.get).toHaveBeenCalledWith('/alerts/a1/events')
+    expect(result).toEqual(events)
+  })
+
+  it('acknowledgeAlert(id) calls PATCH /alerts/:id/acknowledge', async () => {
+    const acked = { alert: { id: 'a1', acknowledged: true } }
     api.patch.mockResolvedValue(envelope(acked))
 
-    const result = await acknowledgeAlert('a1')
+    const result = await acknowledgeAlert('a1', { comment: 'checked' })
 
-    // PATCH, not POST — a common regression target.
     expect(api.patch).toHaveBeenCalledTimes(1)
-    expect(api.patch).toHaveBeenCalledWith('/alerts/a1/ack')
+    expect(api.patch).toHaveBeenCalledWith('/alerts/a1/acknowledge', { comment: 'checked' })
     expect(result).toEqual(acked)
+  })
+
+  it('commentAlert(id, input) calls POST /alerts/:id/comments', async () => {
+    const event = { id: 'event-1' }
+    api.post.mockResolvedValue(envelope(event))
+
+    const result = await commentAlert('a1', { comment: 'checked' })
+
+    expect(api.post).toHaveBeenCalledWith('/alerts/a1/comments', { comment: 'checked' })
+    expect(result).toEqual(event)
+  })
+
+  it('closeAlert(id, input) calls PATCH /alerts/:id/close', async () => {
+    const closed = { alert: { id: 'a1', status: 'closed' } }
+    api.patch.mockResolvedValue(envelope(closed))
+
+    const result = await closeAlert('a1', { comment: 'handled' })
+
+    expect(api.patch).toHaveBeenCalledWith('/alerts/a1/close', { comment: 'handled' })
+    expect(result).toEqual(closed)
   })
 })
 
