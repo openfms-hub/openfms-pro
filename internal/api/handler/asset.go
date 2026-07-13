@@ -187,25 +187,37 @@ type assetDetailResponse struct {
 	Asset        assetSummaryResponse        `json:"asset"`
 	CurrentState *assetStateResponse         `json:"current_state"`
 	BoundDevices []boundDeviceDetailResponse `json:"bound_devices"`
-	OpenAlerts   []any                       `json:"open_alerts"`
+	OpenAlerts   []alertListItemResponse     `json:"open_alerts"`
 }
 
 type assetStateResponse struct {
-	AssetID         string     `json:"asset_id"`
-	LastTelemetryAt *time.Time `json:"last_telemetry_at"`
-	Position        *geoPoint  `json:"position"`
-	DisplayPosition *geoPoint  `json:"display_position"`
-	Speed           *float64   `json:"speed"`
-	Heading         *float64   `json:"heading"`
-	Altitude        *float64   `json:"altitude"`
-	OnlineStatus    string     `json:"online_status"`
-	MotionStatus    string     `json:"motion_status"`
-	Ignition        *bool      `json:"ignition"`
-	FuelLevel       *float64   `json:"fuel_level"`
-	BatteryLevel    *float64   `json:"battery_level"`
-	Odometer        *float64   `json:"odometer"`
-	CurrentDeviceID *string    `json:"current_device_id"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	AssetID         string                 `json:"asset_id"`
+	LastTelemetryAt *time.Time             `json:"last_telemetry_at"`
+	Position        *geoPoint              `json:"position"`
+	DisplayPosition *geoPoint              `json:"display_position"`
+	Speed           *float64               `json:"speed"`
+	Heading         *float64               `json:"heading"`
+	Altitude        *float64               `json:"altitude"`
+	OnlineStatus    string                 `json:"online_status"`
+	MotionStatus    string                 `json:"motion_status"`
+	Ignition        *bool                  `json:"ignition"`
+	FuelLevel       *float64               `json:"fuel_level"`
+	BatteryLevel    *float64               `json:"battery_level"`
+	Odometer        *float64               `json:"odometer"`
+	CurrentDeviceID *string                `json:"current_device_id"`
+	Runtime         runtimeSummaryResponse `json:"runtime"`
+	UpdatedAt       time.Time              `json:"updated_at"`
+}
+
+type runtimeSummaryResponse struct {
+	FreshnessStatus   repository.RuntimeFreshnessStatus `json:"freshness_status"`
+	FreshnessReason   string                            `json:"freshness_reason"`
+	LatestTelemetryAt *time.Time                        `json:"latest_telemetry_at"`
+	LastReceivedAt    *time.Time                        `json:"last_received_at"`
+	DataAgeSeconds    *int64                            `json:"data_age_seconds"`
+	DataDelaySeconds  *int64                            `json:"data_delay_seconds"`
+	SourceDeviceID    *string                           `json:"source_device_id"`
+	SourceDeviceName  string                            `json:"source_device_name"`
 }
 
 type geoPoint struct {
@@ -215,9 +227,10 @@ type geoPoint struct {
 }
 
 type boundDeviceDetailResponse struct {
-	BindingRole string         `json:"binding_role"`
-	Status      string         `json:"status"`
-	Device      deviceResponse `json:"device"`
+	BindingRole string                 `json:"binding_role"`
+	Status      string                 `json:"status"`
+	Device      deviceResponse         `json:"device"`
+	Runtime     runtimeSummaryResponse `json:"runtime"`
 }
 
 type assetTrackPointResponse struct {
@@ -317,7 +330,7 @@ func newAssetDetailResponse(detail *repository.AssetDetail) assetDetailResponse 
 		Asset:        newAssetSummaryResponse(&detail.Asset),
 		CurrentState: newAssetStateResponse(detail.CurrentState),
 		BoundDevices: newBoundDeviceDetailResponses(detail.BoundDevices),
-		OpenAlerts:   []any{},
+		OpenAlerts:   newAlertListItemResponses(detail.OpenAlerts),
 	}
 }
 
@@ -345,7 +358,26 @@ func newAssetStateResponse(state *repository.AssetStateSnapshot) *assetStateResp
 		BatteryLevel:    state.BatteryLevel,
 		Odometer:        state.Odometer,
 		CurrentDeviceID: currentDeviceID,
+		Runtime:         newRuntimeSummaryResponse(state.Runtime),
 		UpdatedAt:       state.UpdatedAt,
+	}
+}
+
+func newRuntimeSummaryResponse(runtime repository.RuntimeSummary) runtimeSummaryResponse {
+	var sourceDeviceID *string
+	if runtime.SourceDeviceID != nil {
+		id := runtime.SourceDeviceID.String()
+		sourceDeviceID = &id
+	}
+	return runtimeSummaryResponse{
+		FreshnessStatus:   runtime.FreshnessStatus,
+		FreshnessReason:   runtime.FreshnessReason,
+		LatestTelemetryAt: runtime.LatestTelemetryAt,
+		LastReceivedAt:    runtime.LastReceivedAt,
+		DataAgeSeconds:    runtime.DataAgeSeconds,
+		DataDelaySeconds:  runtime.DataDelaySeconds,
+		SourceDeviceID:    sourceDeviceID,
+		SourceDeviceName:  runtime.SourceDeviceName,
 	}
 }
 
@@ -367,6 +399,7 @@ func newBoundDeviceDetailResponses(devices []repository.BoundDeviceSummary) []bo
 			BindingRole: item.Binding.BindingRole,
 			Status:      item.Binding.Status,
 			Device:      newDeviceResponse(&item.Device),
+			Runtime:     newRuntimeSummaryResponse(item.Runtime),
 		})
 	}
 	return out

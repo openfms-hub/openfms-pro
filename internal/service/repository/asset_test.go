@@ -260,7 +260,7 @@ func TestVehicleRepositoryDeleteArchivesAsset(t *testing.T) {
 	}
 }
 
-func TestAssetRepositoryGetDetail(t *testing.T) {
+func TestAssetRepositoryGetDetailRuntimeAndOpenAlerts(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
 
@@ -269,8 +269,11 @@ func TestAssetRepositoryGetDetail(t *testing.T) {
 	assetID := uuid.New()
 	deviceID := uuid.New()
 	bindingID := uuid.New()
+	alertID := uuid.New()
+	eventID := uuid.New()
 	slug := "asset-detail-test-" + tenantID.String()
 	lastSeenAt := time.Date(2026, 7, 6, 9, 30, 0, 0, time.UTC)
+	receivedAt := lastSeenAt.Add(5 * time.Second)
 
 	_, err := db.ExecContext(ctx, `
 		INSERT INTO tenants (id, slug, name, status)
@@ -337,6 +340,42 @@ func TestAssetRepositoryGetDetail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seed asset state: %v", err)
 	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO telemetry_observations (
+			tenant_id, org_id, asset_id, device_id, asset_type, device_type,
+			protocol, observed_device_id, ts, received_at, ingest_seq,
+			position, coord_system, lat, lng, speed, heading
+		)
+		VALUES (
+			$1, $2, $3, $4, 'vehicle', 'tracker',
+			'jtt808', '013800001001', $5, $6, 0,
+			ST_SetSRID(ST_MakePoint(121.4737, 31.2304), 4326), 'wgs84',
+			31.2304, 121.4737, 42.5, 88
+		)`,
+		tenantID, fleetID, assetID, deviceID, lastSeenAt, receivedAt,
+	)
+	if err != nil {
+		t.Fatalf("seed telemetry observation: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO events (id, tenant_id, asset_id, device_id, event_type, severity, ts, source, payload)
+		VALUES ($1, $2, $3, $4, 'overspeed', 'warning', $5, 'telemetry', '{}'::jsonb)`,
+		eventID, tenantID, assetID, deviceID, lastSeenAt,
+	)
+	if err != nil {
+		t.Fatalf("seed event: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO alerts (
+			id, tenant_id, asset_id, device_id, event_id, type, severity, status,
+			fingerprint, title, description, triggered_at, last_seen_at
+		)
+		VALUES ($1, $2, $3, $4, $5, 'overspeed', 'warning', 'active', $6, 'Overspeed', 'Speed alert', $7, $7)`,
+		alertID, tenantID, assetID, deviceID, eventID, "fp-"+alertID.String(), lastSeenAt,
+	)
+	if err != nil {
+		t.Fatalf("seed alert: %v", err)
+	}
 
 	repo := NewAssetRepository(db)
 	detail, err := repo.GetDetail(ctx, tenantID, assetID)
@@ -349,8 +388,29 @@ func TestAssetRepositoryGetDetail(t *testing.T) {
 	if detail.CurrentState == nil || detail.CurrentState.Speed == nil || *detail.CurrentState.Speed != 42.5 {
 		t.Fatalf("expected current state speed 42.5, got %#v", detail.CurrentState)
 	}
+	if detail.CurrentState.Runtime.LatestTelemetryAt == nil || !detail.CurrentState.Runtime.LatestTelemetryAt.Equal(lastSeenAt) {
+		t.Fatalf("expected current state runtime latest telemetry %s, got %#v", lastSeenAt, detail.CurrentState.Runtime)
+	}
+	if detail.CurrentState.Runtime.SourceDeviceID == nil || *detail.CurrentState.Runtime.SourceDeviceID != deviceID {
+		t.Fatalf("expected current state runtime source device %s, got %#v", deviceID, detail.CurrentState.Runtime)
+	}
 	if len(detail.BoundDevices) != 1 || detail.BoundDevices[0].Device.ID != deviceID {
 		t.Fatalf("expected bound device %s, got %#v", deviceID, detail.BoundDevices)
+	}
+	if detail.BoundDevices[0].Runtime.LatestTelemetryAt == nil || !detail.BoundDevices[0].Runtime.LatestTelemetryAt.Equal(lastSeenAt) {
+		t.Fatalf("expected bound device runtime latest telemetry %s, got %#v", lastSeenAt, detail.BoundDevices[0].Runtime)
+	}
+	if detail.BoundDevices[0].Runtime.LastReceivedAt == nil || !detail.BoundDevices[0].Runtime.LastReceivedAt.Equal(receivedAt) {
+		t.Fatalf("expected bound device runtime received at %s, got %#v", receivedAt, detail.BoundDevices[0].Runtime)
+	}
+	if detail.BoundDevices[0].Runtime.SourceDeviceID == nil || *detail.BoundDevices[0].Runtime.SourceDeviceID != deviceID {
+		t.Fatalf("expected bound device runtime source device %s, got %#v", deviceID, detail.BoundDevices[0].Runtime)
+	}
+	if detail.BoundDevices[0].Runtime.SourceDeviceName != "Detail MDVR" {
+		t.Fatalf("expected bound device runtime source device name Detail MDVR, got %#v", detail.BoundDevices[0].Runtime)
+	}
+	if len(detail.OpenAlerts) != 1 || detail.OpenAlerts[0].ID != alertID {
+		t.Fatalf("expected open alert %s, got %#v", alertID, detail.OpenAlerts)
 	}
 }
 

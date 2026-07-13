@@ -49,18 +49,21 @@ type AssetStateSnapshot struct {
 	BatteryLevel       *float64
 	Odometer           *float64
 	CurrentDeviceID    *uuid.UUID
+	Runtime            RuntimeSummary
 	UpdatedAt          time.Time
 }
 
 type BoundDeviceSummary struct {
 	Binding AssetDeviceBinding
 	Device  Device
+	Runtime RuntimeSummary
 }
 
 type AssetDetail struct {
 	Asset        VehicleAsset
 	CurrentState *AssetStateSnapshot
 	BoundDevices []BoundDeviceSummary
+	OpenAlerts   []*AlertListItem
 }
 
 type AssetListFilter struct {
@@ -240,7 +243,7 @@ func (r *pgAssetRepository) GetDetail(ctx context.Context, tenantID uuid.UUID, i
 	if err != nil {
 		return nil, err
 	}
-	detail := &AssetDetail{Asset: *asset, BoundDevices: []BoundDeviceSummary{}}
+	detail := &AssetDetail{Asset: *asset, BoundDevices: []BoundDeviceSummary{}, OpenAlerts: []*AlertListItem{}}
 
 	state, err := r.getAssetState(ctx, tenantID, id)
 	if err != nil {
@@ -256,6 +259,12 @@ func (r *pgAssetRepository) GetDetail(ctx context.Context, tenantID uuid.UUID, i
 		return nil, err
 	}
 	detail.BoundDevices = boundDevices
+
+	openAlerts, err := r.listAssetOpenAlerts(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	detail.OpenAlerts = openAlerts
 
 	return detail, nil
 }
@@ -561,7 +570,39 @@ func (r *pgAssetRepository) getAssetState(ctx context.Context, tenantID uuid.UUI
 		}
 		return nil, fmt.Errorf("get asset state: %w", err)
 	}
+	state.Runtime = BuildRuntimeSummary(RuntimeSummaryInput{
+		LatestTelemetryAt: state.LastTelemetryAt,
+		RequiresPosition:  true,
+		HasPosition:       state.Lat != nil && state.Lng != nil,
+		SourceDeviceID:    state.CurrentDeviceID,
+	})
 	return &state, nil
+}
+
+func (r *pgAssetRepository) listAssetOpenAlerts(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID) ([]*AlertListItem, error) {
+	rows, err := r.db.QueryContext(ctx, alertListSelect()+`
+		WHERE alert.tenant_id = $1
+		  AND alert.asset_id = $2
+		  AND alert.status <> 'closed'
+		ORDER BY alert.last_seen_at DESC, alert.triggered_at DESC
+		LIMIT 5`, tenantID, assetID)
+	if err != nil {
+		return nil, fmt.Errorf("list asset open alerts: %w", err)
+	}
+	defer rows.Close()
+
+	items := []*AlertListItem{}
+	for rows.Next() {
+		item, err := scanAlertListItemRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 func (r *pgAssetRepository) listBoundDevices(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID) ([]BoundDeviceSummary, error) {
@@ -595,7 +636,9 @@ func (r *pgAssetRepository) listBoundDevices(ctx context.Context, tenantID uuid.
 			COALESCE(imei_identity.raw_value, ''),
 			COALESCE(phone_identity.raw_value, ''),
 			device.created_at,
-			device.updated_at
+			device.updated_at,
+			latest_observation.ts,
+			latest_observation.received_at
 		FROM asset_device_bindings binding
 		JOIN devices device ON device.id = binding.device_id AND device.tenant_id = binding.tenant_id
 		LEFT JOIN device_models model ON model.id = device.model_id
@@ -622,6 +665,14 @@ func (r *pgAssetRepository) listBoundDevices(ctx context.Context, tenantID uuid.
 				identity.created_at DESC
 			LIMIT 1
 		) phone_identity ON TRUE
+		LEFT JOIN LATERAL (
+			SELECT observation.ts, observation.received_at
+			FROM telemetry_observations observation
+			WHERE observation.device_id = device.id
+			  AND observation.tenant_id = device.tenant_id
+			ORDER BY observation.ts DESC, observation.received_at DESC
+			LIMIT 1
+		) latest_observation ON TRUE
 		WHERE binding.tenant_id = $1
 		  AND binding.asset_id = $2
 		  AND binding.status = 'active'
@@ -635,6 +686,8 @@ func (r *pgAssetRepository) listBoundDevices(ctx context.Context, tenantID uuid.
 	out := []BoundDeviceSummary{}
 	for rows.Next() {
 		var summary BoundDeviceSummary
+		var latestTelemetryAt *time.Time
+		var lastReceivedAt *time.Time
 		if err := rows.Scan(
 			&summary.Binding.ID,
 			&summary.Binding.TenantID,
@@ -665,11 +718,22 @@ func (r *pgAssetRepository) listBoundDevices(ctx context.Context, tenantID uuid.
 			&summary.Device.Phone,
 			&summary.Device.CreatedAt,
 			&summary.Device.UpdatedAt,
+			&latestTelemetryAt,
+			&lastReceivedAt,
 		); err != nil {
 			return nil, err
 		}
 		summary.Device.TenantID = summary.Device.TenantUUID.String()
 		summary.Device.Protocol = summary.Device.ProtocolHint
+		sourceDeviceID := summary.Device.ID
+		summary.Runtime = BuildRuntimeSummary(RuntimeSummaryInput{
+			LatestTelemetryAt: latestTelemetryAt,
+			LastReceivedAt:    lastReceivedAt,
+			RequiresPosition:  false,
+			HasPosition:       true,
+			SourceDeviceID:    &sourceDeviceID,
+			SourceDeviceName:  summary.Device.Name,
+		})
 		out = append(out, summary)
 	}
 	return out, rows.Err()

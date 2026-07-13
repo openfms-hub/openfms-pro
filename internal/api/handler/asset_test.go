@@ -23,6 +23,10 @@ func TestAssetHandlerGetDetail(t *testing.T) {
 	deviceID := uuid.New()
 	speed := 42.5
 	now := time.Now().UTC()
+	lastTelemetryAt := now.Add(-2 * time.Minute)
+	dataAgeSeconds := int64(120)
+	dataDelaySeconds := int64(5)
+	alertID := uuid.New()
 	repo := &fakeAssetRepository{
 		detail: &repository.AssetDetail{
 			Asset: repository.VehicleAsset{
@@ -38,12 +42,21 @@ func TestAssetHandlerGetDetail(t *testing.T) {
 				UpdatedAt:       now,
 			},
 			CurrentState: &repository.AssetStateSnapshot{
-				AssetID:      assetID,
-				TenantID:     tenantID,
-				Speed:        &speed,
-				OnlineStatus: "online",
-				MotionStatus: "moving",
-				UpdatedAt:    now,
+				AssetID:         assetID,
+				TenantID:        tenantID,
+				LastTelemetryAt: &lastTelemetryAt,
+				Speed:           &speed,
+				OnlineStatus:    "online",
+				MotionStatus:    "moving",
+				CurrentDeviceID: &deviceID,
+				Runtime: repository.RuntimeSummary{
+					FreshnessStatus:   repository.RuntimeFreshnessFresh,
+					FreshnessReason:   "telemetry_recent",
+					LatestTelemetryAt: &lastTelemetryAt,
+					DataAgeSeconds:    &dataAgeSeconds,
+					SourceDeviceID:    &deviceID,
+				},
+				UpdatedAt: now,
 			},
 			BoundDevices: []repository.BoundDeviceSummary{
 				{
@@ -55,6 +68,39 @@ func TestAssetHandlerGetDetail(t *testing.T) {
 						LifecycleStatus: "installed",
 						ProtocolHint:    "jtt808",
 					},
+					Runtime: repository.RuntimeSummary{
+						FreshnessStatus:   repository.RuntimeFreshnessFresh,
+						FreshnessReason:   "telemetry_recent",
+						LatestTelemetryAt: &lastTelemetryAt,
+						LastReceivedAt:    &now,
+						DataAgeSeconds:    &dataAgeSeconds,
+						DataDelaySeconds:  &dataDelaySeconds,
+						SourceDeviceID:    &deviceID,
+						SourceDeviceName:  "MDVR",
+					},
+				},
+			},
+			OpenAlerts: []*repository.AlertListItem{
+				{
+					Alert: repository.Alert{
+						ID:         alertID,
+						TenantUUID: tenantID,
+						TenantID:   tenantID.String(),
+						AssetID:    &assetID,
+						DeviceUUID: &deviceID,
+						DeviceID:   deviceID.String(),
+						Type:       "overspeed",
+						Severity:   "warning",
+						Status:     "active",
+						Title:      "Overspeed",
+						Detail:     "Speed alert",
+						Ts:         lastTelemetryAt,
+						CreatedAt:  now,
+					},
+					AssetName:  "沪F9001",
+					AssetCode:  "vehicle-demo",
+					DeviceName: "MDVR",
+					LastSeenAt: lastTelemetryAt,
 				},
 			},
 		},
@@ -73,11 +119,35 @@ func TestAssetHandlerGetDetail(t *testing.T) {
 	if asset["id"] != assetID.String() || asset["plate_no"] != "沪F9001" {
 		t.Fatalf("unexpected asset payload: %#v", asset)
 	}
-	if _, ok := data["current_state"].(map[string]any); !ok {
+	currentState, ok := data["current_state"].(map[string]any)
+	if !ok {
 		t.Fatalf("expected current_state payload, got %#v", data["current_state"])
 	}
-	if len(data["bound_devices"].([]any)) != 1 {
-		t.Fatalf("expected one bound device, got %#v", data["bound_devices"])
+	currentRuntime, ok := currentState["runtime"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected current_state.runtime payload, got %#v", currentState["runtime"])
+	}
+	if currentRuntime["freshness_status"] != "fresh" {
+		t.Fatalf("expected fresh current runtime, got %#v", currentRuntime)
+	}
+	boundDevices := data["bound_devices"].([]any)
+	if len(boundDevices) != 1 {
+		t.Fatalf("expected one bound device, got %#v", boundDevices)
+	}
+	boundRuntime, ok := boundDevices[0].(map[string]any)["runtime"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected bound device runtime payload, got %#v", boundDevices[0])
+	}
+	if boundRuntime["freshness_status"] != "fresh" {
+		t.Fatalf("expected fresh bound device runtime, got %#v", boundRuntime)
+	}
+	openAlerts := data["open_alerts"].([]any)
+	if len(openAlerts) != 1 {
+		t.Fatalf("expected one open alert, got %#v", openAlerts)
+	}
+	alert := openAlerts[0].(map[string]any)
+	if alert["id"] != alertID.String() || alert["status"] != "active" {
+		t.Fatalf("unexpected open alert payload: %#v", alert)
 	}
 	if body["request_id"] == "" {
 		t.Fatalf("expected request_id, got %#v", body)
