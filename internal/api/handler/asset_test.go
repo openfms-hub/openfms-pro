@@ -377,6 +377,32 @@ func TestAssetHandlerGetTrackReturnsNotFoundForOutOfScopeAsset(t *testing.T) {
 	}
 }
 
+func TestAssetHandlerGetTrackReturnsNotFoundForMissingAsset(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	assetID := uuid.New()
+	from := time.Date(2026, 7, 6, 8, 0, 0, 0, time.UTC)
+	assetRepo := &fakeAssetRepository{}
+	telemetry := &fakeTelemetryRepository{}
+
+	rec := serveAssetRequest(t, assetRepo, telemetry, tenantID, accountID, http.MethodGet, "/api/assets/"+assetID.String()+"/track?from="+from.Format(time.RFC3339)+"&to="+from.Add(time.Hour).Format(time.RFC3339))
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	errBody := body["error"].(map[string]any)
+	if errBody["code"] != "common.not_found" || errBody["message"] != "Asset not found" {
+		t.Fatalf("unexpected error payload: %#v", errBody)
+	}
+	if telemetry.listAssetTrackCalls != 0 {
+		t.Fatalf("expected telemetry not to be queried for missing asset, got %d calls", telemetry.listAssetTrackCalls)
+	}
+}
+
 func TestAssetHandlerGetTrackReturnsInternalErrorForAssetLookupFailure(t *testing.T) {
 	tenantID := uuid.New()
 	accountID := uuid.New()

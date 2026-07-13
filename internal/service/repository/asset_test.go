@@ -274,6 +274,8 @@ func TestAssetRepositoryGetDetailRuntimeAndOpenAlerts(t *testing.T) {
 	slug := "asset-detail-test-" + tenantID.String()
 	lastSeenAt := time.Date(2026, 7, 6, 9, 30, 0, 0, time.UTC)
 	receivedAt := lastSeenAt.Add(5 * time.Second)
+	acknowledgedAlertSeenAt := lastSeenAt.Add(-time.Minute)
+	closedAlertSeenAt := lastSeenAt.Add(time.Minute)
 
 	_, err := db.ExecContext(ctx, `
 		INSERT INTO tenants (id, slug, name, status)
@@ -376,6 +378,8 @@ func TestAssetRepositoryGetDetailRuntimeAndOpenAlerts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seed alert: %v", err)
 	}
+	acknowledgedAlertID := seedAssetAlert(t, db, tenantID, assetID, "acknowledged", "warning", acknowledgedAlertSeenAt)
+	closedAlertID := seedAssetAlert(t, db, tenantID, assetID, "closed", "critical", closedAlertSeenAt)
 
 	repo := NewAssetRepository(db)
 	detail, err := repo.GetDetail(ctx, tenantID, assetID)
@@ -409,8 +413,16 @@ func TestAssetRepositoryGetDetailRuntimeAndOpenAlerts(t *testing.T) {
 	if detail.BoundDevices[0].Runtime.SourceDeviceName != "Detail MDVR" {
 		t.Fatalf("expected bound device runtime source device name Detail MDVR, got %#v", detail.BoundDevices[0].Runtime)
 	}
-	if len(detail.OpenAlerts) != 1 || detail.OpenAlerts[0].ID != alertID {
-		t.Fatalf("expected open alert %s, got %#v", alertID, detail.OpenAlerts)
+	if len(detail.OpenAlerts) != 2 {
+		t.Fatalf("expected active and acknowledged open alerts, got %#v", detail.OpenAlerts)
+	}
+	if detail.OpenAlerts[0].ID != alertID || detail.OpenAlerts[1].ID != acknowledgedAlertID {
+		t.Fatalf("expected active then acknowledged open alerts, got %#v", detail.OpenAlerts)
+	}
+	for _, openAlert := range detail.OpenAlerts {
+		if openAlert.ID == closedAlertID {
+			t.Fatalf("expected closed alert %s to be excluded, got %#v", closedAlertID, detail.OpenAlerts)
+		}
 	}
 }
 
@@ -637,7 +649,7 @@ func seedVehicleAsset(t *testing.T, db execer, tenantID uuid.UUID, assetID uuid.
 	}
 }
 
-func seedAssetAlert(t *testing.T, db execer, tenantID uuid.UUID, assetID uuid.UUID, status string, severity string, seenAt time.Time) {
+func seedAssetAlert(t *testing.T, db execer, tenantID uuid.UUID, assetID uuid.UUID, status string, severity string, seenAt time.Time) uuid.UUID {
 	t.Helper()
 	ctx := context.Background()
 	alertID := uuid.New()
@@ -652,6 +664,7 @@ func seedAssetAlert(t *testing.T, db execer, tenantID uuid.UUID, assetID uuid.UU
 	if err != nil {
 		t.Fatalf("seed %s %s asset alert: %v", status, severity, err)
 	}
+	return alertID
 }
 
 func assetListItemsByID(items []AssetListItem) map[uuid.UUID]AssetListItem {
