@@ -59,12 +59,26 @@ func (m *mockTargetAlertRepository) ListScoped(context.Context, string, *string,
 	return nil, nil
 }
 
+func (m *mockTargetAlertRepository) ListWorkspace(context.Context, string, repository.AlertListFilter, *repository.AccountScope) (*repository.PagedResult[*repository.AlertListItem], error) {
+	return &repository.PagedResult[*repository.AlertListItem]{
+		Items:      []*repository.AlertListItem{},
+		Pagination: repository.NewPagination(repository.PageRequest{}.Normalize(), 0),
+	}, nil
+}
+
 func (m *mockTargetAlertRepository) Acknowledge(context.Context, uuid.UUID, uuid.UUID) error {
 	return nil
 }
 
 func (m *mockTargetAlertRepository) ListRules(context.Context, string) ([]*repository.AlertRule, error) {
 	return nil, nil
+}
+
+func (m *mockTargetAlertRepository) ListRulesWorkspace(context.Context, string, repository.AlertRuleListFilter) (*repository.PagedResult[*repository.AlertRule], error) {
+	return &repository.PagedResult[*repository.AlertRule]{
+		Items:      []*repository.AlertRule{},
+		Pagination: repository.NewPagination(repository.PageRequest{}.Normalize(), 0),
+	}, nil
 }
 
 func (m *mockTargetAlertRepository) CreateRule(context.Context, string, repository.AlertRuleInput) (*repository.AlertRule, error) {

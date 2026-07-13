@@ -73,12 +73,34 @@ type AlertRuleListFilter struct {
 	Page     PageRequest
 }
 
+type AlertListFilter struct {
+	OrganizationID *uuid.UUID
+	Keyword        string
+	Status         string
+	Severity       string
+	Type           string
+	AssetID        *uuid.UUID
+	DeviceID       *string
+	Sort           string
+	Page           PageRequest
+}
+
+type AlertListItem struct {
+	Alert
+	AssetName  string
+	AssetCode  string
+	DeviceName string
+	RuleName   string
+	LastSeenAt time.Time
+}
+
 type AlertRepository interface {
 	Create(ctx context.Context, a *Alert) error
 	GetByID(ctx context.Context, id uuid.UUID) (*Alert, error)
 	GetByIDScoped(ctx context.Context, id uuid.UUID, scope *AccountScope) (*Alert, error)
 	List(ctx context.Context, tenantID string, deviceID *string, acknowledged *bool) ([]*Alert, error)
 	ListScoped(ctx context.Context, tenantID string, deviceID *string, acknowledged *bool, scope *AccountScope) ([]*Alert, error)
+	ListWorkspace(ctx context.Context, tenantID string, filter AlertListFilter, scope *AccountScope) (*PagedResult[*AlertListItem], error)
 	Acknowledge(ctx context.Context, id uuid.UUID, userID uuid.UUID) error
 	ListRules(ctx context.Context, tenantID string) ([]*AlertRule, error)
 	ListRulesWorkspace(ctx context.Context, tenantID string, filter AlertRuleListFilter) (*PagedResult[*AlertRule], error)
@@ -314,6 +336,57 @@ func (r *pgAlertRepository) ListScoped(ctx context.Context, tenantID string, dev
 		alerts = append(alerts, a)
 	}
 	return alerts, rows.Err()
+}
+
+func (r *pgAlertRepository) ListWorkspace(ctx context.Context, tenantID string, filter AlertListFilter, scope *AccountScope) (*PagedResult[*AlertListItem], error) {
+	page := filter.Page.Normalize()
+	if scope == nil || !scope.HasBusinessScope() {
+		return &PagedResult[*AlertListItem]{Items: []*AlertListItem{}, Pagination: NewPagination(page, 0)}, nil
+	}
+	resolvedTenantID, err := r.resolveAlertTenantID(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	if scope.TenantID != uuid.Nil && scope.TenantID != resolvedTenantID {
+		return &PagedResult[*AlertListItem]{Items: []*AlertListItem{}, Pagination: NewPagination(page, 0)}, nil
+	}
+
+	where, args, visible, err := buildAlertListWhere(resolvedTenantID, filter, scope)
+	if err != nil {
+		return nil, err
+	}
+	if !visible {
+		return &PagedResult[*AlertListItem]{Items: []*AlertListItem{}, Pagination: NewPagination(page, 0)}, nil
+	}
+	sortExpr, err := alertListSortExpression(filter.Sort)
+	if err != nil {
+		return nil, err
+	}
+
+	var total int
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM alerts alert `+alertListJoins()+where, args...).Scan(&total); err != nil {
+		return nil, fmt.Errorf("count workspace alerts: %w", err)
+	}
+
+	args = append(args, page.PageSize, page.Offset())
+	rows, err := r.db.QueryContext(ctx, alertListSelect()+where+` ORDER BY `+sortExpr+fmt.Sprintf(` LIMIT $%d OFFSET $%d`, len(args)-1, len(args)), args...)
+	if err != nil {
+		return nil, fmt.Errorf("list workspace alerts: %w", err)
+	}
+	defer rows.Close()
+
+	items := []*AlertListItem{}
+	for rows.Next() {
+		item, err := scanAlertListItemRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return &PagedResult[*AlertListItem]{Items: items, Pagination: NewPagination(page, total)}, nil
 }
 
 func (r *pgAlertRepository) Acknowledge(ctx context.Context, id uuid.UUID, userID uuid.UUID) error {
@@ -561,6 +634,186 @@ func alertScopeCondition(scope *AccountScope, args *[]any) (string, bool) {
 		return "", false
 	}
 	return strings.Join(conditions, ` OR `), true
+}
+
+func buildAlertListWhere(tenantID uuid.UUID, filter AlertListFilter, scope *AccountScope) (string, []any, bool, error) {
+	args := []any{tenantID}
+	conditions := []string{`alert.tenant_id = $1`}
+
+	if filter.OrganizationID != nil {
+		args = append(args, *filter.OrganizationID)
+		placeholder := fmt.Sprintf("$%d", len(args))
+		conditions = append(conditions, `(
+			alert_asset.org_id = `+placeholder+`
+			OR EXISTS (
+				SELECT 1
+				FROM asset_device_bindings binding
+				JOIN assets bound_asset ON bound_asset.id = binding.asset_id AND bound_asset.tenant_id = binding.tenant_id
+				WHERE binding.tenant_id = alert.tenant_id
+				  AND binding.device_id = alert.device_id
+				  AND binding.status = 'active'
+				  AND binding.effective_from <= NOW()
+				  AND (binding.effective_to IS NULL OR binding.effective_to > NOW())
+				  AND bound_asset.status <> 'archived'
+				  AND bound_asset.org_id = `+placeholder+`
+			)
+		)`)
+	}
+	if strings.TrimSpace(filter.Keyword) != "" {
+		args = append(args, "%"+strings.ToLower(strings.TrimSpace(filter.Keyword))+"%")
+		placeholder := fmt.Sprintf("$%d", len(args))
+		conditions = append(conditions, `(
+			LOWER(alert.title) LIKE `+placeholder+`
+			OR LOWER(COALESCE(alert.description, '')) LIKE `+placeholder+`
+			OR LOWER(alert.type) LIKE `+placeholder+`
+			OR LOWER(COALESCE(alert_asset.code, '')) LIKE `+placeholder+`
+			OR LOWER(COALESCE(alert_asset.name, '')) LIKE `+placeholder+`
+			OR LOWER(COALESCE(alert_device.name, '')) LIKE `+placeholder+`
+		)`)
+	}
+	if filter.Status != "" {
+		args = append(args, filter.Status)
+		conditions = append(conditions, fmt.Sprintf(`alert.status = $%d`, len(args)))
+	}
+	if filter.Severity != "" {
+		args = append(args, filter.Severity)
+		conditions = append(conditions, fmt.Sprintf(`alert.severity = $%d`, len(args)))
+	}
+	if filter.Type != "" {
+		args = append(args, filter.Type)
+		conditions = append(conditions, fmt.Sprintf(`alert.type = $%d`, len(args)))
+	}
+	if filter.AssetID != nil {
+		args = append(args, *filter.AssetID)
+		conditions = append(conditions, fmt.Sprintf(`alert.asset_id = $%d`, len(args)))
+	}
+	if filter.DeviceID != nil && strings.TrimSpace(*filter.DeviceID) != "" {
+		deviceID := strings.TrimSpace(*filter.DeviceID)
+		if parsed, err := uuid.Parse(deviceID); err == nil {
+			args = append(args, parsed)
+			conditions = append(conditions, fmt.Sprintf(`alert.device_id = $%d`, len(args)))
+		} else {
+			args = append(args, deviceID)
+			conditions = append(conditions, fmt.Sprintf(`alert.metadata ->> 'observed_device_id' = $%d`, len(args)))
+		}
+	}
+	if scope != nil && !scope.HasTenantScope {
+		scopeSQL, ok := alertScopeCondition(scope, &args)
+		if !ok {
+			return "", args, false, nil
+		}
+		conditions = append(conditions, `(`+scopeSQL+`)`)
+	}
+	return ` WHERE ` + strings.Join(conditions, ` AND `), args, true, nil
+}
+
+func alertListSortExpression(sort string) (string, error) {
+	switch sort {
+	case "", "last_seen_at:desc":
+		return "alert.last_seen_at DESC, alert.triggered_at DESC", nil
+	case "last_seen_at:asc":
+		return "alert.last_seen_at ASC, alert.triggered_at ASC", nil
+	case "triggered_at:desc":
+		return "alert.triggered_at DESC", nil
+	case "triggered_at:asc":
+		return "alert.triggered_at ASC", nil
+	case "severity:desc":
+		return "CASE alert.severity WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END DESC, alert.last_seen_at DESC", nil
+	case "severity:asc":
+		return "CASE alert.severity WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END ASC, alert.last_seen_at DESC", nil
+	case "status:asc":
+		return "alert.status ASC, alert.last_seen_at DESC", nil
+	default:
+		return "", ErrInvalidArgument
+	}
+}
+
+func alertListJoins() string {
+	return `
+		LEFT JOIN assets alert_asset ON alert_asset.id = alert.asset_id AND alert_asset.tenant_id = alert.tenant_id
+		LEFT JOIN devices alert_device ON alert_device.id = alert.device_id AND alert_device.tenant_id = alert.tenant_id
+		LEFT JOIN alert_rules rule ON rule.id = alert.rule_id AND rule.tenant_id = alert.tenant_id`
+}
+
+func alertListSelect() string {
+	return `
+		SELECT
+			alert.id,
+			alert.tenant_id,
+			alert.asset_id,
+			alert.device_id,
+			alert.rule_id,
+			alert.event_id,
+			alert.type,
+			alert.severity,
+			alert.status,
+			alert.fingerprint,
+			alert.title,
+			COALESCE(alert.description, ''),
+			alert.triggered_at,
+			alert.acknowledged_at,
+			alert.acknowledged_by,
+			alert.metadata,
+			alert.created_at,
+			alert.updated_at,
+			alert.last_seen_at,
+			COALESCE(alert_asset.name, ''),
+			COALESCE(alert_asset.code, ''),
+			COALESCE(alert_device.name, ''),
+			COALESCE(rule.name, '')
+		FROM alerts alert` + alertListJoins()
+}
+
+func scanAlertListItemRow(scanner interface {
+	Scan(dest ...any) error
+}) (*AlertListItem, error) {
+	var item AlertListItem
+	var metadata []byte
+	err := scanner.Scan(
+		&item.ID,
+		&item.TenantUUID,
+		&item.AssetID,
+		&item.DeviceUUID,
+		&item.RuleID,
+		&item.EventID,
+		&item.Type,
+		&item.Severity,
+		&item.Status,
+		&item.Fingerprint,
+		&item.Title,
+		&item.Detail,
+		&item.Ts,
+		&item.AcknowledgedAt,
+		&item.AcknowledgedBy,
+		&metadata,
+		&item.CreatedAt,
+		&item.UpdatedAt,
+		&item.LastSeenAt,
+		&item.AssetName,
+		&item.AssetCode,
+		&item.DeviceName,
+		&item.RuleName,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	item.TenantID = item.TenantUUID.String()
+	if item.DeviceUUID != nil {
+		item.DeviceID = item.DeviceUUID.String()
+	}
+	item.Acknowledged = item.Status == "acknowledged"
+	if len(metadata) > 0 && item.DeviceID == "" {
+		var values map[string]any
+		if err := json.Unmarshal(metadata, &values); err == nil {
+			if observed, ok := values["observed_device_id"].(string); ok {
+				item.DeviceID = observed
+			}
+		}
+	}
+	return &item, nil
 }
 
 func (r *pgAlertRepository) ListRules(ctx context.Context, tenantID string) ([]*AlertRule, error) {

@@ -276,6 +276,34 @@ func newAlertResponses(alerts []*repository.Alert) []alertResponse {
 	return out
 }
 
+type alertListItemResponse struct {
+	alertResponse
+	AssetName  string    `json:"asset_name,omitempty"`
+	AssetCode  string    `json:"asset_code,omitempty"`
+	DeviceName string    `json:"device_name,omitempty"`
+	RuleName   string    `json:"rule_name,omitempty"`
+	LastSeenAt time.Time `json:"last_seen_at"`
+}
+
+func newAlertListItemResponse(item *repository.AlertListItem) alertListItemResponse {
+	return alertListItemResponse{
+		alertResponse: newAlertResponse(&item.Alert),
+		AssetName:     item.AssetName,
+		AssetCode:     item.AssetCode,
+		DeviceName:    item.DeviceName,
+		RuleName:      item.RuleName,
+		LastSeenAt:    item.LastSeenAt,
+	}
+}
+
+func newAlertListItemResponses(items []*repository.AlertListItem) []alertListItemResponse {
+	out := make([]alertListItemResponse, 0, len(items))
+	for _, item := range items {
+		out = append(out, newAlertListItemResponse(item))
+	}
+	return out
+}
+
 type alertRuleResponse struct {
 	ID                 string          `json:"id"`
 	Code               string          `json:"code"`

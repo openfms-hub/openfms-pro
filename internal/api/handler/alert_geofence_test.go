@@ -78,9 +78,14 @@ func TestAlertHandlerListUsesResolvedScope(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("unmarshal response: %v", err)
 	}
-	data := body["data"].([]any)
-	if len(data) != 1 || data[0].(map[string]any)["id"] != alertID.String() {
-		t.Fatalf("unexpected alert list payload: %#v", body)
+	data := body["data"].(map[string]any)
+	items := data["items"].([]any)
+	pagination := data["pagination"].(map[string]any)
+	if len(items) != 1 || items[0].(map[string]any)["id"] != alertID.String() {
+		t.Fatalf("unexpected alert list items: %#v", data)
+	}
+	if int(pagination["total"].(float64)) != 1 {
+		t.Fatalf("unexpected pagination: %#v", pagination)
 	}
 	if alerts.gotListScope == nil {
 		t.Fatalf("expected scoped list to receive account scope")
@@ -146,6 +151,18 @@ func (r *fakeScopedAlertRepository) List(ctx context.Context, tenantID string, d
 func (r *fakeScopedAlertRepository) ListScoped(ctx context.Context, tenantID string, deviceID *string, acknowledged *bool, scope *repository.AccountScope) ([]*repository.Alert, error) {
 	r.gotListScope = scope
 	return r.scopedList, nil
+}
+
+func (r *fakeScopedAlertRepository) ListWorkspace(ctx context.Context, tenantID string, filter repository.AlertListFilter, scope *repository.AccountScope) (*repository.PagedResult[*repository.AlertListItem], error) {
+	r.gotListScope = scope
+	items := make([]*repository.AlertListItem, 0, len(r.scopedList))
+	for _, alert := range r.scopedList {
+		items = append(items, &repository.AlertListItem{Alert: *alert, LastSeenAt: alert.Ts})
+	}
+	return &repository.PagedResult[*repository.AlertListItem]{
+		Items:      items,
+		Pagination: repository.NewPagination(filter.Page.Normalize(), len(items)),
+	}, nil
 }
 
 func (r *fakeScopedAlertRepository) Acknowledge(ctx context.Context, id uuid.UUID, userID uuid.UUID) error {

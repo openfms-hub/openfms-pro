@@ -17,6 +17,16 @@ type AlertHandler struct {
 	msgs  *auth.MessageStore
 }
 
+var alertListSorts = []string{
+	"last_seen_at:desc",
+	"last_seen_at:asc",
+	"triggered_at:desc",
+	"triggered_at:asc",
+	"severity:desc",
+	"severity:asc",
+	"status:asc",
+}
+
 func NewAlertHandler(repos *repository.Repositories, msgs *auth.MessageStore) *AlertHandler {
 	return &AlertHandler{repos: repos, msgs: msgs}
 }
@@ -32,26 +42,31 @@ func (h *AlertHandler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var deviceID *string
-	var acknowledged *bool
-
-	if d := r.URL.Query().Get("device_id"); d != "" {
-		deviceID = &d
+	query, ok := parseListQuery(w, r, listQueryOptions{
+		DefaultSort:  "last_seen_at:desc",
+		AllowedSorts: alertListSorts,
+	})
+	if !ok {
+		return
 	}
-	if s := r.URL.Query().Get("status"); s == "acknowledged" {
-		b := true
-		acknowledged = &b
-	} else if s == "pending" {
-		b := false
-		acknowledged = &b
+	filter, ok := parseAlertListFilter(w, r, query)
+	if !ok {
+		return
 	}
-
-	alerts, err := h.repos.Alerts.ListScoped(r.Context(), claims.TenantID, deviceID, acknowledged, scope)
+	if !scope.CanUseOrganizationFilter(filter.OrganizationID) {
+		middleware.JSONError(w, http.StatusForbidden, "scope.out_of_scope", "Organization is outside the active scope")
+		return
+	}
+	result, err := h.repos.Alerts.ListWorkspace(r.Context(), claims.TenantID, filter, scope)
 	if err != nil {
+		if errors.Is(err, repository.ErrInvalidArgument) {
+			middleware.JSONError(w, http.StatusBadRequest, "list.invalid_filter", "Invalid alert list filter")
+			return
+		}
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to list alerts")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, newAlertResponses(alerts))
+	middleware.JSON(w, http.StatusOK, newListResponse(newAlertListItemResponses(result.Items), result.Pagination))
 }
 
 func (h *AlertHandler) Acknowledge(w http.ResponseWriter, r *http.Request) {
@@ -105,6 +120,38 @@ func (h *AlertHandler) Acknowledge(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	middleware.JSON(w, http.StatusOK, newAlertResponse(alert))
+}
+
+func parseAlertListFilter(w http.ResponseWriter, r *http.Request, query listQuery) (repository.AlertListFilter, bool) {
+	values := r.URL.Query()
+	var assetID *uuid.UUID
+	if raw := values.Get("asset_id"); raw != "" {
+		parsed, err := uuid.Parse(raw)
+		if err != nil {
+			middleware.JSONError(w, http.StatusBadRequest, "list.invalid_filter", "Invalid asset ID")
+			return repository.AlertListFilter{}, false
+		}
+		assetID = &parsed
+	}
+	var deviceID *string
+	if raw := values.Get("device_id"); raw != "" {
+		deviceID = &raw
+	}
+	status := query.Status
+	if status == "pending" || status == "unacknowledged" {
+		status = "active"
+	}
+	return repository.AlertListFilter{
+		OrganizationID: query.OrganizationID,
+		Keyword:        query.Keyword,
+		Status:         status,
+		Severity:       values.Get("severity"),
+		Type:           values.Get("type"),
+		AssetID:        assetID,
+		DeviceID:       deviceID,
+		Sort:           query.Sort,
+		Page:           query.Page,
+	}, true
 }
 
 type GeofenceHandler struct {

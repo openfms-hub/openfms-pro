@@ -209,6 +209,13 @@ func (r *fakeAlertRuleRepository) ListScoped(ctx context.Context, tenantID strin
 	return nil, nil
 }
 
+func (r *fakeAlertRuleRepository) ListWorkspace(ctx context.Context, tenantID string, filter repository.AlertListFilter, scope *repository.AccountScope) (*repository.PagedResult[*repository.AlertListItem], error) {
+	return &repository.PagedResult[*repository.AlertListItem]{
+		Items:      []*repository.AlertListItem{},
+		Pagination: repository.NewPagination(filter.Page.Normalize(), 0),
+	}, nil
+}
+
 func (r *fakeAlertRuleRepository) Acknowledge(ctx context.Context, id uuid.UUID, userID uuid.UUID) error {
 	return nil
 }

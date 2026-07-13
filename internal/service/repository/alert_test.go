@@ -272,6 +272,47 @@ func TestAlertRepositoryListScoped(t *testing.T) {
 	}
 }
 
+func TestAlertRepositoryListWorkspacePaginatesAndFilters(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	orgID := uuid.New()
+	siblingOrgID := uuid.New()
+	assetID := uuid.New()
+	deviceID := uuid.New()
+	slug := "alert-workspace-test-" + tenantID.String()
+
+	seedDeviceScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
+	seedDeviceScopeVehicleAsset(t, db, tenantID, assetID, &orgID, "alert-workspace-asset")
+	seedDeviceScopeDevice(t, db, tenantID, deviceID, "Alert Workspace Device")
+	seedDeviceScopeBinding(t, db, tenantID, assetID, deviceID)
+	seedAlert(t, db, tenantID, uuid.New(), &assetID, &deviceID, "Critical ADAS Alert")
+	seedAlert(t, db, tenantID, uuid.New(), &assetID, &deviceID, "Warning Overspeed Alert")
+
+	repo := NewAlertRepository(db)
+	result, err := repo.ListWorkspace(ctx, tenantID.String(), AlertListFilter{
+		Keyword:        "Alert",
+		Status:         "active",
+		Severity:       "warning",
+		OrganizationID: &orgID,
+		Sort:           "last_seen_at:desc",
+		Page:           PageRequest{Page: 1, PageSize: 1},
+	}, &AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}})
+	if err != nil {
+		t.Fatalf("ListWorkspace returned error: %v", err)
+	}
+	if result.Pagination.Page != 1 || result.Pagination.PageSize != 1 || result.Pagination.Total != 2 {
+		t.Fatalf("unexpected pagination: %#v", result.Pagination)
+	}
+	if len(result.Items) != 1 {
+		t.Fatalf("expected one alert page item, got %d", len(result.Items))
+	}
+	if result.Items[0].AssetID == nil || *result.Items[0].AssetID != assetID {
+		t.Fatalf("expected alert asset context, got %#v", result.Items[0])
+	}
+}
+
 func TestAlertRepositoryGetByIDScopedOutOfScope(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
