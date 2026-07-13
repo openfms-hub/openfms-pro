@@ -1,34 +1,40 @@
 package repository
 
-import "time"
+import (
+	"time"
 
-const runtimeFreshnessThreshold = 15 * time.Minute
+	"github.com/google/uuid"
+)
 
-type RuntimeFreshness string
+const RuntimeFreshnessThreshold = 15 * time.Minute
+
+type RuntimeFreshnessStatus string
 
 const (
-	RuntimeFreshnessFresh   RuntimeFreshness = "fresh"
-	RuntimeFreshnessStale   RuntimeFreshness = "stale"
-	RuntimeFreshnessMissing RuntimeFreshness = "missing"
+	RuntimeFreshnessFresh   RuntimeFreshnessStatus = "fresh"
+	RuntimeFreshnessStale   RuntimeFreshnessStatus = "stale"
+	RuntimeFreshnessMissing RuntimeFreshnessStatus = "missing"
 )
 
 type RuntimeSummaryInput struct {
 	Now               time.Time
 	LatestTelemetryAt *time.Time
 	LastReceivedAt    *time.Time
-	PositionRequired  bool
-	PositionPresent   bool
-	SourceDeviceID    string
+	RequiresPosition  bool
+	HasPosition       bool
+	SourceDeviceID    *uuid.UUID
 	SourceDeviceName  string
 }
 
 type RuntimeSummary struct {
-	Status           RuntimeFreshness
-	Reason           string
-	DataAgeSeconds   int64
-	DataDelaySeconds int64
-	SourceDeviceID   string
-	SourceDeviceName string
+	FreshnessStatus   RuntimeFreshnessStatus
+	FreshnessReason   string
+	LatestTelemetryAt *time.Time
+	LastReceivedAt    *time.Time
+	DataAgeSeconds    *int64
+	DataDelaySeconds  *int64
+	SourceDeviceID    *uuid.UUID
+	SourceDeviceName  string
 }
 
 func BuildRuntimeSummary(input RuntimeSummaryInput) RuntimeSummary {
@@ -38,35 +44,39 @@ func BuildRuntimeSummary(input RuntimeSummaryInput) RuntimeSummary {
 	}
 
 	summary := RuntimeSummary{
-		SourceDeviceID:   input.SourceDeviceID,
-		SourceDeviceName: input.SourceDeviceName,
+		LatestTelemetryAt: input.LatestTelemetryAt,
+		LastReceivedAt:    input.LastReceivedAt,
+		SourceDeviceID:    input.SourceDeviceID,
+		SourceDeviceName:  input.SourceDeviceName,
 	}
 
 	if input.LatestTelemetryAt == nil {
-		summary.Status = RuntimeFreshnessMissing
-		summary.Reason = "telemetry_missing"
+		summary.FreshnessStatus = RuntimeFreshnessMissing
+		summary.FreshnessReason = "telemetry_missing"
 		return summary
 	}
 
-	summary.DataAgeSeconds = nonNegativeSeconds(now.Sub(*input.LatestTelemetryAt))
+	dataAgeSeconds := nonNegativeSeconds(now.Sub(*input.LatestTelemetryAt))
+	summary.DataAgeSeconds = &dataAgeSeconds
 	if input.LastReceivedAt != nil {
-		summary.DataDelaySeconds = nonNegativeSeconds(input.LastReceivedAt.Sub(*input.LatestTelemetryAt))
+		dataDelaySeconds := nonNegativeSeconds(input.LastReceivedAt.Sub(*input.LatestTelemetryAt))
+		summary.DataDelaySeconds = &dataDelaySeconds
 	}
 
-	if input.PositionRequired && !input.PositionPresent {
-		summary.Status = RuntimeFreshnessStale
-		summary.Reason = "position_missing"
+	if input.RequiresPosition && !input.HasPosition {
+		summary.FreshnessStatus = RuntimeFreshnessStale
+		summary.FreshnessReason = "position_missing"
 		return summary
 	}
 
-	if now.Sub(*input.LatestTelemetryAt) > runtimeFreshnessThreshold {
-		summary.Status = RuntimeFreshnessStale
-		summary.Reason = "telemetry_stale"
+	if now.Sub(*input.LatestTelemetryAt) > RuntimeFreshnessThreshold {
+		summary.FreshnessStatus = RuntimeFreshnessStale
+		summary.FreshnessReason = "telemetry_stale"
 		return summary
 	}
 
-	summary.Status = RuntimeFreshnessFresh
-	summary.Reason = "telemetry_recent"
+	summary.FreshnessStatus = RuntimeFreshnessFresh
+	summary.FreshnessReason = "telemetry_recent"
 	return summary
 }
 

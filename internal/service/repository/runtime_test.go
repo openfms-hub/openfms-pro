@@ -3,35 +3,52 @@ package repository
 import (
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 func TestBuildRuntimeSummaryFresh(t *testing.T) {
 	now := time.Date(2026, 7, 13, 10, 30, 0, 0, time.UTC)
 	latestTelemetryAt := now.Add(-5 * time.Minute)
 	lastReceivedAt := latestTelemetryAt.Add(12 * time.Second)
+	sourceDeviceID := uuid.New()
+
+	var freshnessStatus RuntimeFreshnessStatus = RuntimeFreshnessFresh
+	if freshnessStatus != "fresh" {
+		t.Fatalf("RuntimeFreshnessFresh = %q, want fresh", freshnessStatus)
+	}
+	if RuntimeFreshnessThreshold != 15*time.Minute {
+		t.Fatalf("RuntimeFreshnessThreshold = %s, want 15m0s", RuntimeFreshnessThreshold)
+	}
 
 	summary := BuildRuntimeSummary(RuntimeSummaryInput{
 		Now:               now,
 		LatestTelemetryAt: &latestTelemetryAt,
 		LastReceivedAt:    &lastReceivedAt,
-		SourceDeviceID:    "device-123",
+		SourceDeviceID:    &sourceDeviceID,
 		SourceDeviceName:  "Vehicle Tracker",
 	})
 
-	if summary.Status != RuntimeFreshnessFresh {
-		t.Fatalf("Status = %q, want %q", summary.Status, RuntimeFreshnessFresh)
+	if summary.FreshnessStatus != RuntimeFreshnessFresh {
+		t.Fatalf("FreshnessStatus = %q, want %q", summary.FreshnessStatus, RuntimeFreshnessFresh)
 	}
-	if summary.Reason != "telemetry_recent" {
-		t.Fatalf("Reason = %q, want telemetry_recent", summary.Reason)
+	if summary.FreshnessReason != "telemetry_recent" {
+		t.Fatalf("FreshnessReason = %q, want telemetry_recent", summary.FreshnessReason)
 	}
-	if summary.DataAgeSeconds != 300 {
-		t.Fatalf("DataAgeSeconds = %d, want 300", summary.DataAgeSeconds)
+	if summary.LatestTelemetryAt != &latestTelemetryAt {
+		t.Fatalf("LatestTelemetryAt pointer was not preserved")
 	}
-	if summary.DataDelaySeconds != 12 {
-		t.Fatalf("DataDelaySeconds = %d, want 12", summary.DataDelaySeconds)
+	if summary.LastReceivedAt != &lastReceivedAt {
+		t.Fatalf("LastReceivedAt pointer was not preserved")
 	}
-	if summary.SourceDeviceID != "device-123" {
-		t.Fatalf("SourceDeviceID = %q, want device-123", summary.SourceDeviceID)
+	if summary.DataAgeSeconds == nil || *summary.DataAgeSeconds != 300 {
+		t.Fatalf("DataAgeSeconds = %v, want 300", summary.DataAgeSeconds)
+	}
+	if summary.DataDelaySeconds == nil || *summary.DataDelaySeconds != 12 {
+		t.Fatalf("DataDelaySeconds = %v, want 12", summary.DataDelaySeconds)
+	}
+	if summary.SourceDeviceID != &sourceDeviceID {
+		t.Fatalf("SourceDeviceID pointer was not preserved")
 	}
 	if summary.SourceDeviceName != "Vehicle Tracker" {
 		t.Fatalf("SourceDeviceName = %q, want Vehicle Tracker", summary.SourceDeviceName)
@@ -47,40 +64,56 @@ func TestBuildRuntimeSummaryStale(t *testing.T) {
 		LatestTelemetryAt: &latestTelemetryAt,
 	})
 
-	if summary.Status != RuntimeFreshnessStale {
-		t.Fatalf("Status = %q, want %q", summary.Status, RuntimeFreshnessStale)
+	if summary.FreshnessStatus != RuntimeFreshnessStale {
+		t.Fatalf("FreshnessStatus = %q, want %q", summary.FreshnessStatus, RuntimeFreshnessStale)
 	}
-	if summary.Reason != "telemetry_stale" {
-		t.Fatalf("Reason = %q, want telemetry_stale", summary.Reason)
+	if summary.FreshnessReason != "telemetry_stale" {
+		t.Fatalf("FreshnessReason = %q, want telemetry_stale", summary.FreshnessReason)
 	}
-	if summary.DataAgeSeconds != 960 {
-		t.Fatalf("DataAgeSeconds = %d, want 960", summary.DataAgeSeconds)
+	if summary.LatestTelemetryAt != &latestTelemetryAt {
+		t.Fatalf("LatestTelemetryAt pointer was not preserved")
+	}
+	if summary.DataAgeSeconds == nil || *summary.DataAgeSeconds != 960 {
+		t.Fatalf("DataAgeSeconds = %v, want 960", summary.DataAgeSeconds)
+	}
+	if summary.DataDelaySeconds != nil {
+		t.Fatalf("DataDelaySeconds = %v, want nil", summary.DataDelaySeconds)
 	}
 }
 
 func TestBuildRuntimeSummaryMissingTelemetry(t *testing.T) {
 	now := time.Date(2026, 7, 13, 10, 30, 0, 0, time.UTC)
+	lastReceivedAt := now.Add(-1 * time.Minute)
+	sourceDeviceID := uuid.New()
 
 	summary := BuildRuntimeSummary(RuntimeSummaryInput{
-		Now:              now,
-		SourceDeviceID:   "device-456",
+		Now:            now,
+		LastReceivedAt: &lastReceivedAt,
+		SourceDeviceID: &sourceDeviceID,
+
 		SourceDeviceName: "Backup Tracker",
 	})
 
-	if summary.Status != RuntimeFreshnessMissing {
-		t.Fatalf("Status = %q, want %q", summary.Status, RuntimeFreshnessMissing)
+	if summary.FreshnessStatus != RuntimeFreshnessMissing {
+		t.Fatalf("FreshnessStatus = %q, want %q", summary.FreshnessStatus, RuntimeFreshnessMissing)
 	}
-	if summary.Reason != "telemetry_missing" {
-		t.Fatalf("Reason = %q, want telemetry_missing", summary.Reason)
+	if summary.FreshnessReason != "telemetry_missing" {
+		t.Fatalf("FreshnessReason = %q, want telemetry_missing", summary.FreshnessReason)
 	}
-	if summary.DataAgeSeconds != 0 {
-		t.Fatalf("DataAgeSeconds = %d, want 0", summary.DataAgeSeconds)
+	if summary.LatestTelemetryAt != nil {
+		t.Fatalf("LatestTelemetryAt = %v, want nil", summary.LatestTelemetryAt)
 	}
-	if summary.DataDelaySeconds != 0 {
-		t.Fatalf("DataDelaySeconds = %d, want 0", summary.DataDelaySeconds)
+	if summary.LastReceivedAt != &lastReceivedAt {
+		t.Fatalf("LastReceivedAt pointer was not preserved")
 	}
-	if summary.SourceDeviceID != "device-456" {
-		t.Fatalf("SourceDeviceID = %q, want device-456", summary.SourceDeviceID)
+	if summary.DataAgeSeconds != nil {
+		t.Fatalf("DataAgeSeconds = %v, want nil", summary.DataAgeSeconds)
+	}
+	if summary.DataDelaySeconds != nil {
+		t.Fatalf("DataDelaySeconds = %v, want nil", summary.DataDelaySeconds)
+	}
+	if summary.SourceDeviceID != &sourceDeviceID {
+		t.Fatalf("SourceDeviceID pointer was not preserved")
 	}
 	if summary.SourceDeviceName != "Backup Tracker" {
 		t.Fatalf("SourceDeviceName = %q, want Backup Tracker", summary.SourceDeviceName)
@@ -94,17 +127,17 @@ func TestBuildRuntimeSummaryPositionMissing(t *testing.T) {
 	summary := BuildRuntimeSummary(RuntimeSummaryInput{
 		Now:               now,
 		LatestTelemetryAt: &latestTelemetryAt,
-		PositionRequired:  true,
-		PositionPresent:   false,
+		RequiresPosition:  true,
+		HasPosition:       false,
 	})
 
-	if summary.Status != RuntimeFreshnessStale {
-		t.Fatalf("Status = %q, want %q", summary.Status, RuntimeFreshnessStale)
+	if summary.FreshnessStatus != RuntimeFreshnessStale {
+		t.Fatalf("FreshnessStatus = %q, want %q", summary.FreshnessStatus, RuntimeFreshnessStale)
 	}
-	if summary.Reason != "position_missing" {
-		t.Fatalf("Reason = %q, want position_missing", summary.Reason)
+	if summary.FreshnessReason != "position_missing" {
+		t.Fatalf("FreshnessReason = %q, want position_missing", summary.FreshnessReason)
 	}
-	if summary.DataAgeSeconds != 180 {
-		t.Fatalf("DataAgeSeconds = %d, want 180", summary.DataAgeSeconds)
+	if summary.DataAgeSeconds == nil || *summary.DataAgeSeconds != 180 {
+		t.Fatalf("DataAgeSeconds = %v, want 180", summary.DataAgeSeconds)
 	}
 }
