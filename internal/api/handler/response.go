@@ -26,6 +26,8 @@ type deviceResponse struct {
 	Identities      []deviceIdentityResponse  `json:"identities"`
 	Components      []deviceComponentResponse `json:"components"`
 	BoundAsset      *boundAssetResponse       `json:"bound_asset"`
+	Runtime         runtimeSummaryResponse    `json:"runtime"`
+	LatestTelemetry *telemetryResponse        `json:"latest_telemetry"`
 	CreatedAt       time.Time                 `json:"created_at"`
 	UpdatedAt       time.Time                 `json:"updated_at"`
 }
@@ -77,6 +79,8 @@ func newDeviceResponse(d *repository.Device) deviceResponse {
 		Identities:      newDeviceIdentityResponses(d.Identities),
 		Components:      newDeviceComponentResponses(d.Components),
 		BoundAsset:      newBoundAssetResponse(d.BoundAsset),
+		Runtime:         newRuntimeSummaryResponse(d.Runtime),
+		LatestTelemetry: newOptionalTelemetryResponse(d.LatestTelemetry),
 		CreatedAt:       d.CreatedAt,
 		UpdatedAt:       d.UpdatedAt,
 	}
@@ -719,6 +723,14 @@ func newTelemetryResponse(t *repository.TelemetryRecord) telemetryResponse {
 		RawProtocol: t.RawProtocol,
 		TenantID:    t.TenantID,
 	}
+}
+
+func newOptionalTelemetryResponse(t *repository.TelemetryRecord) *telemetryResponse {
+	if t == nil {
+		return nil
+	}
+	resp := newTelemetryResponse(t)
+	return &resp
 }
 
 func newTelemetryResponses(records []repository.TelemetryRecord) []telemetryResponse {

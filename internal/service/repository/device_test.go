@@ -148,6 +148,102 @@ func TestDeviceRepositoryGetBoundAsset(t *testing.T) {
 	}
 }
 
+func TestDeviceRepositoryLoadRuntimeFresh(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	deviceID := uuid.New()
+	assetID := uuid.New()
+	slug := "device-runtime-fresh-test-" + tenantID.String()
+	ts := time.Now().UTC().Add(-2 * time.Minute).Truncate(time.Microsecond)
+	receivedAt := ts.Add(5 * time.Second)
+	fuelLevel := 72.5
+
+	seedTargetDevice(t, db, tenantID, deviceID, slug, "Runtime Device", "demo-jtt808-tracker", "jtt808")
+	seedDeviceScopeVehicleAsset(t, db, tenantID, assetID, nil, "device-runtime-fresh-asset")
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO telemetry_observations (
+			tenant_id, asset_id, device_id, asset_type, device_type,
+			protocol, observed_device_id, ts, received_at, ingest_seq,
+			position, coord_system, lat, lng, altitude, speed, heading,
+			satellites, ignition, odometer, fuel_level
+		)
+		VALUES (
+			$1, $2, $3, 'vehicle', 'tracker',
+			'jtt808', '013800001777', $4, $5, 7,
+			ST_SetSRID(ST_MakePoint(121.4737, 31.2304), 4326), 'wgs84',
+			31.2304, 121.4737, 8.5, 63.25, 91,
+			10, true, 12345.6, $6
+		)`,
+		tenantID, assetID, deviceID, ts, receivedAt, fuelLevel,
+	)
+	if err != nil {
+		t.Fatalf("seed telemetry observation: %v", err)
+	}
+
+	device := &Device{ID: deviceID, TenantUUID: tenantID, TenantID: tenantID.String(), Name: "Runtime Device"}
+	repo := NewDeviceRepository(db)
+	if err := repo.LoadRuntime(ctx, tenantID, device); err != nil {
+		t.Fatalf("LoadRuntime returned error: %v", err)
+	}
+
+	if device.LatestTelemetry == nil {
+		t.Fatal("expected latest telemetry")
+	}
+	if device.Runtime.FreshnessStatus != RuntimeFreshnessFresh {
+		t.Fatalf("expected fresh runtime, got %#v", device.Runtime)
+	}
+	if device.LatestTelemetry.Speed != 63.25 {
+		t.Fatalf("expected latest telemetry speed 63.25, got %v", device.LatestTelemetry.Speed)
+	}
+	if device.LatestTelemetry.AssetID == nil || *device.LatestTelemetry.AssetID != assetID {
+		t.Fatalf("expected asset id %s, got %#v", assetID, device.LatestTelemetry.AssetID)
+	}
+	if device.LatestTelemetry.DeviceUUID == nil || *device.LatestTelemetry.DeviceUUID != deviceID {
+		t.Fatalf("expected device uuid %s, got %#v", deviceID, device.LatestTelemetry.DeviceUUID)
+	}
+	if device.LatestTelemetry.RawProtocol != "jtt808" || device.LatestTelemetry.TenantID != tenantID.String() {
+		t.Fatalf("unexpected telemetry identity fields: %#v", device.LatestTelemetry)
+	}
+	if device.Runtime.LatestTelemetryAt == nil || !device.Runtime.LatestTelemetryAt.Equal(ts) {
+		t.Fatalf("expected runtime telemetry timestamp %s, got %#v", ts, device.Runtime.LatestTelemetryAt)
+	}
+	if device.Runtime.LastReceivedAt == nil || !device.Runtime.LastReceivedAt.Equal(receivedAt) {
+		t.Fatalf("expected runtime received timestamp %s, got %#v", receivedAt, device.Runtime.LastReceivedAt)
+	}
+	if device.Runtime.SourceDeviceID == nil || *device.Runtime.SourceDeviceID != deviceID || device.Runtime.SourceDeviceName != "Runtime Device" {
+		t.Fatalf("unexpected source device: %#v", device.Runtime)
+	}
+}
+
+func TestDeviceRepositoryLoadRuntimeMissingTelemetry(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	deviceID := uuid.New()
+	slug := "device-runtime-missing-test-" + tenantID.String()
+
+	seedTargetDevice(t, db, tenantID, deviceID, slug, "Missing Runtime Device", "demo-jtt808-tracker", "jtt808")
+
+	device := &Device{ID: deviceID, TenantUUID: tenantID, TenantID: tenantID.String(), Name: "Missing Runtime Device"}
+	repo := NewDeviceRepository(db)
+	if err := repo.LoadRuntime(ctx, tenantID, device); err != nil {
+		t.Fatalf("LoadRuntime returned error: %v", err)
+	}
+
+	if device.LatestTelemetry != nil {
+		t.Fatalf("expected no latest telemetry, got %#v", device.LatestTelemetry)
+	}
+	if device.Runtime.FreshnessStatus != RuntimeFreshnessMissing || device.Runtime.FreshnessReason != "telemetry_missing" {
+		t.Fatalf("expected missing runtime, got %#v", device.Runtime)
+	}
+	if device.Runtime.SourceDeviceID == nil || *device.Runtime.SourceDeviceID != deviceID || device.Runtime.SourceDeviceName != "Missing Runtime Device" {
+		t.Fatalf("unexpected source device: %#v", device.Runtime)
+	}
+}
+
 func TestDeviceRepositoryListScoped(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()

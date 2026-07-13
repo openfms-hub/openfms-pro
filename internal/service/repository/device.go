@@ -31,6 +31,8 @@ type Device struct {
 	Identities      []*DeviceIdentity
 	Components      []*DeviceComponent
 	BoundAsset      *BoundAssetSummary
+	Runtime         RuntimeSummary
+	LatestTelemetry *TelemetryRecord
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }
@@ -94,6 +96,7 @@ type DeviceRepository interface {
 	ListIdentities(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*DeviceIdentity, error)
 	ListComponents(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*DeviceComponent, error)
 	GetBoundAsset(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID, ts time.Time) (*BoundAssetSummary, error)
+	LoadRuntime(ctx context.Context, tenantID uuid.UUID, device *Device) error
 	List(ctx context.Context, tenantID string) ([]*Device, error)
 	ListScoped(ctx context.Context, tenantID string, scope *AccountScope) ([]*Device, error)
 	ListDevicesWorkspace(ctx context.Context, tenantID string, filter DeviceListFilter, scope *AccountScope) (*PagedResult[*Device], error)
@@ -419,6 +422,92 @@ func (r *pgDeviceRepository) GetBoundAsset(ctx context.Context, tenantID uuid.UU
 		return nil, fmt.Errorf("get bound asset: %w", err)
 	}
 	return &asset, nil
+}
+
+func (r *pgDeviceRepository) LoadRuntime(ctx context.Context, tenantID uuid.UUID, device *Device) error {
+	if device == nil {
+		return errors.New("device is nil")
+	}
+	sourceDeviceID := device.ID
+
+	row := r.db.QueryRowContext(ctx, `
+		SELECT
+			observation.observed_device_id,
+			observation.asset_id,
+			observation.device_id,
+			observation.ts,
+			observation.received_at,
+			COALESCE(observation.lat, 0),
+			COALESCE(observation.lng, 0),
+			COALESCE(observation.speed, 0),
+			COALESCE(observation.heading, 0),
+			COALESCE(observation.altitude, 0),
+			COALESCE(observation.ignition, FALSE),
+			COALESCE(observation.odometer, 0),
+			observation.fuel_level,
+			COALESCE(observation.satellites, 0),
+			COALESCE(observation.sensor_payload -> 'alarms', 'null'::jsonb),
+			observation.protocol,
+			observation.tenant_id::TEXT
+		FROM telemetry_observations observation
+		WHERE observation.tenant_id = $1
+		  AND observation.device_id = $2
+		ORDER BY observation.ts DESC, observation.ingest_seq DESC
+		LIMIT 1`, tenantID, device.ID)
+
+	var rec TelemetryRecord
+	var deviceUUID uuid.UUID
+	var rawProtocol sql.NullString
+	var alarms []byte
+	var receivedAt time.Time
+	err := row.Scan(
+		&rec.DeviceID,
+		&rec.AssetID,
+		&deviceUUID,
+		&rec.Ts,
+		&receivedAt,
+		&rec.Lat,
+		&rec.Lng,
+		&rec.Speed,
+		&rec.Heading,
+		&rec.Altitude,
+		&rec.Ignition,
+		&rec.Odometer,
+		&rec.FuelLevel,
+		&rec.Satellites,
+		&alarms,
+		&rawProtocol,
+		&rec.TenantID,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			device.LatestTelemetry = nil
+			device.Runtime = BuildRuntimeSummary(RuntimeSummaryInput{
+				RequiresPosition: true,
+				HasPosition:      true,
+				SourceDeviceID:   &sourceDeviceID,
+				SourceDeviceName: device.Name,
+			})
+			return nil
+		}
+		return fmt.Errorf("load device runtime: %w", err)
+	}
+
+	rec.DeviceUUID = &deviceUUID
+	rec.Alarms = alarms
+	if rawProtocol.Valid {
+		rec.RawProtocol = rawProtocol.String
+	}
+	device.LatestTelemetry = &rec
+	device.Runtime = BuildRuntimeSummary(RuntimeSummaryInput{
+		LatestTelemetryAt: &rec.Ts,
+		LastReceivedAt:    &receivedAt,
+		RequiresPosition:  true,
+		HasPosition:       true,
+		SourceDeviceID:    &sourceDeviceID,
+		SourceDeviceName:  device.Name,
+	})
+	return nil
 }
 
 func (r *pgDeviceRepository) List(ctx context.Context, tenantID string) ([]*Device, error) {

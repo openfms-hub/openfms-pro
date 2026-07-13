@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -102,6 +103,105 @@ func TestDeviceHandlerTenantUserCanReadUnboundDevice(t *testing.T) {
 	data := body["data"].(map[string]any)
 	if data["id"] != deviceID.String() {
 		t.Fatalf("expected device id %s, got %#v", deviceID, data)
+	}
+}
+
+func TestDeviceHandlerGetIncludesRuntimeAndLatestTelemetry(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	ts := time.Now().UTC().Add(-3 * time.Minute)
+	receivedAt := ts.Add(4 * time.Second)
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Runtime Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       time.Now().UTC(),
+			UpdatedAt:       time.Now().UTC(),
+		},
+		runtime: repository.BuildRuntimeSummary(repository.RuntimeSummaryInput{
+			LatestTelemetryAt: &ts,
+			LastReceivedAt:    &receivedAt,
+			RequiresPosition:  true,
+			HasPosition:       true,
+			SourceDeviceID:    &deviceID,
+			SourceDeviceName:  "Runtime Device",
+		}),
+		latestTelemetry: &repository.TelemetryRecord{
+			DeviceID:    "013800001888",
+			DeviceUUID:  &deviceID,
+			Ts:          ts,
+			Lat:         31.2304,
+			Lng:         121.4737,
+			Speed:       55.5,
+			Heading:     120,
+			Altitude:    9,
+			Ignition:    true,
+			Odometer:    4567.8,
+			RawProtocol: "jtt808",
+			TenantID:    tenantID.String(),
+		},
+	}
+
+	rec := serveDeviceRequest(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}, tenantID, accountID, http.MethodGet, "/api/devices/"+deviceID.String())
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if devices.loadRuntimeCalls != 1 {
+		t.Fatalf("expected LoadRuntime to be called once, got %d", devices.loadRuntimeCalls)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	data := body["data"].(map[string]any)
+	runtime := data["runtime"].(map[string]any)
+	if runtime["freshness_status"] != string(repository.RuntimeFreshnessFresh) {
+		t.Fatalf("expected fresh runtime, got %#v", runtime)
+	}
+	latestTelemetry := data["latest_telemetry"].(map[string]any)
+	if latestTelemetry["speed"] != 55.5 {
+		t.Fatalf("expected latest telemetry speed, got %#v", latestTelemetry)
+	}
+}
+
+func TestDeviceHandlerGetLoadRuntimeError(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Runtime Error Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       time.Now().UTC(),
+			UpdatedAt:       time.Now().UTC(),
+		},
+		loadRuntimeErr: errors.New("runtime failed"),
+	}
+
+	rec := serveDeviceRequest(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}, tenantID, accountID, http.MethodGet, "/api/devices/"+deviceID.String())
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	errBody := body["error"].(map[string]any)
+	if errBody["code"] != "common.internal_error" || errBody["message"] != "Failed to load device runtime" {
+		t.Fatalf("unexpected error body: %#v", errBody)
 	}
 }
 
@@ -295,6 +395,10 @@ func serveDeviceRequest(t *testing.T, devices repository.DeviceRepository, telem
 type fakeDeviceRepository struct {
 	byID               *repository.Device
 	boundAsset         *repository.BoundAssetSummary
+	runtime            repository.RuntimeSummary
+	latestTelemetry    *repository.TelemetryRecord
+	loadRuntimeErr     error
+	loadRuntimeCalls   int
 	scopedGetErr       error
 	scopedList         []*repository.Device
 	gotScopedGetScope  *repository.AccountScope
@@ -349,6 +453,16 @@ func (r *fakeDeviceRepository) GetBoundAsset(ctx context.Context, tenantID uuid.
 		return r.boundAsset, nil
 	}
 	return nil, repository.ErrNotFound
+}
+
+func (r *fakeDeviceRepository) LoadRuntime(ctx context.Context, tenantID uuid.UUID, device *repository.Device) error {
+	r.loadRuntimeCalls++
+	if r.loadRuntimeErr != nil {
+		return r.loadRuntimeErr
+	}
+	device.Runtime = r.runtime
+	device.LatestTelemetry = r.latestTelemetry
+	return nil
 }
 
 func (r *fakeDeviceRepository) List(ctx context.Context, tenantID string) ([]*repository.Device, error) {

@@ -88,6 +88,10 @@ func (h *DeviceHandler) Get(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
 		return
 	}
+	if err := h.repos.Devices.LoadRuntime(r.Context(), tenantID, dev); err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device runtime")
+		return
+	}
 	middleware.JSON(w, http.StatusOK, newDeviceResponse(dev))
 }
 
