@@ -678,6 +678,7 @@ depth = 0
 | 409 | `organization.has_active_children` | 停用前仍有活动子组织 |
 | 409 | `organization.has_children` | 归档前仍有未归档子组织 |
 | 409 | `organization.in_use` | 停用或归档前仍被资产或账号范围引用 |
+| 409 | `organization.archived` | 尝试更新或重复归档已归档组织 |
 
 ### 6.9 Fleet 兼容边界
 

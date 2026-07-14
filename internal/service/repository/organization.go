@@ -550,6 +550,14 @@ func organizationListSortExpression(sortValue string) (string, error) {
 		return "o.created_at ASC", nil
 	case "created_at:desc":
 		return "o.created_at DESC", nil
+	case "updated_at:asc":
+		return "o.updated_at ASC", nil
+	case "updated_at:desc":
+		return "o.updated_at DESC", nil
+	case "code:asc":
+		return "o.code ASC", nil
+	case "code:desc":
+		return "o.code DESC", nil
 	default:
 		return "", ErrInvalidArgument
 	}

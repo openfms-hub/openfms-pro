@@ -67,6 +67,16 @@ func New(deps *Deps) http.Handler {
 			organizationH := handler.NewOrganizationHandler(deps.Repos, deps.Msgs)
 			r.With(auth.RequirePermission("organization:read")).
 				Get("/organizations", organizationH.List)
+			r.With(auth.RequirePermission("organization:write")).
+				Post("/organizations", organizationH.Create)
+			r.Route("/organizations/{id}", func(r chi.Router) {
+				r.With(auth.RequirePermission("organization:read")).
+					Get("/", organizationH.Get)
+				r.With(auth.RequirePermission("organization:write")).
+					Put("/", organizationH.Update)
+				r.With(auth.RequirePermission("organization:write")).
+					Delete("/", organizationH.Delete)
+			})
 
 			mapSettingsH := handler.NewMapSettingsHandler(deps.Repos, deps.Msgs)
 			r.With(auth.RequirePermission("dictionary:read")).

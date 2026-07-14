@@ -172,9 +172,20 @@ func serveOrganizationScope(t *testing.T, repo *fakeOrganizationScopeRepository,
 }
 
 type fakeOrganizationScopeRepository struct {
-	scope        *repository.AccountScope
-	gotTenantID  uuid.UUID
-	gotAccountID uuid.UUID
+	scope                  *repository.AccountScope
+	gotTenantID            uuid.UUID
+	gotAccountID           uuid.UUID
+	managementResult       *repository.PagedResult[repository.Organization]
+	managementErr          error
+	gotManagementFilter    repository.OrganizationListFilter
+	details                map[uuid.UUID]*repository.OrganizationDetail
+	detailErr              error
+	createdOrganization    *repository.Organization
+	createOrganizationErr  error
+	updatedOrganization    *repository.Organization
+	updateOrganizationErr  error
+	archivedOrganization   uuid.UUID
+	archiveOrganizationErr error
 }
 
 func (r *fakeOrganizationScopeRepository) List(ctx context.Context, tenantID uuid.UUID, orgType *string) ([]*repository.Organization, error) {
@@ -216,6 +227,13 @@ func (r *fakeOrganizationScopeRepository) DeleteFleet(ctx context.Context, tenan
 }
 
 func (r *fakeOrganizationScopeRepository) ListManagement(ctx context.Context, tenantID uuid.UUID, filter repository.OrganizationListFilter, scope *repository.AccountScope) (*repository.PagedResult[repository.Organization], error) {
+	r.gotManagementFilter = filter
+	if r.managementErr != nil {
+		return nil, r.managementErr
+	}
+	if r.managementResult != nil {
+		return r.managementResult, nil
+	}
 	return &repository.PagedResult[repository.Organization]{
 		Items:      []repository.Organization{},
 		Pagination: repository.NewPagination(filter.Page, 0),
@@ -223,17 +241,43 @@ func (r *fakeOrganizationScopeRepository) ListManagement(ctx context.Context, te
 }
 
 func (r *fakeOrganizationScopeRepository) GetDetail(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, scope *repository.AccountScope) (*repository.OrganizationDetail, error) {
+	if r.detailErr != nil {
+		return nil, r.detailErr
+	}
+	if detail := r.details[id]; detail != nil {
+		return detail, nil
+	}
 	return nil, repository.ErrNotFound
 }
 
 func (r *fakeOrganizationScopeRepository) CreateOrganization(ctx context.Context, org *repository.Organization) error {
+	r.createdOrganization = org
+	if r.createOrganizationErr != nil {
+		return r.createOrganizationErr
+	}
+	org.ID = uuid.New()
+	org.Status = "active"
+	org.Path = "/root/" + org.Code
+	org.Depth = 1
+	org.CreatedAt = time.Now().UTC()
+	org.UpdatedAt = org.CreatedAt
 	return nil
 }
 
 func (r *fakeOrganizationScopeRepository) UpdateOrganization(ctx context.Context, org *repository.Organization) error {
+	r.updatedOrganization = org
+	if r.updateOrganizationErr != nil {
+		return r.updateOrganizationErr
+	}
+	org.Code = "existing-code"
+	org.Path = "/root/existing-code"
+	org.Depth = 1
+	org.CreatedAt = time.Now().UTC().Add(-time.Hour)
+	org.UpdatedAt = time.Now().UTC()
 	return nil
 }
 
 func (r *fakeOrganizationScopeRepository) ArchiveOrganization(ctx context.Context, tenantID uuid.UUID, id uuid.UUID) error {
-	return nil
+	r.archivedOrganization = id
+	return r.archiveOrganizationErr
 }
