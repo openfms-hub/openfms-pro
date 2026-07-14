@@ -16,7 +16,7 @@ test.describe('Device Detail Flow', () => {
     await page.waitForSelector('.data-table')
 
     const firstDeviceRow = page.locator('tbody tr').first()
-    await expect(firstDeviceRow.locator('td').nth(0)).not.toBeEmpty()
+    await expect(firstDeviceRow.locator('td').nth(1)).not.toBeEmpty()
 
     const response = await apiGet(page, '/api/devices')
     expect(response.ok()).toBeTruthy()
@@ -43,11 +43,11 @@ test.describe('Device Detail Flow', () => {
     await page.waitForSelector('.data-table')
 
     const headers = page.locator('thead th')
-    await expect(headers.nth(0)).toContainText(/Name|名称/)
-    await expect(headers.nth(1)).toContainText(/Model|型号/)
-    await expect(headers.nth(2)).toContainText(/Type|类型/)
-    await expect(headers.nth(3)).toContainText(/Protocol|协议/)
-    await expect(headers.nth(4)).toContainText(/Status|状态/)
+    await expect(headers.nth(1)).toContainText(/Name|名称/)
+    await expect(headers.nth(2)).toContainText(/Model|型号/)
+    await expect(headers.nth(3)).toContainText(/Type|类型/)
+    await expect(headers.nth(4)).toContainText(/Protocol|协议/)
+    await expect(headers.nth(5)).toContainText(/Status|状态/)
   })
 
   test('device list search filters results', async ({ page }) => {

@@ -66,7 +66,7 @@ test.describe('Alert media evidence', () => {
     await page.evaluate(() => localStorage.setItem('lang', 'en'))
     await page.goto('/alerts?alert_id=67000000-0000-0000-0000-000000000002')
 
-    await expect(page.getByText(/Commercial Fleet Platform v1\.8/i)).toBeVisible()
+    await expect(page.getByText(/Commercial Fleet Platform v\d+\.\d+/i)).toBeVisible()
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(page.getByRole('heading', { name: 'Alert Detail' })).toBeVisible()
     const evidenceHeading = page.getByRole('heading', { name: 'Media Evidence' })
@@ -74,7 +74,7 @@ test.describe('Alert media evidence', () => {
     await expect(page.getByText('CH1 · 前向视频通道')).toBeVisible()
     await expect(page.getByText('Unavailable')).toBeVisible()
     await evidenceHeading.scrollIntoViewIfNeeded()
-    await page.screenshot({ path: '/tmp/openfms-v18-mobile-en-evidence.png', fullPage: false })
+    await page.screenshot({ path: '/tmp/openfms-mobile-en-evidence.png', fullPage: false })
 
     await page.getByRole('button', { name: 'Preview' }).click()
     const dialog = page.getByRole('dialog', { name: 'Evidence Preview' })

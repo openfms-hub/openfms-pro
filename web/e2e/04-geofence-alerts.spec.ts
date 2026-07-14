@@ -30,9 +30,9 @@ test.describe('Geofence and Alert Flow', () => {
     await page.waitForSelector('.data-table')
 
     const headers = page.locator('thead th')
-    await expect(headers.nth(0)).toContainText(/Name|名称/)
-    await expect(headers.nth(1)).toContainText(/Type|类型/)
-    await expect(headers.nth(2)).toContainText(/Status|状态/)
+    await expect(headers.nth(1)).toContainText(/Name|名称/)
+    await expect(headers.nth(2)).toContainText(/Type|类型/)
+    await expect(headers.nth(3)).toContainText(/Status|状态/)
 
     await expect(page.locator('tbody')).toContainText(/polygon/)
   })
@@ -42,9 +42,9 @@ test.describe('Geofence and Alert Flow', () => {
     await page.waitForSelector('.data-table')
 
     const headers = page.locator('thead th')
-    await expect(headers.nth(0)).toContainText(/Type|类型/)
+    await expect(headers.nth(0)).toContainText(/Severity|严重/)
     await expect(headers.nth(1)).toContainText(/Status|状态/)
-    await expect(headers.nth(2)).toContainText(/Severity|严重/)
+    await expect(headers.nth(2)).toContainText(/Title|标题/)
     await expect(page.locator('tbody')).toContainText(/active|acknowledged/)
   })
 
