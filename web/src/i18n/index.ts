@@ -172,6 +172,8 @@ const resources = {
         global_scope: 'Organization scope',
         tenant_wide: 'All tenant organizations',
         load_failed: 'Scope unavailable',
+        current_scope: 'Current organization and descendants',
+        out_of_scope: 'The selected organization is outside the active organization scope',
       },
       common: {
         loading: 'Loading...', error: 'Error', save: 'Save', cancel: 'Cancel', confirm: 'Confirm',
@@ -344,6 +346,8 @@ const resources = {
         global_scope: '组织范围',
         tenant_wide: '当前租户全部组织',
         load_failed: '组织范围加载失败',
+        current_scope: '当前组织及下级组织',
+        out_of_scope: '所选组织不在当前组织范围内',
       },
       common: {
         loading: '加载中...', error: '错误', save: '保存', cancel: '取消', confirm: '确认',

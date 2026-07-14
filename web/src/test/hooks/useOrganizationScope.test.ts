@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { deriveActiveOrganizationScope, type ActiveOrganizationScope } from '../../hooks/useOrganizationScope'
+import {
+  deriveActiveOrganizationScope,
+  organizationsWithinActiveScope,
+  resolvePageOrganizationScope,
+  type ActiveOrganizationScope,
+} from '../../hooks/useOrganizationScope'
 import type { OrganizationScope } from '../../types'
 
 function makeScope(overrides: Partial<OrganizationScope> = {}): OrganizationScope {
@@ -46,5 +51,37 @@ describe('deriveActiveOrganizationScope', () => {
     const visible: ActiveOrganizationScope = { kind: 'organization', organization_id: 'org-child' }
     expect(deriveActiveOrganizationScope(makeScope({ has_tenant_scope: true }), visible))
       .toEqual(visible)
+  })
+})
+
+describe('page organization scope', () => {
+  it('limits organization options to the selected organization subtree', () => {
+    const scope = makeScope({
+      organization_ids: ['org-root', 'org-child', 'org-other'],
+      organizations: [
+        ...makeScope().organizations,
+        { id: 'org-other', parent_id: null, code: 'ORG-002', name: 'Other', type: 'company', path: '/org-other/', status: 'active' },
+      ],
+    })
+    const active: ActiveOrganizationScope = { kind: 'organization', organization_id: 'org-root' }
+
+    expect(organizationsWithinActiveScope(scope, active).map(item => item.id))
+      .toEqual(['org-root', 'org-child'])
+  })
+
+  it('uses the active organization when the page has no narrower filter', () => {
+    const active: ActiveOrganizationScope = { kind: 'organization', organization_id: 'org-root' }
+    const organizations = organizationsWithinActiveScope(makeScope(), active)
+
+    expect(resolvePageOrganizationScope(active, organizations))
+      .toEqual({ organizationId: 'org-root', outOfScope: false })
+  })
+
+  it('marks a stale page organization filter as out of scope', () => {
+    const active: ActiveOrganizationScope = { kind: 'organization', organization_id: 'org-root' }
+    const organizations = organizationsWithinActiveScope(makeScope(), active)
+
+    expect(resolvePageOrganizationScope(active, organizations, 'org-other'))
+      .toEqual({ organizationId: 'org-other', outOfScope: true })
   })
 })

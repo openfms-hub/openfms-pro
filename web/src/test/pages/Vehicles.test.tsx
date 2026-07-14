@@ -51,6 +51,7 @@ const fleetRows = [
 
 describe('Vehicles', () => {
   beforeEach(() => {
+    localStorage.removeItem('openfms.active_organization_scope')
     vi.mocked(getOrganizationScope).mockResolvedValue({
       tenant_id: 'tenant-1',
       has_tenant_scope: true,
@@ -122,6 +123,48 @@ describe('Vehicles', () => {
     expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
       organization_id: 'org-east',
     }))
+  })
+
+  it('defaults asset queries to the active organization scope', async () => {
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: false,
+      direct_scopes: [{ scope_type: 'organization', scope_id: 'org-root' }],
+      root_organization_ids: ['org-root'],
+      organization_ids: ['org-root', 'org-child'],
+      organizations: [
+        { id: 'org-root', parent_id: null, code: 'root', name: 'Root Org', type: 'company', path: '/org-root/', status: 'active' },
+        { id: 'org-child', parent_id: 'org-root', code: 'child', name: 'Child Fleet', type: 'fleet', path: '/org-root/org-child/', status: 'active' },
+      ],
+    })
+
+    renderWithProviders(<Vehicles />)
+
+    await screen.findAllByText('沪A12345')
+    expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      organization_id: 'org-root',
+    }))
+    expect(screen.getByRole('option', { name: 'Root Org' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Child Fleet' })).toBeInTheDocument()
+  })
+
+  it('shows an explicit error for an out-of-scope organization in the URL', async () => {
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: false,
+      direct_scopes: [{ scope_type: 'organization', scope_id: 'org-root' }],
+      root_organization_ids: ['org-root'],
+      organization_ids: ['org-root', 'org-child'],
+      organizations: [
+        { id: 'org-root', parent_id: null, code: 'root', name: 'Root Org', type: 'company', path: '/org-root/', status: 'active' },
+        { id: 'org-child', parent_id: 'org-root', code: 'child', name: 'Child Fleet', type: 'fleet', path: '/org-root/org-child/', status: 'active' },
+      ],
+    })
+
+    renderWithProviders(<Vehicles />, { initialEntries: ['/?organization_id=org-outside'] })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('scope.out_of_scope')
+    expect(getAssetsPage).not.toHaveBeenCalled()
   })
 
   it('resets to page 1 when a filter changes', async () => {

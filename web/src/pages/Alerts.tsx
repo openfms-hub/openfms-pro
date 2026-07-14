@@ -16,6 +16,7 @@ import {
   RESOURCE_PAGE_SIZE_OPTIONS,
   ResourceDrawer,
   ResourceEmptyState,
+  ResourceErrorState,
   ResourceLoadingState,
   ResourcePagination,
   ResourceTable,
@@ -24,7 +25,7 @@ import {
 } from '../components/resource'
 import { NoScopeState } from '../components/ScopeState'
 import AlertMediaEvidence from '../components/alert/AlertMediaEvidence'
-import { useOrganizationScope } from '../hooks/useOrganizationScope'
+import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import type { AlertDetail, AlertListItem, AlertTimelineEvent, Pagination, ResourceListParams, RuntimeSummary } from '../types'
 
 const defaultPageSize = 20
@@ -76,7 +77,7 @@ function runtimeSourceDevice(runtime?: RuntimeSummary | null) {
 
 export default function Alerts() {
   const { t } = useTranslation()
-  const { scope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
+  const { scope, activeScope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
   const [searchParams, setSearchParams] = useSearchParams()
   const query = useMemo(
     () => parseResourceQuery(searchParams, { defaultSort, defaultPageSize }),
@@ -99,6 +100,14 @@ export default function Alerts() {
 
   const currentPage = typeof query.page === 'number' ? query.page : 1
   const currentPageSize = typeof query.page_size === 'number' ? query.page_size : defaultPageSize
+  const visibleOrganizations = useMemo(
+    () => organizationsWithinActiveScope(scope, activeScope),
+    [scope, activeScope],
+  )
+  const pageOrganizationScope = useMemo(
+    () => resolvePageOrganizationScope(activeScope, visibleOrganizations, stringParam('organization_id')),
+    [activeScope, visibleOrganizations, query],
+  )
 
   const updateQuery = useCallback((nextQuery: ResourceListParams) => {
     setSearchParams(buildResourceSearchParams(nextQuery))
@@ -118,6 +127,12 @@ export default function Alerts() {
       setLoading(false)
       return
     }
+    if (pageOrganizationScope.outOfScope) {
+      setAlerts([])
+      setPagination({ ...emptyPagination, page_size: currentPageSize })
+      setLoading(false)
+      return
+    }
     setLoading(true)
     try {
       const page = await getAlertsPage({
@@ -127,7 +142,7 @@ export default function Alerts() {
         status: stringParam('status'),
         severity: stringParam('severity'),
         type: stringParam('type'),
-        organization_id: stringParam('organization_id'),
+        organization_id: pageOrganizationScope.organizationId,
         sort: stringParam('sort') || defaultSort,
       })
       setAlerts(page.items)
@@ -137,7 +152,7 @@ export default function Alerts() {
       setPagination({ ...emptyPagination, page_size: currentPageSize })
     }
     setLoading(false)
-  }, [currentPage, currentPageSize, hasBusinessScope, query])
+  }, [currentPage, currentPageSize, hasBusinessScope, pageOrganizationScope, query])
 
   const loadDetail = useCallback(async (id: string) => {
     setDetailLoading(true)
@@ -274,7 +289,7 @@ export default function Alerts() {
           placeholder={t('alert.title_text')}
         />
       </label>
-      {scope?.organizations.length ? (
+      {visibleOrganizations.length ? (
         <label className="field-inline">
           <span>{t('scope.organization_filter')}</span>
           <select
@@ -282,8 +297,8 @@ export default function Alerts() {
             value={stringParam('organization_id') || ''}
             onChange={event => updateFilter('organization_id', event.target.value)}
           >
-            <option value="">{t('scope.all_organizations')}</option>
-            {scope.organizations.map(org => (
+            <option value="">{activeScope.kind === 'tenant' ? t('scope.all_organizations') : t('scope.current_scope')}</option>
+            {visibleOrganizations.map(org => (
               <option key={org.id} value={org.id}>{org.name}</option>
             ))}
           </select>
@@ -351,7 +366,9 @@ export default function Alerts() {
     ? <ResourceLoadingState label={t('common.loading')} />
     : !hasBusinessScope
       ? <NoScopeState />
-      : alerts.length === 0
+      : pageOrganizationScope.outOfScope
+        ? <ResourceErrorState label={t('scope.out_of_scope')} />
+        : alerts.length === 0
         ? undefined
         : undefined
 

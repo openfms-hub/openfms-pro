@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { getOrganizationScope } from '../api/client'
-import type { OrganizationScope } from '../types'
+import type { OrganizationScope, OrganizationScopeNode } from '../types'
 
 const STORAGE_KEY = 'openfms.active_organization_scope'
 
@@ -51,6 +51,40 @@ export function deriveActiveOrganizationScope(
   return organizationId
     ? { kind: 'organization', organization_id: organizationId }
     : { kind: 'none' }
+}
+
+export function organizationsWithinActiveScope(
+  scope: OrganizationScope | null,
+  activeScope: ActiveOrganizationScope,
+): OrganizationScopeNode[] {
+  if (!scope || activeScope.kind === 'none') return []
+  if (activeScope.kind === 'tenant') return scope.organizations
+
+  const visibleIds = new Set<string>([activeScope.organization_id])
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const organization of scope.organizations) {
+      if (organization.parent_id && visibleIds.has(organization.parent_id) && !visibleIds.has(organization.id)) {
+        visibleIds.add(organization.id)
+        changed = true
+      }
+    }
+  }
+  return scope.organizations.filter(organization => visibleIds.has(organization.id))
+}
+
+export function resolvePageOrganizationScope(
+  activeScope: ActiveOrganizationScope,
+  organizations: OrganizationScopeNode[],
+  requestedOrganizationId?: string,
+) {
+  const requestedIsVisible = !requestedOrganizationId
+    || organizations.some(organization => organization.id === requestedOrganizationId)
+  const outOfScope = activeScope.kind === 'organization' && !requestedIsVisible
+  const organizationId = requestedOrganizationId
+    || (activeScope.kind === 'organization' ? activeScope.organization_id : undefined)
+  return { organizationId, outOfScope }
 }
 
 function hasBusinessScope(scope: OrganizationScope | null) {
