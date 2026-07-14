@@ -324,6 +324,8 @@ func TestAlertRepositoryDetailAndEvents(t *testing.T) {
 	deviceID := uuid.New()
 	alertID := uuid.New()
 	eventID := uuid.New()
+	channelID := uuid.New()
+	mediaID := uuid.New()
 	slug := "alert-detail-test-" + tenantID.String()
 
 	seedDeviceScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
@@ -357,6 +359,29 @@ func TestAlertRepositoryDetailAndEvents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seed alert event: %v", err)
 	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO media_channels (
+			id, tenant_id, device_id, channel_no, name, channel_type, status, metadata
+		)
+		VALUES ($1, $2, $3, 'CH1', 'Front Camera', 'front_camera', 'active', '{}'::jsonb)`,
+		channelID, tenantID, deviceID,
+	)
+	if err != nil {
+		t.Fatalf("seed alert media channel: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO media_objects (
+			id, tenant_id, asset_id, device_id, event_id, alert_id, channel_id,
+			media_type, storage_uri, started_at, ended_at, duration_seconds, metadata
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7,
+			'clip', 's3://private/alert-evidence.mp4', NOW() - INTERVAL '30 seconds', NOW(), 30,
+			'{"codec":"h264","resolution":"1080p","preview_uri":"demo://alert-preview.jpg"}'::jsonb)`,
+		mediaID, tenantID, assetID, deviceID, eventID, alertID, channelID,
+	)
+	if err != nil {
+		t.Fatalf("seed alert media object: %v", err)
+	}
 
 	repo := NewAlertRepository(db)
 	detail, err := repo.GetDetailScoped(ctx, alertID, &AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}})
@@ -365,6 +390,15 @@ func TestAlertRepositoryDetailAndEvents(t *testing.T) {
 	}
 	if detail.Alert.ID != alertID || detail.Asset == nil || detail.Device == nil || detail.Event == nil {
 		t.Fatalf("unexpected detail: %#v", detail)
+	}
+	if len(detail.MediaEvidence) != 1 || detail.MediaEvidence[0].ID != mediaID {
+		t.Fatalf("expected alert media evidence %s, got %#v", mediaID, detail.MediaEvidence)
+	}
+	if detail.MediaEvidence[0].Channel == nil || detail.MediaEvidence[0].Channel.ChannelNo != "CH1" {
+		t.Fatalf("unexpected alert media channel: %#v", detail.MediaEvidence[0].Channel)
+	}
+	if len(detail.MediaHints) != 1 || detail.MediaHints[0].MediaType != "clip" || detail.MediaHints[0].Status != "available" {
+		t.Fatalf("unexpected compatibility media hints: %#v", detail.MediaHints)
 	}
 	events, err := repo.ListEventsScoped(ctx, alertID, &AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}})
 	if err != nil {

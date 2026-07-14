@@ -315,6 +315,7 @@ type alertDetailResponse struct {
 	Rule          *alertRuleContextResponse   `json:"rule,omitempty"`
 	Event         *alertEventContextResponse  `json:"event,omitempty"`
 	MediaHints    []alertMediaHintResponse    `json:"media_hints"`
+	MediaEvidence []mediaEvidenceResponse     `json:"media_evidence"`
 	AssetRuntime  *runtimeSummaryResponse     `json:"asset_runtime,omitempty"`
 	DeviceRuntime *runtimeSummaryResponse     `json:"device_runtime,omitempty"`
 }
@@ -355,6 +356,38 @@ type alertMediaHintResponse struct {
 	Status    string `json:"status"`
 }
 
+type mediaEvidenceResponse struct {
+	ID              string                `json:"id"`
+	MediaType       string                `json:"media_type"`
+	AssetID         *string               `json:"asset_id,omitempty"`
+	DeviceID        *string               `json:"device_id,omitempty"`
+	DriverID        *string               `json:"driver_id,omitempty"`
+	EventID         *string               `json:"event_id,omitempty"`
+	AlertID         *string               `json:"alert_id,omitempty"`
+	Channel         *mediaChannelResponse `json:"channel,omitempty"`
+	StartedAt       *time.Time            `json:"started_at,omitempty"`
+	EndedAt         *time.Time            `json:"ended_at,omitempty"`
+	DurationSeconds *float64              `json:"duration_seconds,omitempty"`
+	Preview         mediaPreviewResponse  `json:"preview"`
+	Metadata        map[string]any        `json:"metadata"`
+}
+
+type mediaChannelResponse struct {
+	ID            string  `json:"id"`
+	ChannelNo     string  `json:"channel_no"`
+	Name          string  `json:"name"`
+	ChannelType   string  `json:"channel_type"`
+	Status        string  `json:"status"`
+	ComponentID   *string `json:"component_id,omitempty"`
+	ComponentName string  `json:"component_name,omitempty"`
+}
+
+type mediaPreviewResponse struct {
+	Status string `json:"status"`
+	Kind   string `json:"kind"`
+	URL    string `json:"url,omitempty"`
+}
+
 type alertTimelineEventResponse struct {
 	ID               string          `json:"id"`
 	AlertID          string          `json:"alert_id"`
@@ -369,6 +402,7 @@ func newAlertDetailResponse(detail *repository.AlertDetail) alertDetailResponse 
 	response := alertDetailResponse{
 		Alert:         newAlertResponse(detail.Alert),
 		MediaHints:    newAlertMediaHintResponses(detail.MediaHints),
+		MediaEvidence: newMediaEvidenceResponses(detail.MediaEvidence),
 		AssetRuntime:  newRuntimeSummaryResponsePtr(detail.AssetRuntime),
 		DeviceRuntime: newRuntimeSummaryResponsePtr(detail.DeviceRuntime),
 	}
@@ -412,6 +446,75 @@ func newAlertDetailResponse(detail *repository.AlertDetail) alertDetailResponse 
 		}
 	}
 	return response
+}
+
+func newMediaEvidenceResponses(items []*repository.MediaObject) []mediaEvidenceResponse {
+	out := make([]mediaEvidenceResponse, 0, len(items))
+	for _, item := range items {
+		if item != nil {
+			out = append(out, newMediaEvidenceResponse(item))
+		}
+	}
+	return out
+}
+
+func newMediaEvidenceResponse(media *repository.MediaObject) mediaEvidenceResponse {
+	preview := mediaPreviewResponse{
+		Status: string(media.Preview.Status),
+		Kind:   string(media.Preview.Kind),
+	}
+	if media.Preview.Status == repository.MediaPreviewAvailable {
+		preview.URL = "/api/media/" + media.ID.String() + "/preview"
+	}
+	return mediaEvidenceResponse{
+		ID:              media.ID.String(),
+		MediaType:       media.MediaType,
+		AssetID:         optionalUUIDString(media.AssetID),
+		DeviceID:        optionalUUIDString(media.DeviceID),
+		DriverID:        optionalUUIDString(media.DriverID),
+		EventID:         optionalUUIDString(media.EventID),
+		AlertID:         optionalUUIDString(media.AlertID),
+		Channel:         newMediaChannelResponse(media.Channel),
+		StartedAt:       media.StartedAt,
+		EndedAt:         media.EndedAt,
+		DurationSeconds: media.DurationSeconds,
+		Preview:         preview,
+		Metadata:        safeMediaMetadata(media.Metadata),
+	}
+}
+
+func newMediaChannelResponse(channel *repository.MediaChannel) *mediaChannelResponse {
+	if channel == nil {
+		return nil
+	}
+	return &mediaChannelResponse{
+		ID:            channel.ID.String(),
+		ChannelNo:     channel.ChannelNo,
+		Name:          channel.Name,
+		ChannelType:   channel.ChannelType,
+		Status:        channel.Status,
+		ComponentID:   optionalUUIDString(channel.ComponentID),
+		ComponentName: channel.ComponentName,
+	}
+}
+
+func optionalUUIDString(id *uuid.UUID) *string {
+	if id == nil {
+		return nil
+	}
+	value := id.String()
+	return &value
+}
+
+func safeMediaMetadata(metadata map[string]any) map[string]any {
+	allowed := []string{"codec", "resolution", "width", "height", "bitrate", "quality"}
+	out := make(map[string]any)
+	for _, key := range allowed {
+		if value, ok := metadata[key]; ok {
+			out[key] = value
+		}
+	}
+	return out
 }
 
 func newRuntimeSummaryResponsePtr(runtime *repository.RuntimeSummary) *runtimeSummaryResponse {

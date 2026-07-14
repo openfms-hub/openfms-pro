@@ -101,6 +101,7 @@ type AlertDetail struct {
 	Rule          *AlertRuleContext
 	Event         *AlertEventContext
 	MediaHints    []AlertMediaHint
+	MediaEvidence []*MediaObject
 	AssetRuntime  *RuntimeSummary
 	DeviceRuntime *RuntimeSummary
 }
@@ -171,11 +172,12 @@ type AlertRepository interface {
 }
 
 type pgAlertRepository struct {
-	db *sql.DB
+	db    *sql.DB
+	media MediaRepository
 }
 
 func NewAlertRepository(db *sql.DB) AlertRepository {
-	return &pgAlertRepository{db: db}
+	return &pgAlertRepository{db: db, media: NewMediaRepository(db)}
 }
 
 func (r *pgAlertRepository) Create(ctx context.Context, a *Alert) error {
@@ -456,7 +458,11 @@ func (r *pgAlertRepository) GetDetailScoped(ctx context.Context, id uuid.UUID, s
 	if err != nil {
 		return nil, err
 	}
-	detail := &AlertDetail{Alert: alert, MediaHints: []AlertMediaHint{}}
+	detail := &AlertDetail{
+		Alert:         alert,
+		MediaHints:    []AlertMediaHint{},
+		MediaEvidence: []*MediaObject{},
+	}
 	if detail.Asset, err = r.loadAlertAssetContext(ctx, alert); err != nil {
 		return nil, err
 	}
@@ -469,9 +475,10 @@ func (r *pgAlertRepository) GetDetailScoped(ctx context.Context, id uuid.UUID, s
 	if detail.Event, err = r.loadAlertEventContext(ctx, alert); err != nil {
 		return nil, err
 	}
-	if detail.MediaHints, err = r.loadAlertMediaHints(ctx, alert); err != nil {
+	if detail.MediaEvidence, err = r.media.ListByAlertScoped(ctx, alert.ID, scope, 5); err != nil {
 		return nil, err
 	}
+	detail.MediaHints = alertMediaHints(detail.MediaEvidence)
 	if detail.AssetRuntime, err = r.loadAlertAssetRuntime(ctx, alert); err != nil {
 		return nil, err
 	}
@@ -791,30 +798,27 @@ func (r *pgAlertRepository) loadAlertEventContext(ctx context.Context, alert *Al
 	return &event, nil
 }
 
-func (r *pgAlertRepository) loadAlertMediaHints(ctx context.Context, alert *Alert) ([]AlertMediaHint, error) {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT media.media_type, COALESCE(channel.channel_no, ''), 'available'
-		FROM media_objects media
-		LEFT JOIN media_channels channel ON channel.id = media.channel_id AND channel.tenant_id = media.tenant_id
-		WHERE media.tenant_id = $1 AND media.alert_id = $2
-		ORDER BY media.created_at DESC
-		LIMIT 5`,
-		alert.TenantUUID, alert.ID,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("load alert media hints: %w", err)
-	}
-	defer rows.Close()
-
-	hints := []AlertMediaHint{}
-	for rows.Next() {
-		var hint AlertMediaHint
-		if err := rows.Scan(&hint.MediaType, &hint.ChannelNo, &hint.Status); err != nil {
-			return nil, err
+func alertMediaHints(evidence []*MediaObject) []AlertMediaHint {
+	hints := make([]AlertMediaHint, 0, len(evidence))
+	for _, media := range evidence {
+		if media == nil {
+			continue
 		}
-		hints = append(hints, hint)
+		channelNo := ""
+		if media.Channel != nil {
+			channelNo = media.Channel.ChannelNo
+		}
+		status := media.Preview.Status
+		if status == "" {
+			status = MediaPreviewUnavailable
+		}
+		hints = append(hints, AlertMediaHint{
+			MediaType: media.MediaType,
+			ChannelNo: channelNo,
+			Status:    string(status),
+		})
 	}
-	return hints, rows.Err()
+	return hints
 }
 
 func (r *pgAlertRepository) loadAlertAssetRuntime(ctx context.Context, alert *Alert) (*RuntimeSummary, error) {

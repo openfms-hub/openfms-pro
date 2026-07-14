@@ -99,6 +99,8 @@ func TestAlertHandlerGetDetailAndEvents(t *testing.T) {
 	alertID := uuid.New()
 	assetDeviceID := uuid.New()
 	deviceID := uuid.New()
+	mediaID := uuid.New()
+	channelID := uuid.New()
 	assetTelemetryAt := time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC)
 	deviceTelemetryAt := time.Date(2026, 1, 1, 0, 2, 0, 0, time.UTC)
 	alerts := &fakeScopedAlertRepository{
@@ -129,6 +131,38 @@ func TestAlertHandlerGetDetailAndEvents(t *testing.T) {
 				LatestTelemetryAt: &deviceTelemetryAt,
 				SourceDeviceID:    &deviceID,
 				SourceDeviceName:  "Device GPS",
+			},
+			MediaEvidence: []*repository.MediaObject{
+				{
+					ID:              mediaID,
+					TenantID:        tenantID,
+					MediaType:       "clip",
+					StorageURI:      "s3://private/alert-evidence.mp4",
+					DurationSeconds: float64Ptr(30),
+					Metadata: map[string]any{
+						"codec":       "h264",
+						"resolution":  "1080p",
+						"preview_uri": "demo://alert-preview.jpg",
+						"secret":      "must-not-leak",
+					},
+					Preview: repository.MediaPreviewDescriptor{
+						Status:     repository.MediaPreviewAvailable,
+						Kind:       repository.MediaPreviewKindImage,
+						StorageRef: "demo://alert-preview.jpg",
+					},
+					Channel: &repository.MediaChannel{
+						ID:          channelID,
+						TenantID:    tenantID,
+						DeviceID:    deviceID,
+						ChannelNo:   "CH1",
+						Name:        "Front Camera",
+						ChannelType: "front_camera",
+						Status:      "active",
+					},
+				},
+			},
+			MediaHints: []repository.AlertMediaHint{
+				{MediaType: "clip", ChannelNo: "CH1", Status: "available"},
 			},
 		},
 		events: []*repository.AlertTimelineEvent{
@@ -171,11 +205,60 @@ func TestAlertHandlerGetDetailAndEvents(t *testing.T) {
 		deviceRuntime["source_device_name"] != "Device GPS" {
 		t.Fatalf("unexpected device runtime payload: %#v", deviceRuntime)
 	}
+	mediaEvidence := data["media_evidence"].([]any)
+	if len(mediaEvidence) != 1 {
+		t.Fatalf("expected one media evidence item, got %#v", mediaEvidence)
+	}
+	evidence := mediaEvidence[0].(map[string]any)
+	if evidence["id"] != mediaID.String() || evidence["media_type"] != "clip" || evidence["duration_seconds"] != float64(30) {
+		t.Fatalf("unexpected media evidence payload: %#v", evidence)
+	}
+	if _, leaked := evidence["storage_uri"]; leaked {
+		t.Fatalf("storage_uri must not be exposed: %#v", evidence)
+	}
+	channel := evidence["channel"].(map[string]any)
+	if channel["id"] != channelID.String() || channel["channel_no"] != "CH1" || channel["channel_type"] != "front_camera" {
+		t.Fatalf("unexpected media channel payload: %#v", channel)
+	}
+	preview := evidence["preview"].(map[string]any)
+	if preview["status"] != "available" || preview["kind"] != "image" || preview["url"] != "/api/media/"+mediaID.String()+"/preview" {
+		t.Fatalf("unexpected preview payload: %#v", preview)
+	}
+	metadata := evidence["metadata"].(map[string]any)
+	if metadata["codec"] != "h264" || metadata["resolution"] != "1080p" {
+		t.Fatalf("unexpected safe metadata: %#v", metadata)
+	}
+	if _, leaked := metadata["preview_uri"]; leaked {
+		t.Fatalf("preview_uri must not be exposed: %#v", metadata)
+	}
+	if _, leaked := metadata["secret"]; leaked {
+		t.Fatalf("unapproved metadata must not be exposed: %#v", metadata)
+	}
+	mediaHints := data["media_hints"].([]any)
+	if len(mediaHints) != 1 || mediaHints[0].(map[string]any)["status"] != "available" {
+		t.Fatalf("expected compatibility media hints, got %#v", mediaHints)
+	}
 
 	rec = serveAlertRequest(t, alerts, scope, tenantID, accountID, http.MethodGet, "/api/alerts/"+alertID.String()+"/events")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected events 200, got %d: %s", rec.Code, rec.Body.String())
 	}
+}
+
+func TestNewAlertDetailResponseUsesEmptyMediaArrays(t *testing.T) {
+	response := newAlertDetailResponse(&repository.AlertDetail{
+		Alert: &repository.Alert{ID: uuid.New()},
+	})
+	if response.MediaEvidence == nil || len(response.MediaEvidence) != 0 {
+		t.Fatalf("expected empty media evidence array, got %#v", response.MediaEvidence)
+	}
+	if response.MediaHints == nil || len(response.MediaHints) != 0 {
+		t.Fatalf("expected empty media hints array, got %#v", response.MediaHints)
+	}
+}
+
+func float64Ptr(value float64) *float64 {
+	return &value
 }
 
 func TestAlertHandlerCommentRejectsEmptyBody(t *testing.T) {
