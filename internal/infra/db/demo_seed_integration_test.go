@@ -225,3 +225,101 @@ func TestRunMigrationsSeedsOrganizationManagementHierarchy(t *testing.T) {
 		t.Fatalf("expected east_ops not to have organization:write, got %d", organizationWritePermissions)
 	}
 }
+
+func TestRunMigrationsSeedsAccountAccessManagementSchema(t *testing.T) {
+	dsn := os.Getenv("OPENFMS_MIGRATION_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("OPENFMS_MIGRATION_TEST_DATABASE_URL is not set")
+	}
+
+	migrationsDir := filepath.Join("..", "..", "..", "migrations")
+	if err := RunMigrations(dsn, migrationsDir); err != nil {
+		t.Fatalf("RunMigrations returned error: %v", err)
+	}
+	if err := RunMigrations(dsn, migrationsDir); err != nil {
+		t.Fatalf("repeated RunMigrations returned error: %v", err)
+	}
+
+	conn, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open migrated db: %v", err)
+	}
+	defer conn.Close()
+
+	ctx := context.Background()
+	const expectedPasswordHash = "$2a$10$R2yWYk2lc9nI1Pl931qKTe0IR3nClLdF66x7Z6c9Ng/LTzJpmhfyG"
+	var accountID, passwordHash, status string
+	var authVersion int
+	if err := conn.QueryRowContext(ctx, `
+		SELECT id::text, password_hash, status, auth_version
+		FROM accounts
+		WHERE username = 'east_ops'
+		  AND tenant_id = (SELECT id FROM tenants WHERE slug = 'default')
+	`).Scan(&accountID, &passwordHash, &status, &authVersion); err != nil {
+		t.Fatalf("query east_ops account baseline: %v", err)
+	}
+	if accountID != "70000000-0000-0000-0000-000000000001" {
+		t.Fatalf("expected east_ops identity to remain stable, got %s", accountID)
+	}
+	if passwordHash != expectedPasswordHash {
+		t.Fatal("expected east_ops password hash to remain unchanged")
+	}
+	if status != "active" || authVersion != 1 {
+		t.Fatalf("expected active account with auth_version 1, got status=%s auth_version=%d", status, authVersion)
+	}
+
+	var systemRoles int
+	if err := conn.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM roles role
+		JOIN tenants tenant ON tenant.id = role.tenant_uuid
+		WHERE tenant.slug = 'default'
+		  AND role.code IN ('admin', 'operator', 'viewer')
+		  AND role.is_system
+		  AND role.status = 'active'
+		  AND NULLIF(role.description, '') IS NOT NULL
+	`).Scan(&systemRoles); err != nil {
+		t.Fatalf("count normalized system roles: %v", err)
+	}
+	if systemRoles != 3 {
+		t.Fatalf("expected three normalized system roles, got %d", systemRoles)
+	}
+
+	var eastBindingCount int
+	if err := conn.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM account_roles binding
+		JOIN accounts account ON account.id = binding.account_id
+		JOIN roles role ON role.id = binding.role_id
+		WHERE account.username = 'east_ops'
+		  AND role.code = 'operator'
+		  AND binding.scope_type = 'organization'
+		  AND binding.scope_id = '10000000-0000-0000-0000-000000000001'::uuid
+	`).Scan(&eastBindingCount); err != nil {
+		t.Fatalf("count east_ops role binding: %v", err)
+	}
+	if eastBindingCount != 1 {
+		t.Fatalf("expected east_ops organization binding to remain unchanged, got %d", eastBindingCount)
+	}
+
+	var uniqueRoleCodeIndexes int
+	if err := conn.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM pg_indexes
+		WHERE schemaname = 'public' AND indexname = 'uq_roles_tenant_uuid_code'
+		  AND indexdef LIKE 'CREATE UNIQUE INDEX%'
+	`).Scan(&uniqueRoleCodeIndexes); err != nil {
+		t.Fatalf("query role code unique index: %v", err)
+	}
+	if uniqueRoleCodeIndexes != 1 {
+		t.Fatalf("expected one unique role code index, got %d", uniqueRoleCodeIndexes)
+	}
+
+	var migrationVersion int
+	if err := conn.QueryRowContext(ctx, `SELECT MAX(version) FROM schema_migrations`).Scan(&migrationVersion); err != nil {
+		t.Fatalf("query schema migration version: %v", err)
+	}
+	if migrationVersion != 27 {
+		t.Fatalf("expected schema version 27, got %d", migrationVersion)
+	}
+}
