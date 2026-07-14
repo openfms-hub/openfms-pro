@@ -88,6 +88,10 @@ func (h *DeviceHandler) Get(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
 		return
 	}
+	if err := h.enrichDeviceMediaChannels(r.Context(), dev); err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device media channels")
+		return
+	}
 	if err := h.repos.Devices.LoadRuntime(r.Context(), tenantID, dev); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device runtime")
 		return
@@ -385,6 +389,33 @@ func (h *DeviceHandler) enrichDeviceResponse(ctx context.Context, dev *repositor
 	dev.Identities = identities
 	dev.Components = components
 	dev.BoundAsset = boundAsset
+	return nil
+}
+
+func (h *DeviceHandler) enrichDeviceMediaChannels(ctx context.Context, dev *repository.Device) error {
+	if dev == nil {
+		return nil
+	}
+	dev.MediaChannels = []*repository.MediaChannel{}
+	if h.repos.Media == nil {
+		return nil
+	}
+	tenantID := dev.TenantUUID
+	if tenantID == uuid.Nil {
+		parsedTenantID, err := uuid.Parse(dev.TenantID)
+		if err != nil {
+			return err
+		}
+		tenantID = parsedTenantID
+	}
+	channels, err := h.repos.Media.ListChannelsByDevice(ctx, tenantID, dev.ID)
+	if err != nil {
+		return err
+	}
+	dev.MediaChannels = channels
+	if dev.MediaChannels == nil {
+		dev.MediaChannels = []*repository.MediaChannel{}
+	}
 	return nil
 }
 

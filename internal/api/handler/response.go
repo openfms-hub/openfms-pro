@@ -25,6 +25,7 @@ type deviceResponse struct {
 	TenantID        string                    `json:"tenant_id"`
 	Identities      []deviceIdentityResponse  `json:"identities"`
 	Components      []deviceComponentResponse `json:"components"`
+	MediaChannels   []mediaChannelResponse    `json:"media_channels"`
 	BoundAsset      *boundAssetResponse       `json:"bound_asset"`
 	Runtime         runtimeSummaryResponse    `json:"runtime"`
 	LatestTelemetry *telemetryResponse        `json:"latest_telemetry"`
@@ -78,6 +79,7 @@ func newDeviceResponse(d *repository.Device) deviceResponse {
 		TenantID:        d.TenantID,
 		Identities:      newDeviceIdentityResponses(d.Identities),
 		Components:      newDeviceComponentResponses(d.Components),
+		MediaChannels:   newMediaChannelResponses(d.MediaChannels),
 		BoundAsset:      newBoundAssetResponse(d.BoundAsset),
 		Runtime:         newRuntimeSummaryResponse(d.Runtime),
 		LatestTelemetry: newOptionalTelemetryResponse(d.LatestTelemetry),
@@ -123,6 +125,16 @@ func newDeviceComponentResponses(components []*repository.DeviceComponent) []dev
 			Unit:          component.Unit,
 			Status:        component.Status,
 		})
+	}
+	return out
+}
+
+func newMediaChannelResponses(channels []*repository.MediaChannel) []mediaChannelResponse {
+	out := make([]mediaChannelResponse, 0, len(channels))
+	for _, channel := range channels {
+		if response := newMediaChannelResponse(channel); response != nil {
+			out = append(out, *response)
+		}
 	}
 	return out
 }

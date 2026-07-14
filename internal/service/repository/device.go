@@ -30,6 +30,7 @@ type Device struct {
 	TenantID        string
 	Identities      []*DeviceIdentity
 	Components      []*DeviceComponent
+	MediaChannels   []*MediaChannel
 	BoundAsset      *BoundAssetSummary
 	Runtime         RuntimeSummary
 	LatestTelemetry *TelemetryRecord

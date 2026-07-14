@@ -51,8 +51,76 @@ func TestNewDeviceResponseIncludesTargetDeviceRelations(t *testing.T) {
 	if _, ok := payload["components"]; !ok {
 		t.Fatal("expected components field")
 	}
+	if channels, ok := payload["media_channels"].([]any); !ok || len(channels) != 0 {
+		t.Fatalf("expected empty media_channels array, got %#v", payload["media_channels"])
+	}
 	if _, ok := payload["bound_asset"]; !ok {
 		t.Fatal("expected bound_asset field")
+	}
+}
+
+func TestDeviceHandlerEnrichesDetailMediaChannels(t *testing.T) {
+	tenantID := uuid.New()
+	deviceID := uuid.New()
+	componentID := uuid.New()
+	mediaRepo := &fakeMediaRepository{channels: []*repository.MediaChannel{
+		{
+			ID:            uuid.New(),
+			TenantID:      tenantID,
+			DeviceID:      deviceID,
+			ComponentID:   &componentID,
+			ComponentName: "Front Camera Component",
+			ChannelNo:     "CH1",
+			Name:          "Front Camera",
+			ChannelType:   "front_camera",
+			Status:        "active",
+		},
+		{
+			ID:          uuid.New(),
+			TenantID:    tenantID,
+			DeviceID:    deviceID,
+			ChannelNo:   "CH2",
+			Name:        "Cabin Camera",
+			ChannelType: "cabin_camera",
+			Status:      "inactive",
+		},
+	}}
+	handler := NewDeviceHandler(&repository.Repositories{Media: mediaRepo}, nil)
+	device := &repository.Device{ID: deviceID, TenantUUID: tenantID, TenantID: tenantID.String()}
+
+	if err := handler.enrichDeviceMediaChannels(context.Background(), device); err != nil {
+		t.Fatalf("enrichDeviceMediaChannels returned error: %v", err)
+	}
+	if mediaRepo.gotChannelTenantID != tenantID || mediaRepo.gotChannelDeviceID != deviceID {
+		t.Fatalf("unexpected media channel query tenant=%s device=%s", mediaRepo.gotChannelTenantID, mediaRepo.gotChannelDeviceID)
+	}
+	if len(device.MediaChannels) != 2 {
+		t.Fatalf("expected two media channels, got %#v", device.MediaChannels)
+	}
+
+	response := newDeviceResponse(device)
+	if len(response.MediaChannels) != 2 {
+		t.Fatalf("expected two response media channels, got %#v", response.MediaChannels)
+	}
+	if response.MediaChannels[0].ChannelNo != "CH1" || response.MediaChannels[0].ComponentID == nil || *response.MediaChannels[0].ComponentID != componentID.String() {
+		t.Fatalf("unexpected first media channel response: %#v", response.MediaChannels[0])
+	}
+	if response.MediaChannels[1].ChannelNo != "CH2" || response.MediaChannels[1].Status != "inactive" {
+		t.Fatalf("unexpected second media channel response: %#v", response.MediaChannels[1])
+	}
+}
+
+func TestDeviceHandlerEnrichMediaChannelsKeepsEmptyArray(t *testing.T) {
+	tenantID := uuid.New()
+	deviceID := uuid.New()
+	handler := NewDeviceHandler(&repository.Repositories{Media: &fakeMediaRepository{}}, nil)
+	device := &repository.Device{ID: deviceID, TenantUUID: tenantID, TenantID: tenantID.String()}
+
+	if err := handler.enrichDeviceMediaChannels(context.Background(), device); err != nil {
+		t.Fatalf("enrichDeviceMediaChannels returned error: %v", err)
+	}
+	if device.MediaChannels == nil || len(device.MediaChannels) != 0 {
+		t.Fatalf("expected empty media channel slice, got %#v", device.MediaChannels)
 	}
 }
 

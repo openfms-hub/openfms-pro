@@ -200,10 +200,14 @@ func serveMediaRequest(t *testing.T, mediaRepo repository.MediaRepository, previ
 }
 
 type fakeMediaRepository struct {
-	media    *repository.MediaObject
-	err      error
-	gotID    uuid.UUID
-	gotScope *repository.AccountScope
+	media              *repository.MediaObject
+	err                error
+	gotID              uuid.UUID
+	gotScope           *repository.AccountScope
+	channels           []*repository.MediaChannel
+	channelsErr        error
+	gotChannelTenantID uuid.UUID
+	gotChannelDeviceID uuid.UUID
 }
 
 func (r *fakeMediaRepository) GetByIDScoped(ctx context.Context, id uuid.UUID, scope *repository.AccountScope) (*repository.MediaObject, error) {
@@ -223,7 +227,12 @@ func (r *fakeMediaRepository) ListByAlertScoped(ctx context.Context, alertID uui
 }
 
 func (r *fakeMediaRepository) ListChannelsByDevice(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*repository.MediaChannel, error) {
-	return nil, errors.New("not implemented")
+	r.gotChannelTenantID = tenantID
+	r.gotChannelDeviceID = deviceID
+	if r.channelsErr != nil {
+		return nil, r.channelsErr
+	}
+	return r.channels, nil
 }
 
 type fakePreviewResolver struct {
