@@ -99,7 +99,7 @@ Recommended response shape:
   "preview": {
     "status": "available",
     "kind": "image",
-    "url": "/api/v1/media/uuid/preview"
+    "url": "/api/media/uuid/preview"
   },
   "metadata": {
     "codec": "h264",
@@ -124,14 +124,14 @@ Add a focused read-only media endpoint rather than a full media CRUD module.
 Recommended P0 endpoints:
 
 ```text
-GET /api/v1/media/{id}
-GET /api/v1/media/{id}/preview
+GET /api/media/{id}
+GET /api/media/{id}/preview
 ```
 
 Responsibilities:
 
-- `GET /media/{id}` returns normalized metadata and relationship context.
-- `GET /media/{id}/preview` serves only supported, trusted preview content.
+- `GET /api/media/{id}` returns normalized metadata and relationship context.
+- `GET /api/media/{id}/preview` serves only supported, trusted preview content.
 - Both endpoints enforce tenant and organization scope through the linked alert, asset, or device.
 - A caller must not gain access merely by knowing a media UUID.
 - Range streaming, transcoding, upload, delete, and media mutation APIs are outside v1.8.
