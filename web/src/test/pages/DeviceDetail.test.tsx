@@ -55,6 +55,26 @@ const device = {
       status: 'active',
     },
   ],
+  media_channels: [
+    {
+      id: 'channel-1',
+      channel_no: 'CH1',
+      name: 'Front Camera',
+      channel_type: 'front_camera',
+      status: 'active',
+      component_id: 'component-1',
+      component_name: 'Front Camera Component',
+    },
+    {
+      id: 'channel-2',
+      channel_no: 'CH2',
+      name: 'Cabin Camera',
+      channel_type: 'cabin_camera',
+      status: 'inactive',
+      component_id: 'component-2',
+      component_name: 'Cabin Camera Component',
+    },
+  ],
   bound_asset: {
     id: 'asset-1',
     asset_type: 'vehicle',
@@ -121,7 +141,7 @@ describe('DeviceDetail', () => {
     expect(screen.getAllByText('jtt808').length).toBeGreaterThan(0)
     expect(screen.getAllByText('013800001001').length).toBeGreaterThan(0)
     expect(screen.getByText('terminal_phone')).toBeInTheDocument()
-    expect(screen.getByText('Front Camera')).toBeInTheDocument()
+    expect(screen.getAllByText('Front Camera').length).toBeGreaterThan(0)
     expect(screen.getByText('Fuel Sensor')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '沪A12345' })).toHaveAttribute('href', '/assets/asset-1')
     expect(screen.getByRole('link', { name: 'device_detail.view_map' })).toHaveAttribute('href', '/?asset_id=asset-1')
@@ -155,5 +175,32 @@ describe('DeviceDetail', () => {
     expect(await screen.findByText('27.4 km/h')).toBeInTheDocument()
     expect(screen.getByText('121.500100, 31.200200')).toBeInTheDocument()
     expect(getDeviceLocation).toHaveBeenCalledWith('device-1')
+  })
+
+  it('renders media channels as dedicated device context', async () => {
+    renderWithProviders(
+      <Routes><Route path="/devices/:id" element={<DeviceDetail />} /></Routes>,
+      { initialEntries: ['/devices/device-1'] },
+    )
+
+    expect(await screen.findByRole('heading', { name: 'device_detail.media_channels' })).toBeInTheDocument()
+    expect(screen.getByText('CH1')).toBeInTheDocument()
+    expect(screen.getByText('CH2')).toBeInTheDocument()
+    expect(screen.getByText('front_camera')).toBeInTheDocument()
+    expect(screen.getByText('cabin_camera')).toBeInTheDocument()
+    expect(screen.getByText('Cabin Camera')).toBeInTheDocument()
+    expect(screen.getByText('inactive')).toBeInTheDocument()
+  })
+
+  it('renders an explicit empty state when the device has no media channels', async () => {
+    vi.mocked(getDevice).mockResolvedValue({ ...device, media_channels: [] })
+
+    renderWithProviders(
+      <Routes><Route path="/devices/:id" element={<DeviceDetail />} /></Routes>,
+      { initialEntries: ['/devices/device-1'] },
+    )
+
+    expect(await screen.findByRole('heading', { name: 'device_detail.media_channels' })).toBeInTheDocument()
+    expect(screen.getByText('device_detail.no_media_channels')).toBeInTheDocument()
   })
 })

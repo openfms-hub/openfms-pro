@@ -212,6 +212,36 @@ export default function DeviceDetail() {
           </table>
         )}
       </section>
+
+      <section className="detail-section">
+        <h3>{t('device_detail.media_channels')}</h3>
+        {!device.media_channels?.length ? (
+          <p className="empty-block">{t('device_detail.no_media_channels')}</p>
+        ) : (
+          <table className="data-table compact-table">
+            <thead>
+              <tr>
+                <th>{t('device_detail.channel')}</th>
+                <th>{t('device_detail.channel_name')}</th>
+                <th>{t('device_detail.channel_type')}</th>
+                <th>{t('device_detail.related_component')}</th>
+                <th>{t('device.status')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {device.media_channels.map(channel => (
+                <tr key={channel.id}>
+                  <td><strong>{channel.channel_no}</strong></td>
+                  <td>{channel.name || '-'}</td>
+                  <td>{channel.channel_type || '-'}</td>
+                  <td>{channel.component_name || '-'}</td>
+                  <td><span className={`badge badge-${channel.status}`}>{channel.status}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
     </div>
   )
 }
