@@ -201,4 +201,27 @@ func TestRunMigrationsSeedsOrganizationManagementHierarchy(t *testing.T) {
 			t.Fatalf("asset %s organization changed to %s", assetID, organizationID)
 		}
 	}
+
+	var organizationReadPermissions, organizationWritePermissions int
+	if err := conn.QueryRowContext(ctx, `
+		SELECT
+			COUNT(*) FILTER (WHERE permission.code = 'organization:read'),
+			COUNT(*) FILTER (WHERE permission.code = 'organization:write')
+		FROM accounts account
+		JOIN account_roles account_role ON account_role.account_id = account.id
+		JOIN role_permissions role_permission ON role_permission.role_id = account_role.role_id
+		JOIN permissions permission ON permission.id = role_permission.permission_id
+		JOIN tenants tenant ON tenant.id = account.tenant_id
+		WHERE tenant.slug = 'default'
+		  AND account.username = 'east_ops'
+		  AND account_role.scope_type = 'organization'
+	`).Scan(&organizationReadPermissions, &organizationWritePermissions); err != nil {
+		t.Fatalf("query east_ops organization permissions: %v", err)
+	}
+	if organizationReadPermissions != 1 {
+		t.Fatalf("expected east_ops to have organization:read once, got %d", organizationReadPermissions)
+	}
+	if organizationWritePermissions != 0 {
+		t.Fatalf("expected east_ops not to have organization:write, got %d", organizationWritePermissions)
+	}
 }
