@@ -188,6 +188,10 @@ export function getAssetTrack(id: string, params?: { from?: string; to?: string 
 }
 
 // Fleets
+export function getOrganizationsPage(params?: ResourceListParams) {
+  return api.get<any, { data: { data: OrganizationFleet[] | PaginatedResponse<OrganizationFleet> } }>('/organizations', { params })
+    .then(r => normalizePage(r.data.data))
+}
 export function getFleets() {
   return api.get<any, { data: { data: OrganizationFleet[] } }>('/fleets').then(r => r.data.data)
 }

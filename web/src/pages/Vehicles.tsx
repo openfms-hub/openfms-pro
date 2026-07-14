@@ -10,13 +10,14 @@ import {
   ResourceBulkBar,
   ResourceDrawer,
   ResourceEmptyState,
+  ResourceErrorState,
   ResourcePagination,
   ResourceTable,
   ResourceWorkspace,
   type ResourceColumn,
 } from '../components/resource'
 import { NoScopeState } from '../components/ScopeState'
-import { useOrganizationScope } from '../hooks/useOrganizationScope'
+import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import type { Fleet, Pagination, ResourceListParams, VehicleAsset } from '../types'
 
 const defaultPageSize = 20
@@ -40,7 +41,7 @@ function valueOrDash(value?: string | number | null) {
 
 export default function Vehicles() {
   const { t } = useTranslation()
-  const { scope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
+  const { scope, activeScope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
   const [searchParams, setSearchParams] = useSearchParams()
   const query = useMemo(
     () => parseResourceQuery(searchParams, { defaultSort, defaultPageSize }),
@@ -62,6 +63,14 @@ export default function Vehicles() {
 
   const currentPage = typeof query.page === 'number' ? query.page : 1
   const currentPageSize = typeof query.page_size === 'number' ? query.page_size : defaultPageSize
+  const visibleOrganizations = useMemo(
+    () => organizationsWithinActiveScope(scope, activeScope),
+    [scope, activeScope],
+  )
+  const pageOrganizationScope = useMemo(
+    () => resolvePageOrganizationScope(activeScope, visibleOrganizations, stringParam('organization_id')),
+    [activeScope, visibleOrganizations, query],
+  )
 
   const updateQuery = useCallback((nextQuery: ResourceListParams) => {
     setSearchParams(buildResourceSearchParams(nextQuery))
@@ -82,6 +91,12 @@ export default function Vehicles() {
       setLoading(false)
       return
     }
+    if (pageOrganizationScope.outOfScope) {
+      setVehicles([])
+      setPagination({ ...emptyPagination, page_size: currentPageSize })
+      setLoading(false)
+      return
+    }
     setLoading(true)
     try {
       const [assetPage, fleetRows] = await Promise.all([
@@ -90,7 +105,7 @@ export default function Vehicles() {
           page_size: currentPageSize,
           keyword: stringParam('keyword'),
           status: stringParam('status'),
-          organization_id: stringParam('organization_id'),
+          organization_id: pageOrganizationScope.organizationId,
           online_status: stringParam('online_status'),
           motion_status: stringParam('motion_status'),
           has_open_alerts: stringParam('has_open_alerts'),
@@ -106,7 +121,7 @@ export default function Vehicles() {
       setPagination(emptyPagination)
     }
     setLoading(false)
-  }, [currentPage, currentPageSize, hasBusinessScope, query])
+  }, [currentPage, currentPageSize, hasBusinessScope, pageOrganizationScope, query])
 
   useEffect(() => {
     if (!scopeLoading) load()
@@ -198,7 +213,7 @@ export default function Vehicles() {
           placeholder={t('vehicle.name')}
         />
       </label>
-      {scope?.organizations.length ? (
+      {visibleOrganizations.length ? (
         <label className="field-inline">
           <span>{t('scope.organization_filter')}</span>
           <select
@@ -206,8 +221,8 @@ export default function Vehicles() {
             value={stringParam('organization_id') || ''}
             onChange={event => updateFilter('organization_id', event.target.value)}
           >
-            <option value="">{t('scope.all_organizations')}</option>
-            {scope.organizations.map(org => (
+            <option value="">{activeScope.kind === 'tenant' ? t('scope.all_organizations') : t('scope.current_scope')}</option>
+            {visibleOrganizations.map(org => (
               <option key={org.id} value={org.id}>{org.name}</option>
             ))}
           </select>
@@ -305,7 +320,9 @@ export default function Vehicles() {
         </div>
       )}
 
-      {scopeLoading || loading ? <p>{t('common.loading')}</p> : !hasBusinessScope ? <NoScopeState /> : (
+      {scopeLoading || loading ? <p>{t('common.loading')}</p> : !hasBusinessScope ? <NoScopeState /> : pageOrganizationScope.outOfScope ? (
+        <ResourceErrorState label={t('scope.out_of_scope')} />
+      ) : (
         <ResourceWorkspace
           title={t('vehicle.title')}
           countLabel={`${t('common.total')} ${pagination.total}`}

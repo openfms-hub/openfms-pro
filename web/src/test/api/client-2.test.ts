@@ -33,7 +33,7 @@ import {
   getDevicesPage,
   getDeviceLocation, getDeviceTrack, getDeviceStats,
   getVehicles, getVehicle, createVehicle, updateVehicle, deleteVehicle,
-  getAssetsPage,
+  getAssetsPage, getOrganizationsPage,
   getFleets, getFleet, createFleet, updateFleet, deleteFleet,
   getAlerts, getAlertsPage, getAlertDetail, getAlertEvents, getMedia, getMediaPreviewBlob, acknowledgeAlert, commentAlert, closeAlert,
   getAlertRules, getAlertRulesPage, createAlertRule, updateAlertRule,
@@ -286,6 +286,19 @@ describe('Assets API helpers', () => {
 })
 
 describe('Fleets API helpers', () => {
+  it('getOrganizationsPage(params) calls GET /organizations', async () => {
+    const payload = {
+      items: [{ id: 'f1', code: 'FLT-1', name: 'Fleet One', path: '/fleet-one', type: 'fleet' as const }],
+      pagination: { page: 1, page_size: 10, total: 1, total_pages: 1 },
+    }
+    api.get.mockResolvedValue(envelope(payload))
+
+    const result = await getOrganizationsPage({ type: 'fleet', page_size: 10 })
+
+    expect(api.get).toHaveBeenCalledWith('/organizations', { params: { type: 'fleet', page_size: 10 } })
+    expect(result).toEqual(payload)
+  })
+
   it('getFleets() calls GET /fleets', async () => {
     const fleets = [{ id: 'f1', code: 'east', name: 'Fleet One', path: 'east', type: 'fleet' }] satisfies OrganizationFleet[]
     api.get.mockResolvedValue(envelope(fleets))

@@ -64,6 +64,9 @@ func New(deps *Deps) http.Handler {
 			scopeH := handler.NewOrganizationScopeHandler(deps.Repos, deps.Msgs)
 			r.With(auth.RequirePermission("organization:read")).
 				Get("/organization-scope", scopeH.Get)
+			organizationH := handler.NewOrganizationHandler(deps.Repos, deps.Msgs)
+			r.With(auth.RequirePermission("organization:read")).
+				Get("/organizations", organizationH.List)
 
 			mapSettingsH := handler.NewMapSettingsHandler(deps.Repos, deps.Msgs)
 			r.With(auth.RequirePermission("dictionary:read")).

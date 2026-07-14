@@ -4,10 +4,20 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '../hooks/useAuth'
 import { getUnreadNotificationCount } from '../api/client'
 import { productRuntimeVersion } from '../version'
+import { OrganizationScopeProvider, useOrganizationScope, type ActiveOrganizationScope } from '../hooks/useOrganizationScope'
 
 export default function Layout() {
+  return (
+    <OrganizationScopeProvider>
+      <LayoutContent />
+    </OrganizationScopeProvider>
+  )
+}
+
+function LayoutContent() {
   const { t } = useTranslation()
   const { user, logout } = useAuth()
+  const { scope, activeScope, setActiveScope, loading: scopeLoading, error: scopeError } = useOrganizationScope()
   const [unreadNotifications, setUnreadNotifications] = useState(0)
 
   useEffect(() => {
@@ -43,6 +53,19 @@ export default function Layout() {
     { to: '/notifications', label: t('nav.notifications'), icon: '◉', badge: unreadNotifications },
   ]
 
+  const activeScopeValue = activeScope.kind === 'organization'
+    ? `organization:${activeScope.organization_id}`
+    : activeScope.kind
+
+  const changeActiveScope = (value: string) => {
+    const next: ActiveOrganizationScope = value === 'tenant'
+      ? { kind: 'tenant' }
+      : value.startsWith('organization:')
+        ? { kind: 'organization', organization_id: value.slice('organization:'.length) }
+        : { kind: 'none' }
+    setActiveScope(next)
+  }
+
   return (
     <div className="app-layout">
       <aside className="sidebar">
@@ -66,9 +89,36 @@ export default function Layout() {
           </button>
         </div>
       </aside>
-      <main className="content">
-        <Outlet />
-      </main>
+      <div className="main-shell">
+        <header className="context-bar">
+          <label className="organization-scope-selector">
+            <span>{t('scope.global_scope')}</span>
+            {scopeLoading ? (
+              <strong>{t('common.loading')}</strong>
+            ) : scopeError ? (
+              <strong className="context-error">{t('scope.load_failed')}</strong>
+            ) : (
+              <select
+                aria-label={t('scope.global_scope')}
+                value={activeScopeValue}
+                onChange={event => changeActiveScope(event.target.value)}
+                disabled={activeScope.kind === 'none'}
+              >
+                {scope?.has_tenant_scope && <option value="tenant">{t('scope.tenant_wide')}</option>}
+                {scope?.organizations.map(organization => (
+                  <option key={organization.id} value={`organization:${organization.id}`}>
+                    {organization.name}
+                  </option>
+                ))}
+                {activeScope.kind === 'none' && <option value="none">{t('scope.no_scope')}</option>}
+              </select>
+            )}
+          </label>
+        </header>
+        <main className="content">
+          <Outlet />
+        </main>
+      </div>
     </div>
   )
 }

@@ -81,7 +81,8 @@ const resources = {
       },
       fleet: {
         title: 'Fleets', name: 'Name', description: 'Description', vehicle_count: 'Vehicles',
-        code: 'Code', path: 'Path', status: 'Status',
+        code: 'Code', path: 'Path', status: 'Status', parent: 'Parent organization', updated_at: 'Updated',
+        inspect: 'Inspect', view_assets: 'View assets', drawer_title: 'Fleet details', all_statuses: 'All statuses',
         create: 'Create Fleet', edit: 'Edit Fleet', delete: 'Delete', no_data: 'No fleets',
         stats: { online_rate: 'Online Rate', alerts: 'Alerts', mileage: 'Mileage' },
       },
@@ -169,6 +170,11 @@ const resources = {
         permission_denied: 'Permission denied or resource not found',
         organization_filter: 'Organization',
         all_organizations: 'All organizations',
+        global_scope: 'Organization scope',
+        tenant_wide: 'All tenant organizations',
+        load_failed: 'Scope unavailable',
+        current_scope: 'Current organization and descendants',
+        out_of_scope: 'The selected organization is outside the active organization scope',
       },
       common: {
         loading: 'Loading...', error: 'Error', save: 'Save', cancel: 'Cancel', confirm: 'Confirm',
@@ -250,7 +256,8 @@ const resources = {
       },
       fleet: {
         title: '车队管理', name: '名称', description: '描述', vehicle_count: '车辆数',
-        code: '编码', path: '路径', status: '状态',
+        code: '编码', path: '路径', status: '状态', parent: '上级组织', updated_at: '更新时间',
+        inspect: '查看', view_assets: '查看资产', drawer_title: '车队详情', all_statuses: '全部状态',
         create: '创建车队', edit: '编辑车队', delete: '删除', no_data: '暂无车队',
         stats: { online_rate: '在线率', alerts: '告警数', mileage: '里程统计' },
       },
@@ -338,6 +345,11 @@ const resources = {
         permission_denied: '无权限或资源不存在',
         organization_filter: '组织',
         all_organizations: '全部组织',
+        global_scope: '组织范围',
+        tenant_wide: '当前租户全部组织',
+        load_failed: '组织范围加载失败',
+        current_scope: '当前组织及下级组织',
+        out_of_scope: '所选组织不在当前组织范围内',
       },
       common: {
         loading: '加载中...', error: '错误', save: '保存', cancel: '取消', confirm: '确认',
