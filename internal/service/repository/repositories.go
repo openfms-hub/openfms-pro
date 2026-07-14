@@ -19,6 +19,7 @@ type Repositories struct {
 	Roles         RoleRepository
 	MapSettings   MapSettingsRepository
 	Notifications NotificationRepository
+	Media         MediaRepository
 }
 
 func NewRepositories(db *sql.DB) *Repositories {
@@ -39,5 +40,6 @@ func NewRepositories(db *sql.DB) *Repositories {
 		Roles:         NewRoleRepository(db),
 		MapSettings:   NewMapSettingsRepository(db),
 		Notifications: NewNotificationRepository(db),
+		Media:         NewMediaRepository(db),
 	}
 }
