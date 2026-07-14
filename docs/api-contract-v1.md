@@ -479,15 +479,22 @@ organizations.type = fleet
 
 ### 6.1 Endpoints
 
+Product Runtime v1.10 的组织管理端点：
+
 | Method | Path | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/organizations` | `organization:read` | 列表/树查询 |
-| POST | `/organizations` | `organization:write` | 创建组织 |
-| GET | `/organizations/{id}` | `organization:read` | 详情 |
-| PUT | `/organizations/{id}` | `organization:write` | 更新 |
-| DELETE | `/organizations/{id}` | `organization:write` | 归档或删除 |
-| GET | `/organizations/{id}/children` | `organization:read` | 直接子级 |
-| GET | `/organizations/{id}/descendants` | `organization:read` | 全部下级 |
+| GET | `/organizations` | `organization:read` | 范围内列表、树和管理查询 |
+| POST | `/organizations` | `organization:write` + tenant scope | 创建组织 |
+| GET | `/organizations/{id}` | `organization:read` | 详情和轻量统计 |
+| PUT | `/organizations/{id}` | `organization:write` + tenant scope | 更新名称、类型和状态 |
+| DELETE | `/organizations/{id}` | `organization:write` + tenant scope | 归档组织，不物理删除 |
+
+直接子级和全部后代继续使用列表查询，不在 v1.10 增加重复端点：
+
+```text
+GET /organizations?parent_id={id}
+GET /organizations?organization_id={id}
+```
 
 `/api/fleets` 不作为目标长期根资源。前端可以显示“车队”，但 API 使用：
 
@@ -498,6 +505,12 @@ GET /organizations?type=fleet
 ### 6.2 GET /organizations
 
 Product Runtime v1.9 起，该接口使用统一的 `items + pagination` 列表结构，并执行当前账号的租户与组织范围约束。
+
+Product Runtime v1.10 增加组织管理语义：
+
+- tenant scope 账号可以按状态查询当前租户的 `active`、`inactive` 和 `archived` 组织。
+- organization scope 账号只读取其有效活动组织子树。
+- `/organization-scope` 继续只返回参与业务范围的活动组织，不承担管理列表职责。
 
 Query：
 
@@ -559,19 +572,119 @@ Request:
 ```json
 {
   "parent_id": "parent-org-uuid",
-  "name": "Shanghai Fleet",
-  "code": "shanghai-fleet",
-  "type": "fleet",
-  "sort_order": 10,
-  "metadata": {}
+  "name": "浦东运营部",
+  "code": "PD-OPS",
+  "type": "department"
 }
 ```
 
 Rules:
 
-- `code` 租户内唯一。
-- `path` 和 `depth` 由后端计算。
-- 修改 parent 时必须同步更新子树 path。
+- `name`、`code`、`type` 和 `parent_id` 必填。
+- `name` 去除首尾空格后长度为 1 至 128。
+- `code` 长度为 2 至 64，只允许字母、数字、连字符和下划线。
+- `code` 在租户内唯一，创建后不可修改。
+- `type` 必须为 `company`、`department`、`fleet`、`project` 或 `region`。
+- 父组织必须属于当前租户且为 `active`。
+- 新组织默认状态为 `active`。
+- `id`、`tenant_id`、`path`、`depth` 和时间戳由后端生成。
+- 写入要求 `organization:write` 且账号具有 tenant scope。
+
+### 6.4 GET /organizations/{id}
+
+详情响应：
+
+```json
+{
+  "id": "organization-uuid",
+  "tenant_id": "tenant-uuid",
+  "parent_id": "parent-uuid",
+  "parent_name": "上海城市配送车队",
+  "name": "浦东运营部",
+  "code": "PD-OPS",
+  "type": "department",
+  "status": "active",
+  "path": "/root/FLEET-SH/PD-OPS",
+  "depth": 2,
+  "direct_child_count": 0,
+  "descendant_count": 0,
+  "direct_asset_count": 3,
+  "account_scope_count": 0,
+  "created_at": "2026-07-14T10:00:00Z",
+  "updated_at": "2026-07-14T10:00:00Z"
+}
+```
+
+详情必须执行当前租户和账号有效组织范围约束。跨租户或范围外组织不能泄露存在性。
+
+### 6.5 PUT /organizations/{id}
+
+Request：
+
+```json
+{
+  "name": "浦东运营中心",
+  "type": "department",
+  "status": "active"
+}
+```
+
+Rules：
+
+- 使用完整的可编辑字段语义，`name`、`type` 和 `status` 必填。
+- `status` 只支持 `active` 与 `inactive` 之间转换。
+- 不允许通过该端点修改 `code`、`parent_id`、`path`、`depth` 或 `tenant_id`。
+- 根组织不可通过该端点修改。
+- 停用前必须确认没有活动子组织、直属未归档资产和有效账号组织范围引用。
+- 启用前父组织必须为 `active`。
+- `archived` 组织不能通过普通更新恢复。
+
+### 6.6 DELETE /organizations/{id}
+
+`DELETE` 表示归档：
+
+- 根组织不可归档。
+- 存在未归档子组织时不可归档。
+- 存在直属未归档资产或有效账号组织范围引用时不可归档。
+- 成功后将状态更新为 `archived`，不物理删除。
+- v1.10 不提供恢复归档组织的 API。
+
+### 6.7 根组织保护
+
+每个租户的根组织满足：
+
+```text
+code = root
+parent_id = null
+depth = 0
+```
+
+根组织的名称、编码、类型、父组织和状态在 v1.10 均为只读。租户名称与根组织名称同步进入后续租户设置版本。
+
+### 6.8 组织管理错误码
+
+| HTTP | `error.code` | 场景 |
+|---|---|---|
+| 400 | `organization.invalid_name` | 名称为空或过长 |
+| 400 | `organization.invalid_code` | 编码格式不合法 |
+| 400 | `organization.invalid_type` | 类型不受支持 |
+| 400 | `organization.invalid_status` | 状态值或状态转换不受支持 |
+| 403 | `scope.out_of_scope` | 读取范围外组织或父组织 |
+| 403 | `organization.tenant_scope_required` | 非 tenant scope 账号尝试写组织结构 |
+| 404 | `organization.not_found` | 当前租户和范围内组织不存在 |
+| 409 | `organization.code_conflict` | 租户内编码重复 |
+| 409 | `organization.root_protected` | 尝试修改或归档根组织 |
+| 409 | `organization.parent_inactive` | 父组织不是活动状态 |
+| 409 | `organization.has_active_children` | 停用前仍有活动子组织 |
+| 409 | `organization.has_children` | 归档前仍有未归档子组织 |
+| 409 | `organization.in_use` | 停用或归档前仍被资产或账号范围引用 |
+
+### 6.9 Fleet 兼容边界
+
+- Web 车队列表继续读取 `/organizations?type=fleet`。
+- `/api/fleets` 暂时保留旧调用兼容。
+- v1.10 不在 `/api/fleets` 增加新组织管理能力。
+- Fleet 兼容仓储应逐步复用通用组织生命周期规则，避免两套写逻辑漂移。
 
 ---
 
