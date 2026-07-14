@@ -6,6 +6,8 @@ Date: 2026-07-14
 
 Product Runtime v1.6 established the alert disposition workflow. Product Runtime v1.7 connected alerts to asset and device runtime context, map focus, and track focus.
 
+Long-term media architecture is defined by [`OpenFMS 视频与多媒体蓝图 v1`](../../video-media-blueprint-v1.md). This v1.8 design implements only its alert-evidence MVP slice.
+
 The next product gap is evidence. An operator can currently see that an alert has a media hint, but cannot inspect a useful evidence record. The Web alert drawer still presents media as a placeholder-oriented list.
 
 OpenFMS already has enough data-model foundation to close a small, useful media loop:

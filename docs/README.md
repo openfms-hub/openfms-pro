@@ -59,6 +59,9 @@ These documents supersede the old MVP table model.
 - [Telemetry / Event Pipeline Blueprint v1](telemetry-event-pipeline-blueprint-v1.md)
   Backend pipeline blueprint from canonical ingestion events to telemetry, state snapshots, events, alerts, and notification inputs.
 
+- [OpenFMS 视频与多媒体蓝图 v1](video-media-blueprint-v1.md)
+  视频、图片、音频、媒体通道、存储、引用、预览、直播、保留和权限的长期架构基线。
+
 - [Legacy MVP API Reference](archive/legacy-mvp-api.md)
   Older MVP API reference. Use it for compatibility context only.
 

@@ -4,6 +4,8 @@
 
 对应设计文档：[`2026-07-14-product-runtime-v1.8-alert-media-evidence-design.md`](../specs/2026-07-14-product-runtime-v1.8-alert-media-evidence-design.md)
 
+长期媒体架构基线：[`OpenFMS 视频与多媒体蓝图 v1`](../../video-media-blueprint-v1.md)
+
 ## 1. 目标
 
 在不引入对象存储、转码服务、流媒体服务器或消息队列的前提下，将当前告警详情中的 `media_hints` 占位展示升级为真实、可解释、受权限保护的媒体证据体验，并在设备详情中展示 MDVR / Dashcam 媒体通道。
