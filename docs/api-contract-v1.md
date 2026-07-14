@@ -687,6 +687,289 @@ depth = 0
 - v1.10 不在 `/api/fleets` 增加新组织管理能力。
 - Fleet 兼容仓储应逐步复用通用组织生命周期规则，避免两套写逻辑漂移。
 
+### 6.10 Accounts（Product Runtime v1.11 目标）
+
+账号管理属于租户级安全配置，不受顶部全局组织范围选择器收窄。所有正式账号端点除功能权限外，还要求当前账号具有 tenant scope。organization scope 账号不能通过这些接口管理下级账号，委派式账号管理不属于 v1.11。
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/accounts` | `account:read` + tenant scope | 账号管理列表 |
+| POST | `/accounts` | `account:write` + tenant scope | 创建账号 |
+| GET | `/accounts/{id}` | `account:read` + tenant scope | 账号详情 |
+| PUT | `/accounts/{id}` | `account:write` + tenant scope | 更新账号档案 |
+| DELETE | `/accounts/{id}` | `account:write` + tenant scope | 停用账号，不物理删除 |
+| POST | `/accounts/{id}/enable` | `account:write` + tenant scope | 重新启用 disabled 账号 |
+| POST | `/accounts/{id}/reset-password` | `account:write` + tenant scope | 管理员重置密码 |
+| GET | `/accounts/{id}/role-bindings` | `account:read` + `role:read` + tenant scope | 读取角色与范围绑定 |
+| PUT | `/accounts/{id}/role-bindings` | `account:write` + `role:write` + tenant scope | 完整替换角色与范围绑定 |
+
+角色绑定是提权敏感操作，服务端必须同时检查账号和角色两个功能域的权限，不能只凭 `account:write` 授予高权限角色。
+
+#### 6.10.1 GET /accounts
+
+Query：
+
+| 参数 | 说明 |
+|---|---|
+| `page` / `page_size` | 统一分页，默认 1 / 20 |
+| `keyword` | username、display_name、email、phone |
+| `status` | `active` / `disabled` / `locked` |
+| `role_id` | 按角色过滤 |
+| `scope_type` | v1.11 允许 `tenant` / `organization` |
+| `organization_id` | 按组织 scope 过滤 |
+| `sort` | username、display_name、created_at、updated_at、last_login_at 的 asc/desc |
+
+Response item：
+
+```json
+{
+  "id": "account-uuid",
+  "username": "east_ops",
+  "display_name": "East Fleet Operator",
+  "email": "east_ops@openfms.local",
+  "phone": null,
+  "locale": "zh-CN",
+  "timezone": "Asia/Shanghai",
+  "status": "active",
+  "last_login_at": "2026-07-15T08:00:00+08:00",
+  "role_count": 1,
+  "scope_summary": ["上海城市配送车队"],
+  "created_at": "2026-07-05T00:00:00Z",
+  "updated_at": "2026-07-15T00:00:00Z"
+}
+```
+
+列表响应使用 `items + pagination`。`password_hash`、`auth_version` 和敏感 metadata 永不返回。
+
+#### 6.10.2 POST /accounts
+
+```json
+{
+  "username": "shanghai_viewer",
+  "password": "initial-password",
+  "display_name": "Shanghai Viewer",
+  "email": "viewer@example.com",
+  "phone": null,
+  "locale": "zh-CN",
+  "timezone": "Asia/Shanghai"
+}
+```
+
+- username 租户内唯一，创建后不可修改。
+- password 最少 8 字符，只在请求中出现。
+- email 可为空；非空时租户内唯一。
+- 创建状态固定为 active。
+- 创建时可以没有角色绑定，账号可登录但业务资源不可见。
+- 成功返回 `201` 和账号详情。
+
+#### 6.10.3 PUT /accounts/{id}
+
+使用完整可编辑档案：
+
+```json
+{
+  "display_name": "Shanghai Readonly Operator",
+  "email": "readonly@example.com",
+  "phone": "13800000000",
+  "locale": "zh-CN",
+  "timezone": "Asia/Shanghai"
+}
+```
+
+不接受 username、tenant_id、status、password、password_hash、auth_version 或角色绑定字段。
+
+#### 6.10.4 生命周期与密码
+
+- `DELETE /accounts/{id}` 将 active 账号更新为 disabled，并递增 auth_version。
+- `POST /accounts/{id}/enable` 只允许 disabled -> active，不恢复旧 auth_version。
+- locked 账号不通过普通 enable 解锁。
+- `POST /accounts/{id}/reset-password` 请求为 `{ "new_password": "..." }`，更新 hash 并递增 auth_version，成功返回 `204`。
+- 停用或重置密码后，旧 access/refresh token 在下一次 HTTP 请求或 WebSocket 握手时返回 401。
+- 当前操作者不能停用自己、替换自己的绑定或使用管理员接口重置自己的密码。
+- 任一操作不能使有效租户管理员数量变为 0。
+
+#### 6.10.5 Role Bindings
+
+GET response：
+
+```json
+[
+  {
+    "role_id": "role-uuid",
+    "role_code": "operator",
+    "role_name": "Operator",
+    "scope_type": "organization",
+    "scope_id": "organization-uuid",
+    "scope_name": "上海城市配送车队"
+  }
+]
+```
+
+PUT 使用完整替换语义：
+
+```json
+{
+  "bindings": [
+    {
+      "role_id": "role-uuid",
+      "scope_type": "organization",
+      "scope_id": "organization-uuid"
+    }
+  ]
+}
+```
+
+规则：
+
+- tenant scope 的 scope_id 必须为 null 或省略。
+- organization scope 必须提供当前租户内 active 组织。
+- role 必须属于当前租户且为 active。
+- v1.11 拒绝 asset_group、asset、device 等其它 scope_type。
+- 完全相同的绑定去重；非法绑定使整个事务失败并保留原集合。
+- 当前操作者不能替换自己的绑定。
+
+#### 6.10.6 Account 错误码
+
+| HTTP | Code | 说明 |
+|---|---|---|
+| 400 | `account.invalid_username` | username 格式或长度错误 |
+| 400 | `account.invalid_email` | email 格式错误 |
+| 400 | `account.invalid_status` | 状态转换非法 |
+| 400 | `account.invalid_password` | 密码不满足最小要求 |
+| 400 | `account.invalid_role_binding` | 绑定结构或 scope_type 非法 |
+| 403 | `account.tenant_scope_required` | 当前账号无 tenant scope |
+| 403 | `account.self_protected` | 尝试执行自锁操作 |
+| 404 | `account.not_found` | 当前租户内账号不存在 |
+| 404 | `account.role_out_of_tenant` | 角色不存在或不属于当前租户 |
+| 404 | `account.organization_out_of_tenant` | 组织不存在或不属于当前租户 |
+| 409 | `account.username_conflict` | username 已存在 |
+| 409 | `account.email_conflict` | email 已存在 |
+| 409 | `account.organization_inactive` | 组织非 active |
+| 409 | `account.last_tenant_admin` | 操作会移除最后一个有效租户管理员 |
+
+### 6.11 Roles（Product Runtime v1.11 目标）
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/roles` | `role:read` + tenant scope | 角色管理列表 |
+| POST | `/roles` | `role:write` + tenant scope | 创建自定义角色 |
+| GET | `/roles/{id}` | `role:read` + tenant scope | 角色详情与权限 |
+| PUT | `/roles/{id}` | `role:write` + tenant scope | 更新自定义角色 |
+| DELETE | `/roles/{id}` | `role:write` + tenant scope | 归档自定义角色 |
+| PUT | `/roles/{id}/permissions` | `role:write` + tenant scope | 完整替换权限集合 |
+
+GET /roles 支持：
+
+- page、page_size、keyword。
+- status：active / archived。
+- is_system。
+- permission_code。
+- name、code、created_at、updated_at 排序。
+
+角色详情：
+
+```json
+{
+  "id": "role-uuid",
+  "code": "fleet_viewer",
+  "name": "Fleet Viewer",
+  "description": "Read-only fleet operations",
+  "is_system": false,
+  "status": "active",
+  "permissions": [
+    { "id": "permission-uuid", "code": "asset:read", "module": "asset", "description": "Read assets" }
+  ],
+  "account_binding_count": 2,
+  "created_at": "2026-07-15T00:00:00Z",
+  "updated_at": "2026-07-15T00:00:00Z"
+}
+```
+
+创建：
+
+```json
+{
+  "code": "fleet_viewer",
+  "name": "Fleet Viewer",
+  "description": "Read-only fleet operations"
+}
+```
+
+- code 租户内唯一且创建后不可修改。
+- 客户端不能创建 is_system 角色。
+- 初始状态 active，初始权限集合为空。
+
+更新只接受 name 和 description。DELETE 固定表示 archived，不物理删除，不允许恢复。
+
+权限替换：
+
+```json
+{
+  "permission_ids": ["permission-uuid-1", "permission-uuid-2"]
+}
+```
+
+- 请求集合是保存后的完整真值，空数组表示清空全部权限。
+- 系统角色和 archived 角色不可更新权限。
+- 任一 permission ID 不存在时整个请求失败，原权限集合保持不变。
+- 权限替换不能使有效租户管理员数量变为 0。
+- 有任何 account_roles 引用的自定义角色不能归档。
+
+#### 6.11.1 Role 错误码
+
+| HTTP | Code | 说明 |
+|---|---|---|
+| 400 | `role.invalid_code` | code 格式或长度错误 |
+| 400 | `role.invalid_name` | name 无效 |
+| 400 | `role.invalid_permission` | 权限 ID 不存在 |
+| 403 | `role.tenant_scope_required` | 当前账号无 tenant scope |
+| 403 | `role.system_protected` | 尝试修改系统角色 |
+| 404 | `role.not_found` | 当前租户内角色不存在 |
+| 409 | `role.code_conflict` | code 已存在 |
+| 409 | `role.in_use` | 角色仍有账号绑定 |
+| 409 | `role.last_tenant_admin` | 权限变更会移除最后一个有效租户管理员 |
+| 409 | `role.archived` | 尝试更新已归档角色 |
+
+### 6.12 Permissions（Product Runtime v1.11 目标）
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/permissions` | `role:read` + tenant scope | 平台权限字典 |
+
+支持 module 和 keyword 过滤，按 module/code 稳定排序：
+
+```json
+{
+  "items": [
+    {
+      "id": "permission-uuid",
+      "code": "organization:read",
+      "module": "organization",
+      "name": "organization:read",
+      "description": "Read organizations"
+    }
+  ]
+}
+```
+
+v1.11 权限字典只读，不提供权限定义 CRUD。
+
+### 6.13 认证版本和登录时间（Product Runtime v1.11 目标）
+
+- Access/Refresh token claims 包含内部 auth_version。
+- Auth middleware 验证账号 active、tenant 匹配和 auth_version 匹配。
+- migration 前签发、缺少 auth_version 的旧 token 在升级后失效，用户需要重新登录。
+- HTTP 与 WebSocket 握手执行同一账号状态检查。
+- 成功登录在签发令牌前更新 last_login_at；更新失败则登录失败，不签发部分状态令牌。
+- JWT 中的 roles 只作为显示上下文，不作为最终权限来源；功能权限和 scope 继续从数据库计算。
+
+### 6.14 兼容边界
+
+- `/api/users` 保留并继续映射 accounts 目标表，由 `user:read/user:write` 保护。
+- `/api/users` 不增加统一分页、role binding 或新的安全管理能力。
+- 新 Web 只使用 `/api/accounts`。
+- `/api/roles` 在 v1.11 一步切换为统一分页正式契约，仓库内旧调用同步升级，不提供裸数组双语义。
+
 ---
 
 ## 7. Assets
