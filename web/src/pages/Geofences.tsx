@@ -153,7 +153,7 @@ export default function Geofences() {
         <select aria-label={t('geofence.status')} value={stringParam('status') || ''} onChange={event => updateFilter('status', event.target.value)}>
           <option value="">{t('common.filter')}</option>
           <option value="active">{t('geofence.status_active')}</option>
-          <option value="disabled">{t('geofence.status_disabled')}</option>
+          <option value="inactive">{t('geofence.status_inactive')}</option>
         </select>
       </label>
       <label className="field-inline">

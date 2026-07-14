@@ -1,6 +1,11 @@
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 
+export function resolveInitialLanguage(storedLanguage: string | null, browserLanguage: string): 'zh' | 'en' {
+  if (storedLanguage === 'zh' || storedLanguage === 'en') return storedLanguage
+  return browserLanguage.startsWith('zh') ? 'zh' : 'en'
+}
+
 const resources = {
   en: {
     translation: {
@@ -121,7 +126,7 @@ const resources = {
       geofence: {
         title: 'Geofences', name: 'Name', description: 'Description', geometry: 'Geometry',
         type: 'Type', status: 'Status', scope: 'Scope',
-        status_active: 'Active', status_disabled: 'Disabled',
+        status_active: 'Active', status_inactive: 'Inactive',
         type_polygon: 'Polygon', type_circle: 'Circle', type_line: 'Line',
         create: 'Create Geofence', edit: 'Edit Geofence', delete: 'Delete', no_data: 'No geofences',
       },
@@ -290,7 +295,7 @@ const resources = {
       geofence: {
         title: '地理围栏', name: '名称', description: '描述', geometry: '几何形状',
         type: '类型', status: '状态', scope: '范围',
-        status_active: '启用', status_disabled: '停用',
+        status_active: '启用', status_inactive: '停用',
         type_polygon: '多边形', type_circle: '圆形', type_line: '线路',
         create: '创建围栏', edit: '编辑围栏', delete: '删除', no_data: '暂无围栏',
       },
@@ -345,7 +350,7 @@ const resources = {
 
 i18n.use(initReactI18next).init({
   resources,
-  lng: localStorage.getItem('lang') || navigator.language.startsWith('zh') ? 'zh' : 'en',
+  lng: resolveInitialLanguage(localStorage.getItem('lang'), navigator.language),
   fallbackLng: 'en',
   interpolation: { escapeValue: false },
 })

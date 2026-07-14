@@ -37,6 +37,18 @@ This index separates active project documents from historical AI-generated miles
 - [Product Runtime v1.4 Status](product-runtime-v1.4-status.md)
 - [Product Runtime v1.4 Resource Workspace Design](superpowers/specs/2026-07-10-product-runtime-v1.4-resource-workspace-design.md)
 - [Product Runtime v1.4 Resource Workspace Implementation Plan](superpowers/plans/2026-07-11-product-runtime-v1.4-resource-workspace.md)
+- [Product Runtime v1.5 Status](product-runtime-v1.5-status.md)
+- [Product Runtime v1.5 Resource Workspace Operations Design](superpowers/specs/2026-07-11-product-runtime-v1.5-resource-workspace-operations-design.md)
+- [Product Runtime v1.5 Resource Workspace Operations Plan](superpowers/plans/2026-07-12-product-runtime-v1.5-resource-workspace-operations.md)
+- [Product Runtime v1.6 Status](product-runtime-v1.6-status.md)
+- [Product Runtime v1.6 Alert Workflow Design](superpowers/specs/2026-07-13-product-runtime-v1.6-alert-workflow-design.md)
+- [Product Runtime v1.6 Alert Workflow Plan](superpowers/plans/2026-07-13-product-runtime-v1.6-alert-workflow.md)
+- [Product Runtime v1.7 Status](product-runtime-v1.7-status.md)
+- [Product Runtime v1.7 Single-Device Runtime Design](superpowers/specs/2026-07-13-product-runtime-v1.7-single-device-asset-runtime-design.md)
+- [Product Runtime v1.7 Single-Device Runtime Plan](superpowers/plans/2026-07-13-product-runtime-v1.7-single-device-asset-runtime.md)
+- [Product Runtime v1.8 Alert Media Evidence Design](superpowers/specs/2026-07-14-product-runtime-v1.8-alert-media-evidence-design.md)
+- [Product Runtime v1.8 Alert Media Evidence Plan](superpowers/plans/2026-07-14-product-runtime-v1.8-alert-media-evidence.md)
+- [Product Runtime v1.8 Status](product-runtime-v1.8-status.md)
 
 These documents supersede the old MVP table model.
 

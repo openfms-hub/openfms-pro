@@ -61,6 +61,7 @@ func TestMapSettingsRepositoryGetTenantRenderableSettings(t *testing.T) {
 	tenantID := uuid.New()
 	providerID := uuid.New()
 	layerID := uuid.New()
+	providerCode := "test-gcj-" + providerID.String()
 	_, err := db.ExecContext(ctx, `
 		INSERT INTO tenants (id, slug, name, status)
 		VALUES ($1, $2, 'Renderable Map Tenant', 'active')`,
@@ -71,8 +72,8 @@ func TestMapSettingsRepositoryGetTenantRenderableSettings(t *testing.T) {
 	}
 	_, err = db.ExecContext(ctx, `
 		INSERT INTO map_providers (id, code, name, default_coord_system, metadata)
-		VALUES ($1, 'test-gcj', 'Test GCJ', 'gcj02', '{"requires_coord_transform":true}'::jsonb)`,
-		providerID,
+		VALUES ($1, $2, 'Test GCJ', 'gcj02', '{"requires_coord_transform":true}'::jsonb)`,
+		providerID, providerCode,
 	)
 	if err != nil {
 		t.Fatalf("seed map provider: %v", err)
@@ -105,8 +106,8 @@ func TestMapSettingsRepositoryGetTenantRenderableSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get returned error: %v", err)
 	}
-	if settings.Provider != "test-gcj" {
-		t.Fatalf("expected test-gcj provider, got %s", settings.Provider)
+	if settings.Provider != providerCode {
+		t.Fatalf("expected %s provider, got %s", providerCode, settings.Provider)
 	}
 	if settings.DisplayCoordSystem != "gcj02" {
 		t.Fatalf("expected gcj02 display coord system, got %s", settings.DisplayCoordSystem)

@@ -81,7 +81,7 @@ func TestGeofenceRepositoryListWorkspacePaginatesAndFilters(t *testing.T) {
 		INSERT INTO geofences (id, tenant_id, name, type, geometry, status)
 		VALUES
 			($1, $3, 'Workspace Depot', 'polygon', ST_GeomFromText('POLYGON((121.0 31.0,121.1 31.0,121.1 31.1,121.0 31.1,121.0 31.0))', 4326), 'active'),
-			($2, $3, 'Workspace Yard', 'circle', ST_GeomFromText('POINT(121.2 31.2)', 4326), 'disabled')`,
+			($2, $3, 'Workspace Yard', 'circle', ST_GeomFromText('POINT(121.2 31.2)', 4326), 'inactive')`,
 		uuid.New(), uuid.New(), tenantID)
 
 	repo := NewGeofenceRepository(db)
@@ -100,13 +100,13 @@ func TestGeofenceRepositoryListWorkspacePaginatesAndFilters(t *testing.T) {
 	}
 
 	filtered, err := repo.ListGeofencesWorkspace(ctx, tenantID.String(), GeofenceListFilter{
-		Status: "disabled",
+		Status: "inactive",
 		Page:   PageRequest{Page: 1, PageSize: 20},
 	})
 	if err != nil {
 		t.Fatalf("ListGeofencesWorkspace filtered returned error: %v", err)
 	}
-	if filtered.Pagination.Total != 1 || len(filtered.Items) != 1 || filtered.Items[0].Status != "disabled" {
+	if filtered.Pagination.Total != 1 || len(filtered.Items) != 1 || filtered.Items[0].Status != "inactive" {
 		t.Fatalf("unexpected filtered result pagination=%#v items=%#v", filtered.Pagination, filtered.Items)
 	}
 }

@@ -966,14 +966,27 @@ P0 runtime response:
     "data_delay_seconds": 2
   },
   "identities": [],
-  "components": []
+  "components": [],
+  "media_channels": [
+    {
+      "id": "media-channel-uuid",
+      "channel_no": "CH1",
+      "name": "前向视频通道",
+      "channel_type": "front_camera",
+      "status": "active",
+      "component_id": "component-uuid",
+      "component_name": "前向摄像头"
+    }
+  ]
 }
 ```
 
-v1.7 runtime notes:
+v1.8 runtime notes:
 
 - `runtime` is the device-level freshness summary for the same source device.
 - `latest_telemetry` is the latest telemetry observation used by the detail page. It may be `null` when `runtime.freshness_status = "missing"`.
+- `media_channels` is always an array and is loaded on device detail only. Device list responses do not load channels, avoiding per-row queries.
+- A media channel describes capture/playback semantics. It complements, rather than replaces, `device_components`.
 
 ### 9.4 POST /devices
 
@@ -1344,7 +1357,7 @@ Response item:
 | Method | Path | 权限 | 说明 |
 |---|---|---|---|
 | GET | `/alerts` | `alert:read` | 告警 Resource Workspace 列表 |
-| GET | `/alerts/{id}` | `alert:read` | 告警详情，含资产、设备、规则、事件和媒体证据线索 |
+| GET | `/alerts/{id}` | `alert:read` | 告警详情，含资产、设备、规则、事件和媒体证据 |
 | GET | `/alerts/{id}/events` | `alert:read` | 告警生命周期时间线 |
 | PATCH | `/alerts/{id}/acknowledge` | `alert:write` | 确认，并返回刷新后的告警详情 |
 | PATCH | `/alerts/{id}/ack` | `alert:write` | 旧 API 兼容确认入口 |
@@ -1444,6 +1457,35 @@ Response:
   },
   "media_hints": [
     { "media_type": "event_video", "channel_no": "1", "status": "placeholder" }
+  ],
+  "media_evidence": [
+    {
+      "id": "media-uuid",
+      "media_type": "clip",
+      "asset_id": "asset-uuid",
+      "device_id": "device-uuid",
+      "event_id": "event-uuid",
+      "alert_id": "alert-uuid",
+      "channel": {
+        "id": "media-channel-uuid",
+        "channel_no": "CH1",
+        "name": "前向视频通道",
+        "channel_type": "front_camera",
+        "status": "active"
+      },
+      "started_at": "2026-07-05T02:19:50Z",
+      "ended_at": "2026-07-05T02:20:20Z",
+      "duration_seconds": 30,
+      "preview": {
+        "status": "available",
+        "kind": "image",
+        "url": "/api/media/media-uuid/preview"
+      },
+      "metadata": {
+        "codec": "h264",
+        "resolution": "1080p"
+      }
+    }
   ]
 }
 ```
@@ -1453,6 +1495,13 @@ v1.7 runtime notes:
 - `asset_runtime` is the asset freshness view at the time the alert detail is loaded.
 - `device_runtime` is the triggering or associated device freshness view.
 - Either field may be `null` when the alert is not associated with that resource, but single-device asset runtime alerts should include both where data exists.
+
+v1.8 media evidence notes:
+
+- `media_evidence` is always an array. Missing optional relations, channel data, timestamps, or metadata do not invalidate an evidence item.
+- `preview.status` is `available`, `unavailable`, or `unsupported`; `preview.kind` is `image`, `video`, `audio`, or `none`.
+- The Web should prefer `media_evidence`. `media_hints` remains temporarily for compatibility and may be removed in a later version.
+- Only safe display metadata is returned. `storage_uri`, internal preview references, credentials, and arbitrary metadata are never serialized.
 
 ### 17.4 GET /alerts/{id}/events
 
@@ -1791,40 +1840,78 @@ Rules:
 
 ## 21. Media
 
-P0 先定义事件证据和直播流的基础接口。
+Product Runtime v1.8 provides a small, read-only media evidence boundary. It does not provide a standalone media center, upload, delete, transcoding, recording search, or live-stream runtime.
 
 ### 21.1 Endpoints
 
 | Method | Path | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/media-objects` | `media:read` | 媒体对象列表 |
-| GET | `/media-objects/{id}` | `media:read` | 详情 |
-| POST | `/media-streams` | `media:read` | 请求直播 |
-| GET | `/media-streams/{id}` | `media:read` | 直播状态 |
-| DELETE | `/media-streams/{id}` | `media:read` | 停止直播 |
+| GET | `/media/{id}` | contextual read permission | 受 scope 保护的媒体元数据 |
+| GET | `/media/{id}/preview` | contextual read permission | 受控的媒体预览内容 |
 
-### 21.2 POST /media-streams
+`contextual read permission` means that media is reached through a visible authoritative parent. In v1.8, alert evidence uses `alert:read`, while device channel context uses `device:read`; a standalone `media:read` permission is deferred.
 
-Request:
+### 21.2 GET /media/{id}
+
+Response uses the same normalized evidence object returned in `alerts/{id}.media_evidence`:
+
 
 ```json
 {
-  "device_id": "mdvr-device-uuid",
-  "channel_id": "channel-uuid",
-  "stream_type": "live"
+  "id": "media-uuid",
+  "media_type": "clip",
+  "asset_id": "asset-uuid",
+  "device_id": "device-uuid",
+  "event_id": "event-uuid",
+  "alert_id": "alert-uuid",
+  "channel": {
+    "id": "media-channel-uuid",
+    "channel_no": "CH1",
+    "name": "前向视频通道",
+    "channel_type": "front_camera",
+    "status": "active"
+  },
+  "started_at": "2026-07-05T02:19:50Z",
+  "ended_at": "2026-07-05T02:20:20Z",
+  "duration_seconds": 30,
+  "preview": {
+    "status": "available",
+    "kind": "image",
+    "url": "/api/media/media-uuid/preview"
+  },
+  "metadata": { "codec": "h264", "resolution": "1080p" }
 }
 ```
 
-Response:
+Scope and disclosure rules:
 
-```json
-{
-  "id": "stream-uuid",
-  "device_id": "mdvr-device-uuid",
-  "channel_id": "channel-uuid",
-  "status": "starting",
-  "stream_url": null
-}
+- Every lookup is constrained by `tenant_id` and effective account scope.
+- Organization-scoped access is inherited through the linked alert, asset, or device.
+- No valid business scope means no media visibility.
+- Cross-tenant, out-of-scope, and nonexistent UUIDs use the same `404` non-disclosure behavior.
+
+### 21.3 GET /media/{id}/preview
+
+The endpoint returns supported preview bytes after the same scoped metadata lookup.
+
+Response behavior:
+
+- `200`: supported preview with an explicit `Content-Type`, `Content-Disposition: inline`, private cache headers, and `X-Content-Type-Options: nosniff`.
+- `404 media.preview_unavailable`: media exists but no trusted preview is available.
+- `415 media.preview_unsupported`: the preview kind is not supported by the current runtime.
+- The browser must use an authenticated request; it must not use `storage_uri` as an image or video URL.
+- v1.8 resolves only explicitly trusted repository-owned demo preview references. It never fetches arbitrary `http(s)://`, `file://`, or `s3://` locations.
+
+### 21.4 Deferred target interfaces
+
+The following blueprint interfaces are not runtime APIs in v1.8:
+
+```text
+GET /media?asset_id=&device_id=&event_id=&alert_id=&from=&to=
+POST /media/uploads
+POST /media-streams
+GET /media-streams/{id}
+DELETE /media-streams/{id}
 ```
 
 ---

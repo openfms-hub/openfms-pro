@@ -128,12 +128,12 @@ describe('Geofences', () => {
 
     await waitFor(() => expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
 
-    await user.selectOptions(screen.getByLabelText('geofence.status'), 'disabled')
+    await user.selectOptions(screen.getByLabelText('geofence.status'), 'inactive')
 
     await waitFor(() => {
       expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({
         page: 1,
-        status: 'disabled',
+        status: 'inactive',
       }))
     })
   })

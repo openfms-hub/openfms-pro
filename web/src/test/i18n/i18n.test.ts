@@ -55,4 +55,12 @@ describe('i18n configuration', () => {
     const subtitle = i18n.getResource('zh', 'translation', 'app.subtitle')
     expect(subtitle).not.toMatch(/v\d+\.\d+/)
   })
+
+  it('honors a stored English or Chinese language before browser locale', async () => {
+    const { resolveInitialLanguage } = await import('../../i18n')
+    expect(resolveInitialLanguage('en', 'zh-CN')).toBe('en')
+    expect(resolveInitialLanguage('zh', 'en-US')).toBe('zh')
+    expect(resolveInitialLanguage(null, 'zh-CN')).toBe('zh')
+    expect(resolveInitialLanguage(null, 'en-US')).toBe('en')
+  })
 })

@@ -52,7 +52,7 @@ export default function Layout() {
           {navItems.map(item => (
             <NavLink key={item.to} to={item.to} end={item.to === '/'}>
               <span className="nav-icon">{item.icon}</span>
-              {item.label}
+              <span className="nav-label">{item.label}</span>
               {Boolean(item.badge) && <span className="nav-badge">{item.badge}</span>}
             </NavLink>
           ))}
@@ -60,7 +60,10 @@ export default function Layout() {
         <div className="sidebar-spacer" />
         <div className="sidebar-user">
           <span>{user?.display_name || user?.username}</span>
-          <button className="logout-btn" onClick={logout}>{t('auth.logout')}</button>
+          <button className="logout-btn" aria-label={t('auth.logout')} onClick={logout}>
+            <span className="logout-label">{t('auth.logout')}</span>
+            <span className="logout-icon" aria-hidden="true">↪</span>
+          </button>
         </div>
       </aside>
       <main className="content">

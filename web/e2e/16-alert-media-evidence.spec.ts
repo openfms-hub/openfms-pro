@@ -7,6 +7,7 @@ test.describe('Alert media evidence', () => {
   })
 
   test('operator can preview evidence and inspect its device channels', async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem('lang', 'zh'))
     const alertsResponse = await apiGet(page, '/api/alerts?page_size=100')
     expect(alertsResponse.ok()).toBeTruthy()
     const alertsBody = await alertsResponse.json()
@@ -45,6 +46,7 @@ test.describe('Alert media evidence', () => {
     await expect(preview).toBeVisible()
     expect(await preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
     expect(await preview.evaluate((image: HTMLImageElement) => image.naturalHeight)).toBeGreaterThan(0)
+    await page.screenshot({ path: '/tmp/openfms-v18-desktop-zh-preview.png', fullPage: false })
 
     await previewDialog.getByRole('button', { name: /Close|关闭/i }).click()
     await expect(previewDialog).toBeHidden()
@@ -58,5 +60,39 @@ test.describe('Alert media evidence', () => {
     const mediaChannelsSection = page.locator('.detail-section').filter({ has: mediaChannelsHeading })
     await expect(mediaChannelsSection.getByRole('cell', { name: 'CH1' })).toBeVisible()
     await expect(mediaChannelsSection.getByRole('cell', { name: 'CH2' })).toBeVisible()
+  })
+
+  test('mobile English evidence workflow keeps controls reachable', async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem('lang', 'en'))
+    await page.goto('/alerts?alert_id=67000000-0000-0000-0000-000000000002')
+
+    await expect(page.getByText(/Commercial Fleet Platform v1\.8/i)).toBeVisible()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.getByRole('heading', { name: 'Alert Detail' })).toBeVisible()
+    const evidenceHeading = page.getByRole('heading', { name: 'Media Evidence' })
+    await expect(evidenceHeading).toBeVisible()
+    await expect(page.getByText('CH1 · 前向视频通道')).toBeVisible()
+    await expect(page.getByText('Unavailable')).toBeVisible()
+    await evidenceHeading.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: '/tmp/openfms-v18-mobile-en-evidence.png', fullPage: false })
+
+    await page.getByRole('button', { name: 'Preview' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Evidence Preview' })
+    await expect(dialog).toBeVisible()
+    const box = await dialog.boundingBox()
+    expect(box).toBeTruthy()
+    expect(box!.x).toBeGreaterThanOrEqual(0)
+    expect(box!.width).toBeLessThanOrEqual(390)
+    expect(box!.y).toBeGreaterThanOrEqual(0)
+    expect(box!.height).toBeLessThanOrEqual(844)
+    await expect(dialog.getByRole('img')).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Close' }).click()
+    const acknowledge = page.getByRole('button', { name: 'Acknowledge' })
+    await acknowledge.scrollIntoViewIfNeeded()
+    await expect(acknowledge).toBeVisible()
+    const closeDrawer = page.getByRole('button', { name: 'Close drawer' })
+    await closeDrawer.scrollIntoViewIfNeeded()
+    await expect(closeDrawer).toBeVisible()
   })
 })

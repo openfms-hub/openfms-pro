@@ -81,7 +81,7 @@ npm run build
 npm run test:e2e
 ```
 
-The E2E test suite covers 15 key user-flow files:
+The E2E test suite covers 16 key user-flow files:
 1. **Login** — authentication, redirect, logout
 2. **Device Detail** — target device fields, identities, components, bound asset, location API
 3. **Real-time Map** — map rendering, WebSocket, asset-aware telemetry points, and `/api/map-settings`
@@ -97,6 +97,19 @@ The E2E test suite covers 15 key user-flow files:
 13. **Resource Workspace Operations** — asset operations baseline plus follower page page-size, selection, and query-state behavior
 14. **Alert Workflow** — alert Resource Workspace, detail drawer, timeline, and comment disposition workflow
 15. **Single-Device Runtime** — asset runtime freshness, bound device runtime, device latest telemetry, focused map/track links, and alert runtime context
+16. **Alert Media Evidence** — scoped evidence metadata, authenticated image preview, unavailable fallback, and device CH1/CH2 context
+
+For Product Runtime v1.8 focused verification, run:
+
+```bash
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/service/media ./internal/api/handler -run 'TestMedia|TestAlert.*MediaEvidence|TestDevice.*MediaChannel' -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/service/media ./internal/api/handler -count=1
+cd web && npm run test:unit -- src/test/components/alert/AlertMediaEvidence.test.tsx src/test/pages/Alerts.test.tsx src/test/pages/DeviceDetail.test.tsx src/test/api/client-2.test.ts src/test/i18n/i18n.test.ts src/test/version.test.ts
+cd web && npm run build
+docker compose -f deploy/docker-compose.yml --profile demo up -d --build
+cd web && npm run test:e2e -- 14-alert-workflow.spec.ts 15-single-device-runtime.spec.ts 16-alert-media-evidence.spec.ts
+git diff --check
+```
 
 For Product Runtime v1.7 focused verification, run:
 
@@ -230,7 +243,8 @@ web/e2e/
 ├── 12-resource-workspace.spec.ts
 ├── 13-resource-workspace-operations.spec.ts
 ├── 14-alert-workflow.spec.ts
-└── 15-single-device-runtime.spec.ts
+├── 15-single-device-runtime.spec.ts
+└── 16-alert-media-evidence.spec.ts
 ```
 
 #### Example: Writing an E2E Test
@@ -279,6 +293,7 @@ Coverage is enforced in CI via Vitest thresholds in `vitest.config.ts`.
 - **Primary login credentials:** `admin` / `admin123` (tenant admin, seeded by migrations)
 - **Scoped demo users:** `east_ops` / `admin123`, `west_ops` / `admin123`, and `noscope` / `admin123`
 - **E2E target model data:** `migrations/000017_demo_seed_v2.up.sql`
+- **v1.8 media evidence data:** `migrations/000023_demo_media_evidence.up.sql` adds one trusted demo preview and one explicit unavailable evidence record.
 - **Demo examples:** vehicle assets, `demo-mdvr`, device components, `telemetry_observations`, active geofences, alerts, map settings, and unknown device samples
 - **Guided claim sample:** `UNKNOWN-CLAIM-001` is intended for the v1.2 unknown-device guided claim flow on fresh demo databases.
 - **Map settings:** `/api/map-settings` returns tenant map runtime. P0 falls back to OSM/WGS84 when a configured provider has no renderable tile/style URL.

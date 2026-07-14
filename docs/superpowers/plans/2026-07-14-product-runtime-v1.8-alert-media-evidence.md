@@ -176,7 +176,7 @@ v1.8 的 demo 只要求真实支持 `image`。视频和音频可以返回 `unsup
 
 ### 步骤
 
-- [ ] 1.1 先写失败的 repository tests，覆盖：
+- [x] 1.1 先写失败的 repository tests，覆盖：
   - tenant-scope 用户可读取当前 tenant 的媒体。
   - organization-scope 用户可通过可见 asset 读取媒体。
   - organization-scope 用户可通过可见 device / 绑定资产读取媒体。
@@ -188,7 +188,7 @@ v1.8 的 demo 只要求真实支持 `image`。视频和音频可以返回 `unsup
   - `ListByAlertScoped` 按 `created_at DESC` 排序并限制数量。
   - `ListChannelsByDevice` 返回 channel 与 component 关联信息。
 
-- [ ] 1.2 在 Docker 中运行失败测试：
+- [x] 1.2 在 Docker 中运行失败测试：
 
 ```bash
 docker run --rm --network deploy_default \
@@ -200,7 +200,7 @@ docker run --rm --network deploy_default \
 
 预期：因 `MediaRepository`、`MediaObject` 或相关方法不存在而失败。
 
-- [ ] 1.3 定义：
+- [x] 1.3 定义：
   - `MediaObject`
   - `MediaChannel`
   - `MediaPreviewDescriptor`
@@ -209,13 +209,13 @@ docker run --rm --network deploy_default \
   - `ListByAlertScoped`
   - `ListChannelsByDevice`
 
-- [ ] 1.4 SQL 必须始终以 `tenant_id` 为第一边界，并通过 tenant scope、显式 asset/device scope、asset org，或关联 alert 的可见 asset/device 判断可见性；所有关系 join 同时校验相同 tenant。
+- [x] 1.4 SQL 必须始终以 `tenant_id` 为第一边界，并通过 tenant scope、显式 asset/device scope、asset org，或关联 alert 的可见 asset/device 判断可见性；所有关系 join 同时校验相同 tenant。
 
-- [ ] 1.5 未授权和不存在统一返回 `ErrNotFound`，不暴露资源是否存在。
+- [x] 1.5 未授权和不存在统一返回 `ErrNotFound`，不暴露资源是否存在。
 
-- [ ] 1.6 将 `Media MediaRepository` 接入 `Repositories` 与 `NewRepositories`。
+- [x] 1.6 将 `Media MediaRepository` 接入 `Repositories` 与 `NewRepositories`。
 
-- [ ] 1.7 重新运行 repository tests，确认通过。
+- [x] 1.7 重新运行 repository tests，确认通过。
 
 ### 完成标准
 
@@ -238,13 +238,13 @@ docker run --rm --network deploy_default \
 
 ### 步骤
 
-- [ ] 2.1 先补失败测试：
+- [x] 2.1 先补失败测试：
   - `AlertDetail.MediaEvidence` 包含媒体 ID、channel、时间、时长和 preview descriptor。
   - 无媒体时序列化为 `"media_evidence": []`。
   - `media_hints` 继续存在。
   - metadata 仅包含允许的展示字段，不返回 `storage_uri`、preview 内部 URI 或潜在凭据。
 
-- [ ] 2.2 运行失败测试：
+- [x] 2.2 运行失败测试：
 
 ```bash
 docker run --rm --network deploy_default \
@@ -255,19 +255,19 @@ docker run --rm --network deploy_default \
   -run 'TestAlert.*MediaEvidence|TestAlertHandler.*MediaEvidence' -count=1
 ```
 
-- [ ] 2.3 为 `AlertDetail` 增加 `MediaEvidence []*MediaObject`。
+- [x] 2.3 为 `AlertDetail` 增加 `MediaEvidence []*MediaObject`。
 
-- [ ] 2.4 由 alert repository 调用媒体仓储，删除重复媒体 SQL；旧 `loadAlertMediaHints` 可由 evidence 转换生成，避免两次查询。
+- [x] 2.4 由 alert repository 调用媒体仓储，删除重复媒体 SQL；旧 `loadAlertMediaHints` 可由 evidence 转换生成，避免两次查询。
 
-- [ ] 2.5 在 `response.go` 增加：
+- [x] 2.5 在 `response.go` 增加：
   - `mediaEvidenceResponse`
   - `mediaChannelResponse`
   - `mediaPreviewResponse`
   - 安全 metadata 映射函数
 
-- [ ] 2.6 `storage_uri` 不进入 JSON response。
+- [x] 2.6 `storage_uri` 不进入 JSON response。
 
-- [ ] 2.7 运行 focused tests 和完整 handler tests。
+- [x] 2.7 运行 focused tests 和完整 handler tests。
 
 ### 完成标准
 
@@ -297,17 +297,17 @@ GET /api/media/{id}/preview
 
 ### 步骤
 
-- [ ] 3.1 先写 preview resolver 失败测试，覆盖：
+- [x] 3.1 先写 preview resolver 失败测试，覆盖：
   - 明确允许的 `demo://adas-forward-collision-preview.jpg` 返回 JPEG bytes。
   - 未登记的 `demo://` URI 返回 unavailable。
   - `s3://`、`file://` 和任意 `http(s)://` 不被读取或代理。
   - 不支持的媒体类型返回 unsupported。
 
-- [ ] 3.2 使用 `go:embed` 嵌入一个小型、合成、无敏感信息的 JPEG demo 证据图。
+- [x] 3.2 使用 `go:embed` 嵌入一个小型、合成、无敏感信息的 JPEG demo 证据图。
 
-- [ ] 3.3 demo 图片应通过图像生成或可信测试资产生成，并在开发者验收时检查内容与尺寸；不要用手绘 SVG 替代事件证据图。
+- [x] 3.3 demo 图片应通过图像生成或可信测试资产生成，并在开发者验收时检查内容与尺寸；不要用手绘 SVG 替代事件证据图。
 
-- [ ] 3.4 先写 handler 失败测试，覆盖：
+- [x] 3.4 先写 handler 失败测试，覆盖：
   - metadata endpoint 正常返回。
   - preview 返回正确 `Content-Type`。
   - preview 设置 `X-Content-Type-Options: nosniff`。
@@ -315,13 +315,13 @@ GET /api/media/{id}/preview
   - 无 scope、跨 tenant、越权 organization 返回非泄露式 not found。
   - unavailable / unsupported 返回稳定错误码。
 
-- [ ] 3.5 `MediaHandler` 通过现有 account scope resolver 获取 scope，不接受客户端 tenant 参数。
+- [x] 3.5 `MediaHandler` 通过现有 account scope resolver 获取 scope，不接受客户端 tenant 参数。
 
-- [ ] 3.6 在 router 中注册 `/api/media/{id}` 与 `/api/media/{id}/preview`，P0 使用 `alert:read` 权限。
+- [x] 3.6 在 router 中注册 `/api/media/{id}` 与 `/api/media/{id}/preview`，P0 使用 `alert:read` 权限。
 
-- [ ] 3.7 不实现 Range、转码、远程 URL fetch 或文件系统任意路径读取。
+- [x] 3.7 不实现 Range、转码、远程 URL fetch 或文件系统任意路径读取。
 
-- [ ] 3.8 运行：
+- [x] 3.8 运行：
 
 ```bash
 docker run --rm --network deploy_default \
@@ -354,21 +354,21 @@ docker run --rm --network deploy_default \
 
 ### 步骤
 
-- [ ] 4.1 先写失败测试，覆盖：
+- [x] 4.1 先写失败测试，覆盖：
   - MDVR 详情返回 CH1 / CH2。
   - channel 包含 `channel_type`、status 和可选 component summary。
   - 非媒体设备返回空数组。
   - 越权 device 仍由现有 scoped get 拦截。
 
-- [ ] 4.2 为 `Device` 增加 `MediaChannels []*MediaChannel`。
+- [x] 4.2 为 `Device` 增加 `MediaChannels []*MediaChannel`。
 
-- [ ] 4.3 在 `enrichDeviceResponse` 已确认 device 可见之后调用 `MediaRepository.ListChannelsByDevice`。
+- [x] 4.3 在 `enrichDeviceResponse` 已确认 device 可见之后调用 `MediaRepository.ListChannelsByDevice`。
 
-- [ ] 4.4 在 `deviceResponse` 增加 `media_channels`。
+- [x] 4.4 在 `deviceResponse` 增加 `media_channels`。
 
-- [ ] 4.5 保持 list endpoint 轻量，不给设备列表逐行加载 media channels。
+- [x] 4.5 保持 list endpoint 轻量，不给设备列表逐行加载 media channels。
 
-- [ ] 4.6 运行 device repository / handler focused tests。
+- [x] 4.6 运行 device repository / handler focused tests。
 
 ### 完成标准
 
@@ -396,7 +396,7 @@ docker run --rm --network deploy_default \
 
 ### 步骤
 
-- [ ] 5.1 先补失败的 TypeScript / component tests：
+- [x] 5.1 先补失败的 TypeScript / component tests：
   - rich evidence 正常显示。
   - available image 显示缩略图和查看按钮。
   - unavailable 和 unsupported 使用不同文案与状态。
@@ -406,27 +406,27 @@ docker run --rm --network deploy_default \
   - evidence modal 可通过关闭按钮、overlay 和 Escape 关闭。
   - preview 使用认证 Blob 请求，并在关闭或切换时 revoke object URL。
 
-- [ ] 5.2 增加 Web 类型：
+- [x] 5.2 增加 Web 类型：
   - `MediaEvidence`
   - `MediaChannel`
   - `MediaPreview`
   - `MediaObjectDetail`
 
-- [ ] 5.3 增加 client helpers：
+- [x] 5.3 增加 client helpers：
   - `getMedia(id)`
   - `getMediaPreviewBlob(id)`，通过现有 Axios client 携带 Bearer token 请求 `/media/{id}/preview`，并设置 `responseType: 'blob'`。
 
-- [ ] 5.4 组件通过 `URL.createObjectURL(blob)` 创建临时预览地址；切换 evidence、关闭 modal 或组件卸载时必须调用 `URL.revokeObjectURL`。不得直接使用 `<img src="/api/media/...">`，因为当前 Bearer token 不会由普通图片请求自动附加。
+- [x] 5.4 组件通过 `URL.createObjectURL(blob)` 创建临时预览地址；切换 evidence、关闭 modal 或组件卸载时必须调用 `URL.revokeObjectURL`。不得直接使用 `<img src="/api/media/...">`，因为当前 Bearer token 不会由普通图片请求自动附加。
 
-- [ ] 5.5 `AlertMediaEvidence` 使用紧凑 evidence rows，不在已有 alert drawer 内嵌套装饰性 cards。
+- [x] 5.5 `AlertMediaEvidence` 使用紧凑 evidence rows，不在已有 alert drawer 内嵌套装饰性 cards。
 
-- [ ] 5.6 点击查看后打开有限高度、可滚动的 focused modal；关闭按钮始终可见。
+- [x] 5.6 点击查看后打开有限高度、可滚动的 focused modal；关闭按钮始终可见。
 
-- [ ] 5.7 图片包含有效 alt；未知 media type 不使用破损图标占位。
+- [x] 5.7 图片包含有效 alt；未知 media type 不使用破损图标占位。
 
-- [ ] 5.8 增加完整中英文文案，包括 loading、empty、available、unavailable、unsupported、channel、capture time、duration、preview failed。
+- [x] 5.8 增加完整中英文文案，包括 loading、empty、available、unavailable、unsupported、channel、capture time、duration、preview failed。
 
-- [ ] 5.9 运行：
+- [x] 5.9 运行：
 
 ```bash
 cd web
@@ -460,19 +460,19 @@ npm run test:unit -- \
 
 ### 步骤
 
-- [ ] 6.1 先写 DeviceDetail unit test，断言：
+- [x] 6.1 先写 DeviceDetail unit test，断言：
   - 独立媒体通道 section 存在。
   - channel number、name、type、status 显示正确。
   - 空 channel 使用明确空状态。
 
-- [ ] 6.2 新 migration 只调整 demo 固定 ID，不修改历史 migration：
+- [x] 6.2 新 migration 只调整 demo 固定 ID，不修改历史 migration：
   - 为现有 clip metadata 增加受控 `preview_uri`。
   - 新增一条无 preview 的 demo evidence，用于 unavailable 状态。
   - down migration 删除新增 evidence，并移除现有 demo clip 的 preview metadata key。
 
-- [ ] 6.3 migration 使用稳定 UUID 和 `ON CONFLICT`，保证重复启动可预测。
+- [x] 6.3 migration 使用稳定 UUID 和 `ON CONFLICT`，保证重复启动可预测。
 
-- [ ] 6.4 新 E2E 覆盖：
+- [x] 6.4 新 E2E 覆盖：
   1. 登录 demo。
   2. 打开包含 evidence 的 seeded alert。
   3. 看到 media type、CH1 和 duration。
@@ -482,9 +482,9 @@ npm run test:unit -- \
   7. 从 alert 进入 device detail。
   8. 设备详情显示 CH1 / CH2。
 
-- [ ] 6.5 E2E 不依赖公网、S3 或当前时间；通过固定 demo 关系发现记录。
+- [x] 6.5 E2E 不依赖公网、S3 或当前时间；通过固定 demo 关系发现记录。
 
-- [ ] 6.6 在 Docker 中应用 migration 并运行 E2E。
+- [x] 6.6 在 Docker 中应用 migration 并运行 E2E。
 
 ### 完成标准
 
@@ -504,20 +504,20 @@ npm run test:unit -- \
 
 ### 步骤
 
-- [ ] 7.1 API Contract 记录：
+- [x] 7.1 API Contract 记录：
   - alert detail `media_evidence`。
   - `GET /api/media/{id}`。
   - `GET /api/media/{id}/preview`。
   - device detail `media_channels`。
   - scope、错误码和 `media_hints` 兼容策略。
 
-- [ ] 7.2 将 `VERSION` 更新为 `v1.8`，继续由现有构建注入机制生成 Web 版本号。
+- [x] 7.2 将 `VERSION` 更新为 `v1.8`，继续由现有构建注入机制生成 Web 版本号。
 
-- [ ] 7.3 在 `docs/testing.md` 增加 v1.8 focused commands。
+- [x] 7.3 在 `docs/testing.md` 增加 v1.8 focused commands。
 
-- [ ] 7.4 更新 `docs/README.md`，将 v1.5-v1.8 的 active design / plan / status 补齐，避免索引停留在 v1.4。
+- [x] 7.4 更新 `docs/README.md`，将 v1.5-v1.8 的 active design / plan / status 补齐，避免索引停留在 v1.4。
 
-- [ ] 7.5 Docker-first backend focused verification：
+- [x] 7.5 Docker-first backend focused verification：
 
 ```bash
 docker run --rm --network deploy_default \
@@ -528,7 +528,7 @@ docker run --rm --network deploy_default \
   -run 'TestMedia|TestAlert.*MediaEvidence|TestDevice.*MediaChannel' -count=1
 ```
 
-- [ ] 7.6 Backend broader regression：
+- [x] 7.6 Backend broader regression：
 
 ```bash
 docker run --rm --network deploy_default \
@@ -538,7 +538,7 @@ docker run --rm --network deploy_default \
   go test ./internal/service/repository ./internal/service/media ./internal/api/handler -count=1
 ```
 
-- [ ] 7.7 Web unit regression 与 build：
+- [x] 7.7 Web unit regression 与 build：
 
 ```bash
 cd web
@@ -552,14 +552,14 @@ npm run test:unit -- \
 npm run build
 ```
 
-- [ ] 7.8 Docker rebuild：
+- [x] 7.8 Docker rebuild：
 
 ```bash
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
 docker compose -f deploy/docker-compose.yml --profile demo ps
 ```
 
-- [ ] 7.9 E2E regression：
+- [x] 7.9 E2E regression：
 
 ```bash
 cd web
@@ -569,7 +569,7 @@ npm run test:e2e -- \
   16-alert-media-evidence.spec.ts
 ```
 
-- [ ] 7.10 开发者必须亲自完成浏览器验收，至少覆盖：
+- [x] 7.10 开发者必须亲自完成浏览器验收，至少覆盖：
   - 中文环境。
   - 英文环境。
   - 桌面 viewport。
@@ -579,9 +579,9 @@ npm run test:e2e -- \
   - alert drawer close 与处置按钮可达。
   - device CH1 / CH2 显示。
 
-- [ ] 7.11 产品负责人手工验收后，在 status 文档记录结果。
+- [x] 7.11 产品负责人手工验收后，在 status 文档记录结果。
 
-- [ ] 7.12 运行：
+- [x] 7.12 运行：
 
 ```bash
 git diff --check
