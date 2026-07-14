@@ -94,6 +94,13 @@ const resources = {
         types: { overspeed: 'Overspeed', geofence_enter: 'Geofence Enter', geofence_exit: 'Geofence Exit', offline: 'Offline' },
         severities: { info: 'Info', warning: 'Warning', critical: 'Critical' },
       },
+      media: {
+        evidence_title: 'Media Evidence', preview: 'Preview', preview_title: 'Evidence Preview',
+        preview_failed: 'Preview could not be loaded', no_evidence: 'No media evidence',
+        status_available: 'Available', status_unavailable: 'Unavailable', status_unsupported: 'Unsupported',
+        started_at: 'Captured At', duration: 'Duration', duration_seconds: '{{count}} seconds',
+        codec: 'Codec', resolution: 'Resolution', width: 'Width', height: 'Height', bitrate: 'Bitrate', quality: 'Quality',
+      },
       alert_rule: {
         title: 'Alert Rules', create: 'Create Rule', edit: 'Edit', enabled: 'Enabled',
         name: 'Name', type: 'Type', severity: 'Severity', condition: 'Condition JSON',
@@ -159,7 +166,7 @@ const resources = {
       common: {
         loading: 'Loading...', error: 'Error', save: 'Save', cancel: 'Cancel', confirm: 'Confirm',
         search: 'Search', filter: 'Filter', page: 'Page', total: 'Total', back: 'Back', action: 'Action',
-        confirm_delete: 'Are you sure you want to delete this item?',
+        confirm_delete: 'Are you sure you want to delete this item?', close: 'Close',
       },
     },
   },
@@ -254,6 +261,13 @@ const resources = {
         types: { overspeed: '超速', geofence_enter: '驶入围栏', geofence_exit: '驶出围栏', offline: '离线' },
         severities: { info: '信息', warning: '警告', critical: '严重' },
       },
+      media: {
+        evidence_title: '媒体证据', preview: '查看预览', preview_title: '证据预览',
+        preview_failed: '预览加载失败', no_evidence: '暂无媒体证据',
+        status_available: '可预览', status_unavailable: '不可用', status_unsupported: '不支持',
+        started_at: '采集时间', duration: '时长', duration_seconds: '{{count}} 秒',
+        codec: '编码', resolution: '分辨率', width: '宽度', height: '高度', bitrate: '码率', quality: '质量',
+      },
       alert_rule: {
         title: '告警规则', create: '创建规则', edit: '编辑', enabled: '启用',
         name: '名称', type: '类型', severity: '严重程度', condition: '条件 JSON',
@@ -319,7 +333,7 @@ const resources = {
       common: {
         loading: '加载中...', error: '错误', save: '保存', cancel: '取消', confirm: '确认',
         search: '搜索', filter: '筛选', page: '第', total: '共', back: '返回', action: '操作',
-        confirm_delete: '确定要删除此项吗？',
+        confirm_delete: '确定要删除此项吗？', close: '关闭',
       },
     },
   },

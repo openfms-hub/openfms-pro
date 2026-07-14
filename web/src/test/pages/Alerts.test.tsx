@@ -8,6 +8,7 @@ vi.mock('../../api/client', () => ({
   getAlertsPage: vi.fn(),
   getAlertDetail: vi.fn(),
   getAlertEvents: vi.fn(),
+  getMediaPreviewBlob: vi.fn(),
   acknowledgeAlert: vi.fn(),
   commentAlert: vi.fn(),
   closeAlert: vi.fn(),
@@ -70,6 +71,16 @@ const alertDetail = {
     source_device_name: 'Device GPS',
   },
   media_hints: [{ media_type: 'event_video', channel_no: '1', status: 'placeholder' }],
+  media_evidence: [{
+    id: 'media-1',
+    media_type: 'clip',
+    channel: { id: 'channel-1', channel_no: 'CH1', name: 'Front Camera', channel_type: 'front_camera', status: 'active' },
+    started_at: '2026-01-01T00:00:00Z',
+    ended_at: '2026-01-01T00:00:30Z',
+    duration_seconds: 30,
+    preview: { status: 'available', kind: 'image', url: '/api/media/media-1/preview' },
+    metadata: { codec: 'h264', resolution: '1080p' },
+  }],
 }
 
 describe('Alerts', () => {
@@ -158,6 +169,7 @@ describe('Alerts', () => {
     expect(getAlertEvents).toHaveBeenCalledWith('1')
     expect(screen.getByText('alert.timeline')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'alert.view_map' })).toHaveAttribute('href', '/?asset_id=asset-1')
+    expect(screen.getByText('CH1 · Front Camera')).toBeInTheDocument()
   })
 
   it('shows runtime context in the alert detail drawer', async () => {

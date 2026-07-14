@@ -54,12 +54,51 @@ export interface Device {
   tenant_id?: string
   identities?: DeviceIdentity[]
   components?: DeviceComponent[]
+  media_channels?: MediaChannel[]
   bound_asset?: BoundAsset | null
   runtime?: RuntimeSummary | null
   latest_telemetry?: TelemetryObservation | null
   created_at?: string
   updated_at?: string
 }
+
+export type MediaPreviewStatus = 'available' | 'unavailable' | 'unsupported'
+
+export type MediaPreviewKind = 'image' | 'video' | 'audio' | 'none'
+
+export interface MediaPreview {
+  status: MediaPreviewStatus
+  kind: MediaPreviewKind
+  url?: string
+}
+
+export interface MediaChannel {
+  id: string
+  channel_no: string
+  name?: string
+  channel_type?: string
+  status: string
+  component_id?: string | null
+  component_name?: string
+}
+
+export interface MediaEvidence {
+  id: string
+  media_type: string
+  asset_id?: string | null
+  device_id?: string | null
+  driver_id?: string | null
+  event_id?: string | null
+  alert_id?: string | null
+  channel?: MediaChannel | null
+  started_at?: string | null
+  ended_at?: string | null
+  duration_seconds?: number | null
+  preview: MediaPreview
+  metadata: Record<string, unknown>
+}
+
+export type MediaObjectDetail = MediaEvidence
 
 export interface DeviceIdentity {
   id: string
@@ -236,6 +275,7 @@ export interface AlertDetail {
     channel_no?: string
     status?: string
   }>
+  media_evidence?: MediaEvidence[]
   asset_runtime?: RuntimeSummary | null
   device_runtime?: RuntimeSummary | null
 }

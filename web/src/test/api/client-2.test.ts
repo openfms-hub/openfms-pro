@@ -35,7 +35,7 @@ import {
   getVehicles, getVehicle, createVehicle, updateVehicle, deleteVehicle,
   getAssetsPage,
   getFleets, getFleet, createFleet, updateFleet, deleteFleet,
-  getAlerts, getAlertsPage, getAlertDetail, getAlertEvents, acknowledgeAlert, commentAlert, closeAlert,
+  getAlerts, getAlertsPage, getAlertDetail, getAlertEvents, getMedia, getMediaPreviewBlob, acknowledgeAlert, commentAlert, closeAlert,
   getAlertRules, getAlertRulesPage, createAlertRule, updateAlertRule,
   getGeofences, getGeofencesPage, getGeofence, createGeofence, updateGeofence, deleteGeofence,
   getUsers, createUser, deleteUser,
@@ -382,6 +382,26 @@ describe('Alerts API helpers', () => {
 
     expect(api.get).toHaveBeenCalledWith('/alerts/a1/events')
     expect(result).toEqual(events)
+  })
+
+  it('getMedia(id) calls GET /media/:id', async () => {
+    const media = { id: 'm1', media_type: 'clip', preview: { status: 'available', kind: 'image' }, metadata: {} }
+    api.get.mockResolvedValue(envelope(media))
+
+    const result = await getMedia('m1')
+
+    expect(result).toEqual(media)
+    expect(api.get).toHaveBeenCalledWith('/media/m1')
+  })
+
+  it('getMediaPreviewBlob(id) requests an authenticated blob response', async () => {
+    const blob = new Blob(['jpeg'], { type: 'image/jpeg' })
+    api.get.mockResolvedValue({ data: blob })
+
+    const result = await getMediaPreviewBlob('m1')
+
+    expect(result).toBe(blob)
+    expect(api.get).toHaveBeenCalledWith('/media/m1/preview', { responseType: 'blob' })
   })
 
   it('acknowledgeAlert(id) calls PATCH /alerts/:id/acknowledge', async () => {

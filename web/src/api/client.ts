@@ -17,6 +17,7 @@ import type {
   LoginResponse,
   MapProvider,
   MapSettings,
+  MediaObjectDetail,
   NotificationMarkAllResult,
   NotificationRecord,
   NotificationUnreadCount,
@@ -217,6 +218,12 @@ export function getAlertDetail(id: string) {
 }
 export function getAlertEvents(id: string) {
   return api.get<any, { data: { data: AlertTimelineEvent[] } }>(`/alerts/${id}/events`).then(r => r.data.data)
+}
+export function getMedia(id: string) {
+  return api.get<any, { data: { data: MediaObjectDetail } }>(`/media/${id}`).then(r => r.data.data)
+}
+export function getMediaPreviewBlob(id: string) {
+  return api.get<Blob, { data: Blob }>(`/media/${id}/preview`, { responseType: 'blob' }).then(r => r.data)
 }
 export function acknowledgeAlert(id: string, input: AlertActionInput = {}) {
   return api.patch<any, { data: { data: AlertDetail } }>(`/alerts/${id}/acknowledge`, input).then(r => r.data.data)

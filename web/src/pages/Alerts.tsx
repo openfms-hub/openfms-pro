@@ -23,6 +23,7 @@ import {
   type ResourceColumn,
 } from '../components/resource'
 import { NoScopeState } from '../components/ScopeState'
+import AlertMediaEvidence from '../components/alert/AlertMediaEvidence'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
 import type { AlertDetail, AlertListItem, AlertTimelineEvent, Pagination, ResourceListParams, RuntimeSummary } from '../types'
 
@@ -406,19 +407,7 @@ export default function Alerts() {
           </section>
 
           <section className="alert-detail-section">
-            <h4>{t('alert.evidence')}</h4>
-            {detail?.media_hints?.length ? (
-              <div className="alert-media-list">
-                {detail.media_hints.map((hint, index) => (
-                  <div key={`${hint.media_type}-${hint.channel_no || index}`} className="alert-media-hint">
-                    <strong>{hint.media_type}</strong>
-                    <span>{hint.channel_no || '-'} · {hint.status || t('alert.event_video_placeholder')}</span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="empty-block">{t('alert.event_video_placeholder')}</p>
-            )}
+            <AlertMediaEvidence evidence={detail?.media_evidence} hints={detail?.media_hints} />
           </section>
 
           <section className="alert-detail-section">
