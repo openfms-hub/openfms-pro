@@ -50,8 +50,9 @@ This index separates active project documents from historical AI-generated miles
 - [Product Runtime v1.8 Alert Media Evidence Design](superpowers/specs/2026-07-14-product-runtime-v1.8-alert-media-evidence-design.md)
 - [Product Runtime v1.8 Alert Media Evidence Plan](superpowers/plans/2026-07-14-product-runtime-v1.8-alert-media-evidence.md)
 - [Product Runtime v1.8 Status](product-runtime-v1.8-status.md)
-- [Product Runtime v1.9 Organization / Fleet Workspace Closure Design](superpowers/specs/2026-07-14-product-runtime-v1.9-organization-fleet-workspace-design.md)
-- [Product Runtime v1.9 Organization / Fleet Workspace Closure Plan](superpowers/plans/2026-07-14-product-runtime-v1.9-organization-fleet-workspace.md)
+- [Product Runtime v1.9 组织与车队资源工作台设计](superpowers/specs/2026-07-14-product-runtime-v1.9-organization-fleet-workspace-design.md)
+- [Product Runtime v1.9 组织与车队资源工作台实施计划](superpowers/plans/2026-07-14-product-runtime-v1.9-organization-fleet-workspace.md)
+- [Product Runtime v1.9 状态](product-runtime-v1.9-status.md)
 
 These documents supersede the old MVP table model.
 
