@@ -1,146 +1,146 @@
-# Product Runtime v1.9: Organization / Fleet Workspace Closure Plan
+# Product Runtime v1.9：组织与车队资源工作台实施计划
 
-## 1. Objective
+## 1. 目标
 
-Implement the v1.9 organization/fleet closure slice:
+完成 v1.9 的组织与车队闭环：
 
-- Stabilize global organization scope in the Web shell.
-- Make page-level organization filters subordinate to the active global scope.
-- Move Fleets into the Resource Workspace pattern.
-- Align Fleets with `organizations(type=fleet)` while keeping compatibility where useful.
+- 在 Web 外壳中建立稳定、可见的全局组织范围。
+- 页面内组织筛选必须从属于当前全局组织范围。
+- 将“车队”页面升级为统一的 `Resource Workspace`（资源工作台）。
+- 车队运行时逐步对齐 `organizations(type=fleet)`，同时保留必要的兼容能力。
 
-Design source:
+设计依据：
 
-- [Product Runtime v1.9 Organization / Fleet Workspace Closure Design](../specs/2026-07-14-product-runtime-v1.9-organization-fleet-workspace-design.md)
+- [Product Runtime v1.9：组织与车队资源工作台设计](../specs/2026-07-14-product-runtime-v1.9-organization-fleet-workspace-design.md)
 
-## 2. Constraints
+## 2. 实施约束
 
-- Keep OpenFMS Docker-first. Local Go is not required.
-- Keep architecture simple; do not introduce Kafka, NATS, new infrastructure, or heavy frontend frameworks.
-- Do not implement MapAdapter in v1.9.
-- Do not migrate to shadcn / Tailwind in v1.9.
-- Do not build full organization CRUD or RBAC administration in v1.9.
-- Each independent task should be locally committed after verification.
+- OpenFMS 继续坚持 Docker 优先，本地无需安装 Go。
+- 保持架构简洁，不引入 Kafka、NATS、新基础设施或大型前端框架。
+- v1.9 不实现 `MapAdapter`。
+- v1.9 不迁移至 shadcn、Tailwind 或 Radix UI。
+- v1.9 不实现完整的组织 CRUD 或 RBAC 管理中心。
+- 每个独立任务完成验证后单独进行本地提交。
+- 项目文档以中文为主要叙述语言，仅在 API、类型名和通用技术术语中保留英文。
 
-## 3. Task Breakdown
+## 3. 任务分解
 
-### Task 1: Documentation And Contract Alignment
+### Task 1：文档与契约校准
 
-- Add v1.9 design and plan documents.
-- Add the new map/UI abstraction blueprint to the docs index.
-- Update relevant status or index docs if needed.
-- Verify docs describe v1.9 as planning/design, not completed runtime.
+- 新增 v1.9 设计文档和实施计划。
+- 将地图与 UI 抽象蓝图加入文档索引。
+- 按需更新状态文档或文档索引。
+- 确认文档将 v1.9 标记为规划或设计中，而不是已完成的运行时版本。
 
-Acceptance:
+验收标准：
 
-- Docs are linked from `docs/README.md`.
-- No runtime code changes are included in this task.
+- 新文档已从 `docs/README.md` 建立入口。
+- 本任务不包含运行时代码变更。
 
-### Task 2: Organization Scope Shell Baseline
+### Task 2：组织范围 Web 外壳基线
 
-- Review current Web organization scope loading and top shell behavior.
-- Introduce or refine a shared organization scope state holder.
-- Derive active global scope from `/api/organization-scope`.
-- Support tenant, organization, and no-scope states.
-- Defensively recover from stale persisted scope if persistence exists.
+- 复核当前 Web 组织范围加载逻辑和顶部外壳行为。
+- 新增或完善共享的组织范围状态容器。
+- 从 `/api/organization-scope` 推导当前全局组织范围。
+- 支持租户范围、组织范围和无有效范围三种状态。
+- 如使用本地持久化，需安全处理已经失效的历史范围。
 
-Acceptance:
+验收标准：
 
-- Top shell clearly shows active organization scope.
-- Existing pages continue to load.
-- Unit tests cover tenant, organization, and no-scope derivation.
+- Web 外壳清楚显示当前生效的组织范围。
+- 现有页面继续正常加载。
+- 单元测试覆盖租户范围、组织范围和无有效范围的推导逻辑。
 
-### Task 3: Page-Level Scope Narrowing
+### Task 3：页面级组织范围收窄
 
-- Update shared Resource Workspace organization filter behavior.
-- Ensure page filters only offer organizations inside the active global scope.
-- Ensure stale out-of-scope URL filters surface explicit errors.
-- Keep tenant-scope behavior able to show unassigned resources where applicable.
+- 更新共享资源工作台中的组织筛选行为。
+- 页面筛选项只能提供当前全局组织范围内的组织。
+- URL 中残留的越权组织筛选必须显示明确错误。
+- 在适用页面中，租户范围仍可查看未归属资源。
 
-Acceptance:
+验收标准：
 
-- Assets page organization filter obeys active global scope.
-- Existing follower pages do not regress.
-- Tests cover scoped option narrowing and out-of-scope handling.
+- 资产页组织筛选遵守当前全局组织范围。
+- 其他已采用资源工作台的页面不发生回归。
+- 测试覆盖组织选项收窄和越权筛选处理。
 
-### Task 4: Organizations/Fleets API Contract Runtime
+### Task 4：组织与车队 API 运行时契约
 
-- Review existing `/api/organizations` and `/api/fleets` behavior.
-- Add or align list pagination/filter/sort contract for `organizations(type=fleet)`.
-- Keep `/api/fleets` wrapper only where compatibility is still needed.
-- Enforce tenant and organization scope for organization/fleet list queries.
+- 复核 `/api/organizations` 与 `/api/fleets` 当前行为。
+- 为 `organizations(type=fleet)` 补齐或统一列表分页、筛选和排序契约。
+- `/api/fleets` 仅在确有兼容需求时保留为包装接口。
+- 组织与车队列表查询必须执行租户和组织范围约束。
 
-Acceptance:
+验收标准：
 
-- Fleet list API returns `items + pagination`.
-- `page_size=10` works.
-- Invalid filter/sort returns stable errors.
-- Scope tests pass in Docker.
+- 车队列表 API 返回 `items + pagination` 结构。
+- 支持 `page_size=10`。
+- 非法筛选和排序返回稳定错误码。
+- 范围相关后端测试在 Docker 中通过。
 
-### Task 5: Fleets Resource Workspace Page
+### Task 5：车队资源工作台页面
 
-- Rebuild Fleets as a Resource Workspace follower page.
-- Add keyword, status, parent organization/global-scope-aware filters where supported.
-- Add standard pagination, page size, loading, empty, error, and no-scope states.
-- Add lightweight inspect drawer or equivalent detail context if low-risk.
-- Add quick action to open assets filtered by fleet when feasible.
+- 将车队页重构为资源工作台跟随页。
+- 在后端支持的前提下提供关键字、状态、上级组织和全局范围感知筛选。
+- 提供统一分页、每页条数、加载、空数据、错误和无范围状态。
+- 风险可控时增加轻量查看抽屉或等价的详情上下文。
+- 条件允许时提供跳转至按车队筛选的资产列表快捷操作。
 
-Acceptance:
+验收标准：
 
-- Fleets visually matches Resource Workspace pages.
-- Pagination and page size work.
-- Filters stay in URL/query state.
-- Drawer/detail context does not reset list state.
+- 车队页视觉和交互与现有资源工作台一致。
+- 分页和每页条数切换正常。
+- 筛选状态保存在 URL 查询参数中。
+- 打开抽屉或详情上下文不会重置列表状态。
 
-### Task 6: Regression, Docker Runtime, And Status
+### Task 6：回归验证、Docker 运行时与状态文档
 
-- Run focused backend tests in Docker.
-- Run Web unit tests.
-- Run Web build.
-- Run relevant E2E tests if current suite supports the touched pages.
-- Rebuild Docker demo and perform developer manual acceptance.
-- Write `docs/product-runtime-v1.9-status.md`.
-- Update `VERSION` only when implementation is ready for v1.9 acceptance.
+- 在 Docker 中运行相关后端测试。
+- 运行 Web 单元测试和构建。
+- 当前 E2E 套件能够覆盖时，运行相关端到端测试。
+- 重建 Docker Demo，并由开发者执行一轮手动验收。
+- 新增 `docs/product-runtime-v1.9-status.md`。
+- 仅在 v1.9 已具备验收条件时更新 `VERSION`。
 
-Acceptance:
+验收标准：
 
-- Automated verification passes.
-- Docker manual acceptance is recorded.
-- v1.9 status accurately lists completed scope, non-goals, warnings, and product-owner acceptance status.
+- 自动化验证通过。
+- 已记录 Docker 手动验收结果。
+- v1.9 状态文档准确说明已完成范围、非目标、风险提示和产品负责人验收状态。
 
-## 4. Suggested Branching
+## 4. 分支建议
 
-Recommended branch:
+建议使用分支：
 
 ```text
 codex/product-runtime-v1.9-organization-fleet-workspace
 ```
 
-Task 1 may be committed separately before runtime work starts.
+Task 1 可在开始运行时代码前单独提交。
 
-## 5. Manual Acceptance Checklist
+## 5. 手动验收清单
 
-- Web shell shows current global organization scope.
-- Switching global organization scope changes available page organization filter options.
-- Assets page cannot choose organizations outside the active global scope.
-- Fleets page uses Resource Workspace layout.
-- Fleets page supports page size 10.
-- Fleets filter and pagination state survive normal navigation.
-- Existing Assets, Devices, Alerts, Geofences, Unknown Devices, Track History, and Map pages remain reachable.
-- No-scope behavior is explicit if a no-scope test account/path is available.
+- Web 外壳显示当前全局组织范围。
+- 切换全局组织范围后，页面内可选组织随之变化。
+- 资产页无法选择当前全局范围之外的组织。
+- 车队页采用统一资源工作台布局。
+- 车队页支持每页显示 10 条。
+- 车队页筛选与分页状态在正常导航过程中得到保留。
+- 资产、设备、告警、围栏、未知设备、历史轨迹和地图页面仍可正常访问。
+- 如 Demo 提供无范围测试账号或路径，应验证无范围状态有明确提示。
 
-## 6. Risks
+## 6. 风险
 
-- Existing `/fleets` compatibility wrapper may hide differences from target `organizations(type=fleet)` contract.
-- Organization tree and global scope state can create subtle stale URL/local-storage bugs.
-- Asset/fleet count columns may cause inefficient queries if added without care.
-- Manual no-scope acceptance may remain hard if demo seed does not include a convenient no-scope account.
+- 现有 `/api/fleets` 兼容包装可能掩盖其与目标 `organizations(type=fleet)` 契约之间的差异。
+- 组织树和全局范围状态容易出现 URL 或本地存储过期问题。
+- 如新增资产数量等统计列，未经控制的查询可能带来性能问题。
+- Demo 如未提供无范围账号，相关手动验收可能暂时只能由自动化测试覆盖。
 
-## 7. Deferrals
+## 7. 延后事项
 
-- Full organization CRUD.
-- Full RBAC and user scope assignment UI.
-- Asset group model.
-- Full MapAdapter.
-- Interactive geofence drawing.
-- shadcn / Tailwind / Radix migration.
+- 完整组织 CRUD。
+- 完整 RBAC 和用户范围分配界面。
+- 资产分组模型。
+- 完整 `MapAdapter`。
+- 地图交互式围栏绘制。
+- shadcn、Tailwind 或 Radix UI 迁移。

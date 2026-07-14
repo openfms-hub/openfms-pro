@@ -1,163 +1,117 @@
-# Product Runtime v1.9: Organization / Fleet Workspace Closure Design
+# Product Runtime v1.9：组织与车队资源工作台设计
 
-## 1. Context
+## 1. 背景
 
-Product Runtime v1.4 and v1.5 established the Resource Workspace baseline for assets, devices, alert rules, geofences, and unknown devices. Product Runtime v1.6, v1.7, and v1.8 then strengthened alert workflow, single-device asset runtime, and media evidence.
+Product Runtime v1.4 和 v1.5 已为资产、设备、告警规则、围栏与未知设备建立统一的 `Resource Workspace`（资源工作台）基线；v1.6、v1.7 和 v1.8 又分别补强了告警处置、单设备资产运行时与多媒体证据链。
 
-The remaining product gap is the organization and fleet boundary.
+当前仍未闭环的是组织与车队边界。OpenFMS 已确认：
 
-OpenFMS has already decided that:
+- `organizations` 是租户组织结构的目标模型。
+- P0 阶段的车队由 `organizations.type = fleet` 表示。
+- `/api/fleets` 只是兼容包装，不是长期根模型。
+- 全局组织范围是前后端共同遵守的业务边界。
+- 页面内组织筛选只能收窄当前全局组织范围，不能扩大范围。
+- 具备租户范围的用户可查看租户内全部资源，包括未归属资产和未绑定设备。
+- 无有效业务范围时，账号可以登录，但不可见任何业务资源。
 
-- `organizations` is the target model for tenant organization structure.
-- P0 fleet is represented by `organizations.type = fleet`.
-- `/api/fleets` is a compatibility wrapper, not the long-term root model.
-- Global organization scope is the shared frontend/backend business boundary.
-- Page-level organization filters can only narrow the active global organization range.
-- Tenant-scope users can see tenant-wide resources, including unassigned assets and unbound devices.
-- No effective business scope means the account can log in, but business resources are not visible.
+目前 Web 尚未清楚、统一地呈现上述模型，“车队”页面也仍沿用旧式页面结构。v1.9 因此聚焦于组织与车队资源工作台闭环。
 
-The Web experience still needs to make that model visible and consistent. Fleets currently remain on an older page pattern and are not yet part of the Resource Workspace grammar.
+## 2. 目标
 
-Product Runtime v1.9 therefore focuses on **Organization / Fleet Workspace Closure**.
+- 将全局组织范围建设为清晰、稳定的 Web 上下文。
+- 使页面级组织筛选严格从属于当前全局组织范围。
+- 将车队页纳入统一资源工作台模式。
+- 在保留必要兼容能力的同时，使车队逐步对齐 `organizations(type=fleet)`。
+- 明确产品语言：用户界面可以使用“车队”，实现模型应逐步收敛到组织。
+- 保持 Docker 友好和架构简洁。
 
-## 2. Goals
+## 3. 非目标
 
-- Make global organization scope a visible and stable Web context.
-- Make page-level organization filters subordinate to the active global organization scope.
-- Move Fleets into the Resource Workspace pattern.
-- Align Fleets with the target `organizations(type=fleet)` model while preserving compatibility where needed.
-- Clarify the Web product language: users may see "Fleet", but implementation should converge on organizations.
-- Keep this release focused on organization/fleet closure, not full account/role/scope administration.
-- Keep the architecture simple and Docker-friendly.
+v1.9 不包括：
 
-## 3. Non-Goals
+- 完整组织 CRUD 管理中心。
+- 组织树拖拽编辑和批量组织迁移。
+- 角色构建器、权限矩阵重构或完整 RBAC 管理改造。
+- 已保存的组织视图。
+- 资产分组模型实现。
+- `MapAdapter` 实现及 Google Maps、高德、百度 SDK 接入。
+- shadcn、Tailwind、Radix UI 迁移。
+- Web 外壳的完整视觉重构。
 
-v1.9 does not include:
+## 4. 核心业务语义
 
-- Full organization CRUD center.
-- Drag-and-drop organization tree editing.
-- Bulk organization migration.
-- Role builder or permission matrix redesign.
-- Full RBAC administration rebuild.
-- Saved organization views.
-- Asset group model implementation.
-- MapAdapter implementation.
-- Google Maps, AMap, Baidu Maps SDK integration.
-- shadcn / Tailwind / Radix UI migration.
-- Full visual redesign of the Web shell.
+### 4.1 组织
 
-These are valid future directions, but v1.9 should not absorb them.
+组织是租户内部的结构化业务单元，可表示公司、区域、部门、项目或车队。组织树是资源可见性、运营筛选和未来账号范围管理的基础。
 
-## 4. Product Semantics
+### 4.2 车队
 
-### 4.1 Organization
-
-An organization is a structural business unit inside a tenant. It can represent:
-
-- Company
-- Region
-- Department
-- Project
-- Fleet
-
-The organization tree is the foundation for visibility, operational filtering, and future account scope management.
-
-### 4.2 Fleet
-
-For P0, fleet is an organization subtype:
+P0 阶段采用：
 
 ```text
 organizations.type = fleet
 ```
 
-This matches the current commercial fleet focus and keeps the model simple.
+这一方式符合当前商用车队场景，并能保持模型简洁。但未来的资产分组不等同于组织；后续 `asset_groups` 可用于临时运营分组、项目分组、规则作用范围或分析群组。
 
-However, the blueprint must continue to state that future asset grouping is not equal to organization. A future `asset_groups` capability may represent temporary operational groups, project groups, rule scopes, or analytical cohorts.
+### 4.3 全局组织范围
 
-### 4.3 Global Organization Scope
+全局组织范围是当前 Web 会话能够操作的最大业务范围，用于回答：“我现在正在租户的哪个范围内工作？”
 
-Global organization scope is the maximum visible business range for the active Web session.
+它应逐步统一影响资产、设备、告警、围栏、轨迹、地图、多媒体和未来报表。
 
-It answers:
+### 4.4 页面级组织筛选
 
-```text
-What part of this tenant am I currently operating in?
-```
+页面级组织筛选用于在当前全局范围内进一步收窄页面数据，用于回答：“在当前范围中，我要查看哪个子组织或车队？”
 
-It should affect assets, devices, alerts, geofences, tracks, maps, media, and future reports.
+页面筛选不能突破全局范围。
 
-### 4.4 Page-Level Organization Filter
-
-Page-level organization filters narrow the current page within the active global range.
-
-They answer:
+## 5. 采用的整体方案
 
 ```text
-Within my active global scope, which child organization or fleet do I want to inspect?
+顶部上下文栏
+  -> 全局组织范围选择器
+      -> 当前最大业务范围
+
+资源工作台页面
+  -> 页面内组织筛选
+      -> 全局范围的子集
+
+车队页面
+  -> 面向 organizations(type=fleet) 的资源工作台
+      -> 必要时兼容现有 /api/fleets
 ```
 
-They must not expand visibility beyond the global scope.
+该方案保留当前平台布局和左侧导航，强化顶部组织上下文的业务含义，不在 v1.9 强行引入完整管理中心。
 
-## 5. Chosen Approach
+## 6. 全局组织范围交互
 
-v1.9 uses this product model:
+### 6.1 展示状态
 
-```text
-Top Context Bar
-  -> Global Organization Scope Selector
-      -> max visible business range
+顶部上下文栏应清楚显示当前生效范围：
 
-Resource Workspace Pages
-  -> Page Organization Filter
-      -> subset of active global range
-
-Fleets Page
-  -> Resource Workspace over organizations(type=fleet)
-      -> compatibility with existing /fleets where needed
-```
-
-This keeps the current platform layout and left navigation. It strengthens the meaning of the top organization context without forcing a full administration module.
-
-## 6. Global Organization Scope UX
-
-### 6.1 Display Requirements
-
-The top context bar should clearly show the active organization scope.
-
-Recommended display states:
-
-| State | Display Meaning |
+| 状态 | 用户含义 |
 |---|---|
-| Tenant-wide | Current account has tenant scope and is viewing all visible tenant resources |
-| Organization selected | Current page is operating under a selected organization subtree |
-| Multiple roots | Current account has multiple organization scope roots |
-| No scope | Current account has no visible business resources |
+| 全租户 | 当前账号具备租户范围，正在查看租户内全部可见资源 |
+| 已选组织 | 当前页面在指定组织子树范围内运行 |
+| 多个根组织 | 当前账号拥有多个相互独立的组织范围根节点 |
+| 无有效范围 | 当前账号没有可见业务资源 |
 
-The selector should use organization names for users, while preserving organization IDs in state and API calls.
+界面使用组织名称，Web 状态和 API 请求继续使用组织 ID。
 
-### 6.2 Selector Data Source
+### 6.2 数据来源
 
-The selector should use:
+选择器复用：
 
 ```text
 GET /api/organization-scope
 ```
 
-The response already contains:
+响应中的 `has_tenant_scope`、`direct_scopes`、`root_organization_ids`、`organization_ids` 和 `organizations` 已足够支撑本阶段，不新增重复端点。
 
-- `has_tenant_scope`
-- `direct_scopes`
-- `root_organization_ids`
-- `organization_ids`
-- `organizations`
+### 6.3 状态模型
 
-v1.9 should not introduce a separate duplicate scope endpoint.
-
-### 6.3 Global Scope State
-
-The Web shell should hold one active global scope state.
-
-Recommended states:
+Web 外壳持有唯一的当前全局范围：
 
 ```ts
 type ActiveOrganizationScope =
@@ -166,131 +120,86 @@ type ActiveOrganizationScope =
   | { kind: "none" }
 ```
 
-If the account has tenant scope, `tenant` is a valid active scope.
+- 账号具备租户范围时，默认使用 `tenant`。
+- 账号仅具备组织范围时，默认使用 `/organization-scope` 返回的合适根组织，不得回退到全租户。
+- 无有效范围时使用 `none`，不得静默放宽为全部数据。
 
-If the account has organization scope only, the default active scope should be the most natural root from `/organization-scope`, not tenant-wide.
+### 6.4 持久化与失效恢复
 
-If there is no effective scope, pages should show `no_scope` rather than silently falling back to all data.
+当前全局范围可保存在 Web 状态中，也可选择持久化至本地存储，但必须满足：
 
-### 6.4 Persistence
+- 已保存组织不再可见时，回退到有效根组织或 `none`。
+- 已保存租户范围但用户已失去租户权限时，回退到有效根组织或 `none`。
+- 本地历史状态不能绕过 `/api/organization-scope` 的实时结果。
 
-The active global scope can be stored in Web state and optionally persisted in local storage.
+v1.9 不要求把全局范围编码进每个页面 URL；页面级筛选仍可保存在 URL 查询参数中。
 
-Persistence must be defensive:
+## 7. 页面级筛选规则
 
-- If the stored organization is no longer visible, fall back to a valid visible root or `none`.
-- If the stored scope was tenant but the user no longer has tenant scope, fall back to a visible root or `none`.
-- Never use stale local storage to bypass `/organization-scope`.
+- 页面组织选项从当前全局范围推导。
+- 全租户范围可展示全部可见组织；资源支持时可提供“未归属”选项。
+- 组织范围仅可展示该组织及其后代。
+- UI 不允许选择全局范围之外的组织。
+- 过期 URL 中存在越权 `organization_id` 时，API 返回 `403 scope.out_of_scope`。
+- Web 应显示明确的范围越权错误，不能伪装成空列表。
 
-### 6.5 URL Behavior
-
-v1.9 does not need to encode global scope in every page URL.
-
-Page-level filters may still appear in URL query state. The global selector remains shell-level context.
-
-Future versions can evaluate URL-addressable global scope if it becomes important for shared links.
-
-## 7. Page-Level Organization Filter Rules
-
-Resource pages with organization filters must follow:
-
-- Page organization options are derived from the active global scope.
-- Tenant-wide active scope can expose all visible organizations and an "Unassigned" option where the resource supports it.
-- Organization active scope can expose only that organization and descendants.
-- Selecting a page organization outside active global scope is not allowed in the UI.
-- If a stale URL contains an out-of-scope `organization_id`, the API should return `403 scope.out_of_scope`.
-- The Web should surface that as an explicit boundary error, not as an empty list.
-
-Example:
+示例：
 
 ```text
-Global scope = Shanghai Region
-Asset page organization filter options:
-  - Shanghai Region
-  - Shanghai Fleet
-  - Pudong Department
-
-Not allowed:
-  - Beijing Fleet
+全局范围 = 上海区域
+资产页可选：上海区域、上海车队、浦东部门
+资产页不可选：北京车队
 ```
 
-## 8. Fleets Resource Workspace
+## 8. 车队资源工作台
 
-### 8.1 Scope
+### 8.1 数据目标
 
-v1.9 should migrate the Fleets page into the Resource Workspace pattern.
-
-The page should query fleet-like organizations:
+车队页面目标查询：
 
 ```text
 GET /api/organizations?type=fleet
 ```
 
-If the existing runtime still requires `/api/fleets` compatibility for parts of the Web, the implementation may keep a wrapper temporarily, but the design source of truth is `organizations(type=fleet)`.
+如现有 Web 仍依赖 `/api/fleets`，可暂时保留兼容包装，但设计真源是 `organizations(type=fleet)`。
 
-### 8.2 Page Header
+### 8.2 页面结构
 
-Recommended header:
+- 标题：车队。
+- 显示总数和刷新操作。
+- 创建车队不在本阶段写入范围时，可以不显示或明确禁用。
+- 筛选项包括关键字、状态、上级组织和每页条数；类型固定为 `fleet`，无需暴露给用户。
+- 每页条数沿用资源工作台选项，并包含 10。
 
-- Title: Fleets / 车队
-- Description: concise operational description if existing page patterns support it
-- Total count
-- Refresh
-- Add Fleet action can remain disabled or future-planned if write flow is not in scope
+建议列表列：
 
-### 8.3 Filters
-
-Recommended filters:
-
-| Filter | Notes |
+| 列 | 内容 |
 |---|---|
-| Keyword | Fleet code and name |
-| Status | Active / inactive if supported |
-| Parent organization | Derived from active global scope |
-| Type | Fixed to fleet in v1.9; do not expose as a user filter unless useful |
-| Page size | Include existing Resource Workspace page sizes, including 10 |
+| 车队 | 名称与编码 |
+| 上级组织 | 上级组织名称 |
+| 状态 | 启用或停用 |
+| 组织路径 | 必要时紧凑展示组织路径 |
+| 资产 | API 能低成本提供时显示资产数量 |
+| 更新时间 | 最近更新时间 |
+| 操作 | 查看，以及跳转至按车队筛选的资产列表 |
 
-### 8.4 Columns
+如资产数量会引入低效查询，应明确延后，不为填满表格而增加运行时负担。
 
-Recommended columns:
+### 8.3 查看抽屉
 
-| Column | Contents |
-|---|---|
-| Fleet | Name and code |
-| Parent Organization | Parent display name |
-| Status | Active / inactive |
-| Path | Compact organization path if useful |
-| Assets | Vehicle/asset count when API can provide it cheaply |
-| Updated At | Last update time |
-| Actions | Inspect, view assets filtered by fleet |
+风险可控时可加入轻量车队查看抽屉，展示车队摘要、上级组织、路径、可用的子组织和关联资产数量，并提供打开对应资产列表的快捷操作。该抽屉不承担完整组织管理职责。
 
-If asset count would create inefficient queries in v1.9, show it only when already available or defer it explicitly.
+## 9. API 契约方向
 
-### 8.5 Drawer
+### 9.1 组织列表
 
-v1.9 can include a lightweight Fleet inspect drawer if it is low-risk.
-
-Recommended drawer sections:
-
-- Fleet summary.
-- Parent and path.
-- Child organizations if available.
-- Linked asset count if available.
-- Quick action to open Assets page with this organization filter.
-
-The drawer should not become full organization management.
-
-## 9. API Contract Direction
-
-### 9.1 Organizations List
-
-Target endpoint:
+目标端点：
 
 ```text
 GET /api/organizations
 ```
 
-Baseline query parameters:
+基础查询参数：
 
 ```text
 page=1
@@ -302,7 +211,7 @@ type=fleet
 parent_id=
 ```
 
-Response should follow the Resource Workspace list contract:
+响应遵循资源工作台列表契约：
 
 ```json
 {
@@ -316,119 +225,75 @@ Response should follow the Resource Workspace list contract:
 }
 ```
 
-### 9.2 Compatibility
+### 9.2 兼容策略
 
-`/api/fleets` can remain as a compatibility endpoint during v1.9 if removing it would create unnecessary churn.
-
-Recommended compatibility behavior:
+如直接移除会造成无意义改动，v1.9 可继续保留 `/api/fleets`：
 
 ```text
 GET /api/fleets
-  -> internally maps to organizations(type=fleet)
+  -> 内部映射至 organizations(type=fleet)
 ```
 
-Long-term product direction:
+长期方向是：Web 产品语言使用“车队”，API 目标模型使用 `organizations(type=fleet)`。
 
-```text
-Web product label: Fleet / 车队
-API target model: organizations(type=fleet)
-```
+### 9.3 范围约束
 
-### 9.3 Scope Enforcement
+组织列表必须遵守租户边界、账号有效业务范围和基于 materialized path 的组织子树可见性：
 
-Organizations list must respect:
+- 租户范围可查看当前租户全部组织。
+- 组织范围只能查看授权组织子树。
+- `no_scope` 不具备业务资源可见性。
+- 明确越权筛选返回 `403 scope.out_of_scope`。
+- 非法筛选返回 `400 list.invalid_filter`。
 
-- Tenant boundary.
-- Effective account scope.
-- Materialized path subtree visibility for organization scope.
-- Tenant-scope visibility over all organizations in the tenant.
-- `no_scope` as no business visibility.
+## 10. Web 实现方向
 
-Explicit out-of-scope filters should return:
+### 10.1 共享外壳
 
-```text
-403 scope.out_of_scope
-```
+Web 外壳应具有唯一的组织范围 Provider 或等价状态容器，负责：
 
-Invalid filters should return:
+- 加载 `/api/organization-scope`。
+- 推导可选择的组织范围。
+- 保存当前全局范围。
+- 向资源页面提供当前范围。
+- 处理本地持久化状态失效。
 
-```text
-400 list.invalid_filter
-```
+### 10.2 资源页面
 
-## 10. Web Implementation Direction
+资源页面消费当前全局范围，用于限制页面组织筛选选项、按 API 契约发送有效组织筛选、统一显示无范围状态，并避免展示超出顶部范围的页面选项。
 
-### 10.1 Shared Shell
+### 10.3 车队页面
 
-The Web shell should have one organization scope provider or equivalent state holder.
+车队作为资源工作台跟随页，应复用查询模型、URL 查询状态、分页、每页条数、加载、空数据、错误和无范围状态，以及现有共享组件已支持的选择行为。
 
-Responsibilities:
+## 11. 测试与验收
 
-- Load `/organization-scope`.
-- Derive selectable organization scope options.
-- Hold active global scope.
-- Provide active scope to resource pages.
-- Recover from stale persisted scope.
+自动化验证覆盖：
 
-### 10.2 Resource Pages
+- 组织范围 Provider 状态推导。
+- 租户范围、组织范围和无有效范围的默认状态。
+- 页面组织选项受当前全局范围约束。
+- 车队列表查询参数和分页，包括每页 10 条。
+- 越权组织筛选错误处理。
+- 现有资源工作台页面仍可渲染并保留筛选状态。
 
-Resource pages should consume active global scope and use it to:
+Docker 运行时验收覆盖：
 
-- Restrict organization filter options.
-- Send effective organization filters where the API expects them.
-- Show `no_scope` state consistently.
-- Avoid showing page options that exceed the active top-level scope.
+- Web 版本号显示。
+- 顶部外壳显示全局组织范围。
+- 资产页组织筛选遵守全局范围。
+- 车队页采用资源工作台布局，分页与每页条数正常。
+- 打开车队查看上下文不会破坏列表状态。
+- 地图、告警、设备、围栏与未知设备页面仍可访问。
 
-### 10.3 Fleets Page
+## 12. 版本完成边界
 
-The Fleets page should be implemented as a Resource Workspace follower page.
+满足以下条件时可认为 v1.9 完成：
 
-It should share:
+- 全局组织范围在 Web 外壳中具有清晰行为。
+- v1.9 涉及的关键资源页面执行页面组织筛选从属规则。
+- 车队页不再是旧式列表特例。
+- 文档明确 P0 阶段车队是 `organizations(type=fleet)`。
+- 自动化测试和 Docker 手动验收通过。
 
-- Query model.
-- URL query state for page filters.
-- Pagination.
-- Page size.
-- Loading, empty, error, and no-scope states.
-- Selection and clear-selection behavior if shared primitives already provide them.
-
-## 11. Testing And Acceptance
-
-Automated verification should cover:
-
-- Organization scope provider state derivation.
-- Tenant-scope default state.
-- Organization-scope default state.
-- No-scope state.
-- Page-level organization options constrained by active global scope.
-- Fleets list query parameters and pagination.
-- Fleets page page-size option, including 10.
-- Out-of-scope organization filter error handling.
-- Existing Resource Workspace pages still render and keep their filters.
-
-Docker runtime acceptance should cover:
-
-- Web version display.
-- Global organization scope visible in the top shell.
-- Assets page filter options obey global scope.
-- Fleets page uses Resource Workspace layout.
-- Fleets pagination and page size work.
-- Opening Fleet inspect or equivalent detail context does not break list state.
-- Existing map, alerts, devices, geofences, and unknown devices remain reachable.
-
-## 12. Release Boundary
-
-v1.9 is complete when:
-
-- Global organization scope has a clear Web shell behavior.
-- Page-level organization filter rules are enforced in at least the key Resource Workspace pages touched by v1.9.
-- Fleets is no longer an outlier old-style list page.
-- Documentation clearly states that fleets are `organizations(type=fleet)` in P0.
-- Automated tests and Docker manual acceptance pass.
-
-v1.9 should not be considered blocked by:
-
-- Not having full organization CRUD.
-- Not having role/scope assignment UI.
-- Not having MapAdapter.
-- Not having UI framework migration.
+以下事项不构成 v1.9 阻塞：完整组织 CRUD、角色或范围分配界面、`MapAdapter` 和 UI 框架迁移。
