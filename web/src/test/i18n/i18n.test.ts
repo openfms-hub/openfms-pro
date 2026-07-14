@@ -10,6 +10,7 @@ describe('i18n configuration', () => {
   it('has English translations', async () => {
     const i18n = (await import('../../i18n')).default
     expect(i18n.getResource('en', 'translation', 'app.title')).toBe('OpenFMS')
+    expect(i18n.getResource('en', 'translation', 'app.subtitle')).toBe('Fleet Management {{version}}')
     expect(i18n.getResource('en', 'translation', 'nav.map')).toBe('Map')
     expect(i18n.getResource('en', 'translation', 'nav.devices')).toBe('Devices')
   })
