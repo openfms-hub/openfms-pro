@@ -54,6 +54,7 @@ This index separates active project documents from historical AI-generated miles
 - [Product Runtime v1.9 组织与车队资源工作台实施计划](superpowers/plans/2026-07-14-product-runtime-v1.9-organization-fleet-workspace.md)
 - [Product Runtime v1.9 状态](product-runtime-v1.9-status.md)
 - [Product Runtime v1.10 组织管理 MVP 设计](superpowers/specs/2026-07-14-product-runtime-v1.10-organization-management-design.md)
+- [Product Runtime v1.10 组织管理 MVP 实施计划](superpowers/plans/2026-07-14-product-runtime-v1.10-organization-management.md)
 
 These documents supersede the old MVP table model.
 
