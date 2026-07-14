@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../hooks/useAuth'
+import { productRuntimeVersion } from '../version'
 
 export default function Login() {
   const { t } = useTranslation()
@@ -30,7 +31,7 @@ export default function Login() {
     <div className="login-page">
       <form className="login-form" onSubmit={handleSubmit}>
         <h1>{t('app.title')}</h1>
-        <p className="login-subtitle">{t('app.subtitle')}</p>
+        <p className="login-subtitle">{t('app.subtitle', { version: productRuntimeVersion() })}</p>
         {error && <div className="error-banner">{error}</div>}
         <input type="text" placeholder={t('auth.username')} value={username}
           onChange={e => setUsername(e.target.value)} required autoFocus />

@@ -6,7 +6,7 @@
   display: flex; flex-direction: column;
 }
 .logo { font-size: 1.4rem; font-weight: 700; padding: 1.5rem 1.5rem 0.2rem; letter-spacing: -0.5px; }
-.sidebar-subtitle { font-size: 0.75rem; color: #8e9aaf; padding: 0 1.5rem 1rem; }
+.sidebar-subtitle { font-size: 0.75rem; line-height: 1.35; color: #8e9aaf; padding: 0 1.5rem 1rem; overflow-wrap: anywhere; }
 .sidebar nav { display: flex; flex-direction: column; gap: 2px; padding: 0 0.5rem; flex: 1; }
 .sidebar nav a {
   color: #8e9aaf; text-decoration: none; padding: 0.65rem 1rem; border-radius: 6px;
@@ -46,7 +46,7 @@
   box-shadow: 0 8px 32px rgba(0,0,0,0.2);
 }
 .login-form h1 { text-align: center; margin-bottom: 0.2rem; color: #16213e; }
-.login-subtitle { text-align: center; color: #8e9aaf; font-size: 0.85rem; margin-bottom: 1.5rem; }
+.login-subtitle { text-align: center; color: #8e9aaf; font-size: 0.85rem; line-height: 1.4; margin-bottom: 1.5rem; overflow-wrap: anywhere; }
 .login-form input { width: 100%; padding: 0.75rem; margin-bottom: 0.75rem; border: 1px solid #ddd; border-radius: 6px; font-size: 0.9rem; }
 .login-form button { width: 100%; padding: 0.75rem; background: #0f3460; color: #fff; border: none; border-radius: 6px; font-size: 1rem; cursor: pointer; }
 .login-form button:disabled { opacity: 0.6; }

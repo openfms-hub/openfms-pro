@@ -258,7 +258,7 @@ Current pain:
 
 Target v1.3 behavior:
 
-- Sidebar displays `车队管理系统 v1.3` or equivalent product runtime label.
+- Sidebar displays `开源商用车队管理系统 v1.3` or equivalent product runtime label.
 - Optionally expose a lightweight `/health` or `/version` response with backend build/runtime version if already easy.
 - E2E or smoke check can assert the Web label to avoid browser cache confusion.
 

@@ -25,7 +25,7 @@ Product Runtime v1.6 upgrades alerts into a disposition-oriented Resource Worksp
 | Web build | `cd web && npm run build` | Passed with known Vite chunk-size warning |
 | Docker rebuild | `docker compose -f deploy/docker-compose.yml --profile demo up -d --build` | Passed: backend, frontend, gateway, simulator, and simulator-teltonika rebuilt; backend healthy; frontend started |
 | Alert workflow E2E | `cd web && npm run test:e2e -- 14-alert-workflow.spec.ts` | Passed: 1 test. Initial pre-rebuild run failed because Playwright reused stale v1.5 Web assets; rebuild resolved it. |
-| Developer browser acceptance | In-app browser against `http://localhost/alerts` | Passed: sidebar shows `车队管理系统 v1.6`; alert workspace loads; page size includes `10`; Chinese filters are correct; detail drawer opens with summary, context, evidence, timeline, comment field, and actions. |
+| Developer browser acceptance | In-app browser against `http://localhost/alerts` | Passed: sidebar shows `开源商用车队管理系统 v1.6`; alert workspace loads; page size includes `10`; Chinese filters are correct; detail drawer opens with summary, context, evidence, timeline, comment field, and actions. |
 | Product owner manual acceptance | Browser experience of alert detail and filters | Passed: alert detail viewing and filter behavior were manually verified and match expectations. |
 | Whitespace check | `git diff --check` | Passed |
 

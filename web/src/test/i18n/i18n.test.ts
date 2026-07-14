@@ -10,7 +10,7 @@ describe('i18n configuration', () => {
   it('has English translations', async () => {
     const i18n = (await import('../../i18n')).default
     expect(i18n.getResource('en', 'translation', 'app.title')).toBe('OpenFMS')
-    expect(i18n.getResource('en', 'translation', 'app.subtitle')).toBe('Fleet Management {{version}}')
+    expect(i18n.getResource('en', 'translation', 'app.subtitle')).toBe('Open Source Commercial Fleet Management System {{version}}')
     expect(i18n.getResource('en', 'translation', 'nav.map')).toBe('Map')
     expect(i18n.getResource('en', 'translation', 'nav.devices')).toBe('Devices')
   })
@@ -18,7 +18,7 @@ describe('i18n configuration', () => {
   it('has Chinese translations', async () => {
     const i18n = (await import('../../i18n')).default
     expect(i18n.getResource('zh', 'translation', 'app.title')).toBe('OpenFMS')
-    expect(i18n.getResource('zh', 'translation', 'app.subtitle')).toBe('车队管理系统 {{version}}')
+    expect(i18n.getResource('zh', 'translation', 'app.subtitle')).toBe('开源商用车队管理系统 {{version}}')
     expect(i18n.getResource('zh', 'translation', 'nav.map')).toBe('地图')
     expect(i18n.getResource('zh', 'translation', 'nav.devices')).toBe('设备')
   })

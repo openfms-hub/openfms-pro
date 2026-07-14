@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
+import { productRuntimeVersion } from '../../version'
 
 vi.mock('../../hooks/useAuth', () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -16,7 +17,8 @@ vi.mock('../../hooks/useAuth', () => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    t: (key: string, options?: Record<string, string>) =>
+      key === 'app.subtitle' && options?.version ? `${key}:${options.version}` : key,
     i18n: { language: 'en', changeLanguage: vi.fn() },
   }),
 }))
@@ -41,6 +43,11 @@ describe('Login', () => {
   it('renders app title', () => {
     renderWithProviders(<Login />)
     expect(screen.getByText('app.title')).toBeInTheDocument()
+  })
+
+  it('renders app subtitle with runtime version', () => {
+    renderWithProviders(<Login />)
+    expect(screen.getByText(`app.subtitle:${productRuntimeVersion()}`)).toBeInTheDocument()
   })
 
   it('renders submit button', () => {

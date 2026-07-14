@@ -8,7 +8,7 @@
 
 ## 1. 项目概述
 
-OpenFMS 是一个开源车队管理系统（Fleet Management System），基于 Go + React + TimescaleDB 技术栈，支持 JT/T 808、JT/T 1078、Teltonika FMB 等多种车载协议，提供设备管理、车辆管理、车队管理、实时告警、地理围栏等核心功能。
+OpenFMS 是一个开源商用车队管理系统（Open Source Commercial Fleet Management System），基于 Go + React + TimescaleDB 技术栈，支持 JT/T 808、JT/T 1078、Teltonika FMB 等多种车载协议，提供设备管理、车辆管理、车队管理、实时告警、地理围栏等核心功能。
 
 **设计目标：**
 
