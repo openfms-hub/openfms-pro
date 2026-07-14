@@ -497,15 +497,28 @@ GET /organizations?type=fleet
 
 ### 6.2 GET /organizations
 
-Query:
+Product Runtime v1.9 起，该接口使用统一的 `items + pagination` 列表结构，并执行当前账号的租户与组织范围约束。
+
+Query：
 
 | 参数 | 说明 |
 |---|---|
+| `page` | 页码，默认 1 |
+| `page_size` | 每页数量，默认 20，最大 100；支持 10 |
+| `sort` | 默认 `updated_at:desc`；支持创建时间、更新时间、名称和编码的升降序 |
+| `keyword` | 按名称或编码模糊搜索；兼容别名 `search` |
 | `type` | `company` / `department` / `fleet` / `project` / `region` |
-| `parent_id` | 父组织 |
-| `ancestor_id` | 查询某组织下所有后代 |
+| `parent_id` | 只查询指定父组织的直接子级 |
+| `organization_id` | 查询指定组织及其全部后代；兼容别名 `org_id`、`ancestor_id` |
 | `status` | `active` / `inactive` / `archived` |
-| `search` | 名称或编码 |
+
+范围规则：
+
+- 返回结果只能来自当前账号的有效组织范围。
+- `organization_id`、`org_id`、`ancestor_id` 或 `parent_id` 指向范围外组织时，返回 `403 scope.out_of_scope`。
+- 非法 UUID、类型或状态返回 `400 list.invalid_filter`。
+- 非法排序返回 `400 list.invalid_sort`。
+- `/organizations?type=fleet` 是 P0 车队列表的目标 API；`/api/fleets` 暂时保留为兼容接口。
 
 Response item:
 
@@ -520,9 +533,22 @@ Response item:
   "status": "active",
   "path": "/root/shanghai-fleet",
   "depth": 1,
-  "sort_order": 10,
   "created_at": "2026-07-05T10:30:00+08:00",
   "updated_at": "2026-07-05T10:30:00+08:00"
+}
+```
+
+列表 payload：
+
+```json
+{
+  "items": [],
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "total": 0,
+    "total_pages": 0
+  }
 }
 ```
 
