@@ -522,6 +522,8 @@ export interface LegacyPaginatedResponse<T> {
 export interface DevicePosition {
   device_id: string
   asset_id?: string | null
+  device_name?: string
+  asset_name?: string
   latitude: number
   longitude: number
   position?: GeoJSONPoint | null

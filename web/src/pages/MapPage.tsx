@@ -34,6 +34,11 @@ function escapeHtml(value: string) {
   }[char] || char))
 }
 
+function formatDate(value?: string | null) {
+  if (!value) return '-'
+  return new Date(value).toLocaleString()
+}
+
 function buildRasterStyle(settings: MapSettings): maplibregl.StyleSpecification {
   return {
     version: 8,
@@ -68,11 +73,39 @@ export default function MapPage() {
   const [positions, setPositions] = useState<DevicePosition[]>([])
   const [devices, setDevices] = useState<Device[]>([])
   const [mapSettings, setMapSettings] = useState<MapSettings>(FALLBACK_MAP_SETTINGS)
-  const popupRef = useRef<maplibregl.Popup | null>(null)
   const [mapReady, setMapReady] = useState(false)
   const hasFitBoundsRef = useRef(false)
   const fitFocusRef = useRef<string | null>(null)
   const focusAssetId = new URLSearchParams(location.search).get('asset_id')
+
+  const findDeviceForPosition = useCallback((pos: DevicePosition) => {
+    return devices.find(device => (
+      device.id === pos.device_id ||
+      device.device_id === pos.device_id ||
+      device.latest_telemetry?.device_id === pos.device_id ||
+      device.bound_asset?.id === pos.asset_id
+    ))
+  }, [devices])
+
+  const buildPopupHtml = useCallback((pos: DevicePosition) => {
+    const device = findDeviceForPosition(pos)
+    const assetName = pos.asset_name || device?.bound_asset?.name || device?.bound_asset?.code || pos.asset_id || '-'
+    const deviceName = pos.device_name || device?.name || device?.device_id || pos.device_id
+    const assetLinks = pos.asset_id
+      ? `<div class="map-popup-actions"><a href="/assets/${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('map.asset_detail'))}</a><a href="/tracks?asset_id=${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('map.view_track'))}</a></div>`
+      : ''
+    return [
+      `<div class="map-popup">`,
+      `<strong class="map-popup-title">${escapeHtml(t('map.asset_info'))}</strong>`,
+      `<div><span>${escapeHtml(t('map.asset'))}</span><b>${escapeHtml(assetName)}</b></div>`,
+      `<div><span>${escapeHtml(t('map.device'))}</span><b>${escapeHtml(deviceName)}</b></div>`,
+      `<div><span>${escapeHtml(t('map.speed'))}</span><b>${pos.speed.toFixed(1)} km/h</b></div>`,
+      `<div><span>${escapeHtml(t('map.status'))}</span><b>${escapeHtml(pos.status)}</b></div>`,
+      `<div><span>${escapeHtml(t('map.last_seen'))}</span><b>${escapeHtml(formatDate(pos.ts))}</b></div>`,
+      assetLinks,
+      `</div>`,
+    ].join('')
+  }, [findDeviceForPosition, t])
 
   const onPositions = useCallback((ps: DevicePosition[]) => {
     setPositions(ps)
@@ -97,13 +130,17 @@ export default function MapPage() {
       const markerKey = pos.asset_id ?? pos.device_id
       const existing = markersRef.current.get(markerKey)
       const color = STATUS_COLORS[pos.status] || STATUS_COLORS.online
+      const popupHtml = buildPopupHtml(pos)
       if (existing) {
+        const element = existing.getElement()
         existing.setLngLat([longitude, latitude])
-        existing.getElement().style.backgroundColor = color
-        existing.getElement().title = `${markerKey} - ${pos.speed.toFixed(1)} km/h`
+        element.style.backgroundColor = color
+        element.title = `${markerKey} - ${pos.speed.toFixed(1)} km/h`
+        existing.setPopup(new maplibregl.Popup({ offset: 25 }).setHTML(popupHtml))
       } else {
         const el = document.createElement('div')
         el.className = 'vehicle-marker'
+        el.dataset.markerKey = markerKey
         el.style.backgroundColor = color
         el.style.width = '16px'
         el.style.height = '16px'
@@ -113,21 +150,9 @@ export default function MapPage() {
         el.style.cursor = 'pointer'
         el.title = `${markerKey} - ${pos.speed.toFixed(1)} km/h`
 
-        el.addEventListener('click', () => {
-          popupRef.current?.remove()
-          const assetLinks = pos.asset_id
-            ? `<br/><a href="/assets/${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('map.asset_detail'))}</a> · <a href="/tracks?asset_id=${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('map.view_track'))}</a>`
-            : ''
-          const speedLabel = escapeHtml(t('map.speed'))
-          const statusLabel = escapeHtml(t('map.status'))
-          popupRef.current = new maplibregl.Popup({ offset: 25 })
-            .setLngLat([longitude, latitude])
-            .setHTML(`<strong>${escapeHtml(markerKey)}</strong><br/>${speedLabel}: ${pos.speed.toFixed(1)} km/h<br/>${statusLabel}: ${escapeHtml(pos.status)}${assetLinks}`)
-            .addTo(map)
-        })
-
         const marker = new maplibregl.Marker({ element: el })
           .setLngLat([longitude, latitude])
+          .setPopup(new maplibregl.Popup({ offset: 25 }).setHTML(popupHtml))
           .addTo(map)
         markersRef.current.set(markerKey, marker)
       }
@@ -151,7 +176,7 @@ export default function MapPage() {
         hasFitBoundsRef.current = !focusAssetId || matchedFocus
       }
     }
-  }, [focusAssetId, mapReady, mapSettings.display_coord_system, positions, t])
+  }, [buildPopupHtml, focusAssetId, mapReady, mapSettings.display_coord_system, positions])
 
   useEffect(() => {
     let cancelled = false
@@ -209,6 +234,8 @@ export default function MapPage() {
                 heading: loc.heading,
                 ts: loc.ts,
                 status,
+                asset_name: device.bound_asset?.name || device.bound_asset?.code,
+                device_name: device.name || device.device_id,
               } satisfies DevicePosition
             } catch {
               return null

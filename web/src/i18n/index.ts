@@ -9,7 +9,7 @@ const resources = {
       status: { online: 'Online', offline: 'Offline', alert: 'Alert', online_count: 'Online', alert_count: 'Alerts' },
       runtime: {
         freshness: 'Freshness', reason: 'Reason', source_device: 'Source Device',
-        data_age: 'Data Age', data_delay: 'Data Delay', latest_telemetry: 'Latest Telemetry',
+        data_age: 'Data Age', data_delay: 'Reporting Delay', latest_telemetry: 'Latest Telemetry',
         last_received: 'Last Received',
       },
       device: {
@@ -67,7 +67,11 @@ const resources = {
         no_bound_asset: 'No bound asset', no_latest_telemetry: 'No latest telemetry',
         no_identities: 'No identities', no_components: 'No components',
       },
-      map: { asset_detail: 'Asset', view_track: 'Track', speed: 'Speed', status: 'Status', device_count: '{{count}} devices' },
+      map: {
+        asset_info: 'Asset Info', asset: 'Asset', device: 'Device', asset_detail: 'Asset Detail',
+        view_track: 'Track', speed: 'Speed', status: 'Status', last_seen: 'Last Seen',
+        device_count: '{{count}} devices',
+      },
       fleet: {
         title: 'Fleets', name: 'Name', description: 'Description', vehicle_count: 'Vehicles',
         code: 'Code', path: 'Path', status: 'Status',
@@ -166,7 +170,7 @@ const resources = {
       status: { online: '在线', offline: '离线', alert: '告警', online_count: '在线设备', alert_count: '告警数' },
       runtime: {
         freshness: '新鲜度', reason: '原因', source_device: '来源设备',
-        data_age: '数据年龄', data_delay: '数据延迟', latest_telemetry: '最新遥测',
+        data_age: '数据距今', data_delay: '上报延迟', latest_telemetry: '最新遥测',
         last_received: '最后接收',
       },
       device: {
@@ -223,7 +227,11 @@ const resources = {
         no_bound_asset: '暂无绑定资产', no_latest_telemetry: '暂无最新遥测',
         no_identities: '暂无设备身份', no_components: '暂无设备组件',
       },
-      map: { asset_detail: '资产', view_track: '轨迹', speed: '速度', status: '状态', device_count: '{{count}} 台设备' },
+      map: {
+        asset_info: '资产信息', asset: '资产', device: '设备', asset_detail: '资产详情',
+        view_track: '轨迹', speed: '速度', status: '状态', last_seen: '最后上报',
+        device_count: '{{count}} 台设备',
+      },
       fleet: {
         title: '车队管理', name: '名称', description: '描述', vehicle_count: '车辆数',
         code: '编码', path: '路径', status: '状态',

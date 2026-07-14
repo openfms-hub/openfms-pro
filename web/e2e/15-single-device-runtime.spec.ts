@@ -71,6 +71,13 @@ test.describe('Single-device asset runtime closure', () => {
     await page.goto(`/?asset_id=${asset.id}`)
     await expect(page.locator('.map-page')).toBeVisible()
     await expect(page.locator('.map-container')).toBeVisible()
+    const marker = page.locator('.vehicle-marker').first()
+    await expect(marker).toBeVisible()
+    await marker.click()
+    const popup = page.locator('.maplibregl-popup')
+    await expect(popup.getByText(/Asset Info|资产信息/i)).toBeVisible()
+    await expect(popup.locator(`a[href="/assets/${asset.id}"]`)).toBeVisible()
+    await expect(popup.locator(`a[href="/tracks?asset_id=${asset.id}"]`)).toBeVisible()
 
     await page.goto(`/tracks?asset_id=${asset.id}`)
     await expect(page.getByRole('heading', { name: /Track History|历史轨迹/i })).toBeVisible()

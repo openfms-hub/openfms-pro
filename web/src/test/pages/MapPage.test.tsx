@@ -4,6 +4,7 @@ import { renderWithProviders } from '../utils'
 
 const maplibreMocks = vi.hoisted(() => {
   let latestPositionsCallback: ((positions: any[]) => void) | null = null
+  let currentMapContainer: HTMLElement | null = null
   const mapMock = {
     addControl: vi.fn(),
     remove: vi.fn(),
@@ -11,12 +12,16 @@ const maplibreMocks = vi.hoisted(() => {
     fitBounds: vi.fn(),
   }
   const markerElements: HTMLElement[] = []
-  const createMarkerMock = () => {
+  const createMarkerMock = (element: HTMLElement) => {
     const markerMock = {
       setLngLat: vi.fn(() => markerMock),
-      addTo: vi.fn(() => markerMock),
+      addTo: vi.fn(() => {
+        currentMapContainer?.appendChild(element)
+        return markerMock
+      }),
+      setPopup: vi.fn(() => markerMock),
       remove: vi.fn(),
-      getElement: vi.fn(() => document.createElement('div')),
+      getElement: vi.fn(() => element),
     }
     return markerMock
   }
@@ -36,11 +41,14 @@ const maplibreMocks = vi.hoisted(() => {
     markerElements,
     popupMock,
     boundsMock,
-    Map: vi.fn(() => mapMock),
+    Map: vi.fn(({ container }: { container: HTMLElement }) => {
+      currentMapContainer = container
+      return mapMock
+    }),
     NavigationControl: vi.fn(),
     Marker: vi.fn(({ element }: { element: HTMLElement }) => {
       markerElements.push(element)
-      return createMarkerMock()
+      return createMarkerMock(element)
     }),
     Popup: vi.fn(() => popupMock),
     LngLatBounds: vi.fn(() => boundsMock),
@@ -185,7 +193,13 @@ describe('MapPage', () => {
 
   it('adds asset detail and track links to marker popups and focuses requested asset bounds', async () => {
     vi.mocked(getDevices).mockResolvedValue([
-      { id: 'device-1', name: 'MDVR-001', device_id: '013800001001', status: 'online' },
+      {
+        id: 'device-1',
+        name: 'MDVR-001',
+        device_id: '013800001001',
+        status: 'online',
+        bound_asset: { id: 'asset-1', asset_type: 'vehicle', code: '沪A1002', name: '沪A1002' },
+      },
       { id: 'device-2', name: 'MDVR-002', device_id: '013800001002', status: 'online' },
     ])
     vi.mocked(getDeviceLocation)
@@ -215,6 +229,9 @@ describe('MapPage', () => {
 
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/assets/asset-1'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/tracks?asset_id=asset-1'))
+    expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('map.asset_info'))
+    expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('沪A1002'))
+    expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('MDVR-001'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('map.speed'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('map.status'))
     expect(maplibreMocks.boundsMock.extend).toHaveBeenCalledTimes(1)
