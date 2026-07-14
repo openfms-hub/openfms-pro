@@ -50,6 +50,8 @@ This index separates active project documents from historical AI-generated miles
 - [Product Runtime v1.8 Alert Media Evidence Design](superpowers/specs/2026-07-14-product-runtime-v1.8-alert-media-evidence-design.md)
 - [Product Runtime v1.8 Alert Media Evidence Plan](superpowers/plans/2026-07-14-product-runtime-v1.8-alert-media-evidence.md)
 - [Product Runtime v1.8 Status](product-runtime-v1.8-status.md)
+- [Product Runtime v1.9 Organization / Fleet Workspace Closure Design](superpowers/specs/2026-07-14-product-runtime-v1.9-organization-fleet-workspace-design.md)
+- [Product Runtime v1.9 Organization / Fleet Workspace Closure Plan](superpowers/plans/2026-07-14-product-runtime-v1.9-organization-fleet-workspace.md)
 
 These documents supersede the old MVP table model.
 
@@ -74,6 +76,9 @@ These documents supersede the old MVP table model.
 
 - [OpenFMS 视频与多媒体蓝图 v1](video-media-blueprint-v1.md)
   视频、图片、音频、媒体通道、存储、引用、预览、直播、保留和权限的长期架构基线。
+
+- [OpenFMS 地图与 UI 平台抽象蓝图 v1](map-ui-platform-blueprint-v1.md)
+  地图引擎、MapAdapter、坐标系治理、MapCN 定位、Web Design System 和 UI 框架演进的长期架构基线。
 
 - [Legacy MVP API Reference](archive/legacy-mvp-api.md)
   Older MVP API reference. Use it for compatibility context only.
