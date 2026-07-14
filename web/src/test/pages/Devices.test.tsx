@@ -193,6 +193,26 @@ describe('Devices', () => {
     expect(screen.getAllByText('device.asset').length).toBeGreaterThan(0)
   })
 
+  it('filters by the Teltonika protocol used by device records', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Devices />)
+
+    await screen.findByText('MDVR-001')
+    const protocolFilter = screen.getByLabelText('device.protocol')
+    expect(protocolFilter).toHaveTextContent('device.protocol_jtt808')
+    expect(protocolFilter).toHaveTextContent('device.protocol_teltonika_fmb')
+    expect(protocolFilter).not.toHaveTextContent('device.protocol_openfms_demo')
+
+    await user.selectOptions(protocolFilter, 'teltonika_fmb')
+
+    await waitFor(() => {
+      expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        protocol: 'teltonika_fmb',
+      }))
+    })
+  })
+
   it('renders resource empty state when there are no devices', async () => {
     vi.mocked(getDevicesPage).mockResolvedValue({
       items: [],

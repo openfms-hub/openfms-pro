@@ -62,6 +62,15 @@ func TestMapSettingsRepositoryGetTenantRenderableSettings(t *testing.T) {
 	providerID := uuid.New()
 	layerID := uuid.New()
 	providerCode := "test-gcj-" + providerID.String()
+	t.Cleanup(func() {
+		ctx := context.Background()
+		if _, err := db.ExecContext(ctx, `DELETE FROM tenants WHERE id = $1`, tenantID); err != nil {
+			t.Errorf("clean up map settings tenant: %v", err)
+		}
+		if _, err := db.ExecContext(ctx, `DELETE FROM map_providers WHERE id = $1`, providerID); err != nil {
+			t.Errorf("clean up test map provider: %v", err)
+		}
+	})
 	_, err := db.ExecContext(ctx, `
 		INSERT INTO tenants (id, slug, name, status)
 		VALUES ($1, $2, 'Renderable Map Tenant', 'active')`,

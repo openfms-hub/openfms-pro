@@ -121,3 +121,9 @@ npm run test:e2e -- \
 - 当前产品主要面向桌面浏览器；移动 Web 后续只维持基础可用性，不做深度适配，独立 APP 另行规划。
 
 产品负责人于 2026-07-14 确认 v1.8 按上述边界验收通过。
+
+## 7. 验收后修正
+
+- 清理 repository test 泄漏到 demo 全局地图配置中的 `Test GCJ` Provider，并为该测试增加资源清理。
+- 设备协议筛选与实际数据对齐：保留 `JT/T 808`，增加 `Teltonika FMB`，移除设备列表中无对应正式协议值的 `OpenFMS Demo` 选项。
+- Fleets 仍使用 `/fleets` 兼容 wrapper 和旧列表页面。统一筛选、分页和 Resource Workspace 将与 organizations / fleet 边界一起进入后续任务，避免在前端制造伪分页。

@@ -170,6 +170,26 @@ describe('UnknownDevices', () => {
     expect(screen.getAllByText('unknown_device.protocol').length).toBeGreaterThan(0)
   })
 
+  it('filters by the Teltonika protocol observed by the gateway', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<UnknownDevices />)
+
+    await waitFor(() => expect(screen.getAllByText('013800009999').length).toBeGreaterThan(0))
+    const protocolFilter = screen.getByLabelText('unknown_device.protocol')
+    expect(protocolFilter).toHaveTextContent('unknown_device.protocol_jtt808')
+    expect(protocolFilter).toHaveTextContent('unknown_device.protocol_teltonika_fmb')
+    expect(protocolFilter).not.toHaveTextContent('unknown_device.protocol_openfms_demo')
+
+    await user.selectOptions(protocolFilter, 'teltonika_fmb')
+
+    await waitFor(() => {
+      expect(getUnknownDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        protocol: 'teltonika_fmb',
+      }))
+    })
+  })
+
   it('renders resource empty state when there are no unknown devices', async () => {
     vi.mocked(getUnknownDevicesPage).mockResolvedValue({
       items: [],

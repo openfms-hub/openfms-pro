@@ -165,7 +165,7 @@ export default function Devices() {
         <select aria-label={t('device.protocol')} value={stringParam('protocol') || ''} onChange={event => updateFilter('protocol', event.target.value)}>
           <option value="">{t('common.filter')}</option>
           <option value="jtt808">{t('device.protocol_jtt808')}</option>
-          <option value="openfms-demo">{t('device.protocol_openfms_demo')}</option>
+          <option value="teltonika_fmb">{t('device.protocol_teltonika_fmb')}</option>
         </select>
       </label>
       <label className="field-inline">

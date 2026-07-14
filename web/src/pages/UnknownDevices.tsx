@@ -246,7 +246,7 @@ export default function UnknownDevices() {
         <select aria-label={t('unknown_device.protocol')} value={stringParam('protocol') || ''} onChange={event => updateFilter('protocol', event.target.value)}>
           <option value="">{t('common.filter')}</option>
           <option value="jtt808">{t('unknown_device.protocol_jtt808')}</option>
-          <option value="openfms-demo">{t('unknown_device.protocol_openfms_demo')}</option>
+          <option value="teltonika_fmb">{t('unknown_device.protocol_teltonika_fmb')}</option>
         </select>
       </label>
       <button className="btn-secondary" type="button" onClick={resetFilters}>{t('resource.reset_filters')}</button>
