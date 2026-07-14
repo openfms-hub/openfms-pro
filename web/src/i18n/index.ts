@@ -81,7 +81,8 @@ const resources = {
       },
       fleet: {
         title: 'Fleets', name: 'Name', description: 'Description', vehicle_count: 'Vehicles',
-        code: 'Code', path: 'Path', status: 'Status',
+        code: 'Code', path: 'Path', status: 'Status', parent: 'Parent organization', updated_at: 'Updated',
+        inspect: 'Inspect', view_assets: 'View assets', drawer_title: 'Fleet details', all_statuses: 'All statuses',
         create: 'Create Fleet', edit: 'Edit Fleet', delete: 'Delete', no_data: 'No fleets',
         stats: { online_rate: 'Online Rate', alerts: 'Alerts', mileage: 'Mileage' },
       },
@@ -255,7 +256,8 @@ const resources = {
       },
       fleet: {
         title: '车队管理', name: '名称', description: '描述', vehicle_count: '车辆数',
-        code: '编码', path: '路径', status: '状态',
+        code: '编码', path: '路径', status: '状态', parent: '上级组织', updated_at: '更新时间',
+        inspect: '查看', view_assets: '查看资产', drawer_title: '车队详情', all_statuses: '全部状态',
         create: '创建车队', edit: '编辑车队', delete: '删除', no_data: '暂无车队',
         stats: { online_rate: '在线率', alerts: '告警数', mileage: '里程统计' },
       },

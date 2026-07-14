@@ -191,10 +191,12 @@ export type Vehicle = VehicleAsset
 
 export interface OrganizationFleet {
   id: string
+  parent_id?: string | null
   code?: string
   name: string
   path?: string
   type?: 'fleet'
+  depth?: number
   description?: string
   tenant_id?: string
   status?: string
