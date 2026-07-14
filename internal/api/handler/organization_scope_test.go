@@ -214,3 +214,26 @@ func (r *fakeOrganizationScopeRepository) UpdateFleet(ctx context.Context, org *
 func (r *fakeOrganizationScopeRepository) DeleteFleet(ctx context.Context, tenantID uuid.UUID, id uuid.UUID) error {
 	return nil
 }
+
+func (r *fakeOrganizationScopeRepository) ListManagement(ctx context.Context, tenantID uuid.UUID, filter repository.OrganizationListFilter, scope *repository.AccountScope) (*repository.PagedResult[repository.Organization], error) {
+	return &repository.PagedResult[repository.Organization]{
+		Items:      []repository.Organization{},
+		Pagination: repository.NewPagination(filter.Page, 0),
+	}, nil
+}
+
+func (r *fakeOrganizationScopeRepository) GetDetail(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, scope *repository.AccountScope) (*repository.OrganizationDetail, error) {
+	return nil, repository.ErrNotFound
+}
+
+func (r *fakeOrganizationScopeRepository) CreateOrganization(ctx context.Context, org *repository.Organization) error {
+	return nil
+}
+
+func (r *fakeOrganizationScopeRepository) UpdateOrganization(ctx context.Context, org *repository.Organization) error {
+	return nil
+}
+
+func (r *fakeOrganizationScopeRepository) ArchiveOrganization(ctx context.Context, tenantID uuid.UUID, id uuid.UUID) error {
+	return nil
+}
