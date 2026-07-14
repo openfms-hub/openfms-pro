@@ -283,9 +283,13 @@ GET /api/permissions
 | Endpoint | 功能权限 | 额外范围 |
 |---|---|---|
 | 读取账号 | `account:read` | tenant scope |
-| 写账号和绑定 | `account:write` | tenant scope |
+| 写账号档案与生命周期 | `account:write` | tenant scope |
+| 读取账号角色绑定 | `account:read` + `role:read` | tenant scope |
+| 替换账号角色绑定 | `account:write` + `role:write` | tenant scope |
 | 读取角色/权限 | `role:read` | tenant scope |
 | 写角色/权限 | `role:write` | tenant scope |
+
+角色绑定属于提权敏感操作，不能只凭 `account:write` 将高权限角色授予账号。服务端必须同时检查账号和角色两个功能域的写权限。
 
 ### 7.5 稳定错误码
 
@@ -334,6 +338,7 @@ role.tenant_scope_required
 - 表格：账号、状态、角色摘要、范围摘要、最近登录、更新时间。
 - 右侧详情：档案、状态、角色与范围绑定、有效权限摘要、审计时间。
 - 操作：编辑、停用、启用、重置密码、配置角色范围。
+- 只有同时具有 `account:write` 和 `role:write` 时显示并允许保存角色范围绑定。
 
 角色范围编辑器使用可重复行：
 
