@@ -10,6 +10,7 @@ import (
 	"github.com/openfms-hub/open-fms/internal/api/handler"
 	apimiddleware "github.com/openfms-hub/open-fms/internal/api/middleware"
 	"github.com/openfms-hub/open-fms/internal/service/auth"
+	mediaservice "github.com/openfms-hub/open-fms/internal/service/media"
 	"github.com/openfms-hub/open-fms/internal/service/repository"
 	"github.com/openfms-hub/open-fms/internal/service/ws"
 )
@@ -154,6 +155,14 @@ func New(deps *Deps) http.Handler {
 					Post("/{id}/comments", alertH.Comment)
 				r.With(auth.RequirePermission("alert:write")).
 					Patch("/{id}/close", alertH.Close)
+			})
+
+			mediaH := handler.NewMediaHandler(deps.Repos, deps.Msgs, mediaservice.NewEmbeddedPreviewResolver())
+			r.Route("/media", func(r chi.Router) {
+				r.With(auth.RequirePermission("alert:read")).
+					Get("/{id}", mediaH.Get)
+				r.With(auth.RequirePermission("alert:read")).
+					Get("/{id}/preview", mediaH.Preview)
 			})
 
 			notificationH := handler.NewNotificationHandler(deps.Repos, deps.Msgs)
