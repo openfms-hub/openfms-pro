@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { getOrganizationScope } from '../api/client'
 import type { OrganizationScope, OrganizationScopeNode } from '../types'
 
@@ -13,6 +13,7 @@ interface OrganizationScopeValue {
   scope: OrganizationScope | null
   activeScope: ActiveOrganizationScope
   setActiveScope: (activeScope: ActiveOrganizationScope) => void
+  reloadScope: () => Promise<void>
   loading: boolean
   error: boolean
   hasBusinessScope: boolean
@@ -101,45 +102,57 @@ function useOrganizationScopeLoader(enabled: boolean): OrganizationScopeValue {
   const [activeScope, setActiveScopeState] = useState<ActiveOrganizationScope>({ kind: 'none' })
   const [loading, setLoading] = useState(enabled)
   const [error, setError] = useState(false)
+  const activeScopeRef = useRef<ActiveOrganizationScope>({ kind: 'none' })
+  const requestSequenceRef = useRef(0)
+
+  const loadScope = useCallback(async (usePersistedScope: boolean) => {
+    if (!enabled) return
+    const requestSequence = ++requestSequenceRef.current
+    setLoading(true)
+    setError(false)
+    try {
+      const data = await getOrganizationScope()
+      if (requestSequence !== requestSequenceRef.current) return
+      setScope(data)
+      const candidate = usePersistedScope ? readPersistedScope() : activeScopeRef.current
+      const next = deriveActiveOrganizationScope(data, candidate)
+      activeScopeRef.current = next
+      setActiveScopeState(next)
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+    } catch (loadError) {
+      if (requestSequence === requestSequenceRef.current) setError(true)
+      throw loadError
+    } finally {
+      if (requestSequence === requestSequenceRef.current) setLoading(false)
+    }
+  }, [enabled])
 
   useEffect(() => {
     if (!enabled) return
-    let cancelled = false
-    setLoading(true)
-    setError(false)
-    getOrganizationScope()
-      .then(data => {
-        if (cancelled) return
-        setScope(data)
-        const next = deriveActiveOrganizationScope(data, readPersistedScope())
-        setActiveScopeState(next)
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-      })
-      .catch(() => {
-        if (!cancelled) setError(true)
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => { cancelled = true }
-  }, [enabled])
+    void loadScope(true).catch(() => undefined)
+    return () => { requestSequenceRef.current += 1 }
+  }, [enabled, loadScope])
 
   const setActiveScope = useCallback((next: ActiveOrganizationScope) => {
     if (!scope) return
     const validated = deriveActiveOrganizationScope(scope, next)
+    activeScopeRef.current = validated
     setActiveScopeState(validated)
     localStorage.setItem(STORAGE_KEY, JSON.stringify(validated))
   }, [scope])
+
+  const reloadScope = useCallback(() => loadScope(false), [loadScope])
 
   return useMemo(() => ({
     scope,
     activeScope,
     setActiveScope,
+    reloadScope,
     loading,
     error,
     hasBusinessScope: hasBusinessScope(scope),
     hasTenantScope: !!scope?.has_tenant_scope,
-  }), [scope, activeScope, setActiveScope, loading, error])
+  }), [scope, activeScope, setActiveScope, reloadScope, loading, error])
 }
 
 export function OrganizationScopeProvider({ children }: { children: ReactNode }) {
