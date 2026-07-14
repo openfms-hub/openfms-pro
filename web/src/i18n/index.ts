@@ -10,7 +10,7 @@ const resources = {
   en: {
     translation: {
       app: { title: 'OpenFMS', subtitle: 'Commercial Fleet Platform {{version}}' },
-      nav: { map: 'Map', devices: 'Devices', vehicles: 'Vehicles', fleets: 'Fleets', alerts: 'Alerts', alert_rules: 'Alert Rules', geofences: 'Geofences', unknown_devices: 'Unknown Devices', tracks: 'Track History', map_settings: 'Map Settings', notifications: 'Notifications', users: 'Users' },
+      nav: { map: 'Map', devices: 'Devices', vehicles: 'Vehicles', fleets: 'Fleets', organizations: 'Organizations', alerts: 'Alerts', alert_rules: 'Alert Rules', geofences: 'Geofences', unknown_devices: 'Unknown Devices', tracks: 'Track History', map_settings: 'Map Settings', notifications: 'Notifications', users: 'Users' },
       status: { online: 'Online', offline: 'Offline', alert: 'Alert', online_count: 'Online', alert_count: 'Alerts' },
       runtime: {
         freshness: 'Freshness', reason: 'Reason', source_device: 'Source Device',
@@ -85,6 +85,28 @@ const resources = {
         inspect: 'Inspect', view_assets: 'View assets', drawer_title: 'Fleet details', all_statuses: 'All statuses',
         create: 'Create Fleet', edit: 'Edit Fleet', delete: 'Delete', no_data: 'No fleets',
         stats: { online_rate: 'Online Rate', alerts: 'Alerts', mileage: 'Mileage' },
+      },
+      organization: {
+        title: 'Organization Management', tree: 'Organization tree', search_tree: 'Search organizations',
+        name: 'Name', code: 'Code', type: 'Type', status: 'Status', parent: 'Parent organization',
+        path: 'Path', depth: 'Depth', created_at: 'Created', updated_at: 'Updated',
+        create_child: 'Create child', edit: 'Edit', activate: 'Activate', deactivate: 'Deactivate', archive: 'Archive',
+        readonly: 'Read only', expand: 'Expand organization', collapse: 'Collapse organization',
+        select_prompt: 'Select an organization', no_data: 'No organizations', no_children: 'No child organizations',
+        load_failed: 'Organizations could not be loaded', children: 'Direct children',
+        direct_children: 'Direct children', descendants: 'Descendants', direct_assets: 'Direct assets', account_scopes: 'Account scopes',
+        view_assets: 'View assets', view_fleet: 'Open fleet workspace',
+        confirm_deactivate: 'Deactivate this organization?', confirm_archive: 'Archive this organization?',
+        types: { company: 'Company', region: 'Region', department: 'Department', project: 'Project', fleet: 'Fleet' },
+        errors: {
+          invalid_name: 'Enter a valid organization name', invalid_code: 'Enter a valid organization code',
+          invalid_type: 'Select a valid organization type', invalid_status: 'Select a valid status',
+          tenant_scope_required: 'Tenant scope is required', not_found: 'Organization not found',
+          code_conflict: 'Organization code already exists', root_protected: 'The root organization is protected',
+          parent_inactive: 'The parent organization is inactive', has_active_children: 'Deactivate active child organizations first',
+          has_children: 'Archive child organizations first', in_use: 'The organization is referenced by assets or account scopes',
+          archived: 'The organization is archived', unknown: 'Organization operation failed',
+        },
       },
       alert: {
         title: 'Alerts', type: 'Type', severity: 'Severity', detail: 'Detail', time: 'Time',
@@ -186,7 +208,7 @@ const resources = {
   zh: {
     translation: {
       app: { title: 'OpenFMS', subtitle: '开源商用车队管理系统 {{version}}' },
-      nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', alerts: '告警', alert_rules: '告警规则', geofences: '围栏', unknown_devices: '未知设备', tracks: '历史轨迹', map_settings: '地图设置', notifications: '通知', users: '用户' },
+      nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', organizations: '组织管理', alerts: '告警', alert_rules: '告警规则', geofences: '围栏', unknown_devices: '未知设备', tracks: '历史轨迹', map_settings: '地图设置', notifications: '通知', users: '用户' },
       status: { online: '在线', offline: '离线', alert: '告警', online_count: '在线设备', alert_count: '告警数' },
       runtime: {
         freshness: '新鲜度', reason: '原因', source_device: '来源设备',
@@ -260,6 +282,28 @@ const resources = {
         inspect: '查看', view_assets: '查看资产', drawer_title: '车队详情', all_statuses: '全部状态',
         create: '创建车队', edit: '编辑车队', delete: '删除', no_data: '暂无车队',
         stats: { online_rate: '在线率', alerts: '告警数', mileage: '里程统计' },
+      },
+      organization: {
+        title: '组织管理', tree: '组织树', search_tree: '搜索组织',
+        name: '名称', code: '编码', type: '类型', status: '状态', parent: '上级组织',
+        path: '路径', depth: '层级', created_at: '创建时间', updated_at: '更新时间',
+        create_child: '创建下级组织', edit: '编辑', activate: '启用', deactivate: '停用', archive: '归档',
+        readonly: '只读', expand: '展开组织', collapse: '收起组织',
+        select_prompt: '请选择组织', no_data: '暂无组织', no_children: '暂无下级组织',
+        load_failed: '组织数据加载失败', children: '直属子组织',
+        direct_children: '直属子组织', descendants: '全部后代', direct_assets: '直属资产', account_scopes: '账号范围引用',
+        view_assets: '查看资产', view_fleet: '打开车队工作台',
+        confirm_deactivate: '确认停用该组织？', confirm_archive: '确认归档该组织？',
+        types: { company: '公司', region: '区域', department: '部门', project: '项目', fleet: '车队' },
+        errors: {
+          invalid_name: '请输入有效的组织名称', invalid_code: '请输入有效的组织编码',
+          invalid_type: '请选择有效的组织类型', invalid_status: '请选择有效的组织状态',
+          tenant_scope_required: '组织维护需要租户范围', not_found: '组织不存在',
+          code_conflict: '组织编码已存在', root_protected: '根组织受系统保护',
+          parent_inactive: '上级组织未启用', has_active_children: '请先停用活动子组织',
+          has_children: '请先归档下级组织', in_use: '该组织仍被资产或账号范围引用',
+          archived: '该组织已归档', unknown: '组织操作失败',
+        },
       },
       alert: {
         title: '告警中心', type: '类型', severity: '严重程度', detail: '详情', time: '时间',

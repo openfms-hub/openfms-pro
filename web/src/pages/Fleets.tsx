@@ -17,7 +17,7 @@ import {
 } from '../components/resource'
 import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
-import type { OrganizationFleet, Pagination, ResourceListParams } from '../types'
+import type { OrganizationListItem, Pagination, ResourceListParams } from '../types'
 
 const defaultPageSize = 20
 const defaultSort = 'updated_at:desc'
@@ -41,11 +41,11 @@ export default function Fleets() {
     () => parseResourceQuery(searchParams, { defaultSort, defaultPageSize }),
     [searchParams],
   )
-  const [fleets, setFleets] = useState<OrganizationFleet[]>([])
+  const [fleets, setFleets] = useState<OrganizationListItem[]>([])
   const [pagination, setPagination] = useState<Pagination>(emptyPagination)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
-  const [drawerFleet, setDrawerFleet] = useState<OrganizationFleet | null>(null)
+  const [drawerFleet, setDrawerFleet] = useState<OrganizationListItem | null>(null)
 
   const stringParam = (key: string) => {
     const value = query[key]
@@ -119,7 +119,7 @@ export default function Fleets() {
     }))
   }
 
-  const columns = useMemo<ResourceColumn<OrganizationFleet>[]>(() => [
+  const columns = useMemo<ResourceColumn<OrganizationListItem>[]>(() => [
     {
       key: 'fleet',
       header: t('fleet.name'),

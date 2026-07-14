@@ -23,6 +23,10 @@ import type {
   NotificationUnreadCount,
   OrganizationScope,
   OrganizationFleet,
+  OrganizationCreateInput,
+  OrganizationDetail,
+  OrganizationInput,
+  OrganizationListItem,
   PaginatedResponse,
   ResourceListParams,
   TelemetryObservation,
@@ -187,11 +191,25 @@ export function getAssetTrack(id: string, params?: { from?: string; to?: string 
   return api.get<any, { data: { data: AssetTrackPoint[] } }>(`/assets/${id}/track`, { params }).then(r => r.data.data)
 }
 
-// Fleets
+// Organizations
 export function getOrganizationsPage(params?: ResourceListParams) {
-  return api.get<any, { data: { data: OrganizationFleet[] | PaginatedResponse<OrganizationFleet> } }>('/organizations', { params })
+  return api.get<any, { data: { data: OrganizationListItem[] | PaginatedResponse<OrganizationListItem> } }>('/organizations', { params })
     .then(r => normalizePage(r.data.data))
 }
+export function getOrganizationDetail(id: string) {
+  return api.get<any, { data: { data: OrganizationDetail } }>(`/organizations/${id}`).then(r => r.data.data)
+}
+export function createOrganization(data: OrganizationCreateInput) {
+  return api.post<any, { data: { data: OrganizationListItem } }>('/organizations', data).then(r => r.data.data)
+}
+export function updateOrganization(id: string, data: OrganizationInput) {
+  return api.put<any, { data: { data: OrganizationListItem } }>(`/organizations/${id}`, data).then(r => r.data.data)
+}
+export function archiveOrganization(id: string) {
+  return api.delete(`/organizations/${id}`)
+}
+
+// Fleet compatibility
 export function getFleets() {
   return api.get<any, { data: { data: OrganizationFleet[] } }>('/fleets').then(r => r.data.data)
 }

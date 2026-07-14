@@ -30,6 +30,7 @@ function renderLayout(initialEntry = '/') {
           <Route path="/devices" element={<div>Devices Page</div>} />
           <Route path="/vehicles" element={<div>Vehicles Page</div>} />
           <Route path="/fleets" element={<div>Fleets Page</div>} />
+          <Route path="/organizations" element={<div>Organizations Page</div>} />
           <Route path="/alerts" element={<div>Alerts Page</div>} />
           <Route path="/geofences" element={<div>Geofences Page</div>} />
           <Route path="/unknown-devices" element={<div>Unknown Devices Page</div>} />
@@ -80,6 +81,7 @@ describe('Layout', () => {
     expect(screen.getByText('nav.devices')).toBeInTheDocument()
     expect(screen.getByText('nav.vehicles')).toBeInTheDocument()
     expect(screen.getByText('nav.fleets')).toBeInTheDocument()
+    expect(screen.getByText('nav.organizations')).toBeInTheDocument()
     expect(screen.getByText('nav.alerts')).toBeInTheDocument()
     expect(screen.getByText('nav.geofences')).toBeInTheDocument()
     expect(screen.getByText('nav.unknown_devices')).toBeInTheDocument()

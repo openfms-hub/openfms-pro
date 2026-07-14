@@ -33,7 +33,7 @@ import {
   getDevicesPage,
   getDeviceLocation, getDeviceTrack, getDeviceStats,
   getVehicles, getVehicle, createVehicle, updateVehicle, deleteVehicle,
-  getAssetsPage, getOrganizationsPage,
+  getAssetsPage, getOrganizationsPage, getOrganizationDetail, createOrganization, updateOrganization, archiveOrganization,
   getFleets, getFleet, createFleet, updateFleet, deleteFleet,
   getAlerts, getAlertsPage, getAlertDetail, getAlertEvents, getMedia, getMediaPreviewBlob, acknowledgeAlert, commentAlert, closeAlert,
   getAlertRules, getAlertRulesPage, createAlertRule, updateAlertRule,
@@ -285,7 +285,7 @@ describe('Assets API helpers', () => {
   })
 })
 
-describe('Fleets API helpers', () => {
+describe('Organizations and fleets API helpers', () => {
   it('getOrganizationsPage(params) calls GET /organizations', async () => {
     const payload = {
       items: [{ id: 'f1', code: 'FLT-1', name: 'Fleet One', path: '/fleet-one', type: 'fleet' as const }],
@@ -297,6 +297,40 @@ describe('Fleets API helpers', () => {
 
     expect(api.get).toHaveBeenCalledWith('/organizations', { params: { type: 'fleet', page_size: 10 } })
     expect(result).toEqual(payload)
+  })
+
+  it('getOrganizationDetail(id) calls GET /organizations/:id', async () => {
+    const detail = { id: 'org-1', name: 'Operations', direct_child_count: 1 }
+    api.get.mockResolvedValue(envelope(detail))
+
+    expect(await getOrganizationDetail('org-1')).toEqual(detail)
+    expect(api.get).toHaveBeenCalledWith('/organizations/org-1')
+  })
+
+  it('createOrganization(data) calls POST /organizations', async () => {
+    const input = { parent_id: 'root', name: 'Operations', code: 'OPS', type: 'department' as const }
+    api.post.mockResolvedValue(envelope({ id: 'org-1', ...input }))
+
+    await createOrganization(input)
+
+    expect(api.post).toHaveBeenCalledWith('/organizations', input)
+  })
+
+  it('updateOrganization(id, data) calls PUT /organizations/:id', async () => {
+    const input = { name: 'Operations Center', type: 'department' as const, status: 'active' as const }
+    api.put.mockResolvedValue(envelope({ id: 'org-1', ...input }))
+
+    await updateOrganization('org-1', input)
+
+    expect(api.put).toHaveBeenCalledWith('/organizations/org-1', input)
+  })
+
+  it('archiveOrganization(id) calls DELETE /organizations/:id', async () => {
+    api.delete.mockResolvedValue({ status: 204 })
+
+    await archiveOrganization('org-1')
+
+    expect(api.delete).toHaveBeenCalledWith('/organizations/org-1')
   })
 
   it('getFleets() calls GET /fleets', async () => {

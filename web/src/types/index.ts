@@ -189,6 +189,44 @@ export interface VehicleAsset {
 
 export type Vehicle = VehicleAsset
 
+export type OrganizationType = 'company' | 'department' | 'fleet' | 'project' | 'region'
+export type OrganizationStatus = 'active' | 'inactive' | 'archived'
+
+export interface OrganizationListItem {
+  id: string
+  tenant_id: string
+  parent_id?: string | null
+  code: string
+  name: string
+  path: string
+  type: OrganizationType
+  depth: number
+  status: OrganizationStatus
+  created_at: string
+  updated_at: string
+}
+
+export interface OrganizationDetail extends OrganizationListItem {
+  parent_name: string
+  direct_child_count: number
+  descendant_count: number
+  direct_asset_count: number
+  account_scope_count: number
+}
+
+export interface OrganizationInput {
+  name: string
+  type: OrganizationType
+  status: 'active' | 'inactive'
+}
+
+export interface OrganizationCreateInput {
+  parent_id: string
+  name: string
+  code: string
+  type: OrganizationType
+}
+
 export interface OrganizationFleet {
   id: string
   parent_id?: string | null
