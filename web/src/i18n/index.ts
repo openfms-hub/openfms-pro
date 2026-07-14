@@ -169,6 +169,9 @@ const resources = {
         permission_denied: 'Permission denied or resource not found',
         organization_filter: 'Organization',
         all_organizations: 'All organizations',
+        global_scope: 'Organization scope',
+        tenant_wide: 'All tenant organizations',
+        load_failed: 'Scope unavailable',
       },
       common: {
         loading: 'Loading...', error: 'Error', save: 'Save', cancel: 'Cancel', confirm: 'Confirm',
@@ -338,6 +341,9 @@ const resources = {
         permission_denied: '无权限或资源不存在',
         organization_filter: '组织',
         all_organizations: '全部组织',
+        global_scope: '组织范围',
+        tenant_wide: '当前租户全部组织',
+        load_failed: '组织范围加载失败',
       },
       common: {
         loading: '加载中...', error: '错误', save: '保存', cancel: '取消', confirm: '确认',

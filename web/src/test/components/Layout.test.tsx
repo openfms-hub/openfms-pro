@@ -5,9 +5,11 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { renderWithProviders } from '../utils'
 import Layout from '../../components/Layout'
 import { productRuntimeVersion } from '../../version'
+import { getOrganizationScope } from '../../api/client'
 
 vi.mock('../../api/client', () => ({
   getUnreadNotificationCount: vi.fn().mockResolvedValue({ unread_count: 2 }),
+  getOrganizationScope: vi.fn(),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -42,8 +44,20 @@ function renderLayout(initialEntry = '/') {
 
 describe('Layout', () => {
   beforeEach(() => {
+    localStorage.clear()
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({ id: '1', username: 'testadmin', display_name: 'Test Admin', roles: ['admin'], permissions: [] }))
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: true,
+      direct_scopes: [{ scope_type: 'tenant', scope_id: 'tenant-1' }],
+      root_organization_ids: ['org-1'],
+      organization_ids: ['org-1'],
+      organizations: [{
+        id: 'org-1', parent_id: null, code: 'ORG-001', name: 'Shanghai Fleet',
+        type: 'fleet', path: '/org-1/', status: 'active',
+      }],
+    })
   })
 
   it('renders sidebar with app title and nav items', async () => {
@@ -51,6 +65,12 @@ describe('Layout', () => {
     await screen.findByText('2')
     expect(screen.getByText('app.title')).toBeInTheDocument()
     expect(screen.getByText(`app.subtitle:${productRuntimeVersion()}`)).toBeInTheDocument()
+  })
+
+  it('shows the active tenant-wide organization scope in the shell', async () => {
+    renderLayout()
+    expect(await screen.findByLabelText('scope.global_scope')).toHaveValue('tenant')
+    expect(screen.getByRole('option', { name: 'scope.tenant_wide' })).toBeInTheDocument()
   })
 
   it('renders all navigation links', async () => {
