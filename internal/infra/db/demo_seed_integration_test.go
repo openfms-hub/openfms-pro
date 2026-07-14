@@ -93,3 +93,112 @@ func TestRunMigrationsUsesReadableDemoResourceCodes(t *testing.T) {
 		t.Fatalf("expected demo organization paths to be rewritten, got %d legacy paths", invalidPaths)
 	}
 }
+
+func TestRunMigrationsSeedsOrganizationManagementHierarchy(t *testing.T) {
+	dsn := os.Getenv("OPENFMS_MIGRATION_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("OPENFMS_MIGRATION_TEST_DATABASE_URL is not set")
+	}
+
+	migrationsDir := filepath.Join("..", "..", "..", "migrations")
+	if err := RunMigrations(dsn, migrationsDir); err != nil {
+		t.Fatalf("RunMigrations returned error: %v", err)
+	}
+	if err := RunMigrations(dsn, migrationsDir); err != nil {
+		t.Fatalf("repeated RunMigrations returned error: %v", err)
+	}
+
+	conn, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open migrated db: %v", err)
+	}
+	defer conn.Close()
+
+	type expectedOrganization struct {
+		id       string
+		parentID string
+		code     string
+		depth    int
+	}
+	expected := []expectedOrganization{
+		{
+			id:       "71000000-0000-0000-0000-000000000001",
+			parentID: "10000000-0000-0000-0000-000000000001",
+			code:     "PD-OPS",
+			depth:    2,
+		},
+		{
+			id:       "71000000-0000-0000-0000-000000000002",
+			parentID: "10000000-0000-0000-0000-000000000002",
+			code:     "SY-OPS",
+			depth:    2,
+		},
+	}
+
+	ctx := context.Background()
+	for _, want := range expected {
+		var parentID, code, path, parentPath string
+		var depth, parentDepth int
+		err := conn.QueryRowContext(ctx, `
+			SELECT organization.parent_id::text,
+			       organization.code,
+			       organization.path,
+			       organization.depth,
+			       parent.path,
+			       parent.depth
+			FROM organizations organization
+			JOIN organizations parent ON parent.id = organization.parent_id
+			WHERE organization.id = $1
+		`, want.id).Scan(&parentID, &code, &path, &depth, &parentPath, &parentDepth)
+		if err != nil {
+			t.Fatalf("query demo organization %s: %v", want.id, err)
+		}
+		if parentID != want.parentID || code != want.code || depth != want.depth {
+			t.Fatalf(
+				"unexpected demo organization %s: parent=%s code=%s depth=%d",
+				want.id,
+				parentID,
+				code,
+				depth,
+			)
+		}
+		if path != parentPath+"/"+code || depth != parentDepth+1 {
+			t.Fatalf("organization %s path/depth is inconsistent with its parent", want.id)
+		}
+	}
+
+	var lifecycleCount int
+	if err := conn.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM organizations organization
+		JOIN organizations parent ON parent.id = organization.parent_id
+		JOIN tenants tenant ON tenant.id = organization.tenant_id
+		WHERE organization.id = '71000000-0000-0000-0000-000000000003'::uuid
+		  AND tenant.slug = 'default'
+		  AND parent.code = 'root'
+		  AND organization.code = 'LIFECYCLE-TEST'
+		  AND organization.status = 'active'
+		  AND organization.path = parent.path || '/LIFECYCLE-TEST'
+		  AND organization.depth = parent.depth + 1
+	`).Scan(&lifecycleCount); err != nil {
+		t.Fatalf("query lifecycle acceptance organization: %v", err)
+	}
+	if lifecycleCount != 1 {
+		t.Fatalf("expected one lifecycle acceptance organization, got %d", lifecycleCount)
+	}
+
+	assetOrganizations := map[string]string{
+		"30000000-0000-0000-0000-000000000001": "10000000-0000-0000-0000-000000000001",
+		"30000000-0000-0000-0000-000000000002": "10000000-0000-0000-0000-000000000001",
+		"30000000-0000-0000-0000-000000000003": "10000000-0000-0000-0000-000000000002",
+	}
+	for assetID, wantOrganizationID := range assetOrganizations {
+		var organizationID string
+		if err := conn.QueryRowContext(ctx, `SELECT org_id::text FROM assets WHERE id = $1`, assetID).Scan(&organizationID); err != nil {
+			t.Fatalf("query asset %s organization: %v", assetID, err)
+		}
+		if organizationID != wantOrganizationID {
+			t.Fatalf("asset %s organization changed to %s", assetID, organizationID)
+		}
+	}
+}
