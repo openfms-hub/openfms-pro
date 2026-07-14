@@ -208,6 +208,8 @@ Tenant
 
 P0 阶段 `path` 使用普通文本实现。PostgreSQL 可直接使用文本路径加前缀查询；如果组织树和权限查询变得更复杂，后续也可以升级为 `ltree` 类型。第一阶段不引入 `organization_closure`，避免过早增加维护成本。
 
+组织 `code` 是租户内稳定、可读的业务编码，不使用完整 UUID 作为展示值。当前 materialized path 以组织编码作为路径段，因此修改组织编码时必须同步重写该组织及全部后代路径。具体格式和兼容规则见 [OpenFMS 资源编码规范 v1](resource-code-convention-v1.md)。
+
 #### accounts
 
 系统登录账号。
@@ -319,6 +321,8 @@ unique (tenant_id, code)
 ```
 
 `code` 是租户内部稳定资产编号，不等同于车牌、设备号或 IMEI。它的作用是连接客户自己的资产台账、ERP、维修系统、财务系统和批量导入导出流程。车牌可能变更，设备可能换绑，资产名称也可能调整，但资产编码应尽量稳定。
+
+UUID 只作为内部主键。业务方未提供资产编码时，平台可以生成简短兜底编码，但不得继续使用完整 UUID 拼接成面向用户的编码。具体规则见 [OpenFMS 资源编码规范 v1](resource-code-convention-v1.md)。
 
 示例：
 

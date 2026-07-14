@@ -25,6 +25,7 @@ This index separates active project documents from historical AI-generated miles
 - [Data Model Blueprint v1](data-model-blueprint-v1.md)
 - [Data Model ERD v1](data-model-erd-v1.md)
 - [Data Model Schema v1](data-model-schema-v1.md)
+- [Resource Code Convention v1](resource-code-convention-v1.md)
 - [Data Model Migration Plan v1](data-model-migration-plan-v1.md)
 - [DDL Migration Status v1](ddl-migration-status-v1.md)
 - [Legacy Cleanup Readiness v1](legacy-cleanup-readiness-v1.md)

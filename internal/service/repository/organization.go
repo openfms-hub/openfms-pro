@@ -267,7 +267,7 @@ func (r *pgOrganizationRepository) CreateFleet(ctx context.Context, org *Organiz
 		org.ID = uuid.New()
 	}
 	if org.Code == "" {
-		org.Code = "fleet-" + org.ID.String()
+		org.Code = generatedResourceCode("FLT", org.ID)
 	}
 	root, err := r.scanOrganization(ctx, `
 		SELECT id, tenant_id, parent_id, name, code, type, status, path, depth, created_at, updated_at

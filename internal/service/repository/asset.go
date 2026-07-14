@@ -289,7 +289,7 @@ func (r *pgAssetRepository) CreateVehicle(ctx context.Context, vehicle *VehicleA
 		vehicle.ID = uuid.New()
 	}
 	if vehicle.Code == "" {
-		vehicle.Code = "vehicle-" + vehicle.ID.String()
+		vehicle.Code = generatedResourceCode("VEH", vehicle.ID)
 	}
 	if vehicle.Name == "" {
 		vehicle.Name = vehicle.PlateNo
