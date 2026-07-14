@@ -62,6 +62,9 @@ Migration 验证确认：
 - Frontend、JT/T 808 Simulator 和 Teltonika Simulator 正常运行。
 - `/ready` 返回数据库与 Redis 均为 `ok`。
 - 实际 Demo 数据库已更新至 `schema_migrations.version = 26`。
+- 管理员 `/api/organization-scope` 返回 tenant scope 和当前租户全部活动组织。
+- `east_ops` 的 `/api/organizations` 只返回 `FLEET-SH`、`PD-OPS` 和其下已有组织，不包含北京或租户根范围。
+- `east_ops` 直接调用 `POST /api/organizations` 返回 `403 auth.permission_denied`，服务端不依赖 Web 隐藏按钮保证只读边界。
 - 组织路径和深度正确：
   - `/root/FLEET-SH/PD-OPS`，深度 2。
   - `/root/FLEET-BJ/SY-OPS`，深度 2。
