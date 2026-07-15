@@ -1,6 +1,8 @@
-import type { OrganizationListItem } from '../types'
+import type { OrganizationListItem, OrganizationScopeNode } from '../types'
 
-export interface OrganizationTreeNode extends OrganizationListItem {
+export type OrganizationTreeItem = OrganizationListItem | OrganizationScopeNode
+
+export type OrganizationTreeNode = OrganizationTreeItem & {
   children: OrganizationTreeNode[]
 }
 
@@ -11,7 +13,7 @@ export interface VisibleOrganizationTreeNode {
   expanded: boolean
 }
 
-export function buildOrganizationTree(organizations: OrganizationListItem[]): OrganizationTreeNode[] {
+export function buildOrganizationTree<T extends OrganizationTreeItem>(organizations: T[]): OrganizationTreeNode[] {
   const nodes = new Map<string, OrganizationTreeNode>()
   for (const organization of organizations) {
     nodes.set(organization.id, { ...organization, children: [] })
@@ -49,7 +51,7 @@ export function filterOrganizationTree(
 }
 
 export function organizationAncestorIds(
-  organizations: OrganizationListItem[],
+  organizations: OrganizationTreeItem[],
   organizationId: string,
 ): string[] {
   const byID = new Map(organizations.map(organization => [organization.id, organization]))

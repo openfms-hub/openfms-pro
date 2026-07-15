@@ -203,6 +203,9 @@ const resources = {
         load_failed: 'Scope unavailable',
         current_scope: 'Current organization and descendants',
         out_of_scope: 'The selected organization is outside the active organization scope',
+        organization_tree: 'Organization tree',
+        search_organizations: 'Search organizations',
+        no_organizations: 'No organizations',
       },
       common: {
         loading: 'Loading...', error: 'Error', save: 'Save', cancel: 'Cancel', confirm: 'Confirm',
@@ -406,6 +409,9 @@ const resources = {
         load_failed: '组织范围加载失败',
         current_scope: '当前组织及下级组织',
         out_of_scope: '所选组织不在当前组织范围内',
+        organization_tree: '组织树',
+        search_organizations: '搜索组织',
+        no_organizations: '暂无组织',
       },
       common: {
         loading: '加载中...', error: '错误', save: '保存', cancel: '取消', confirm: '确认',
