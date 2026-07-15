@@ -14,11 +14,12 @@ Simulator v1 只通过 gateway wire protocol 接入 OpenFMS，不直接写数据
 - JT/T 808 注册、鉴权、心跳、位置、速度、状态、terminal alarm bit、ACK、断线重连。
 - 固定未知 JT/T 808 身份治理 smoke。
 - JT/T 1078 / MDVR 控制信令 smoke：`0x9102`、`0x9202`、ACK、CH1/CH2 占位状态。
+- JT/T 1078 CH1 短 RTP-over-TCP transport fixture：gateway 可观察 packet boundary。
 - Docker demo 与 smoke 脚本收口。
 
 未完成且不在 v1 范围内：
 
-- JT/T 1078 RTP 音视频上传、转封装、媒体存储和 Web 播放。
+- JT/T 1078 音视频解码、转封装、媒体存储和 Web 播放。
 - 动态写入 `media_objects`、业务 media event 或 alert evidence。
 - Teltonika FMB 真实终端模式；Teltonika 保留为后续 Task 5。
 
@@ -37,7 +38,8 @@ Simulator v1 只通过 gateway wire protocol 接入 OpenFMS，不直接写数据
 - JT/T 808 alarm bit 可进入 wire payload，并由 gateway codec decode/normalize 为 terminal alarm。
 - JT/T 808 ACK、heartbeat、location、disconnect/reconnect 路径通过 Docker gateway smoke。
 - JT/T 1078 `0x9102` / `0x9202` 响应可由 gateway decode/normalize，并收到通用 ACK。
-- JT/T 1078 媒体占位日志明确输出 `boundary=no_rtp_no_media_object`。
+- JT/T 1078 CH1 RTP transport packet 可由 gateway decode/normalize，并输出 `boundary=rtp_transport_only_no_media_object`。
+- JT/T 1078 CH2 unavailable 媒体占位日志明确输出 `boundary=no_rtp_no_media_object`。
 
 ### backend / product 层
 
@@ -49,7 +51,7 @@ Simulator v1 只通过 gateway wire protocol 接入 OpenFMS，不直接写数据
 
 - CH1：control accepted，placeholder 为 `pending`。
 - CH2：request unavailable，control failed，placeholder 为 `unavailable`。
-- 当前不创建 `media_objects`，不声明动态视频已上传或可播放。
+- 当前只接收短 RTP transport fixture，不创建 `media_objects`，不声明动态视频已存储或可播放。
 
 ## 4. 验证命令
 

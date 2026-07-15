@@ -152,9 +152,32 @@ func TestValidateJTT1078MediaSessionsWithoutRoute(t *testing.T) {
 		RequestStatus:     "accepted",
 		ControlStatus:     "accepted",
 		PlaceholderStatus: "pending",
+		RTP:               RTP{Enabled: true, Packets: 3, PayloadBytes: 160},
 	}}
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("expected jtt1078 media session to validate: %v", err)
+	}
+}
+
+func TestValidateRejectsRTPForUnavailableSession(t *testing.T) {
+	cfg := validConfig()
+	cfg.Gateway.Ports["jtt1078"] = 1078
+	device := &cfg.Scenarios[0].Devices[0]
+	device.Protocol = "jtt1078"
+	device.Identity = Identity{TerminalID: "860000000002"}
+	device.Route = nil
+	device.MediaSessions = []MediaSession{{
+		Name:          "cabin-camera-unavailable",
+		ChannelID:     2,
+		ChannelNo:     "CH2",
+		AVType:        2,
+		StreamType:    0,
+		Result:        1,
+		ControlResult: 1,
+		RTP:           RTP{Enabled: true, Packets: 3, PayloadBytes: 160},
+	}}
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "rtp requires accepted request and control") {
+		t.Fatalf("expected rtp unavailable session error, got %v", err)
 	}
 }
 

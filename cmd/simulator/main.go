@@ -144,7 +144,19 @@ func (e *deviceExecutor) executeJTT1078(ctx context.Context, gateway simulatorco
 		if err := sendJTT1078ControlResponse(conn, identity, session, gateway.AckTimeout.Duration); err != nil {
 			return fmt.Errorf("media session %q control response: %w", session.Name, err)
 		}
-		log.Printf("scenario=%s device=%s cycle=%d media_session=%s channel=%s request_status=%s control_status=%s placeholder_status=%s boundary=no_rtp_no_media_object", scenario.Name, device.Name, cycle, session.Name, session.ChannelNo, mediaStatus(session.RequestStatus), mediaStatus(session.ControlStatus), mediaStatus(session.PlaceholderStatus))
+		rtpPackets := 0
+		if session.RTP.Enabled {
+			sent, err := sendJTT1078RTP(ctx, conn, identity, session, e.timeScale)
+			if err != nil {
+				return fmt.Errorf("media session %q rtp upload: %w", session.Name, err)
+			}
+			rtpPackets = sent
+		}
+		boundary := "no_rtp_no_media_object"
+		if rtpPackets > 0 {
+			boundary = "rtp_transport_only_no_media_object"
+		}
+		log.Printf("scenario=%s device=%s cycle=%d media_session=%s channel=%s request_status=%s control_status=%s placeholder_status=%s rtp_packets=%d boundary=%s", scenario.Name, device.Name, cycle, session.Name, session.ChannelNo, mediaStatus(session.RequestStatus), mediaStatus(session.ControlStatus), mediaStatus(session.PlaceholderStatus), rtpPackets, boundary)
 	}
 	return nil
 }
@@ -177,6 +189,42 @@ func sendJTT1078ControlResponse(conn net.Conn, phone string, session simulatorco
 		return err
 	}
 	return readJTT1078Ack(conn, ackTimeout, 0x9202)
+}
+
+func sendJTT1078RTP(ctx context.Context, conn net.Conn, phone string, session simulatorconfig.MediaSession, timeScale float64) (int, error) {
+	for i := 0; i < session.RTP.Packets; i++ {
+		if i > 0 {
+			if err := wait(ctx, scaled(session.RTP.Interval.Duration, timeScale)); err != nil {
+				return i, err
+			}
+		}
+		payload := deterministicRTPPayload(session, i)
+		frame, err := jtt1078.EncodeRTPPacket(
+			phone,
+			byte(session.ChannelID),
+			uint16(i+1),
+			uint64(time.Now().UnixMilli()),
+			byte(session.RTP.DataType),
+			byte(session.RTP.Subpackage),
+			payload,
+		)
+		if err != nil {
+			return i, err
+		}
+		if err := writeAll(conn, frame); err != nil {
+			return i, err
+		}
+	}
+	return session.RTP.Packets, nil
+}
+
+func deterministicRTPPayload(session simulatorconfig.MediaSession, packetIndex int) []byte {
+	payload := make([]byte, session.RTP.PayloadBytes)
+	seed := byte(session.ChannelID + packetIndex)
+	for i := range payload {
+		payload[i] = seed ^ byte(i%251)
+	}
+	return payload
 }
 
 func readJTT1078Ack(conn net.Conn, timeout time.Duration, ackMsgID uint16) error {

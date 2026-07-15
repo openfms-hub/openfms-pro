@@ -144,6 +144,16 @@ func (s *Server) handleConnection(conn net.Conn) {
 			continue
 		}
 
+		if media, ok := normalized.(*protocol.NormalizedMediaPacket); ok {
+			slog.Info("media packet observed",
+				"device", sess.DeviceID,
+				"codec", s.Codec.Name(),
+				"channel_id", media.ChannelID,
+				"seq", media.Sequence,
+				"payload_bytes", media.PayloadBytes,
+				"boundary", media.Boundary)
+		}
+
 		s.publish(sess.DeviceID, normalized)
 
 		if s.OnEvent != nil {

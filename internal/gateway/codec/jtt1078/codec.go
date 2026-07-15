@@ -18,12 +18,15 @@ const (
 	flagByte      = 0x7e
 	escapeByte    = 0x7d
 	escapeFlipXor = 0x20
+	rtpMsgID      = 0x3031
 
 	msgRealtimeAVRequest  uint16 = 0x9101
 	msgRealtimeAVResponse uint16 = 0x9102
 	msgRealtimeAVControl  uint16 = 0x9201
 	msgRealtimeAVCtrlResp uint16 = 0x9202
 )
+
+var rtpMagic = []byte{0x30, 0x31, 0x63, 0xd4}
 
 func init() {
 	protocol.Register(&Codec{})
@@ -52,10 +55,14 @@ func (c *Codec) Handshake(conn net.Conn) (*protocol.DeviceSession, error) {
 }
 
 func (c *Codec) Decode(reader io.Reader) (*protocol.Frame, error) {
-	raw, err := readFrame(reader)
+	raw, isRTP, err := readFrame(reader)
 	if err != nil {
 		return nil, err
 	}
+	if isRTP {
+		return parseRTPFrame(raw)
+	}
+
 	unescaped := unescape(raw)
 	if len(unescaped) < 1 {
 		return nil, fmt.Errorf("jtt1078: frame too short")
@@ -133,6 +140,8 @@ func (c *Codec) Normalize(frame *protocol.Frame) (any, error) {
 		return parseRealtimeAVResponse(frame)
 	case msgRealtimeAVCtrlResp:
 		return parseRealtimeAVControlResponse(frame)
+	case rtpMsgID:
+		return parseRTPPacket(frame)
 	default:
 		return nil, fmt.Errorf("jtt1078: unhandled message ID: 0x%04X", frame.MessageID)
 	}
@@ -163,6 +172,14 @@ type RealtimeAVControlResponse struct {
 	DeviceID   string
 	Result     int
 	ReceivedAt time.Time
+}
+
+type rtpHeader struct {
+	ChannelID      int
+	DataType       int
+	SubpackageType int
+	Timestamp      uint64
+	PayloadBytes   int
 }
 
 // --- message parsers ---
@@ -207,6 +224,54 @@ func parseRealtimeAVControlResponse(frame *protocol.Frame) (*RealtimeAVControlRe
 		DeviceID:   frame.DeviceID,
 		Result:     int(body[0]),
 		ReceivedAt: time.Now(),
+	}, nil
+}
+
+func parseRTPFrame(raw []byte) (*protocol.Frame, error) {
+	if len(raw) < 30 {
+		return nil, fmt.Errorf("jtt1078: rtp frame too short: %d bytes", len(raw))
+	}
+	if !hasRTPMagic(raw) {
+		return nil, fmt.Errorf("jtt1078: invalid rtp magic")
+	}
+	header := raw[4:30]
+	payloadLen := int(binary.BigEndian.Uint16(header[24:26]))
+	if 30+payloadLen > len(raw) {
+		return nil, fmt.Errorf("jtt1078: rtp payload length mismatch: expected %d, have %d", 30+payloadLen, len(raw))
+	}
+	packetType := header[13]
+	return &protocol.Frame{
+		MessageID: rtpMsgID,
+		SeqNum:    binary.BigEndian.Uint16(header[2:4]),
+		DeviceID:  bcdPhoneToString(header[4:10]),
+		Raw:       raw[30 : 30+payloadLen],
+		Payload: rtpHeader{
+			ChannelID:      int(header[10]),
+			DataType:       int(packetType >> 4),
+			SubpackageType: int(packetType & 0x0f),
+			Timestamp:      binary.BigEndian.Uint64(header[14:22]),
+			PayloadBytes:   payloadLen,
+		},
+		ReceivedAt: time.Now(),
+	}, nil
+}
+
+func parseRTPPacket(frame *protocol.Frame) (*protocol.NormalizedMediaPacket, error) {
+	header, ok := frame.Payload.(rtpHeader)
+	if !ok {
+		return nil, fmt.Errorf("jtt1078: missing rtp header metadata")
+	}
+	return &protocol.NormalizedMediaPacket{
+		DeviceID:       frame.DeviceID,
+		Protocol:       "jtt1078",
+		ChannelID:      header.ChannelID,
+		Sequence:       frame.SeqNum,
+		DataType:       header.DataType,
+		SubpackageType: header.SubpackageType,
+		Timestamp:      header.Timestamp,
+		PayloadBytes:   header.PayloadBytes,
+		ReceivedAt:     frame.ReceivedAt,
+		Boundary:       "rtp_transport_only_no_media_object",
 	}, nil
 }
 
@@ -298,6 +363,30 @@ func EncodeRealtimeAVControlResponse(phone string, result byte) ([]byte, error) 
 	return encodeTerminalFrame(msgRealtimeAVCtrlResp, phone, []byte{result}, nextSeqNum())
 }
 
+func EncodeRTPPacket(phone string, channelID byte, seq uint16, timestamp uint64, dataType byte, subpackageType byte, payload []byte) ([]byte, error) {
+	if len(payload) > 0xffff {
+		return nil, fmt.Errorf("jtt1078: rtp payload too large: %d bytes", len(payload))
+	}
+	bcd, err := stringToBCDPhone(phone)
+	if err != nil {
+		return nil, err
+	}
+
+	frame := make([]byte, 0, 30+len(payload))
+	frame = append(frame, rtpMagic...)
+	frame = append(frame, 0x80, 0x60)
+	frame = binary.BigEndian.AppendUint16(frame, seq)
+	frame = append(frame, bcd...)
+	frame = append(frame, channelID)
+	frame = append(frame, (dataType<<4)|(subpackageType&0x0f))
+	frame = binary.BigEndian.AppendUint64(frame, timestamp)
+	frame = binary.BigEndian.AppendUint16(frame, 0)
+	frame = binary.BigEndian.AppendUint16(frame, 0)
+	frame = binary.BigEndian.AppendUint16(frame, uint16(len(payload)))
+	frame = append(frame, payload...)
+	return frame, nil
+}
+
 func encodeTerminalFrame(msgID uint16, phone string, body []byte, seqNum uint16) ([]byte, error) {
 	bcd, err := stringToBCDPhone(phone)
 	if err != nil {
@@ -326,17 +415,27 @@ func isRealtimeAVControlCommand(params map[string]any) bool {
 
 // --- frame helpers ---
 
-func readFrame(reader io.Reader) ([]byte, error) {
+func readFrame(reader io.Reader) ([]byte, bool, error) {
+	br, ok := reader.(io.ByteReader)
+	if !ok {
+		br = bufioByteReader{reader: reader}
+	}
 	buf := make([]byte, 0, 256)
-	one := make([]byte, 1)
 	started := false
 
 	for {
-		_, err := reader.Read(one)
+		b, err := br.ReadByte()
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if one[0] == flagByte {
+		if b == rtpMagic[0] && !started {
+			raw, err := readRTPFrame(br)
+			if err != nil {
+				return nil, false, err
+			}
+			return raw, true, nil
+		}
+		if b == flagByte {
 			if !started {
 				started = true
 				continue
@@ -344,12 +443,66 @@ func readFrame(reader io.Reader) ([]byte, error) {
 			if len(buf) == 0 {
 				continue
 			}
-			return append(buf, flagByte), nil
+			return append(buf, flagByte), false, nil
 		}
 		if started {
-			buf = append(buf, one[0])
+			buf = append(buf, b)
 		}
 	}
+}
+
+type bufioByteReader struct {
+	reader io.Reader
+	buf    [1]byte
+}
+
+func (r bufioByteReader) ReadByte() (byte, error) {
+	_, err := io.ReadFull(r.reader, r.buf[:])
+	return r.buf[0], err
+}
+
+func readRTPFrame(reader io.ByteReader) ([]byte, error) {
+	raw := []byte{rtpMagic[0]}
+	for i := 1; i < len(rtpMagic); i++ {
+		b, err := reader.ReadByte()
+		if err != nil {
+			return nil, err
+		}
+		raw = append(raw, b)
+	}
+	if !hasRTPMagic(raw) {
+		return nil, fmt.Errorf("jtt1078: invalid rtp magic")
+	}
+
+	header := make([]byte, 26)
+	for i := range header {
+		b, err := reader.ReadByte()
+		if err != nil {
+			return nil, err
+		}
+		header[i] = b
+	}
+	raw = append(raw, header...)
+
+	payloadLen := int(binary.BigEndian.Uint16(header[24:26]))
+	payload := make([]byte, payloadLen)
+	for i := range payload {
+		b, err := reader.ReadByte()
+		if err != nil {
+			return nil, err
+		}
+		payload[i] = b
+	}
+	raw = append(raw, payload...)
+	return raw, nil
+}
+
+func hasRTPMagic(data []byte) bool {
+	return len(data) >= len(rtpMagic) &&
+		data[0] == rtpMagic[0] &&
+		data[1] == rtpMagic[1] &&
+		data[2] == rtpMagic[2] &&
+		data[3] == rtpMagic[3]
 }
 
 func unescape(data []byte) []byte {

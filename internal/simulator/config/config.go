@@ -112,6 +112,16 @@ type MediaSession struct {
 	PlaceholderStatus string `yaml:"placeholder_status"`
 	Result            int    `yaml:"result"`
 	ControlResult     int    `yaml:"control_result"`
+	RTP               RTP    `yaml:"rtp"`
+}
+
+type RTP struct {
+	Enabled      bool     `yaml:"enabled"`
+	Packets      int      `yaml:"packets"`
+	PayloadBytes int      `yaml:"payload_bytes"`
+	Interval     Duration `yaml:"interval"`
+	DataType     int      `yaml:"data_type"`
+	Subpackage   int      `yaml:"subpackage"`
 }
 
 type routeDocument struct {
@@ -181,6 +191,20 @@ func applyDefaults(cfg *Config) {
 			}
 			if device.OfflineDuration.Duration == 0 {
 				device.OfflineDuration.Duration = 3 * time.Second
+			}
+			for k := range device.MediaSessions {
+				rtp := &device.MediaSessions[k].RTP
+				if rtp.Enabled {
+					if rtp.Packets == 0 {
+						rtp.Packets = 3
+					}
+					if rtp.PayloadBytes == 0 {
+						rtp.PayloadBytes = 160
+					}
+					if rtp.Interval.Duration == 0 {
+						rtp.Interval.Duration = time.Second
+					}
+				}
 			}
 		}
 	}
@@ -353,6 +377,9 @@ func validateMediaSession(prefix string, index int, session MediaSession) error 
 	if session.Result == 0 && strings.TrimSpace(session.StreamAddr) == "" {
 		return fmt.Errorf("%s: media session %d stream_addr is required for accepted request", prefix, index)
 	}
+	if err := validateRTP(prefix, index, session); err != nil {
+		return err
+	}
 	for _, status := range []struct {
 		name  string
 		value string
@@ -364,6 +391,28 @@ func validateMediaSession(prefix string, index int, session MediaSession) error 
 		if !isSupportedMediaStatus(status.value) {
 			return fmt.Errorf("%s: media session %d has unsupported %s %q", prefix, index, status.name, status.value)
 		}
+	}
+	return nil
+}
+
+func validateRTP(prefix string, index int, session MediaSession) error {
+	if !session.RTP.Enabled {
+		return nil
+	}
+	if session.Result != 0 || session.ControlResult != 0 {
+		return fmt.Errorf("%s: media session %d rtp requires accepted request and control", prefix, index)
+	}
+	if session.RTP.Packets <= 0 || session.RTP.Packets > 100 {
+		return fmt.Errorf("%s: media session %d rtp.packets must be 1..100", prefix, index)
+	}
+	if session.RTP.PayloadBytes <= 0 || session.RTP.PayloadBytes > 1400 {
+		return fmt.Errorf("%s: media session %d rtp.payload_bytes must be 1..1400", prefix, index)
+	}
+	if session.RTP.Interval.Duration < 0 {
+		return fmt.Errorf("%s: media session %d rtp.interval cannot be negative", prefix, index)
+	}
+	if session.RTP.DataType < 0 || session.RTP.DataType > 15 || session.RTP.Subpackage < 0 || session.RTP.Subpackage > 15 {
+		return fmt.Errorf("%s: media session %d rtp data_type and subpackage must be 0..15", prefix, index)
 	}
 	return nil
 }

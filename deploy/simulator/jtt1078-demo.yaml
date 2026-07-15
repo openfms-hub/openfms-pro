@@ -37,6 +37,13 @@ scenarios:
             request_status: accepted
             control_status: accepted
             placeholder_status: pending
+            rtp:
+              enabled: true
+              packets: 3
+              payload_bytes: 160
+              interval: 200ms
+              data_type: 0
+              subpackage: 0
           - name: ch2-cabin-camera-unavailable
             channel_id: 2
             channel_no: CH2
