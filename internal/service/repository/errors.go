@@ -20,6 +20,11 @@ var ErrAccountSelfProtected = errors.New("current account is protected")
 var ErrLastTenantAdministrator = errors.New("last tenant administrator is protected")
 var ErrAccountLocked = errors.New("locked account requires an explicit unlock flow")
 var ErrInvalidAccountStatus = errors.New("invalid account status transition")
+var ErrRoleCodeConflict = errors.New("role code conflict")
+var ErrSystemRoleProtected = errors.New("system role is protected")
+var ErrRoleArchived = errors.New("role is archived")
+var ErrRoleInUse = errors.New("role is assigned to accounts")
+var ErrInvalidRoleBinding = errors.New("invalid role binding")
 
 func checkRowsAffected(res sql.Result) error {
 	n, err := res.RowsAffected()
