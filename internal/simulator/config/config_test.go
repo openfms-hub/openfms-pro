@@ -94,6 +94,47 @@ func TestValidateRejectsDuplicateIdentity(t *testing.T) {
 	}
 }
 
+func TestValidateJTT808ScenarioFields(t *testing.T) {
+	cfg := validConfig()
+	ignition := true
+	odometer := 12.3
+	fuel := 50.0
+	temperature := 24.0
+	satellites := 9
+	cfg.Scenarios[0].Devices[0].Route[0] = Point{
+		Latitude:    31.2,
+		Longitude:   121.4,
+		Heading:     90,
+		Ignition:    &ignition,
+		Odometer:    &odometer,
+		FuelLevel:   &fuel,
+		Temperature: &temperature,
+		Satellites:  &satellites,
+		Alarms:      []string{"sos", "overspeed"},
+	}
+	cfg.Scenarios[0].Devices[0].Route = append(cfg.Scenarios[0].Devices[0].Route, Point{Latitude: 31.3, Longitude: 121.5, Heading: 91})
+	cfg.Scenarios[0].Devices[0].ReconnectAfter = []int{1}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("expected scenario fields to validate: %v", err)
+	}
+}
+
+func TestValidateRejectsUnsupportedAlarm(t *testing.T) {
+	cfg := validConfig()
+	cfg.Scenarios[0].Devices[0].Route[0].Alarms = []string{"door_open"}
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "unsupported alarm") {
+		t.Fatalf("expected unsupported alarm error, got %v", err)
+	}
+}
+
+func TestValidateRejectsInvalidReconnectPoint(t *testing.T) {
+	cfg := validConfig()
+	cfg.Scenarios[0].Devices[0].ReconnectAfter = []int{1}
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "before final route point") {
+		t.Fatalf("expected reconnect point error, got %v", err)
+	}
+}
+
 func validConfig() *Config {
 	return &Config{
 		Version: 1,

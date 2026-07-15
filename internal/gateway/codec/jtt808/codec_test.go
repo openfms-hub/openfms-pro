@@ -127,6 +127,39 @@ func TestEncodeDecodeRoundTrip(t *testing.T) {
 	}
 }
 
+func TestNormalizeLocationProvidesObservedIdentityWithoutBCDPadding(t *testing.T) {
+	c := &Codec{}
+	phone := "13800001002"
+
+	locationData, err := EncodeLocationReport(phone, 31.2, 121.4, 10, 90, 8, time.Date(2026, 7, 15, 10, 30, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("EncodeLocationReport: %v", err)
+	}
+
+	frame, err := c.Decode(bytes.NewReader(locationData))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if frame.DeviceID != "013800001002" {
+		t.Fatalf("frame device ID: got %s, want padded BCD identity", frame.DeviceID)
+	}
+
+	normalized, err := c.Normalize(frame)
+	if err != nil {
+		t.Fatalf("Normalize: %v", err)
+	}
+	telemetry := normalized.(*protocol.NormalizedTelemetry)
+	if telemetry.DeviceID != "013800001002" {
+		t.Fatalf("telemetry raw device ID: got %s", telemetry.DeviceID)
+	}
+	if telemetry.ObservedDeviceID != phone {
+		t.Fatalf("observed device ID: got %s, want %s", telemetry.ObservedDeviceID, phone)
+	}
+	if telemetry.Protocol != "jtt808" {
+		t.Fatalf("protocol: got %s", telemetry.Protocol)
+	}
+}
+
 func TestHeartbeatRoundTrip(t *testing.T) {
 	c := &Codec{}
 	phone := "012345678901"
@@ -351,8 +384,19 @@ func TestParseAlarms(t *testing.T) {
 func TestLocationReportWithOptionalItems(t *testing.T) {
 	c := &Codec{}
 	phone := "012345678901"
+	odometer := 12345.6
+	fuel := 67.0
+	temperature := 24.0
+	satellites := 11
 
-	loc, err := EncodeLocationReport(phone, 39.912345, 116.407123, 35.5, 180.0, 50.0, time.Date(2026, 6, 24, 10, 30, 0, 0, time.UTC))
+	loc, err := EncodeLocationReportWithOptions(phone, 39.912345, 116.407123, 35.5, 180.0, 50.0, time.Date(2026, 6, 24, 10, 30, 0, 0, time.UTC), LocationOptions{
+		AlarmFlag:   0x03,
+		Status:      0x01,
+		Odometer:    &odometer,
+		FuelLevel:   &fuel,
+		Temperature: &temperature,
+		Satellites:  &satellites,
+	})
 	if err != nil {
 		t.Fatalf("EncodeLocationReport: %v", err)
 	}
@@ -370,6 +414,21 @@ func TestLocationReportWithOptionalItems(t *testing.T) {
 
 	if !telemetry.Ignition {
 		t.Fatalf("ignition should be true (status=0x01)")
+	}
+	if len(telemetry.Alarms) != 2 {
+		t.Fatalf("alarms: got %d, want 2", len(telemetry.Alarms))
+	}
+	if telemetry.Odometer < 12345.5 || telemetry.Odometer > 12345.7 {
+		t.Fatalf("odometer: got %f", telemetry.Odometer)
+	}
+	if telemetry.FuelLevel == nil || *telemetry.FuelLevel != 67 {
+		t.Fatalf("fuel level: got %v", telemetry.FuelLevel)
+	}
+	if telemetry.Temperature == nil || *telemetry.Temperature != 24 {
+		t.Fatalf("temperature: got %v", telemetry.Temperature)
+	}
+	if telemetry.Satellites != 11 {
+		t.Fatalf("satellites: got %d", telemetry.Satellites)
 	}
 }
 

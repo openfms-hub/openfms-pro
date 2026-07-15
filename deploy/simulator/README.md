@@ -11,7 +11,7 @@
 
 ## 默认身份
 
-核心 demo 使用 JT/T 808 phone `13800001002`。当前 codec 将 11 位号码编码为 12 位 BCD header，gateway 观察值为 `013800001002`；backend 按 `phone` identity 去除前导零后命中 seed 的 `13800001002`，最终关联沪A1002 的主定位设备。
+核心 demo 使用 JT/T 808 phone `13800001002`。当前 codec 将 11 位号码编码为 12 位 BCD header，gateway frame 的 raw device id 为 `013800001002`；normalize 后的 `ObservedDeviceID` 去除 BCD 填充前导零，提供给 backend ingest 解析为 `13800001002`，最终关联沪A1002 的主定位设备。simulator 不通过数据库或业务 API 绕过 identity resolution。
 
 该关系由配置中的基线字段显式校验：
 
@@ -23,6 +23,29 @@ identity:
 ```
 
 Teltonika 的 `DEMO-BJ-001` 仅是 seed demo identity，不是真实 numeric IMEI。它保留在独立 `teltonika` profile；真实模式要求 15 位数字 IMEI。
+
+## JT/T 808 场景字段
+
+Task 2 支持 JT/T 808 注册、鉴权、心跳、位置、ACK、固定断线重连、终端告警 bit 和告警解除。路线点可配置：
+
+```yaml
+points:
+  - lat: 31.2138
+    lng: 121.4430
+    speed: 58
+    heading: 108
+    altitude: 9
+    ignition: true
+    odometer: 12033.1
+    fuel_level: 70
+    temperature: 25
+    satellites: 12
+    alarms: [overspeed]
+```
+
+`alarms` 目前支持 `sos`、`overspeed`、`vibration`、`power_off`，空数组或不设置表示终端 alarm bit 清零。设备级 `reconnect_after_points` 使用 1-based 路线点序号，在指定点 ACK 成功后断开、等待 `offline_duration`，再重新注册鉴权并继续后续路线。
+
+默认 demo 还包含固定未知 JT/T 808 身份 `13999990001`。它用于 unknown device governance 验收；`demo-loop` 重复运行只增加同一身份的观测，不生成随机未知设备。
 
 ## 配置校验
 
@@ -43,4 +66,11 @@ docker compose -f deploy/docker-compose.yml --profile demo up simulator
 docker compose -f deploy/docker-compose.yml --profile teltonika up simulator-teltonika
 ```
 
-Task 1 只提供确定性场景引擎基础。JT/T 808 告警与完整状态、JT/T 1078/MDVR 控制信令和媒体事件不在本阶段实现范围内。
+Gateway smoke 使用同一配置的有限模式：
+
+```text
+docker compose -f deploy/docker-compose.yml --profile demo up -d gateway backend
+./scripts/smoke-gateway.sh
+```
+
+JT/T 1078/MDVR 控制信令和媒体事件仍不在 Task 2 范围内。

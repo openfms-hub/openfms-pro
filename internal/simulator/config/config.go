@@ -71,6 +71,8 @@ type Device struct {
 	Identity          Identity `yaml:"identity"`
 	Interval          Duration `yaml:"interval"`
 	HeartbeatInterval Duration `yaml:"heartbeat_interval"`
+	ReconnectAfter    []int    `yaml:"reconnect_after_points"`
+	OfflineDuration   Duration `yaml:"offline_duration"`
 	RouteFile         string   `yaml:"route_file"`
 	Route             []Point  `yaml:"route"`
 }
@@ -84,11 +86,17 @@ type Identity struct {
 }
 
 type Point struct {
-	Latitude  float64 `yaml:"lat"`
-	Longitude float64 `yaml:"lng"`
-	Speed     float64 `yaml:"speed"`
-	Heading   float64 `yaml:"heading"`
-	Altitude  float64 `yaml:"altitude"`
+	Latitude    float64  `yaml:"lat"`
+	Longitude   float64  `yaml:"lng"`
+	Speed       float64  `yaml:"speed"`
+	Heading     float64  `yaml:"heading"`
+	Altitude    float64  `yaml:"altitude"`
+	Ignition    *bool    `yaml:"ignition"`
+	Odometer    *float64 `yaml:"odometer"`
+	FuelLevel   *float64 `yaml:"fuel_level"`
+	Temperature *float64 `yaml:"temperature"`
+	Satellites  *int     `yaml:"satellites"`
+	Alarms      []string `yaml:"alarms"`
 }
 
 type routeDocument struct {
@@ -155,6 +163,9 @@ func applyDefaults(cfg *Config) {
 			}
 			if device.HeartbeatInterval.Duration == 0 {
 				device.HeartbeatInterval.Duration = 30 * time.Second
+			}
+			if device.OfflineDuration.Duration == 0 {
+				device.OfflineDuration.Duration = 3 * time.Second
 			}
 		}
 	}
@@ -244,12 +255,48 @@ func validateDevice(cfg *Config, scenarioName string, device Device, identities 
 	if len(device.Route) == 0 {
 		return fmt.Errorf("%s: route must contain at least one point", prefix)
 	}
+	reconnectPoints := map[int]struct{}{}
+	for _, point := range device.ReconnectAfter {
+		if point <= 0 {
+			return fmt.Errorf("%s: reconnect_after_points entries are 1-based and must be greater than zero", prefix)
+		}
+		if point >= len(device.Route) {
+			return fmt.Errorf("%s: reconnect_after_points entry %d must be before final route point", prefix, point)
+		}
+		if _, exists := reconnectPoints[point]; exists {
+			return fmt.Errorf("%s: duplicate reconnect_after_points entry %d", prefix, point)
+		}
+		reconnectPoints[point] = struct{}{}
+	}
+	if device.OfflineDuration.Duration < 0 {
+		return fmt.Errorf("%s: offline_duration cannot be negative", prefix)
+	}
 	for index, point := range device.Route {
 		if point.Latitude < -90 || point.Latitude > 90 || point.Longitude < -180 || point.Longitude > 180 {
 			return fmt.Errorf("%s: route point %d has invalid coordinates", prefix, index)
 		}
 		if point.Speed < 0 || point.Heading < 0 || point.Heading >= 360 {
 			return fmt.Errorf("%s: route point %d has invalid speed or heading", prefix, index)
+		}
+		if point.Altitude < 0 {
+			return fmt.Errorf("%s: route point %d has invalid altitude", prefix, index)
+		}
+		if point.Odometer != nil && *point.Odometer < 0 {
+			return fmt.Errorf("%s: route point %d has invalid odometer", prefix, index)
+		}
+		if point.FuelLevel != nil && (*point.FuelLevel < 0 || *point.FuelLevel > 100) {
+			return fmt.Errorf("%s: route point %d has invalid fuel_level", prefix, index)
+		}
+		if point.Temperature != nil && (*point.Temperature < -100 || *point.Temperature > 150) {
+			return fmt.Errorf("%s: route point %d has invalid temperature", prefix, index)
+		}
+		if point.Satellites != nil && (*point.Satellites < 0 || *point.Satellites > 255) {
+			return fmt.Errorf("%s: route point %d has invalid satellites", prefix, index)
+		}
+		for _, alarm := range point.Alarms {
+			if !isSupportedAlarm(alarm) {
+				return fmt.Errorf("%s: route point %d has unsupported alarm %q", prefix, index, alarm)
+			}
 		}
 	}
 	identity, observedIdentity, err := validateIdentity(device.Protocol, device.Identity)
@@ -265,6 +312,15 @@ func validateDevice(cfg *Config, scenarioName string, device Device, identities 
 		return fmt.Errorf("%s: %w", prefix, err)
 	}
 	return nil
+}
+
+func isSupportedAlarm(alarm string) bool {
+	switch alarm {
+	case "sos", "overspeed", "vibration", "power_off":
+		return true
+	default:
+		return false
+	}
 }
 
 func validateIdentity(protocol string, identity Identity) (string, string, error) {

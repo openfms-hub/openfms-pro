@@ -63,6 +63,10 @@ type deviceExecutor struct {
 }
 
 func (e *deviceExecutor) Execute(ctx context.Context, gateway simulatorconfig.Gateway, scenario simulatorconfig.Scenario, device simulatorconfig.Device, cycle int) error {
+	if device.Protocol == "jtt808" {
+		return e.executeJTT808(ctx, gateway, scenario, device, cycle)
+	}
+
 	port := gateway.Ports[device.Protocol]
 	address := net.JoinHostPort(gateway.Host, fmt.Sprintf("%d", port))
 	dialer := net.Dialer{Timeout: gateway.ConnectTimeout.Duration}
@@ -74,10 +78,6 @@ func (e *deviceExecutor) Execute(ctx context.Context, gateway simulatorconfig.Ga
 
 	identity := device.Identity.TerminalID
 	switch device.Protocol {
-	case "jtt808":
-		if err := jtt808Handshake(conn, identity, gateway.AckTimeout.Duration); err != nil {
-			return err
-		}
 	case "teltonika_fmb":
 		identity = device.Identity.IMEI
 		if err := teltonikaHandshake(conn, identity, gateway.AckTimeout.Duration); err != nil {
@@ -111,6 +111,75 @@ func (e *deviceExecutor) Execute(ctx context.Context, gateway simulatorconfig.Ga
 	return nil
 }
 
+func (e *deviceExecutor) executeJTT808(ctx context.Context, gateway simulatorconfig.Gateway, scenario simulatorconfig.Scenario, device simulatorconfig.Device, cycle int) error {
+	identity := device.Identity.TerminalID
+	conn, err := connectJTT808(ctx, gateway, identity)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if conn != nil {
+			_ = conn.Close()
+		}
+	}()
+
+	if err := sendJTT808Heartbeat(conn, identity, gateway.AckTimeout.Duration); err != nil {
+		return fmt.Errorf("initial heartbeat: %w", err)
+	}
+	log.Printf("scenario=%s device=%s protocol=%s identity=%s cycle=%d connected", scenario.Name, device.Name, device.Protocol, maskIdentity(identity), cycle)
+
+	reconnectAfter := make(map[int]struct{}, len(device.ReconnectAfter))
+	for _, point := range device.ReconnectAfter {
+		reconnectAfter[point] = struct{}{}
+	}
+
+	for index, point := range device.Route {
+		if index > 0 {
+			if err := wait(ctx, scaled(device.Interval.Duration, e.timeScale)); err != nil {
+				return err
+			}
+		}
+		if err := sendJTT808Location(conn, identity, point, gateway.AckTimeout.Duration); err != nil {
+			return fmt.Errorf("route point %d: %w", index, err)
+		}
+		log.Printf("scenario=%s device=%s cycle=%d point=%d lat=%.6f lng=%.6f speed=%.1f alarms=%v", scenario.Name, device.Name, cycle, index+1, point.Latitude, point.Longitude, point.Speed, point.Alarms)
+
+		if _, ok := reconnectAfter[index+1]; ok {
+			log.Printf("scenario=%s device=%s cycle=%d disconnect_after_point=%d offline_for=%s", scenario.Name, device.Name, cycle, index+1, device.OfflineDuration.Duration)
+			if err := conn.Close(); err != nil {
+				return fmt.Errorf("close before reconnect: %w", err)
+			}
+			conn = nil
+			if err := wait(ctx, scaled(device.OfflineDuration.Duration, e.timeScale)); err != nil {
+				return err
+			}
+			conn, err = connectJTT808(ctx, gateway, identity)
+			if err != nil {
+				return fmt.Errorf("reconnect after point %d: %w", index+1, err)
+			}
+			if err := sendJTT808Heartbeat(conn, identity, gateway.AckTimeout.Duration); err != nil {
+				return fmt.Errorf("heartbeat after reconnect point %d: %w", index+1, err)
+			}
+		}
+	}
+	return nil
+}
+
+func connectJTT808(ctx context.Context, gateway simulatorconfig.Gateway, identity string) (net.Conn, error) {
+	port := gateway.Ports["jtt808"]
+	address := net.JoinHostPort(gateway.Host, fmt.Sprintf("%d", port))
+	dialer := net.Dialer{Timeout: gateway.ConnectTimeout.Duration}
+	conn, err := dialer.DialContext(ctx, "tcp", address)
+	if err != nil {
+		return nil, fmt.Errorf("connect %s: %w", address, err)
+	}
+	if err := jtt808Handshake(conn, identity, gateway.AckTimeout.Duration); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
 func jtt808Handshake(conn net.Conn, phone string, ackTimeout time.Duration) error {
 	registration, err := jtt808.EncodeRegistration(phone)
 	if err != nil {
@@ -119,7 +188,7 @@ func jtt808Handshake(conn net.Conn, phone string, ackTimeout time.Duration) erro
 	if err := writeAll(conn, registration); err != nil {
 		return fmt.Errorf("write registration: %w", err)
 	}
-	if err := readJTT808Ack(conn, ackTimeout); err != nil {
+	if err := readJTT808Ack(conn, ackTimeout, 0x8100); err != nil {
 		return fmt.Errorf("registration ack: %w", err)
 	}
 
@@ -130,29 +199,91 @@ func jtt808Handshake(conn net.Conn, phone string, ackTimeout time.Duration) erro
 	if err := writeAll(conn, auth); err != nil {
 		return fmt.Errorf("write auth: %w", err)
 	}
-	if err := readJTT808Ack(conn, ackTimeout); err != nil {
+	if err := readJTT808Ack(conn, ackTimeout, 0x8001); err != nil {
 		return fmt.Errorf("auth ack: %w", err)
 	}
 	return nil
 }
 
 func sendJTT808Location(conn net.Conn, phone string, point simulatorconfig.Point, ackTimeout time.Duration) error {
-	frame, err := jtt808.EncodeLocationReport(phone, point.Latitude, point.Longitude, point.Speed, point.Heading, point.Altitude, time.Now().UTC())
+	frame, err := jtt808.EncodeLocationReportWithOptions(phone, point.Latitude, point.Longitude, point.Speed, point.Heading, point.Altitude, time.Now().UTC(), jtt808LocationOptions(point))
 	if err != nil {
 		return err
 	}
 	if err := writeAll(conn, frame); err != nil {
 		return err
 	}
-	return readJTT808Ack(conn, ackTimeout)
+	return readJTT808Ack(conn, ackTimeout, 0x8001)
 }
 
-func readJTT808Ack(conn net.Conn, timeout time.Duration) error {
+func sendJTT808Heartbeat(conn net.Conn, phone string, ackTimeout time.Duration) error {
+	frame, err := jtt808.EncodeHeartbeat(phone)
+	if err != nil {
+		return err
+	}
+	if err := writeAll(conn, frame); err != nil {
+		return err
+	}
+	return readJTT808Ack(conn, ackTimeout, 0x8001)
+}
+
+func readJTT808Ack(conn net.Conn, timeout time.Duration, expectedIDs ...uint16) error {
 	if err := conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
 		return err
 	}
-	_, err := jtt808.ReadAckFromConn(conn)
-	return err
+	frame, err := (&jtt808.Codec{}).Decode(conn)
+	if err != nil {
+		return err
+	}
+	for _, expectedID := range expectedIDs {
+		if frame.MessageID == expectedID {
+			if frame.MessageID != 0x8001 {
+				return nil
+			}
+			if len(frame.Raw) < 6 {
+				return fmt.Errorf("ack body too short: %d", len(frame.Raw))
+			}
+			ackMsgID := binary.BigEndian.Uint16(frame.Raw[0:2])
+			result := binary.BigEndian.Uint16(frame.Raw[4:6])
+			if result != 0 {
+				return fmt.Errorf("ack for 0x%04X failed with result=%d", ackMsgID, result)
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("unexpected ack message 0x%04X", frame.MessageID)
+}
+
+func jtt808LocationOptions(point simulatorconfig.Point) jtt808.LocationOptions {
+	status := uint32(0)
+	if point.Ignition == nil || *point.Ignition {
+		status = 0x01
+	}
+	return jtt808.LocationOptions{
+		AlarmFlag:   jtt808AlarmFlag(point.Alarms),
+		Status:      status,
+		Odometer:    point.Odometer,
+		FuelLevel:   point.FuelLevel,
+		Temperature: point.Temperature,
+		Satellites:  point.Satellites,
+	}
+}
+
+func jtt808AlarmFlag(alarms []string) uint32 {
+	var flag uint32
+	for _, alarm := range alarms {
+		switch alarm {
+		case "sos":
+			flag |= 0x01
+		case "overspeed":
+			flag |= 0x02
+		case "vibration":
+			flag |= 0x20000000
+		case "power_off":
+			flag |= 0x40000000
+		}
+	}
+	return flag
 }
 
 func teltonikaHandshake(conn net.Conn, imei string, ackTimeout time.Duration) error {
