@@ -118,7 +118,8 @@ describe('Vehicles', () => {
     const user = userEvent.setup()
     renderWithProviders(<Vehicles />)
 
-    await user.selectOptions(await screen.findByLabelText('scope.organization_filter'), 'org-east')
+    await user.click(await screen.findByRole('button', { name: 'scope.organization_filter' }))
+    await user.click(screen.getByText('East Org'))
 
     expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
       organization_id: 'org-east',
@@ -144,8 +145,9 @@ describe('Vehicles', () => {
     expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
       organization_id: 'org-root',
     }))
-    expect(screen.getByRole('option', { name: 'Root Org' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Child Fleet' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'scope.organization_filter' }))
+    expect(screen.getByText('Root Org')).toBeInTheDocument()
+    expect(screen.getByText('Child Fleet')).toBeInTheDocument()
   })
 
   it('shows an explicit error for an out-of-scope organization in the URL', async () => {

@@ -210,7 +210,7 @@ const resources = {
       common: {
         loading: 'Loading...', error: 'Error', save: 'Save', cancel: 'Cancel', confirm: 'Confirm',
         search: 'Search', filter: 'Filter', page: 'Page', total: 'Total', back: 'Back', action: 'Action',
-        confirm_delete: 'Are you sure you want to delete this item?', close: 'Close', all:'All', view:'View', edit:'Edit', delete:'Delete', select:'Select',
+        confirm_delete: 'Are you sure you want to delete this item?', close: 'Close', all:'All', view:'View', edit:'Edit', delete:'Delete', select:'Select', clear:'Clear',
       },
     },
   },
@@ -416,7 +416,7 @@ const resources = {
       common: {
         loading: '加载中...', error: '错误', save: '保存', cancel: '取消', confirm: '确认',
         search: '搜索', filter: '筛选', page: '第', total: '共', back: '返回', action: '操作',
-        confirm_delete: '确定要删除此项吗？', close: '关闭', all:'全部', view:'查看', edit:'编辑', delete:'删除', select:'请选择',
+        confirm_delete: '确定要删除此项吗？', close: '关闭', all:'全部', view:'查看', edit:'编辑', delete:'删除', select:'请选择', clear:'清除',
       },
     },
   },

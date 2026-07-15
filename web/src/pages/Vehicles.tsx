@@ -17,6 +17,7 @@ import {
   useResourceFilterDraft,
   type ResourceColumn,
 } from '../components/resource'
+import { PageOrganizationTreeFilter } from '../components/organization'
 import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import type { Fleet, Pagination, ResourceListParams, VehicleAsset } from '../types'
@@ -217,19 +218,13 @@ export default function Vehicles() {
         />
       </label>
       {visibleOrganizations.length ? (
-        <label className="field-inline">
-          <span>{t('scope.organization_filter')}</span>
-          <select
-            aria-label={t('scope.organization_filter')}
-            value={stringParam('organization_id') || ''}
-            onChange={event => updateFilter('organization_id', event.target.value)}
-          >
-            <option value="">{activeScope.kind === 'tenant' ? t('scope.all_organizations') : t('scope.current_scope')}</option>
-            {visibleOrganizations.map(org => (
-              <option key={org.id} value={org.id}>{org.name}</option>
-            ))}
-          </select>
-        </label>
+        <PageOrganizationTreeFilter
+          organizations={visibleOrganizations}
+          activeScope={activeScope}
+          selectedId={stringParam('organization_id')}
+          onChange={organizationId => updateFilter('organization_id', organizationId)}
+          onClear={() => updateFilter('organization_id', '')}
+        />
       ) : null}
       <label className="field-inline">
         <span>{t('asset_workspace.online_status')}</span>
