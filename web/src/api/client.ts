@@ -16,6 +16,9 @@ import type {
   ClaimUnknownAsExistingDeviceInput,
   ClaimUnknownAsNewDeviceInput,
   Device,
+  DriverCreateInput,
+  DriverRecord,
+  DriverUpdateInput,
   Fleet,
   Geofence,
   LoginResponse,
@@ -139,6 +142,29 @@ export function updateRole(id:string,input:{name:string;description?:string}){re
 export function archiveRole(id:string){return api.delete(`/roles/${id}`)}
 export function replaceRolePermissions(id:string,permissionIds:string[]){return api.put<any,{data:{data:RoleRecord}}>(`/roles/${id}/permissions`,{permission_ids:permissionIds}).then(r=>r.data.data)}
 export function getPermissions(params?:{module?:string;keyword?:string}){return api.get<any,{data:{data:{items:PermissionRecord[]}}}>('/permissions',{params}).then(r=>r.data.data.items)}
+
+// Drivers
+export function getDriversPage(params?: ResourceListParams) {
+  return api.get<any, { data: { data: PaginatedResponse<DriverRecord> } }>('/drivers', { params }).then(r => r.data.data)
+}
+export function getDriver(id: string) {
+  return api.get<any, { data: { data: DriverRecord } }>(`/drivers/${id}`).then(r => r.data.data)
+}
+export function createDriver(input: DriverCreateInput) {
+  return api.post<any, { data: { data: DriverRecord } }>('/drivers', input).then(r => r.data.data)
+}
+export function updateDriver(id: string, input: DriverUpdateInput) {
+  return api.put<any, { data: { data: DriverRecord } }>(`/drivers/${id}`, input).then(r => r.data.data)
+}
+export function disableDriver(id: string) {
+  return api.delete(`/drivers/${id}`)
+}
+export function enableDriver(id: string) {
+  return api.post(`/drivers/${id}/enable`)
+}
+export function suspendDriver(id: string) {
+  return api.post(`/drivers/${id}/suspend`)
+}
 
 // Map settings
 export function getMapSettings() {

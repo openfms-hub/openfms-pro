@@ -43,6 +43,7 @@ function LayoutContent() {
     { to: '/', label: t('nav.map'), icon: '🗺' },
     { to: '/devices', label: t('nav.devices'), icon: '📡' },
     { to: '/vehicles', label: t('nav.vehicles'), icon: '🚛' },
+    { to: '/drivers', label: t('nav.drivers'), icon: '♟' },
     { to: '/fleets', label: t('nav.fleets'), icon: '🚗' },
     { to: '/organizations', label: t('nav.organizations'), icon: '⌘' },
 	{ to: '/accounts', label: t('nav.accounts'), icon: '♙' },

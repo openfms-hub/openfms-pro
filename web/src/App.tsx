@@ -19,6 +19,7 @@ import UnknownDevices from './pages/UnknownDevices'
 import TrackHistory from './pages/TrackHistory'
 import MapSettings from './pages/MapSettings'
 import Notifications from './pages/Notifications'
+import Drivers from './pages/Drivers'
 import './App.css'
 
 const queryClient = new QueryClient()
@@ -47,6 +48,7 @@ export default function App() {
               <Route path="/devices" element={<Devices />} />
               <Route path="/devices/:id" element={<DeviceDetail />} />
               <Route path="/vehicles" element={<Vehicles />} />
+              <Route path="/drivers" element={<Drivers />} />
               <Route path="/assets/:id" element={<AssetDetail />} />
               <Route path="/fleets" element={<Fleets />} />
               <Route path="/organizations" element={<Organizations />} />

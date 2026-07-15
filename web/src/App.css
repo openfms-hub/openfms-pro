@@ -392,6 +392,18 @@
 .binding-editor { display: grid; gap: 0.5rem; }
 .binding-editor-row { align-items: center; display: grid; gap: 0.5rem; grid-template-columns: minmax(130px,1fr) minmax(120px,.8fr) minmax(150px,1fr) auto; }
 .access-modal textarea { border: 1px solid #d1d5db; border-radius: 6px; box-sizing: border-box; min-height: 90px; padding: 0.55rem; resize: vertical; width: 100%; }
+.driver-modal { width: min(720px, calc(100vw - 2rem)); }
+.driver-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 1rem; }
+.driver-form-grid input,.driver-form-grid select { box-sizing: border-box; margin: 0; }
+.driver-assignment-summary { border-top: 1px solid #e5e7eb; margin-top: 1rem; padding-top: 0.75rem; }
+.driver-assignment-summary h4 { margin: 0 0 0.65rem; }
+.driver-assignment-summary p { color: #6b7280; font-size: 0.85rem; }
+.driver-assignment-row { border-bottom: 1px solid #f3f4f6; display: grid; gap: 0.2rem; padding: 0.55rem 0; }
+.driver-assignment-row span { color: #6b7280; font-size: 0.78rem; }
+.driver-license-expired { background: #fee2e2; color: #991b1b; }
+.driver-license-expiring { background: #fef3c7; color: #92400e; }
+.driver-license-valid { background: #dcfce7; color: #166534; }
+.driver-license-missing { background: #f3f4f6; color: #4b5563; }
 .role-description { color: #4b5563; font-size: 0.82rem; line-height: 1.5; }
 .permission-summary { border-top: 1px solid #e5e7eb; display: grid; gap: 0.55rem; padding-top: 0.8rem; }
 .permission-summary h4,.permission-summary p { margin: 0; }
@@ -429,6 +441,7 @@
 
 /* === Responsive === */
 @media (max-width: 768px) {
+	.driver-form-grid { grid-template-columns: minmax(0, 1fr); }
   .sidebar { width: 60px; min-width: 60px; }
   .sidebar .logo, .sidebar-subtitle, .sidebar-user span { display: none; }
   .sidebar nav a .nav-label { display: none; }

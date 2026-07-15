@@ -28,6 +28,50 @@ export interface PermissionRecord { id:string;name:string;code:string;module:str
 export interface RoleRecord { id:string;name:string;tenant_id:string;code:string;description?:string;is_system:boolean;status:'active'|'archived';permissions?:PermissionRecord[];permission_count?:number;account_binding_count:number;created_at:string;updated_at:string }
 export interface AccountRoleBinding { role_id:string;role_code?:string;role_name?:string;scope_type:'tenant'|'organization';scope_id?:string|null;scope_name?:string }
 
+export type DriverStatus = 'active' | 'suspended' | 'inactive'
+export type DriverLicenseStatus = 'valid' | 'expiring' | 'expired' | 'missing'
+export interface DriverAssignmentSummary {
+  assignment_id: string
+  asset_id: string
+  asset_code: string
+  asset_name: string
+  assignment_type: 'primary' | 'temporary' | 'shift'
+  effective_from: string
+  effective_to?: string | null
+}
+export interface DriverRecord {
+  id: string
+  person_id: string
+  tenant_id: string
+  org_id?: string | null
+  org_name?: string
+  name: string
+  phone?: string
+  email?: string
+  employee_no?: string
+  person_status: 'active' | 'inactive'
+  driver_status: DriverStatus
+  license_no?: string
+  license_class?: string
+  license_expiry?: string | null
+  license_status: DriverLicenseStatus
+  active_assignment_count: number
+  current_assets?: DriverAssignmentSummary[]
+  created_at: string
+  updated_at: string
+}
+export interface DriverCreateInput {
+  org_id: string | null
+  name: string
+  phone: string
+  email: string
+  employee_no: string
+  license_no: string
+  license_class: string
+  license_expiry: string | null
+}
+export type DriverUpdateInput = Omit<DriverCreateInput, 'employee_no'>
+
 export type ResourceSort = string
 
 export type ResourceQuery = ResourceListParams
