@@ -22,6 +22,7 @@ type Repositories struct {
 	Notifications NotificationRepository
 	Media         MediaRepository
 	Drivers       DriverRepository
+	Assignments   DriverAssignmentRepository
 }
 
 func NewRepositories(db *sql.DB) *Repositories {
@@ -45,5 +46,6 @@ func NewRepositories(db *sql.DB) *Repositories {
 		Notifications: NewNotificationRepository(db),
 		Media:         NewMediaRepository(db),
 		Drivers:       NewDriverRepository(db),
+		Assignments:   NewDriverAssignmentRepository(db),
 	}
 }

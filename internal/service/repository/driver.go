@@ -46,6 +46,7 @@ type DriverAssignmentSummary struct {
 
 type DriverListFilter struct {
 	Page           PageRequest
+	DriverID       *uuid.UUID
 	Keyword        string
 	OrganizationID *uuid.UUID
 	Status         string
@@ -295,6 +296,10 @@ func driverListWhere(ctx context.Context, db *sql.DB, tenantID uuid.UUID, filter
 		args = append(args, scope.OrganizationIDs)
 		where = append(where, fmt.Sprintf("p.org_id=ANY($%d)", len(args)))
 	}
+	if filter.DriverID != nil {
+		args = append(args, *filter.DriverID)
+		where = append(where, fmt.Sprintf("d.id=$%d", len(args)))
+	}
 	if filter.OrganizationID != nil {
 		if !driverOrgVisible(filter.OrganizationID, scope) {
 			return nil, nil, ErrDriverOutOfScope
@@ -441,8 +446,8 @@ func (r *pgDriverRepository) currentAssignments(ctx context.Context, tenantID, d
 		return []DriverAssignmentSummary{}, nil
 	}
 	if !scope.HasTenantScope {
-		args = append(args, scope.OrganizationIDs)
-		where += fmt.Sprintf(" AND a.org_id=ANY($%d)", len(args))
+		args = append(args, scope.OrganizationIDs, scope.AssetIDs)
+		where += fmt.Sprintf(" AND (a.org_id=ANY($%d) OR a.id=ANY($%d))", len(args)-1, len(args))
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT da.id,a.id,a.code,COALESCE(NULLIF(v.plate_no,''),a.name,a.code),da.assignment_type,da.effective_from,da.effective_to FROM driver_asset_assignments da JOIN assets a ON a.id=da.asset_id AND a.tenant_id=da.tenant_id LEFT JOIN vehicle_profiles v ON v.asset_id=a.id AND v.tenant_id=a.tenant_id WHERE `+where+` ORDER BY da.effective_from DESC`, args...)
 	if err != nil {
