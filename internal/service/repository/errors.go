@@ -25,6 +25,11 @@ var ErrSystemRoleProtected = errors.New("system role is protected")
 var ErrRoleArchived = errors.New("role is archived")
 var ErrRoleInUse = errors.New("role is assigned to accounts")
 var ErrInvalidRoleBinding = errors.New("invalid role binding")
+var ErrDriverEmployeeNoConflict = errors.New("driver employee number conflict")
+var ErrDriverLicenseNoConflict = errors.New("driver license number conflict")
+var ErrDriverOrganizationInactive = errors.New("driver organization is inactive")
+var ErrInvalidDriverStatus = errors.New("invalid driver status transition")
+var ErrDriverOutOfScope = errors.New("driver is outside account scope")
 
 func checkRowsAffected(res sql.Result) error {
 	n, err := res.RowsAffected()

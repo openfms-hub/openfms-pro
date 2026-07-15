@@ -21,6 +21,7 @@ type Repositories struct {
 	MapSettings   MapSettingsRepository
 	Notifications NotificationRepository
 	Media         MediaRepository
+	Drivers       DriverRepository
 }
 
 func NewRepositories(db *sql.DB) *Repositories {
@@ -43,5 +44,6 @@ func NewRepositories(db *sql.DB) *Repositories {
 		MapSettings:   NewMapSettingsRepository(db),
 		Notifications: NewNotificationRepository(db),
 		Media:         NewMediaRepository(db),
+		Drivers:       NewDriverRepository(db),
 	}
 }
