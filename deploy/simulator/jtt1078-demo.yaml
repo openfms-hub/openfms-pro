@@ -1,0 +1,49 @@
+version: 1
+
+gateway:
+  host: gateway
+  connect_timeout: 5s
+  ack_timeout: 3s
+  ports:
+    jtt808: 7611
+    jtt1078: 1078
+    teltonika_fmb: 8201
+
+runtime:
+  mode: ci-once
+  time_scale: 1
+  cycle_delay: 15s
+  max_cycles: 1
+  random_seed: 20260715
+  shutdown_timeout: 10s
+
+scenarios:
+  - name: openfms-mdvr-control-smoke
+    devices:
+      - name: sh-a1002-mdvr-control-placeholder
+        protocol: jtt1078
+        identity:
+          terminal_id: "860000000002"
+          seed_identity_type: terminal_id
+          seed_normalized_value: "860000000002"
+        interval: 1s
+        media_sessions:
+          - name: ch1-front-camera-live
+            channel_id: 1
+            channel_no: CH1
+            av_type: 2
+            stream_type: 0
+            stream_addr: "10.0.0.8:9101"
+            request_status: accepted
+            control_status: accepted
+            placeholder_status: pending
+          - name: ch2-cabin-camera-unavailable
+            channel_id: 2
+            channel_no: CH2
+            av_type: 2
+            stream_type: 0
+            result: 1
+            control_result: 1
+            request_status: unavailable
+            control_status: failed
+            placeholder_status: unavailable

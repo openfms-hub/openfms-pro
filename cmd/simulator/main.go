@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/openfms-hub/open-fms/internal/gateway/codec/jtt1078"
 	"github.com/openfms-hub/open-fms/internal/gateway/codec/jtt808"
 	simulatorconfig "github.com/openfms-hub/open-fms/internal/simulator/config"
 	"github.com/openfms-hub/open-fms/internal/simulator/engine"
@@ -66,6 +67,9 @@ func (e *deviceExecutor) Execute(ctx context.Context, gateway simulatorconfig.Ga
 	if device.Protocol == "jtt808" {
 		return e.executeJTT808(ctx, gateway, scenario, device, cycle)
 	}
+	if device.Protocol == "jtt1078" {
+		return e.executeJTT1078(ctx, gateway, scenario, device, cycle)
+	}
 
 	port := gateway.Ports[device.Protocol]
 	address := net.JoinHostPort(gateway.Host, fmt.Sprintf("%d", port))
@@ -83,8 +87,6 @@ func (e *deviceExecutor) Execute(ctx context.Context, gateway simulatorconfig.Ga
 		if err := teltonikaHandshake(conn, identity, gateway.AckTimeout.Duration); err != nil {
 			return err
 		}
-	case "jtt1078":
-		return errors.New("jtt1078 scenario execution is reserved for Simulator Task 3")
 	default:
 		return fmt.Errorf("unsupported protocol %q", device.Protocol)
 	}
@@ -109,6 +111,104 @@ func (e *deviceExecutor) Execute(ctx context.Context, gateway simulatorconfig.Ga
 		log.Printf("scenario=%s device=%s cycle=%d point=%d lat=%.6f lng=%.6f speed=%.1f", scenario.Name, device.Name, cycle, index+1, point.Latitude, point.Longitude, point.Speed)
 	}
 	return nil
+}
+
+func (e *deviceExecutor) executeJTT1078(ctx context.Context, gateway simulatorconfig.Gateway, scenario simulatorconfig.Scenario, device simulatorconfig.Device, cycle int) error {
+	identity := device.Identity.TerminalID
+	port := gateway.Ports["jtt1078"]
+	address := net.JoinHostPort(gateway.Host, fmt.Sprintf("%d", port))
+	dialer := net.Dialer{Timeout: gateway.ConnectTimeout.Duration}
+	conn, err := dialer.DialContext(ctx, "tcp", address)
+	if err != nil {
+		return fmt.Errorf("connect %s: %w", address, err)
+	}
+	defer conn.Close()
+
+	if len(device.MediaSessions) == 0 {
+		return errors.New("jtt1078 requires at least one media_session")
+	}
+	if err := sendJTT1078Hello(conn, identity); err != nil {
+		return fmt.Errorf("send hello: %w", err)
+	}
+	log.Printf("scenario=%s device=%s protocol=%s identity=%s cycle=%d connected media_sessions=%d", scenario.Name, device.Name, device.Protocol, maskIdentity(identity), cycle, len(device.MediaSessions))
+
+	for index, session := range device.MediaSessions {
+		if index > 0 {
+			if err := wait(ctx, scaled(device.Interval.Duration, e.timeScale)); err != nil {
+				return err
+			}
+		}
+		if err := sendJTT1078RealtimeResponse(conn, identity, session, gateway.AckTimeout.Duration); err != nil {
+			return fmt.Errorf("media session %q realtime response: %w", session.Name, err)
+		}
+		if err := sendJTT1078ControlResponse(conn, identity, session, gateway.AckTimeout.Duration); err != nil {
+			return fmt.Errorf("media session %q control response: %w", session.Name, err)
+		}
+		log.Printf("scenario=%s device=%s cycle=%d media_session=%s channel=%s request_status=%s control_status=%s placeholder_status=%s boundary=no_rtp_no_media_object", scenario.Name, device.Name, cycle, session.Name, session.ChannelNo, mediaStatus(session.RequestStatus), mediaStatus(session.ControlStatus), mediaStatus(session.PlaceholderStatus))
+	}
+	return nil
+}
+
+func sendJTT1078Hello(conn net.Conn, phone string) error {
+	frame, err := jtt1078.EncodeRealtimeAVResponse(phone, 1, 0, 0, 0, "")
+	if err != nil {
+		return err
+	}
+	return writeAll(conn, frame)
+}
+
+func sendJTT1078RealtimeResponse(conn net.Conn, phone string, session simulatorconfig.MediaSession, ackTimeout time.Duration) error {
+	frame, err := jtt1078.EncodeRealtimeAVResponse(phone, byte(session.Result), byte(session.ChannelID), byte(session.AVType), byte(session.StreamType), session.StreamAddr)
+	if err != nil {
+		return err
+	}
+	if err := writeAll(conn, frame); err != nil {
+		return err
+	}
+	return readJTT1078Ack(conn, ackTimeout, 0x9102)
+}
+
+func sendJTT1078ControlResponse(conn net.Conn, phone string, session simulatorconfig.MediaSession, ackTimeout time.Duration) error {
+	frame, err := jtt1078.EncodeRealtimeAVControlResponse(phone, byte(session.ControlResult))
+	if err != nil {
+		return err
+	}
+	if err := writeAll(conn, frame); err != nil {
+		return err
+	}
+	return readJTT1078Ack(conn, ackTimeout, 0x9202)
+}
+
+func readJTT1078Ack(conn net.Conn, timeout time.Duration, ackMsgID uint16) error {
+	if err := conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
+		return err
+	}
+	frame, err := (&jtt1078.Codec{}).Decode(conn)
+	if err != nil {
+		return err
+	}
+	if frame.MessageID != 0x8001 {
+		return fmt.Errorf("unexpected ack message 0x%04X", frame.MessageID)
+	}
+	if len(frame.Raw) < 6 {
+		return fmt.Errorf("ack body too short: %d", len(frame.Raw))
+	}
+	gotAckMsgID := binary.BigEndian.Uint16(frame.Raw[0:2])
+	result := binary.BigEndian.Uint16(frame.Raw[4:6])
+	if gotAckMsgID != ackMsgID {
+		return fmt.Errorf("ack referenced 0x%04X, want 0x%04X", gotAckMsgID, ackMsgID)
+	}
+	if result != 0 {
+		return fmt.Errorf("ack for 0x%04X failed with result=%d", ackMsgID, result)
+	}
+	return nil
+}
+
+func mediaStatus(status string) string {
+	if status == "" {
+		return "pending"
+	}
+	return status
 }
 
 func (e *deviceExecutor) executeJTT808(ctx context.Context, gateway simulatorconfig.Gateway, scenario simulatorconfig.Scenario, device simulatorconfig.Device, cycle int) error {

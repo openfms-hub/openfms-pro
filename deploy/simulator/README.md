@@ -47,6 +47,23 @@ points:
 
 默认 demo 还包含固定未知 JT/T 808 身份 `13999990001`。它用于 unknown device governance 验收；`demo-loop` 重复运行只增加同一身份的观测，不生成随机未知设备。
 
+## JT/T 1078 / MDVR 控制信令
+
+`jtt1078-demo.yaml` 是独立的 MDVR 控制信令 smoke，不纳入核心 `demo-loop`。它使用 wire-valid numeric terminal id `860000000002` 建立 JT/T 1078 session，并发送 CH1/CH2 的 `0x9102` 实时音视频响应和 `0x9202` 控制响应。
+
+该场景只验证 gateway wire decode、normalize 和 ACK：
+
+- `CH1`：request/control accepted，媒体占位状态为 `pending`。
+- `CH2`：request unavailable，control failed，媒体占位状态为 `unavailable`。
+- 不发送 RTP，不写 `media_objects`，不声明视频已上传、可播放或已形成业务事件。
+
+运行：
+
+```text
+docker compose -f deploy/docker-compose.yml up -d gateway
+./scripts/smoke-jtt1078.sh
+```
+
 ## 配置校验
 
 最终镜像包含本目录，可在不连接 gateway 的情况下校验：
@@ -73,4 +90,4 @@ docker compose -f deploy/docker-compose.yml --profile demo up -d gateway backend
 ./scripts/smoke-gateway.sh
 ```
 
-JT/T 1078/MDVR 控制信令和媒体事件仍不在 Task 2 范围内。
+JT/T 1078/MDVR 当前只覆盖控制信令 smoke 和媒体占位边界；媒体事件映射、RTP、存储和播放能力仍需后续契约确认。

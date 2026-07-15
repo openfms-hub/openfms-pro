@@ -121,10 +121,10 @@ func TestDecode9102(t *testing.T) {
 	copy(addrBytes, addr)
 
 	payload := make([]byte, 0, 4+16)
-	payload = append(payload, 0x00)       // result: success
-	payload = append(payload, 0x01)       // channel ID
-	payload = append(payload, 0x02)       // AV item type
-	payload = append(payload, 0x00)       // stream type
+	payload = append(payload, 0x00)         // result: success
+	payload = append(payload, 0x01)         // channel ID
+	payload = append(payload, 0x02)         // AV item type
+	payload = append(payload, 0x00)         // stream type
 	payload = append(payload, addrBytes...) // streaming address
 
 	frameBytes := buildFrame(0x9102, "012345678901", 5, payload)
@@ -140,10 +140,8 @@ func TestDecode9102(t *testing.T) {
 	if frame.SeqNum != 5 {
 		t.Fatalf("seq: got %d, want 5", frame.SeqNum)
 	}
-	// DeviceID is the raw BCD phone bytes (same convention as jtt808)
-	expectedPhone, _ := stringToBCDPhone("012345678901")
-	if frame.DeviceID != string(expectedPhone) {
-		t.Fatalf("device ID: got % x, want % x", []byte(frame.DeviceID), expectedPhone)
+	if frame.DeviceID != "012345678901" {
+		t.Fatalf("device ID: got %s, want 012345678901", frame.DeviceID)
 	}
 	if len(frame.Raw) != len(payload) {
 		t.Fatalf("payload length: got %d, want %d", len(frame.Raw), len(payload))
@@ -179,10 +177,10 @@ func TestNormalize9102(t *testing.T) {
 	payload = append(payload, addrBytes...)
 
 	frame := &protocol.Frame{
-		MessageID: 0x9102,
-		SeqNum:    5,
-		DeviceID:  "012345678901",
-		Raw:       payload,
+		MessageID:  0x9102,
+		SeqNum:     5,
+		DeviceID:   "012345678901",
+		Raw:        payload,
 		ReceivedAt: time.Now(),
 	}
 
@@ -267,11 +265,11 @@ func TestEncode9101(t *testing.T) {
 		DeviceID: "012345678901",
 		Type:     protocol.CmdSetParams,
 		Params: map[string]any{
-			"channel_id":   1,
-			"av_type":      2,
-			"stream_type":  0,
-			"start_time":   startTime,
-			"end_time":     endTime,
+			"channel_id":  1,
+			"av_type":     2,
+			"stream_type": 0,
+			"start_time":  startTime,
+			"end_time":    endTime,
 		},
 	}
 
@@ -353,6 +351,69 @@ func TestEncode9101StringTime(t *testing.T) {
 	startBCD := frame.Raw[3:9]
 	if startBCD[0] != 0x26 || startBCD[1] != 0x01 || startBCD[2] != 0x01 {
 		t.Fatalf("start time BCD: got % x", startBCD)
+	}
+}
+
+func TestEncode9201(t *testing.T) {
+	cmd := protocol.Command{
+		DeviceID: "012345678901",
+		Type:     protocol.CmdSetParams,
+		Params: map[string]any{
+			"message":      "realtime_av_control",
+			"channel_id":   2,
+			"control_type": 1,
+			"stream_type":  0,
+		},
+	}
+
+	c := &Codec{}
+	frameBytes, err := c.Encode(cmd)
+	if err != nil {
+		t.Fatalf("encode failed: %v", err)
+	}
+	frame, err := c.Decode(bytes.NewReader(frameBytes))
+	if err != nil {
+		t.Fatalf("decode failed: %v", err)
+	}
+	if frame.MessageID != 0x9201 {
+		t.Fatalf("message ID: got 0x%04X, want 0x9201", frame.MessageID)
+	}
+	if !bytes.Equal(frame.Raw, []byte{2, 1, 0}) {
+		t.Fatalf("payload: got % x", frame.Raw)
+	}
+}
+
+func TestEncodeRealtimeAVTerminalResponses(t *testing.T) {
+	c := &Codec{}
+	respBytes, err := EncodeRealtimeAVResponse("012345678901", 0, 1, 2, 0, "10.0.0.1:9000")
+	if err != nil {
+		t.Fatalf("EncodeRealtimeAVResponse: %v", err)
+	}
+	respFrame, err := c.Decode(bytes.NewReader(respBytes))
+	if err != nil {
+		t.Fatalf("decode 9102: %v", err)
+	}
+	if respFrame.MessageID != 0x9102 {
+		t.Fatalf("message ID: got 0x%04X, want 0x9102", respFrame.MessageID)
+	}
+	normalized, err := c.Normalize(respFrame)
+	if err != nil {
+		t.Fatalf("normalize 9102: %v", err)
+	}
+	if normalized.(*RealtimeAVResponse).StreamAddr != "10.0.0.1:9000" {
+		t.Fatalf("unexpected stream addr: %#v", normalized)
+	}
+
+	ctrlBytes, err := EncodeRealtimeAVControlResponse("012345678901", 0)
+	if err != nil {
+		t.Fatalf("EncodeRealtimeAVControlResponse: %v", err)
+	}
+	ctrlFrame, err := c.Decode(bytes.NewReader(ctrlBytes))
+	if err != nil {
+		t.Fatalf("decode 9202: %v", err)
+	}
+	if ctrlFrame.MessageID != 0x9202 {
+		t.Fatalf("message ID: got 0x%04X, want 0x9202", ctrlFrame.MessageID)
 	}
 }
 
@@ -465,9 +526,8 @@ func TestHandshake(t *testing.T) {
 	if err != nil {
 		t.Fatalf("handshake failed: %v", err)
 	}
-	expectedPhone, _ := stringToBCDPhone("012345678901")
-	if session.DeviceID != string(expectedPhone) {
-		t.Fatalf("device ID: got % x, want % x", []byte(session.DeviceID), expectedPhone)
+	if session.DeviceID != "012345678901" {
+		t.Fatalf("device ID: got %s, want 012345678901", session.DeviceID)
 	}
 	if session.Protocol != "jtt1078" {
 		t.Fatalf("protocol: got %s, want jtt1078", session.Protocol)
@@ -549,11 +609,11 @@ func TestFullRoundTrip(t *testing.T) {
 		DeviceID: "012345678901",
 		Type:     protocol.CmdSetParams,
 		Params: map[string]any{
-			"channel_id":   1,
-			"av_type":      2,
-			"stream_type":  0,
-			"start_time":   startTime,
-			"end_time":     endTime,
+			"channel_id":  1,
+			"av_type":     2,
+			"stream_type": 0,
+			"start_time":  startTime,
+			"end_time":    endTime,
 		},
 	}
 

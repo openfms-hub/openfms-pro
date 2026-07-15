@@ -135,6 +135,50 @@ func TestValidateRejectsInvalidReconnectPoint(t *testing.T) {
 	}
 }
 
+func TestValidateJTT1078MediaSessionsWithoutRoute(t *testing.T) {
+	cfg := validConfig()
+	cfg.Gateway.Ports["jtt1078"] = 1078
+	device := &cfg.Scenarios[0].Devices[0]
+	device.Protocol = "jtt1078"
+	device.Identity = Identity{TerminalID: "860000000002"}
+	device.Route = nil
+	device.MediaSessions = []MediaSession{{
+		Name:              "front-camera-live",
+		ChannelID:         1,
+		ChannelNo:         "CH1",
+		AVType:            2,
+		StreamType:        0,
+		StreamAddr:        "10.0.0.1:9000",
+		RequestStatus:     "accepted",
+		ControlStatus:     "accepted",
+		PlaceholderStatus: "pending",
+	}}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("expected jtt1078 media session to validate: %v", err)
+	}
+}
+
+func TestValidateRejectsInvalidMediaPlaceholderStatus(t *testing.T) {
+	cfg := validConfig()
+	cfg.Gateway.Ports["jtt1078"] = 1078
+	device := &cfg.Scenarios[0].Devices[0]
+	device.Protocol = "jtt1078"
+	device.Identity = Identity{TerminalID: "860000000002"}
+	device.Route = nil
+	device.MediaSessions = []MediaSession{{
+		Name:              "front-camera-live",
+		ChannelID:         1,
+		ChannelNo:         "CH1",
+		AVType:            2,
+		StreamType:        0,
+		StreamAddr:        "10.0.0.1:9000",
+		PlaceholderStatus: "uploaded",
+	}}
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "unsupported placeholder_status") {
+		t.Fatalf("expected placeholder status error, got %v", err)
+	}
+}
+
 func validConfig() *Config {
 	return &Config{
 		Version: 1,

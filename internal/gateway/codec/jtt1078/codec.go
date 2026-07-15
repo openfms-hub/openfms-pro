@@ -31,8 +31,8 @@ func init() {
 
 type Codec struct{}
 
-func (c *Codec) Name() string                    { return "jtt1078" }
-func (c *Codec) Port() int                       { return portJTT1078 }
+func (c *Codec) Name() string                     { return "jtt1078" }
+func (c *Codec) Port() int                        { return portJTT1078 }
 func (c *Codec) HeartbeatInterval() time.Duration { return heartbeatSecs * time.Second }
 
 func (c *Codec) Handshake(conn net.Conn) (*protocol.DeviceSession, error) {
@@ -81,7 +81,7 @@ func (c *Codec) Decode(reader io.Reader) (*protocol.Frame, error) {
 	}
 	phoneStart := 4
 	phoneEnd := phoneStart + phoneLen
-	phone := string(body[phoneStart:phoneEnd])
+	phone := bcdPhoneToString(body[phoneStart:phoneEnd])
 
 	seqStart := phoneEnd
 	seqNum := binary.BigEndian.Uint16(body[seqStart : seqStart+2])
@@ -118,6 +118,9 @@ func (c *Codec) Decode(reader io.Reader) (*protocol.Frame, error) {
 func (c *Codec) Encode(cmd protocol.Command) ([]byte, error) {
 	switch cmd.Type {
 	case protocol.CmdSetParams:
+		if isRealtimeAVControlCommand(cmd.Params) {
+			return encodeRealtimeAVControl(cmd)
+		}
 		return encodeRealtimeAVRequest(cmd)
 	default:
 		return nil, fmt.Errorf("jtt1078: unsupported command type: %d", cmd.Type)
@@ -147,13 +150,13 @@ func (c *Codec) EncodeAck(frame *protocol.Frame) ([]byte, error) {
 // --- normalized types ---
 
 type RealtimeAVResponse struct {
-	DeviceID     string
-	Result       int
-	ChannelID    int
-	AVItemType   int
-	StreamType   int
-	StreamAddr   string
-	ReceivedAt   time.Time
+	DeviceID   string
+	Result     int
+	ChannelID  int
+	AVItemType int
+	StreamType int
+	StreamAddr string
+	ReceivedAt time.Time
 }
 
 type RealtimeAVControlResponse struct {
@@ -250,6 +253,75 @@ func encodeRealtimeAVRequest(cmd protocol.Command) ([]byte, error) {
 	frame = append(frame, cs)
 	escaped := escape(frame)
 	return append([]byte{flagByte}, append(escaped, flagByte)...), nil
+}
+
+func encodeRealtimeAVControl(cmd protocol.Command) ([]byte, error) {
+	channelID, err := paramUint8(cmd.Params, "channel_id")
+	if err != nil {
+		return nil, fmt.Errorf("jtt1078: 0x9201 channel_id: %w", err)
+	}
+	controlType, err := paramUint8(cmd.Params, "control_type")
+	if err != nil {
+		return nil, fmt.Errorf("jtt1078: 0x9201 control_type: %w", err)
+	}
+	streamType, err := paramUint8(cmd.Params, "stream_type")
+	if err != nil {
+		return nil, fmt.Errorf("jtt1078: 0x9201 stream_type: %w", err)
+	}
+
+	body := []byte{channelID, controlType, streamType}
+	phone, err := stringToBCDPhone(cmd.DeviceID)
+	if err != nil {
+		return nil, err
+	}
+
+	header := buildHeader(msgRealtimeAVControl, phone, body, 0)
+	frame := append(header, body...)
+	cs := xorChecksum(frame)
+	frame = append(frame, cs)
+	escaped := escape(frame)
+	return append([]byte{flagByte}, append(escaped, flagByte)...), nil
+}
+
+func EncodeRealtimeAVResponse(phone string, result, channelID, avItemType, streamType byte, streamAddr string) ([]byte, error) {
+	body := []byte{result}
+	if result == 0 {
+		addr := make([]byte, 16)
+		copy(addr, []byte(streamAddr))
+		body = append(body, channelID, avItemType, streamType)
+		body = append(body, addr...)
+	}
+	return encodeTerminalFrame(msgRealtimeAVResponse, phone, body, nextSeqNum())
+}
+
+func EncodeRealtimeAVControlResponse(phone string, result byte) ([]byte, error) {
+	return encodeTerminalFrame(msgRealtimeAVCtrlResp, phone, []byte{result}, nextSeqNum())
+}
+
+func encodeTerminalFrame(msgID uint16, phone string, body []byte, seqNum uint16) ([]byte, error) {
+	bcd, err := stringToBCDPhone(phone)
+	if err != nil {
+		return nil, err
+	}
+	header := buildHeader(msgID, bcd, body, seqNum)
+	frame := append(header, body...)
+	cs := xorChecksum(frame)
+	frame = append(frame, cs)
+	escaped := escape(frame)
+	return append([]byte{flagByte}, append(escaped, flagByte)...), nil
+}
+
+func isRealtimeAVControlCommand(params map[string]any) bool {
+	if params == nil {
+		return false
+	}
+	if _, ok := params["control_type"]; ok {
+		return true
+	}
+	if message, ok := params["message"]; ok {
+		return fmt.Sprint(message) == "realtime_av_control"
+	}
+	return false
 }
 
 // --- frame helpers ---
@@ -355,6 +427,24 @@ func stringToBCDPhone(s string) ([]byte, error) {
 		bcd[i] = (hi << 4) | lo
 	}
 	return bcd, nil
+}
+
+func bcdPhoneToString(bcd []byte) string {
+	digits := make([]byte, len(bcd)*2)
+	for i, b := range bcd {
+		hi := (b >> 4) & 0x0F
+		lo := b & 0x0F
+		digits[i*2] = hi + '0'
+		digits[i*2+1] = lo + '0'
+	}
+	return string(digits)
+}
+
+var seqCounter uint16
+
+func nextSeqNum() uint16 {
+	seqCounter++
+	return seqCounter
 }
 
 func timeToBCD(t time.Time) []byte {

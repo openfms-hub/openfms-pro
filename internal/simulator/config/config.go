@@ -66,15 +66,16 @@ type Scenario struct {
 func (s Scenario) IsEnabled() bool { return s.Enabled == nil || *s.Enabled }
 
 type Device struct {
-	Name              string   `yaml:"name"`
-	Protocol          string   `yaml:"protocol"`
-	Identity          Identity `yaml:"identity"`
-	Interval          Duration `yaml:"interval"`
-	HeartbeatInterval Duration `yaml:"heartbeat_interval"`
-	ReconnectAfter    []int    `yaml:"reconnect_after_points"`
-	OfflineDuration   Duration `yaml:"offline_duration"`
-	RouteFile         string   `yaml:"route_file"`
-	Route             []Point  `yaml:"route"`
+	Name              string         `yaml:"name"`
+	Protocol          string         `yaml:"protocol"`
+	Identity          Identity       `yaml:"identity"`
+	Interval          Duration       `yaml:"interval"`
+	HeartbeatInterval Duration       `yaml:"heartbeat_interval"`
+	ReconnectAfter    []int          `yaml:"reconnect_after_points"`
+	OfflineDuration   Duration       `yaml:"offline_duration"`
+	RouteFile         string         `yaml:"route_file"`
+	Route             []Point        `yaml:"route"`
+	MediaSessions     []MediaSession `yaml:"media_sessions"`
 }
 
 type Identity struct {
@@ -97,6 +98,20 @@ type Point struct {
 	Temperature *float64 `yaml:"temperature"`
 	Satellites  *int     `yaml:"satellites"`
 	Alarms      []string `yaml:"alarms"`
+}
+
+type MediaSession struct {
+	Name              string `yaml:"name"`
+	ChannelID         int    `yaml:"channel_id"`
+	ChannelNo         string `yaml:"channel_no"`
+	AVType            int    `yaml:"av_type"`
+	StreamType        int    `yaml:"stream_type"`
+	StreamAddr        string `yaml:"stream_addr"`
+	RequestStatus     string `yaml:"request_status"`
+	ControlStatus     string `yaml:"control_status"`
+	PlaceholderStatus string `yaml:"placeholder_status"`
+	Result            int    `yaml:"result"`
+	ControlResult     int    `yaml:"control_result"`
 }
 
 type routeDocument struct {
@@ -252,7 +267,7 @@ func validateDevice(cfg *Config, scenarioName string, device Device, identities 
 	if cfg.Gateway.Ports[device.Protocol] <= 0 || cfg.Gateway.Ports[device.Protocol] > 65535 {
 		return fmt.Errorf("%s: unsupported protocol %q or invalid port", prefix, device.Protocol)
 	}
-	if len(device.Route) == 0 {
+	if len(device.Route) == 0 && len(device.MediaSessions) == 0 {
 		return fmt.Errorf("%s: route must contain at least one point", prefix)
 	}
 	reconnectPoints := map[int]struct{}{}
@@ -299,6 +314,11 @@ func validateDevice(cfg *Config, scenarioName string, device Device, identities 
 			}
 		}
 	}
+	for index, session := range device.MediaSessions {
+		if err := validateMediaSession(prefix, index, session); err != nil {
+			return err
+		}
+	}
 	identity, observedIdentity, err := validateIdentity(device.Protocol, device.Identity)
 	if err != nil {
 		return fmt.Errorf("%s: %w", prefix, err)
@@ -312,6 +332,49 @@ func validateDevice(cfg *Config, scenarioName string, device Device, identities 
 		return fmt.Errorf("%s: %w", prefix, err)
 	}
 	return nil
+}
+
+func validateMediaSession(prefix string, index int, session MediaSession) error {
+	if strings.TrimSpace(session.Name) == "" {
+		return fmt.Errorf("%s: media session %d name is required", prefix, index)
+	}
+	if session.ChannelID <= 0 || session.ChannelID > 255 {
+		return fmt.Errorf("%s: media session %d channel_id must be 1..255", prefix, index)
+	}
+	if session.ChannelNo == "" {
+		return fmt.Errorf("%s: media session %d channel_no is required", prefix, index)
+	}
+	if session.AVType < 0 || session.AVType > 255 || session.StreamType < 0 || session.StreamType > 255 {
+		return fmt.Errorf("%s: media session %d has invalid av_type or stream_type", prefix, index)
+	}
+	if session.Result < 0 || session.Result > 255 || session.ControlResult < 0 || session.ControlResult > 255 {
+		return fmt.Errorf("%s: media session %d has invalid result", prefix, index)
+	}
+	if session.Result == 0 && strings.TrimSpace(session.StreamAddr) == "" {
+		return fmt.Errorf("%s: media session %d stream_addr is required for accepted request", prefix, index)
+	}
+	for _, status := range []struct {
+		name  string
+		value string
+	}{
+		{"request_status", session.RequestStatus},
+		{"control_status", session.ControlStatus},
+		{"placeholder_status", session.PlaceholderStatus},
+	} {
+		if !isSupportedMediaStatus(status.value) {
+			return fmt.Errorf("%s: media session %d has unsupported %s %q", prefix, index, status.name, status.value)
+		}
+	}
+	return nil
+}
+
+func isSupportedMediaStatus(status string) bool {
+	switch status {
+	case "", "accepted", "pending", "unavailable", "failed":
+		return true
+	default:
+		return false
+	}
 }
 
 func isSupportedAlarm(alarm string) bool {
