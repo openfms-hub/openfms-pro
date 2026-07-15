@@ -21,12 +21,15 @@ import {
   ResourcePagination,
   ResourceTable,
   ResourceWorkspace,
+  ResourceWorkspaceDockLayout,
   useResourceFilterDraft,
   type ResourceColumn,
 } from '../components/resource'
 import { NoScopeState } from '../components/ScopeState'
 import AlertMediaEvidence from '../components/alert/AlertMediaEvidence'
+import { DockableOrganizationTreePanel, PageOrganizationTreeFilter } from '../components/organization'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
+import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
 import type { AlertDetail, AlertListItem, AlertTimelineEvent, Pagination, ResourceListParams, RuntimeSummary } from '../types'
 
 const defaultPageSize = 20
@@ -79,6 +82,7 @@ function runtimeSourceDevice(runtime?: RuntimeSummary | null) {
 export default function Alerts() {
   const { t } = useTranslation()
   const { scope, activeScope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
+  const { dockPosition } = useOrganizationTreeDockPreference()
   const [searchParams, setSearchParams] = useSearchParams()
   const query = useMemo(
     () => parseResourceQuery(searchParams, { defaultSort, defaultPageSize }),
@@ -293,19 +297,13 @@ export default function Alerts() {
         />
       </label>
       {visibleOrganizations.length ? (
-        <label className="field-inline">
-          <span>{t('scope.organization_filter')}</span>
-          <select
-            aria-label={t('scope.organization_filter')}
-            value={stringParam('organization_id') || ''}
-            onChange={event => updateFilter('organization_id', event.target.value)}
-          >
-            <option value="">{activeScope.kind === 'tenant' ? t('scope.all_organizations') : t('scope.current_scope')}</option>
-            {visibleOrganizations.map(org => (
-              <option key={org.id} value={org.id}>{org.name}</option>
-            ))}
-          </select>
-        </label>
+        <PageOrganizationTreeFilter
+          organizations={visibleOrganizations}
+          activeScope={activeScope}
+          selectedId={stringParam('organization_id')}
+          onChange={organizationId => updateFilter('organization_id', organizationId)}
+          onClear={() => updateFilter('organization_id', '')}
+        />
       ) : null}
       <label className="field-inline">
         <span>{t('alert.status_filter')}</span>
@@ -472,24 +470,41 @@ export default function Alerts() {
     </ResourceDrawer>
   ) : null
 
+  const dockPanel = dockPosition !== 'hidden' && visibleOrganizations.length ? (
+    <DockableOrganizationTreePanel
+      position={dockPosition}
+      organizations={visibleOrganizations}
+      activeScope={activeScope}
+      selectedId={stringParam('organization_id')}
+      onSelect={organizationId => updateFilter('organization_id', organizationId)}
+      onClear={() => updateFilter('organization_id', '')}
+    />
+  ) : null
+
+  const workspace = (
+    <ResourceWorkspace
+      title={t('alert.workspace_title')}
+      countLabel={`${pagination.total} ${t('common.total')}`}
+      filters={filters}
+      state={state}
+      table={table}
+      pagination={(
+        <ResourcePagination
+          pagination={pagination}
+          pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS}
+          onPageChange={page => updateQuery({ ...query, page })}
+          onPageSizeChange={pageSize => updateQuery(resetResourcePage({ ...query, page_size: pageSize }))}
+        />
+      )}
+      drawer={drawer}
+    />
+  )
+
   return (
     <div className="page">
-      <ResourceWorkspace
-        title={t('alert.workspace_title')}
-        countLabel={`${pagination.total} ${t('common.total')}`}
-        filters={filters}
-        state={state}
-        table={table}
-        pagination={(
-          <ResourcePagination
-            pagination={pagination}
-            pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS}
-            onPageChange={page => updateQuery({ ...query, page })}
-            onPageSizeChange={pageSize => updateQuery(resetResourcePage({ ...query, page_size: pageSize }))}
-          />
-        )}
-        drawer={drawer}
-      />
+      <ResourceWorkspaceDockLayout dockPosition={dockPosition} dockPanel={dockPanel}>
+        {workspace}
+      </ResourceWorkspaceDockLayout>
     </div>
   )
 }

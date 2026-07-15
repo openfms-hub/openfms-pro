@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
@@ -83,17 +83,21 @@ const alertDetail = {
   }],
 }
 
+const organizationRows = [
+  { id: 'org-1', code: 'sh', name: 'Shanghai Fleet', type: 'fleet', path: '/sh', status: 'active' },
+  { id: 'org-2', parent_id: 'org-1', code: 'pd', name: 'Pudong Team', type: 'team', path: '/sh/pd', status: 'active' },
+]
+
 describe('Alerts', () => {
   beforeEach(() => {
+    localStorage.clear()
     vi.mocked(getOrganizationScope).mockResolvedValue({
       tenant_id: 'tenant-1',
       has_tenant_scope: true,
       direct_scopes: [],
-      root_organization_ids: [],
-      organization_ids: ['org-1'],
-      organizations: [
-        { id: 'org-1', code: 'sh', name: 'Shanghai Fleet', type: 'fleet', path: '/sh', status: 'active' },
-      ],
+      root_organization_ids: ['org-1'],
+      organization_ids: ['org-1', 'org-2'],
+      organizations: organizationRows,
     })
     vi.mocked(getAlertsPage).mockResolvedValue({
       items: alertRows,
@@ -139,6 +143,36 @@ describe('Alerts', () => {
     await waitFor(() => expect(getAlertsPage).toHaveBeenLastCalledWith(expect.objectContaining({
       page: 1,
       status: 'active',
+    })))
+  })
+
+  it('filters alerts from the page organization tree filter', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Alerts />)
+
+    await screen.findByText('Overspeed')
+    await user.click(screen.getByRole('button', { name: 'scope.organization_filter' }))
+    await user.click(screen.getByText('Pudong Team'))
+
+    await waitFor(() => expect(getAlertsPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      page: 1,
+      organization_id: 'org-2',
+    })))
+  })
+
+  it('filters alerts from the docked organization tree panel', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem('openfms.organization_tree_dock', 'right')
+
+    renderWithProviders(<Alerts />)
+
+    const panel = await screen.findByLabelText('scope.dock_panel')
+    expect(panel).toHaveClass('dock-right')
+    await user.click(within(panel).getByText('Pudong Team'))
+
+    await waitFor(() => expect(getAlertsPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      page: 1,
+      organization_id: 'org-2',
     })))
   })
 
