@@ -302,6 +302,34 @@ func TestRunMigrationsSeedsAccountAccessManagementSchema(t *testing.T) {
 		t.Fatalf("expected east_ops organization binding to remain unchanged, got %d", eastBindingCount)
 	}
 
+	var operatorDriverRead, operatorDriverWrite int
+	if err := conn.QueryRowContext(ctx, `
+		SELECT
+			COUNT(*) FILTER (WHERE permission.code = 'person:read'),
+			COUNT(*) FILTER (WHERE permission.code = 'person:write')
+		FROM role_permissions role_permission
+		JOIN roles role ON role.id = role_permission.role_id
+		JOIN tenants tenant ON tenant.id = role.tenant_uuid
+		JOIN permissions permission ON permission.id = role_permission.permission_id
+		WHERE tenant.slug = 'default' AND role.code = 'operator'
+	`).Scan(&operatorDriverRead, &operatorDriverWrite); err != nil {
+		t.Fatalf("query operator driver permissions: %v", err)
+	}
+	if operatorDriverRead != 1 || operatorDriverWrite != 0 {
+		t.Fatalf("expected operator person:read only, got read=%d write=%d", operatorDriverRead, operatorDriverWrite)
+	}
+
+	var driverSeedCount, assignmentSeedCount int
+	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM drivers WHERE id::text LIKE '61000000-0000-0000-0000-00000000000_'`).Scan(&driverSeedCount); err != nil {
+		t.Fatalf("count demo drivers: %v", err)
+	}
+	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM driver_asset_assignments WHERE id::text LIKE '62000000-0000-0000-0000-00000000000_'`).Scan(&assignmentSeedCount); err != nil {
+		t.Fatalf("count demo driver assignments: %v", err)
+	}
+	if driverSeedCount != 3 || assignmentSeedCount != 3 {
+		t.Fatalf("expected three demo drivers and assignments, got drivers=%d assignments=%d", driverSeedCount, assignmentSeedCount)
+	}
+
 	var uniqueRoleCodeIndexes int
 	if err := conn.QueryRowContext(ctx, `
 		SELECT COUNT(*)
@@ -319,7 +347,7 @@ func TestRunMigrationsSeedsAccountAccessManagementSchema(t *testing.T) {
 	if err := conn.QueryRowContext(ctx, `SELECT MAX(version) FROM schema_migrations`).Scan(&migrationVersion); err != nil {
 		t.Fatalf("query schema migration version: %v", err)
 	}
-	if migrationVersion != 27 {
-		t.Fatalf("expected schema version 27, got %d", migrationVersion)
+	if migrationVersion != 28 {
+		t.Fatalf("expected schema version 28, got %d", migrationVersion)
 	}
 }
