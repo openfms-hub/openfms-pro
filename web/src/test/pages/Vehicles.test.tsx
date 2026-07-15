@@ -183,6 +183,7 @@ describe('Vehicles', () => {
     })
 
     fireEvent.change(screen.getByLabelText('common.search'), { target: { value: '沪A' } })
+    await user.click(screen.getByRole('button', { name: 'common.filter' }))
 
     await waitFor(() => {
       expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -270,6 +271,7 @@ describe('Vehicles', () => {
 
       await screen.findAllByText('沪A12345')
       fireEvent.change(screen.getByLabelText('common.search'), { target: { value: '沪A' } })
+      await user.click(screen.getByRole('button', { name: 'common.filter' }))
 
       await waitFor(() => {
         expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({

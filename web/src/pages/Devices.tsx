@@ -12,6 +12,7 @@ import {
   ResourcePagination,
   ResourceTable,
   ResourceWorkspace,
+  useResourceFilterDraft,
   type ResourceColumn,
 } from '../components/resource'
 import { NoScopeState } from '../components/ScopeState'
@@ -52,6 +53,8 @@ export default function Devices() {
   const updateQuery = useCallback((nextQuery: ResourceListParams) => {
     setSearchParams(buildResourceSearchParams(nextQuery))
   }, [setSearchParams])
+  const { draftValue, setDraftValue, applyDraft } = useResourceFilterDraft(query, ['keyword'])
+  const submitFilters = () => updateQuery(applyDraft(query))
 
   const updateFilter = (key: string, value: string) => {
     updateQuery(resetResourcePage({
@@ -131,15 +134,15 @@ export default function Devices() {
   ], [t])
 
   const filters = (
-    <>
+    <form className="resource-filter-form" onSubmit={event => { event.preventDefault(); submitFilters() }}>
       <label className="field-inline">
         <span>{t('common.search')}</span>
         <input
           aria-label={t('common.search')}
           className="search-input"
           placeholder={t('device.search')}
-          value={stringParam('keyword') || ''}
-          onChange={event => updateFilter('keyword', event.target.value)}
+          value={draftValue('keyword')}
+          onChange={event => setDraftValue('keyword', event.target.value)}
         />
       </label>
       <label className="field-inline">
@@ -176,8 +179,9 @@ export default function Devices() {
           <option value="unbound">{t('device.binding_unbound')}</option>
         </select>
       </label>
+      <button className="btn-primary" type="submit">{t('common.filter')}</button>
       <button className="btn-secondary" type="button" onClick={resetFilters}>{t('resource.reset_filters')}</button>
-    </>
+    </form>
   )
 
   const showInitialLoading = scopeLoading || (loading && devices.length === 0 && !stringParam('keyword'))
@@ -191,8 +195,8 @@ export default function Devices() {
             <input
               className="search-input"
               placeholder={t('device.search')}
-              value={stringParam('keyword') || ''}
-              onChange={event => updateFilter('keyword', event.target.value)}
+              value={draftValue('keyword')}
+              onChange={event => setDraftValue('keyword', event.target.value)}
             />
           </div>
           <p>{t('common.loading')}</p>

@@ -116,11 +116,13 @@ describe('UnknownDevices', () => {
   })
 
   it('resets to page 1 when keyword filter changes', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<UnknownDevices />, { initialEntries: ['/?page=2&page_size=20'] })
 
     await waitFor(() => expect(getUnknownDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
 
     fireEvent.change(screen.getByLabelText('common.search'), { target: { value: '9999' } })
+    await user.click(screen.getByRole('button', { name: 'common.filter' }))
 
     await waitFor(() => {
       expect(getUnknownDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({

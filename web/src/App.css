@@ -281,6 +281,7 @@
 .resource-page-count { color: #6b7280; font-size: 0.85rem; margin-top: 0.25rem; }
 .resource-page-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .resource-filter-bar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 0.85rem; }
+.resource-filter-form { display: contents; }
 .resource-table-wrap { background: #fff; border-radius: 8px; overflow: auto; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
 .resource-table { min-width: 720px; box-shadow: none; }
 .resource-table-select { width: 44px; text-align: center !important; }

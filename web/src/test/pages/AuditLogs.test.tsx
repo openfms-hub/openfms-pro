@@ -85,15 +85,28 @@ describe('AuditLogs', () => {
   })
 
   it('applies standard filters to the audit list request', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<AuditLogs />)
     await screen.findByText('System Admin')
 
     fireEvent.change(screen.getByLabelText('audit.action'), { target: { value: 'account' } })
+    await user.click(screen.getByRole('button', { name: 'common.filter' }))
 
     await waitFor(() => expect(getAuditLogsPage).toHaveBeenLastCalledWith(expect.objectContaining({
       action: 'account',
       page: 1,
     })))
+  })
+
+  it('does not submit free-form audit filters while typing', async () => {
+    renderWithProviders(<AuditLogs />)
+    await screen.findByText('System Admin')
+    const callsBeforeTyping = vi.mocked(getAuditLogsPage).mock.calls.length
+
+    fireEvent.change(screen.getByLabelText('audit.action'), { target: { value: 'account' } })
+    fireEvent.change(screen.getByLabelText('audit.resource_type'), { target: { value: 'vehicle' } })
+
+    expect(vi.mocked(getAuditLogsPage).mock.calls.length).toBe(callsBeforeTyping)
   })
 
   it('opens the audit detail drawer', async () => {

@@ -28,6 +28,7 @@ v1.15 建立 OpenFMS 的默认运营总览工作台。它把已有资产、设�
 
 做：
 
+- 统一 Resource Workspace 文本筛选体验。
 - 新增 `/api/dashboard/overview`。
 - 新增 Dashboard Repository/Handler/Router。
 - Dashboard API 按权限返回可见 section。
@@ -75,7 +76,49 @@ v1.15 建立 OpenFMS 的默认运营总览工作台。它把已有资产、设�
 docs: plan dashboard v1.15
 ```
 
-## 5. Task 1：API Contract 与后端 Dashboard Overview
+## 5. Task 1：统一 Resource Workspace 筛选体验
+
+文件：
+
+- `web/src/components/resource/useResourceFilterDraft.ts`
+- `web/src/components/resource/index.ts`
+- `web/src/App.css`
+- `web/src/pages/Vehicles.tsx`
+- `web/src/pages/Devices.tsx`
+- `web/src/pages/Fleets.tsx`
+- `web/src/pages/Alerts.tsx`
+- `web/src/pages/AlertRules.tsx`
+- `web/src/pages/Geofences.tsx`
+- `web/src/pages/UnknownDevices.tsx`
+- `web/src/pages/Drivers.tsx`
+- `web/src/pages/Accounts.tsx`
+- `web/src/pages/Roles.tsx`
+- `web/src/pages/AuditLogs.tsx`
+- 相关页面单元测试。
+
+工作：
+
+1. 新增统一 `useResourceFilterDraft`。
+2. 文本、时间和 ID 输入先写入 draft。
+3. 点击“筛选”或按 Enter 后再更新 URL 查询参数。
+4. 下拉框继续即时生效。
+5. “刷新”只刷新已提交查询。
+6. “重置筛选”清空已提交条件，并由 URL 同步重置 draft。
+
+验证：
+
+- Audit Logs 的 Action、Resource Type、时间范围输入不会逐字符请求。
+- 各 Resource Workspace 仍能提交筛选、重置筛选和分页。
+- 既有页面单测更新为提交式筛选语义。
+- Web lint 和 build 通过。
+
+提交：
+
+```text
+feat(web): standardize resource filter submission
+```
+
+## 6. Task 2：API Contract 与后端 Dashboard Overview
 
 文件：
 
@@ -124,7 +167,7 @@ docs: plan dashboard v1.15
 feat(api): add dashboard overview endpoint
 ```
 
-## 6. Task 2：Web Dashboard 页面与首页路由
+## 7. Task 3：Web Dashboard 页面与首页路由
 
 文件：
 
@@ -171,7 +214,7 @@ UI 原则：
 feat(web): add dashboard workspace
 ```
 
-## 7. Task 3：E2E、Docker 和验收收口
+## 8. Task 4：E2E、Docker 和验收收口
 
 文件：
 
@@ -215,7 +258,7 @@ git diff --check
 chore: prepare product runtime v1.15 acceptance
 ```
 
-## 8. 手动验收建议
+## 9. 手动验收建议
 
 产品负责人手动验收：
 
@@ -227,7 +270,7 @@ chore: prepare product runtime v1.15 acceptance
 6. east_ops 登录后只看到组织范围内摘要，不显示未知设备治理卡片。
 7. noscope 登录后显示无业务范围。
 
-## 9. 风险与控制
+## 10. 风险与控制
 
 | 风险 | 控制 |
 |---|---|
@@ -237,7 +280,7 @@ chore: prepare product runtime v1.15 acceptance
 | 统计查询变慢 | MVP 数据量小，不加缓存；后续可短 TTL |
 | UI 变成大屏化 | 按运营工具风格设计，信息密度优先 |
 
-## 10. 完成定义
+## 11. 完成定义
 
 v1.15 完成必须满足：
 
