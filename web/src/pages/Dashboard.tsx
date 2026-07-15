@@ -162,7 +162,7 @@ function DashboardMetricCard({ metric }: { metric: DashboardMetric }) {
   const tone = metric.severity === 'warning' || metric.severity === 'critical' ? 'warn' : metric.severity === 'normal' ? 'good' : undefined
   return (
     <DashboardCard title={t(metric.label_key)} value={metric.value} to={metric.link?.href || fallbackResourcePath(metric.link?.resource)}>
-      <Metric label={t('dashboard.action')} value={metric.value} tone={tone} />
+      <span className={tone ? `dashboard-metric metric-${tone}` : 'dashboard-metric'}>{t('dashboard.action')}</span>
     </DashboardCard>
   )
 }
@@ -175,10 +175,6 @@ function DashboardCard({ title, value, to, children }: { title: string; value: n
       <div className="dashboard-metrics">{children}</div>
     </Link>
   )
-}
-
-function Metric({ label, value, tone }: { label: string; value: number; tone?: 'good' | 'warn' }) {
-  return <span className={tone ? `dashboard-metric metric-${tone}` : 'dashboard-metric'}>{label}: <b>{value}</b></span>
 }
 
 function fallbackMetrics(overview: DashboardOverview): DashboardMetric[] {

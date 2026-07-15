@@ -12,8 +12,13 @@ test.describe('Dashboard Workspace Flow', () => {
     const dashboardCards = page.locator('.dashboard-grid')
     await expect(dashboardCards.getByRole('link', { name: /^(资产|Assets)\b/ })).toBeVisible()
     await expect(dashboardCards.getByRole('link', { name: /^(设备|Devices)\b/ })).toBeVisible()
-    await expect(dashboardCards.getByRole('link', { name: /^(告警|Alerts)\b/ })).toBeVisible()
-    await expect(dashboardCards.getByRole('link', { name: /^(未知设备|Unknown Devices)\b/ })).toBeVisible()
+    await expect(dashboardCards.locator('a[href="/alerts?status=active"]')).toBeVisible()
+    await expect(dashboardCards.locator('a[href="/unknown-devices?status=new"]')).toBeVisible()
+
+    await dashboardCards.locator('a[href="/alerts?status=active"]').click()
+    await expect(page).toHaveURL(/\/alerts\?status=active/)
+    await page.goto('/')
+    await expect(page.locator('.dashboard-page')).toBeVisible()
 
     await page.click('a[href="/map"]')
     await expect(page).toHaveURL('/map')
@@ -31,6 +36,11 @@ test.describe('Dashboard Workspace Flow', () => {
     expect(body.data.sections.devices.visible).toBe(true)
     expect(body.data.sections.alerts.visible).toBe(true)
     expect(body.data.sections.unknown_devices.visible).toBe(true)
+    expect(body.data.scope_summary.scope_kind).toBe('tenant')
+    expect(body.data.metrics.some((metric: any) => metric.key === 'alerts_open' && metric.link?.href === '/alerts?status=active')).toBe(true)
+    expect(body.data.metrics.some((metric: any) => metric.key === 'unknown_devices_open' && metric.link?.href === '/unknown-devices?status=new')).toBe(true)
+    expect(body.data.work_items.length).toBeGreaterThan(0)
+    expect(body.data.quick_actions.some((action: any) => action.href === '/map')).toBe(true)
   })
 
   test('organization scoped user does not see unknown-device section', async ({ page }) => {
@@ -43,6 +53,8 @@ test.describe('Dashboard Workspace Flow', () => {
     expect(response.status()).toBe(200)
     const body = await response.json()
     expect(body.data.sections.unknown_devices.visible).toBe(false)
+    expect(body.data.metrics.some((metric: any) => metric.key === 'unknown_devices_open')).toBe(false)
+    expect(body.data.work_items.some((item: any) => item.resource === 'unknown_devices')).toBe(false)
   })
 
   test('no-scope user sees no business scope state', async ({ page }) => {
