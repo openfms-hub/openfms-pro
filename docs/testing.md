@@ -105,6 +105,18 @@ The E2E test suite covers 21 key user-flow files:
 21. **Audit Logs** — tenant audit center, auditable action lookup, detail drawer, and no-access behavior
 22. **Dashboard Workspace** — default operations dashboard, `/map` navigation, scoped sections, and no-scope state
 
+For Product Runtime v1.19 focused verification, run:
+
+```bash
+docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26-bookworm sh -lc '/usr/local/go/bin/go test ./...'
+docker run --rm -v /Users/honsen/Documents/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
+docker compose -f deploy/docker-compose.yml --profile demo up -d --build
+cd web && npm run test:e2e -- 24-dockable-organization-tree.spec.ts 25-dockable-resource-pages.spec.ts
+git diff --check
+```
+
+v1.19 重点验证多资源页可停靠组织树：资产页不回退，设备、告警、司机页接入停靠面板并写入页面内 `organization_id` 筛选；围栏页暂不接入，后续单独整理归属组织与作用范围语义。
+
 For Product Runtime v1.18 focused verification, run:
 
 ```bash
