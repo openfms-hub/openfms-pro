@@ -14,6 +14,7 @@ import {
   ResourcePagination,
   ResourceTable,
   ResourceWorkspace,
+  ResourceWorkspaceDockLayout,
   useResourceFilterDraft,
   type ResourceColumn,
 } from '../components/resource'
@@ -364,13 +365,9 @@ export default function Vehicles() {
       {scopeLoading || loading ? <p>{t('common.loading')}</p> : !hasBusinessScope ? <NoScopeState /> : pageOrganizationScope.outOfScope ? (
         <ResourceErrorState label={t('scope.out_of_scope')} />
       ) : (
-        dockPanel ? (
-          <div className={`resource-workspace-dock-layout dock-${dockPosition}`}>
-            {dockPosition === 'left' && dockPanel}
-            <div className="resource-workspace-dock-main">{workspace}</div>
-            {dockPosition === 'right' && dockPanel}
-          </div>
-        ) : workspace
+        <ResourceWorkspaceDockLayout dockPosition={dockPosition} dockPanel={dockPanel}>
+          {workspace}
+        </ResourceWorkspaceDockLayout>
       )}
     </div>
   )
