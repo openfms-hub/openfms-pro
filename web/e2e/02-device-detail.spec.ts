@@ -55,7 +55,7 @@ test.describe('Device Detail Flow', () => {
     await page.waitForSelector('.search-input')
 
     await page.fill('.search-input', 'nonexistent-device-xyz')
-    await page.waitForTimeout(500)
+    await page.click('.resource-filter-form button[type="submit"]')
 
     await expect(page.locator('.data-table')).toBeVisible()
     await expect(page.locator('.search-input')).toHaveValue('nonexistent-device-xyz')

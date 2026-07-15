@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 
 test.describe('Real-time Map Flow', () => {
   test('map page loads and shows map container', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/map')
 
     await expect(page.locator('.map-page')).toBeVisible()
     await expect(page.locator('.map-container')).toBeVisible()
@@ -22,13 +22,13 @@ test.describe('Real-time Map Flow', () => {
   })
 
   test('websocket connection indicator is visible', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/map')
 
     await expect(page.locator('.ws-indicator')).toBeVisible()
   })
 
   test('position count display is present', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/map')
 
     await expect(page.locator('.position-count')).toBeVisible()
   })
@@ -61,7 +61,7 @@ test.describe('Real-time Map Flow', () => {
   test('simulator vehicles appear on map within 60s', async ({ page }) => {
     test.setTimeout(90_000)
 
-    await page.goto('/')
+    await page.goto('/map')
     await expect(page.locator('.map-container')).toBeVisible()
 
     await page.waitForTimeout(5000)
@@ -71,7 +71,7 @@ test.describe('Real-time Map Flow', () => {
   })
 
   test('map navigation control is present', async ({ page }) => {
-    await page.goto('/')
+    await page.goto('/map')
     await page.waitForTimeout(2000)
 
     const navControls = page.locator('.maplibregl-ctrl')

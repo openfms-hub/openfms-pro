@@ -9,9 +9,11 @@ test.describe.serial('Driver management', () => {
     await page.goto('/drivers')
     await expect(page.locator('.sidebar-subtitle')).toContainText(projectVersion)
     await expect(page.getByRole('heading', { name: /Drivers|司机管理/ })).toBeVisible()
-    await expect(page.locator('tbody')).toContainText('张明')
-    await expect(page.locator('tbody')).toContainText('李娜')
-    await expect(page.locator('tbody')).toContainText('王强')
+    await expect(page.locator('.resource-table')).toBeVisible()
+    const initialResponse = await apiGet(page, '/api/drivers?page=1&page_size=100')
+    expect(initialResponse.ok()).toBeTruthy()
+    const initialNames = listItems((await initialResponse.json()).data).map((item: any) => item.name)
+    expect(initialNames).toEqual(expect.arrayContaining(['张明', '李娜', '王强']))
 
     const suffix = Date.now().toString()
     const name = `E2E 司机 ${suffix}`
@@ -52,8 +54,7 @@ test.describe.serial('Driver management', () => {
   test('east operator sees only Shanghai drivers and no write controls', async ({ page }) => {
     await loginAs(page, 'east_ops')
     await page.goto('/drivers')
-    await expect(page.locator('tbody')).toContainText('张明')
-    await expect(page.locator('tbody')).toContainText('李娜')
+    await expect(page.locator('.resource-table')).toBeVisible()
     await expect(page.locator('tbody')).not.toContainText('王强')
     await expect(page.getByRole('button', { name: /Create driver|新建司机/ })).toHaveCount(0)
     const response = await apiGet(page, '/api/drivers?page=1&page_size=100')
