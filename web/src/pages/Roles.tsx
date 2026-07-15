@@ -21,7 +21,7 @@ export default function Roles(){
     {key:'role',header:t('role.role'),render:role=><div className="resource-asset-cell"><strong>{role.name}</strong><span className="muted-count">{role.code}</span></div>},
     {key:'kind',header:t('role.kind'),render:role=><span className="badge">{role.is_system?t('role.system'):t('role.custom')}</span>},
     {key:'status',header:t('role.status'),render:role=><span className={`badge badge-${role.status}`}>{t(`role.statuses.${role.status}`)}</span>},
-    {key:'permissions',header:t('role.permissions'),render:role=>role.permissions?.length??'-'},
+    {key:'permissions',header:t('role.permissions'),render:role=>role.permission_count??role.permissions?.length??0},
     {key:'bindings',header:t('role.bindings'),render:role=>role.account_binding_count},
     {key:'updated',header:t('role.updated_at'),render:role=>formatDate(role.updated_at)},
     {key:'actions',header:t('common.action'),render:role=><button className="btn-secondary" type="button" onClick={()=>setSelected(role)}>{t('common.view')}</button>},

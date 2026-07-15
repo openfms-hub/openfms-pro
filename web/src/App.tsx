@@ -50,8 +50,8 @@ export default function App() {
               <Route path="/assets/:id" element={<AssetDetail />} />
               <Route path="/fleets" element={<Fleets />} />
               <Route path="/organizations" element={<Organizations />} />
-			  <Route path="/accounts" element={<Accounts />} />
-			  <Route path="/roles" element={<Roles />} />
+              <Route path="/accounts" element={<Accounts />} />
+              <Route path="/roles" element={<Roles />} />
               <Route path="/alerts" element={<Alerts />} />
               <Route path="/alert-rules" element={<AlertRules />} />
               <Route path="/geofences" element={<Geofences />} />

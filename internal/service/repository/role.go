@@ -23,6 +23,7 @@ type Role struct {
 	IsSystem            bool         `json:"is_system"`
 	Status              string       `json:"status"`
 	Permissions         []Permission `json:"permissions,omitempty"`
+	PermissionCount     int          `json:"permission_count"`
 	AccountBindingCount int          `json:"account_binding_count"`
 	CreatedAt           time.Time    `json:"created_at"`
 	UpdatedAt           time.Time    `json:"updated_at"`
@@ -226,7 +227,7 @@ func (r *pgRoleRepository) ListManagement(ctx context.Context, tenantID uuid.UUI
 		return nil, fmt.Errorf("count roles: %w", err)
 	}
 	args = append(args, page.PageSize, page.Offset())
-	query := fmt.Sprintf(`SELECT r.id,r.name,r.tenant_uuid::text,r.tenant_uuid,r.code,COALESCE(r.description,''),r.is_system,r.status,r.created_at,r.updated_at,(SELECT COUNT(*) FROM account_roles ar WHERE ar.tenant_id=r.tenant_uuid AND ar.role_id=r.id) FROM roles r WHERE %s ORDER BY %s LIMIT $%d OFFSET $%d`, clause, order, len(args)-1, len(args))
+	query := fmt.Sprintf(`SELECT r.id,r.name,r.tenant_uuid::text,r.tenant_uuid,r.code,COALESCE(r.description,''),r.is_system,r.status,r.created_at,r.updated_at,(SELECT COUNT(*) FROM account_roles ar WHERE ar.tenant_id=r.tenant_uuid AND ar.role_id=r.id),(SELECT COUNT(*) FROM role_permissions rp WHERE rp.role_id=r.id) FROM roles r WHERE %s ORDER BY %s LIMIT $%d OFFSET $%d`, clause, order, len(args)-1, len(args))
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list roles: %w", err)
@@ -247,7 +248,7 @@ func (r *pgRoleRepository) ListManagement(ctx context.Context, tenantID uuid.UUI
 }
 
 func (r *pgRoleRepository) GetManagementDetail(ctx context.Context, tenantID, roleID uuid.UUID) (*Role, error) {
-	role, err := scanManagementRole(r.db.QueryRowContext(ctx, `SELECT r.id,r.name,r.tenant_uuid::text,r.tenant_uuid,r.code,COALESCE(r.description,''),r.is_system,r.status,r.created_at,r.updated_at,(SELECT COUNT(*) FROM account_roles ar WHERE ar.tenant_id=r.tenant_uuid AND ar.role_id=r.id) FROM roles r WHERE r.tenant_uuid=$1 AND r.id=$2`, tenantID, roleID))
+	role, err := scanManagementRole(r.db.QueryRowContext(ctx, `SELECT r.id,r.name,r.tenant_uuid::text,r.tenant_uuid,r.code,COALESCE(r.description,''),r.is_system,r.status,r.created_at,r.updated_at,(SELECT COUNT(*) FROM account_roles ar WHERE ar.tenant_id=r.tenant_uuid AND ar.role_id=r.id),(SELECT COUNT(*) FROM role_permissions rp WHERE rp.role_id=r.id) FROM roles r WHERE r.tenant_uuid=$1 AND r.id=$2`, tenantID, roleID))
 	if err != nil {
 		return nil, roleScanError(err)
 	}
@@ -508,7 +509,7 @@ func (r *pgRoleRepository) ReplaceAccountRoleBindings(ctx context.Context, tenan
 
 func scanManagementRole(s interface{ Scan(...any) error }) (*Role, error) {
 	role := &Role{}
-	if err := s.Scan(&role.ID, &role.Name, &role.TenantID, &role.TenantUUID, &role.Code, &role.Description, &role.IsSystem, &role.Status, &role.CreatedAt, &role.UpdatedAt, &role.AccountBindingCount); err != nil {
+	if err := s.Scan(&role.ID, &role.Name, &role.TenantID, &role.TenantUUID, &role.Code, &role.Description, &role.IsSystem, &role.Status, &role.CreatedAt, &role.UpdatedAt, &role.AccountBindingCount, &role.PermissionCount); err != nil {
 		return nil, roleScanError(err)
 	}
 	return role, nil

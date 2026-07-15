@@ -25,7 +25,7 @@ export interface AccountRecord { id:string;tenant_id:string;tenant_slug?:string;
 export interface AccountCreateInput { username:string;password:string;display_name:string;email?:string;phone?:string;locale?:string;timezone?:string }
 export interface AccountUpdateInput { display_name:string;email?:string;phone?:string;locale:string;timezone:string }
 export interface PermissionRecord { id:string;name:string;code:string;module:string;description:string;created_at?:string }
-export interface RoleRecord { id:string;name:string;tenant_id:string;code:string;description?:string;is_system:boolean;status:'active'|'archived';permissions?:PermissionRecord[];account_binding_count:number;created_at:string;updated_at:string }
+export interface RoleRecord { id:string;name:string;tenant_id:string;code:string;description?:string;is_system:boolean;status:'active'|'archived';permissions?:PermissionRecord[];permission_count?:number;account_binding_count:number;created_at:string;updated_at:string }
 export interface AccountRoleBinding { role_id:string;role_code?:string;role_name?:string;scope_type:'tenant'|'organization';scope_id?:string|null;scope_name?:string }
 
 export type ResourceSort = string

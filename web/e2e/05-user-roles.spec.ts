@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { apiGet } from './helpers'
+import { apiGet, listItems } from './helpers'
 
 test.describe('User Permissions and Roles Flow', () => {
   test('admin user can access all pages', async ({ page }) => {
@@ -31,7 +31,7 @@ test.describe('User Permissions and Roles Flow', () => {
 
     const body = await response.json()
     expect(body.data).toBeDefined()
-    expect(Array.isArray(body.data)).toBeTruthy()
+    expect(listItems(body.data).length).toBeGreaterThan(0)
   })
 
   test('admin can list roles via API', async ({ page }) => {
@@ -46,7 +46,7 @@ test.describe('User Permissions and Roles Flow', () => {
 
     const body = await response.json()
     expect(body.data).toBeDefined()
-    expect(Array.isArray(body.data)).toBeTruthy()
+    expect(listItems(body.data).length).toBeGreaterThan(0)
   })
 
   test('unauthenticated API request returns 401', async ({ page }) => {

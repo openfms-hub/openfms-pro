@@ -56,7 +56,7 @@ describe('Fleets', () => {
 
     expect(await screen.findByText('Fleet A')).toBeInTheDocument()
     expect(screen.getByText('fleet.title')).toBeInTheDocument()
-    expect(screen.getByText('fleet.parent')).toBeInTheDocument()
+	expect(await screen.findByText('fleet.parent')).toBeInTheDocument()
     expect(screen.getByText('fleet.path')).toBeInTheDocument()
     expect(screen.getByText('fleet.updated_at')).toBeInTheDocument()
     expect(screen.getAllByText('Root Org').length).toBeGreaterThan(0)
