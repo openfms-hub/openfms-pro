@@ -330,6 +330,31 @@ func TestRunMigrationsSeedsAccountAccessManagementSchema(t *testing.T) {
 		t.Fatalf("expected three demo drivers and assignments, got drivers=%d assignments=%d", driverSeedCount, assignmentSeedCount)
 	}
 
+	var assignmentIntervalConstraints int
+	if err := conn.QueryRowContext(ctx, `
+		SELECT COUNT(*)
+		FROM pg_constraint
+		WHERE conrelid = 'driver_asset_assignments'::regclass
+		  AND conname IN (
+		      'driver_assignments_no_driver_overlap',
+		      'driver_assignments_no_asset_overlap'
+		  )
+		  AND contype = 'x'
+	`).Scan(&assignmentIntervalConstraints); err != nil {
+		t.Fatalf("query driver assignment interval constraints: %v", err)
+	}
+	if assignmentIntervalConstraints != 2 {
+		t.Fatalf("expected two assignment interval exclusion constraints, got %d", assignmentIntervalConstraints)
+	}
+
+	var btreeGISTExtensions int
+	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM pg_extension WHERE extname = 'btree_gist'`).Scan(&btreeGISTExtensions); err != nil {
+		t.Fatalf("query btree_gist extension: %v", err)
+	}
+	if btreeGISTExtensions != 1 {
+		t.Fatalf("expected btree_gist extension, got %d", btreeGISTExtensions)
+	}
+
 	var uniqueRoleCodeIndexes int
 	if err := conn.QueryRowContext(ctx, `
 		SELECT COUNT(*)
@@ -347,7 +372,7 @@ func TestRunMigrationsSeedsAccountAccessManagementSchema(t *testing.T) {
 	if err := conn.QueryRowContext(ctx, `SELECT MAX(version) FROM schema_migrations`).Scan(&migrationVersion); err != nil {
 		t.Fatalf("query schema migration version: %v", err)
 	}
-	if migrationVersion != 28 {
-		t.Fatalf("expected schema version 28, got %d", migrationVersion)
+	if migrationVersion != 29 {
+		t.Fatalf("expected schema version 29, got %d", migrationVersion)
 	}
 }
