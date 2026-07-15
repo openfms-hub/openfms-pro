@@ -391,6 +391,21 @@
 .drawer-actions { border-top: 1px solid #e5e7eb; display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; padding-top: 0.8rem; }
 .binding-editor { display: grid; gap: 0.5rem; }
 .binding-editor-row { align-items: center; display: grid; gap: 0.5rem; grid-template-columns: minmax(130px,1fr) minmax(120px,.8fr) minmax(150px,1fr) auto; }
+.access-modal textarea { border: 1px solid #d1d5db; border-radius: 6px; box-sizing: border-box; min-height: 90px; padding: 0.55rem; resize: vertical; width: 100%; }
+.role-description { color: #4b5563; font-size: 0.82rem; line-height: 1.5; }
+.permission-summary { border-top: 1px solid #e5e7eb; display: grid; gap: 0.55rem; padding-top: 0.8rem; }
+.permission-summary h4,.permission-summary p { margin: 0; }
+.permission-summary > div { display: grid; gap: 0.2rem; }
+.permission-summary span { color: #6b7280; font-size: 0.76rem; overflow-wrap: anywhere; }
+.permission-modal { max-height: 88vh; width: min(760px, calc(100vw - 2rem)); }
+.permission-editor { display: grid; gap: 0.7rem; overflow: auto; }
+.permission-editor fieldset { border: 1px solid #e5e7eb; border-radius: 6px; display: grid; gap: 0.4rem; padding: 0.65rem; }
+.permission-editor legend { color: #374151; font-size: 0.8rem; font-weight: 700; padding: 0 0.3rem; }
+.permission-editor label { align-items: flex-start; display: flex; gap: 0.5rem; }
+.permission-editor label input { margin-top: 0.2rem; width: auto; }
+.permission-editor label span { display: grid; gap: 0.1rem; }
+.permission-editor label strong { font-size: 0.78rem; }
+.permission-editor label small { color: #6b7280; font-size: 0.72rem; }
 
 /* === Map === */
 .map-page { height: 100%; display: flex; flex-direction: column; }

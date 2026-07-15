@@ -134,6 +134,10 @@ export function getAccountRoleBindings(id:string){return api.get<any,{data:{data
 export function replaceAccountRoleBindings(id:string,bindings:AccountRoleBinding[]){return api.put<any,{data:{data:AccountRoleBinding[]}}>(`/accounts/${id}/role-bindings`,{bindings}).then(r=>r.data.data)}
 export function getRolesPage(params?:ResourceListParams){return api.get<any,{data:{data:PaginatedResponse<RoleRecord>}}>('/roles',{params}).then(r=>r.data.data)}
 export function getRole(id:string){return api.get<any,{data:{data:RoleRecord}}>(`/roles/${id}`).then(r=>r.data.data)}
+export function createRole(input:{code:string;name:string;description?:string}){return api.post<any,{data:{data:RoleRecord}}>('/roles',input).then(r=>r.data.data)}
+export function updateRole(id:string,input:{name:string;description?:string}){return api.put<any,{data:{data:RoleRecord}}>(`/roles/${id}`,input).then(r=>r.data.data)}
+export function archiveRole(id:string){return api.delete(`/roles/${id}`)}
+export function replaceRolePermissions(id:string,permissionIds:string[]){return api.put<any,{data:{data:RoleRecord}}>(`/roles/${id}/permissions`,{permission_ids:permissionIds}).then(r=>r.data.data)}
 export function getPermissions(params?:{module?:string;keyword?:string}){return api.get<any,{data:{data:{items:PermissionRecord[]}}}>('/permissions',{params}).then(r=>r.data.data.items)}
 
 // Map settings
