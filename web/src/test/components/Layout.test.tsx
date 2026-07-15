@@ -26,7 +26,8 @@ function renderLayout(initialEntry = '/') {
     <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route element={<Layout />}>
-          <Route path="/" element={<div>Map Page</div>} />
+          <Route path="/" element={<div>Dashboard Page</div>} />
+          <Route path="/map" element={<div>Map Page</div>} />
           <Route path="/devices" element={<div>Devices Page</div>} />
           <Route path="/vehicles" element={<div>Vehicles Page</div>} />
           <Route path="/fleets" element={<div>Fleets Page</div>} />
@@ -77,6 +78,7 @@ describe('Layout', () => {
   it('renders all navigation links', async () => {
     renderLayout()
     await screen.findByText('2')
+    expect(screen.getByText('nav.dashboard')).toBeInTheDocument()
     expect(screen.getByText('nav.map')).toBeInTheDocument()
     expect(screen.getByText('nav.devices')).toBeInTheDocument()
     expect(screen.getByText('nav.vehicles')).toBeInTheDocument()
@@ -97,7 +99,7 @@ describe('Layout', () => {
   it('renders content outlet', async () => {
     renderLayout()
     await screen.findByText('2')
-    expect(screen.getByText('Map Page')).toBeInTheDocument()
+    expect(screen.getByText('Dashboard Page')).toBeInTheDocument()
   })
 
   it('shows user display name in sidebar', async () => {

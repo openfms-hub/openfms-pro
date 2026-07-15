@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider, useAuth } from './hooks/useAuth'
 import Layout from './components/Layout'
 import Login from './pages/Login'
+import Dashboard from './pages/Dashboard'
 import MapPage from './pages/MapPage'
 import Devices from './pages/Devices'
 import DeviceDetail from './pages/DeviceDetail'
@@ -45,7 +46,8 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
             <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-              <Route path="/" element={<MapPage />} />
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/map" element={<MapPage />} />
               <Route path="/devices" element={<Devices />} />
               <Route path="/devices/:id" element={<DeviceDetail />} />
               <Route path="/vehicles" element={<Vehicles />} />

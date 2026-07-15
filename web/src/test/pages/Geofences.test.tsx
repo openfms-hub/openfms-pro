@@ -108,11 +108,13 @@ describe('Geofences', () => {
   })
 
   it('resets to page 1 when keyword filter changes', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<Geofences />, { initialEntries: ['/?page=2&page_size=20'] })
 
     await waitFor(() => expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
 
     fireEvent.change(screen.getByLabelText('common.search'), { target: { value: 'Zone' } })
+    await user.click(screen.getByRole('button', { name: 'common.filter' }))
 
     await waitFor(() => {
       expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -209,6 +211,7 @@ describe('Geofences', () => {
 
       await waitFor(() => expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
       fireEvent.change(screen.getByLabelText('common.search'), { target: { value: 'Zone' } })
+      await user.click(screen.getByRole('button', { name: 'common.filter' }))
 
       await waitFor(() => {
         expect(getGeofencesPage).toHaveBeenLastCalledWith(expect.objectContaining({

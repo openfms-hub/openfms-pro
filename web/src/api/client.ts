@@ -16,6 +16,7 @@ import type {
   AssetTrackPoint,
   ClaimUnknownAsExistingDeviceInput,
   ClaimUnknownAsNewDeviceInput,
+  DashboardOverview,
   Device,
   DriverCreateInput,
 	DriverAssignmentCreateInput,
@@ -127,6 +128,11 @@ export function refreshToken(token: string) {
 // Organization scope
 export function getOrganizationScope() {
   return api.get<any, { data: { data: OrganizationScope } }>('/organization-scope').then(r => r.data.data)
+}
+
+// Dashboard
+export function getDashboardOverview(params?: { organization_id?: string; recent_limit?: number }) {
+  return api.get<any, { data: { data: DashboardOverview } }>('/dashboard/overview', { params }).then(r => r.data.data)
 }
 
 // Account and access management

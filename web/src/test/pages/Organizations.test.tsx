@@ -101,7 +101,7 @@ describe('Organizations', () => {
 
     await waitForDetailHeading('Shanghai Fleet')
     expect(screen.getByRole('link', { name: 'organization.view_fleet' })).toHaveAttribute('href', '/fleets?organization_id=org-child')
-    expect(getOrganizationDetail).toHaveBeenCalledWith('org-child')
+    await waitFor(() => expect(getOrganizationDetail).toHaveBeenCalledWith('org-child'))
   })
 
   it('creates a child and reloads both organization data and global scope', async () => {

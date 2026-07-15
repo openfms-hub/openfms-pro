@@ -263,6 +263,159 @@ Semantics:
 - `stale`: 曾经有可用遥测，但最新遥测已经超出 freshness 窗口，或缺少关键位置字段。
 - `missing`: 没有可用遥测、没有有效绑定设备，或 runtime 来源无法确定。
 
+### 2.10 Resource Workspace 筛选提交语义（Product Runtime v1.15）
+
+Web 资源工作台的自由输入筛选采用提交式语义：
+
+- 文本、时间、ID 输入先写入页面草稿值。
+- 点击“筛选”或在输入框按 Enter 后，才更新 URL 查询参数并触发 API 请求。
+- 下拉框和单选类筛选仍可即时更新，因为它们是明确选择动作。
+- “刷新”只刷新已提交查询，不读取未提交草稿。
+- “重置筛选”清空已提交查询，并同步清空草稿值。
+
+该规则不改变 API 参数本身，但要求 Web 不再对 Action、Resource Type、keyword 等自由输入字段逐字符请求。
+
+---
+
+## 2A. Dashboard / 运营总览（Product Runtime v1.15）
+
+Dashboard 是已有业务资源的聚合视图，不是独立资源域。v1.15 不新增 `dashboard:read` 权限。
+
+### 2A.1 获取运营总览
+
+```http
+GET /api/dashboard/overview
+```
+
+用途：返回当前账号、当前租户和当前业务范围内的运营摘要，用作 Web 默认首页。
+
+请求参数：
+
+| 参数 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `organization_id` | UUID | 空 | 可选。页面组织范围子集，必须在当前账号可见业务范围内。 |
+| `recent_limit` | integer | 5 | 最近告警、未知设备、通知条数，范围 1-10。 |
+
+权限与 scope：
+
+- 需要登录。
+- 不要求 `dashboard:read`。
+- 必须有有效业务 scope；无有效 scope 返回 `403 scope.required`。
+- `organization_id` 越权返回 `403 scope.out_of_scope`。
+- 每个 section 按对应权限决定 `visible`。
+
+| Section | 展示条件 |
+|---|---|
+| `assets` | `vehicle:read` |
+| `devices` | `device:read` |
+| `alerts` | `alert:read` |
+| `notifications` | `alert:read` |
+| `unknown_devices` | `unknown_device:read` 且 tenant scope |
+
+响应 payload：
+
+```json
+{
+  "scope": {
+    "tenant_id": "tenant-uuid",
+    "organization_id": "org-uuid",
+    "organization_name": "上海城市配送车队",
+    "scope_kind": "organization"
+  },
+  "sections": {
+    "assets": {
+      "visible": true,
+      "total": 32,
+      "online": 20,
+      "offline": 8,
+      "alerting": 4
+    },
+    "devices": {
+      "visible": true,
+      "total": 34,
+      "online": 21,
+      "offline": 13,
+      "stale": 5
+    },
+    "alerts": {
+      "visible": true,
+      "open": 6,
+      "active": 3,
+      "acknowledged": 2,
+      "closed_today": 4,
+      "recent": [
+        {
+          "id": "alert-uuid",
+          "title": "Overspeed",
+          "type": "overspeed",
+          "severity": "warning",
+          "status": "active",
+          "asset_id": "asset-uuid",
+          "asset_name": "沪A1002",
+          "asset_code": "VH-SH-A1002",
+          "device_name": "MDVR-001",
+          "last_seen_at": "2026-07-15T08:00:00Z"
+        }
+      ]
+    },
+    "unknown_devices": {
+      "visible": true,
+      "open": 2,
+      "recent": [
+        {
+          "id": "unknown-device-uuid",
+          "protocol": "jtt808",
+          "identity_type": "terminal_id",
+          "normalized_value": "013800009999",
+          "status": "new",
+          "last_seen_at": "2026-07-15T08:00:00Z"
+        }
+      ]
+    },
+    "notifications": {
+      "visible": true,
+      "unread": 1,
+      "recent": [
+        {
+          "id": "notification-uuid",
+          "alert_id": "alert-uuid",
+          "channel": "web",
+          "status": "delivered",
+          "title": "Overspeed",
+          "created_at": "2026-07-15T08:00:00Z"
+        }
+      ]
+    }
+  },
+  "quick_links": [
+    {
+      "key": "assets",
+      "label_key": "nav.assets",
+      "path": "/vehicles",
+      "permission": "vehicle:read"
+    }
+  ],
+  "generated_at": "2026-07-15T08:00:05Z"
+}
+```
+
+统计口径：
+
+- `assets.alerting`：当前有未关闭告警的资产数量。
+- `devices.stale`：无 `last_seen_at` 或最近上报超过 30 分钟的设备数量。
+- `alerts.open`：`status <> closed` 的告警数量。
+- `unknown_devices` 只统计当前租户内状态为 `new` 的未知设备。
+
+错误：
+
+| 场景 | HTTP | `error.code` |
+|---|---|---|
+| 未登录 | 401 | `common.unauthorized` |
+| 无有效业务 scope | 403 | `scope.required` |
+| `organization_id` 越权 | 403 | `scope.out_of_scope` |
+| `organization_id` 非 UUID | 400 | `list.invalid_filter` |
+| `recent_limit` 非 1-10 | 400 | `dashboard.invalid_recent_limit` |
+
 ---
 
 ## 3. 权限点

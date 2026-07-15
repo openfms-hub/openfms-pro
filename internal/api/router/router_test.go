@@ -122,6 +122,156 @@ func TestOrganizationScopeRequiresAuthenticationButNotOrganizationRead(t *testin
 	}
 }
 
+func TestDashboardOverviewRequiresAuthenticationButNoDashboardPermission(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	jwtSvc := auth.NewJWTService("router-test-secret")
+	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "dashboard-user", tenantID.String(), []string{"user"})
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	userRepo := &routerAuthRepository{
+		permissions: []string{"vehicle:read"},
+		user:        &auth.User{ID: accountID.String(), Username: "dashboard-user", TenantUUID: tenantID.String(), Status: "active", AuthVersion: 1},
+	}
+	authSvc := auth.NewAuthService(jwtSvc, userRepo, userRepo)
+	dashboardRepo := &routerDashboardRepository{overview: &repository.DashboardOverview{
+		Assets: repository.DashboardAssetSummary{Total: 3, Online: 2, Offline: 1, Alerting: 1},
+	}}
+	h := New(&Deps{
+		Repos: &repository.Repositories{
+			Orgs: &routerOrganizationScopeRepository{scope: &repository.AccountScope{
+				TenantID:       tenantID,
+				HasTenantScope: true,
+			}},
+			Dashboard: dashboardRepo,
+		},
+		AuthSvc: authSvc,
+		JWTSvc:  jwtSvc,
+	})
+	req := httptest.NewRequest(http.MethodGet, "/api/dashboard/overview?recent_limit=3", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !dashboardRepo.called {
+		t.Fatalf("expected dashboard repository to be called")
+	}
+	if dashboardRepo.filter.AccountID != accountID || dashboardRepo.filter.RecentLimit != 3 {
+		t.Fatalf("unexpected dashboard filter: %+v", dashboardRepo.filter)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	data := body["data"].(map[string]any)
+	sections := data["sections"].(map[string]any)
+	assets := sections["assets"].(map[string]any)
+	if !assets["visible"].(bool) || assets["total"].(float64) != 3 {
+		t.Fatalf("unexpected asset section: %#v", assets)
+	}
+	devices := sections["devices"].(map[string]any)
+	if devices["visible"].(bool) {
+		t.Fatalf("expected device section hidden without device:read, got %#v", devices)
+	}
+}
+
+func TestDashboardOverviewRejectsNoBusinessScope(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	jwtSvc := auth.NewJWTService("router-test-secret")
+	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "dashboard-user", tenantID.String(), []string{"user"})
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	userRepo := &routerAuthRepository{
+		permissions: []string{"vehicle:read"},
+		user:        &auth.User{ID: accountID.String(), Username: "dashboard-user", TenantUUID: tenantID.String(), Status: "active", AuthVersion: 1},
+	}
+	authSvc := auth.NewAuthService(jwtSvc, userRepo, userRepo)
+	dashboardRepo := &routerDashboardRepository{}
+	h := New(&Deps{
+		Repos: &repository.Repositories{
+			Orgs:      &routerOrganizationScopeRepository{scope: &repository.AccountScope{TenantID: tenantID}},
+			Dashboard: dashboardRepo,
+		},
+		AuthSvc: authSvc,
+		JWTSvc:  jwtSvc,
+	})
+	req := httptest.NewRequest(http.MethodGet, "/api/dashboard/overview", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if dashboardRepo.called {
+		t.Fatalf("expected dashboard repository not to be called without business scope")
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if body["error"].(map[string]any)["code"] != "scope.required" {
+		t.Fatalf("unexpected error: %#v", body)
+	}
+}
+
+func TestDashboardOverviewRejectsOutOfScopeOrganization(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	visibleOrgID := uuid.New()
+	outsideOrgID := uuid.New()
+	jwtSvc := auth.NewJWTService("router-test-secret")
+	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "dashboard-user", tenantID.String(), []string{"user"})
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	userRepo := &routerAuthRepository{
+		permissions: []string{"vehicle:read"},
+		user:        &auth.User{ID: accountID.String(), Username: "dashboard-user", TenantUUID: tenantID.String(), Status: "active", AuthVersion: 1},
+	}
+	authSvc := auth.NewAuthService(jwtSvc, userRepo, userRepo)
+	dashboardRepo := &routerDashboardRepository{}
+	h := New(&Deps{
+		Repos: &repository.Repositories{
+			Orgs: &routerOrganizationScopeRepository{scope: &repository.AccountScope{
+				TenantID:            tenantID,
+				RootOrganizationIDs: []uuid.UUID{visibleOrgID},
+				OrganizationIDs:     []uuid.UUID{visibleOrgID},
+			}},
+			Dashboard: dashboardRepo,
+		},
+		AuthSvc: authSvc,
+		JWTSvc:  jwtSvc,
+	})
+	req := httptest.NewRequest(http.MethodGet, "/api/dashboard/overview?organization_id="+outsideOrgID.String(), nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if dashboardRepo.called {
+		t.Fatalf("expected dashboard repository not to be called for out-of-scope organization")
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if body["error"].(map[string]any)["code"] != "scope.out_of_scope" {
+		t.Fatalf("unexpected error: %#v", body)
+	}
+}
+
 type routerAuthRepository struct {
 	permissions []string
 	user        *auth.User
@@ -196,4 +346,19 @@ func (r *routerOrganizationScopeRepository) UpdateOrganization(context.Context, 
 }
 func (r *routerOrganizationScopeRepository) ArchiveOrganization(context.Context, uuid.UUID, uuid.UUID) error {
 	return nil
+}
+
+type routerDashboardRepository struct {
+	overview *repository.DashboardOverview
+	filter   repository.DashboardOverviewFilter
+	called   bool
+}
+
+func (r *routerDashboardRepository) GetOverview(_ context.Context, _ uuid.UUID, filter repository.DashboardOverviewFilter, _ *repository.AccountScope) (*repository.DashboardOverview, error) {
+	r.called = true
+	r.filter = filter
+	if r.overview != nil {
+		return r.overview, nil
+	}
+	return &repository.DashboardOverview{}, nil
 }

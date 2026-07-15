@@ -5,7 +5,7 @@ import { getAuditLog, getAuditLogsPage } from '../api/client'
 import {
   buildResourceSearchParams, parseResourceQuery, resetResourcePage, RESOURCE_PAGE_SIZE_OPTIONS,
   ResourceDrawer, ResourceEmptyState, ResourceErrorState, ResourcePagination, ResourceTable,
-  ResourceWorkspace, type ResourceColumn,
+  ResourceWorkspace, useResourceFilterDraft, type ResourceColumn,
 } from '../components/resource'
 import { useAuth } from '../hooks/useAuth'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
@@ -39,7 +39,8 @@ export default function AuditLogs() {
   const currentPageSize = typeof query.page_size === 'number' ? query.page_size : defaultPageSize
   const value = (key: string) => typeof query[key] === 'string' ? query[key] as string : ''
   const updateQuery = useCallback((next: ResourceListParams) => setSearchParams(buildResourceSearchParams(next)), [setSearchParams])
-  const updateFilter = (key: string, next: string) => updateQuery(resetResourcePage({ ...query, [key]: next || undefined }))
+  const { draftValue, setDraftValue, applyDraft } = useResourceFilterDraft(query, ['keyword', 'action', 'resource_type', 'from', 'to'])
+  const submitFilters = () => updateQuery(applyDraft(query))
 
   const load = useCallback(async () => {
     if (!canRead || !hasTenantScope) {
@@ -91,15 +92,16 @@ export default function AuditLogs() {
     { key: 'actions', header: t('common.action'), render: row => <button className="btn-secondary" type="button" onClick={() => setSelected(row)}>{t('common.view')}</button> },
   ], [t])
 
-  const filters = <>
-    <label className="field-inline"><span>{t('common.search')}</span><input aria-label={t('common.search')} value={value('keyword')} onChange={event => updateFilter('keyword', event.target.value)} /></label>
-    <label className="field-inline"><span>{t('audit.action')}</span><input aria-label={t('audit.action')} value={value('action')} onChange={event => updateFilter('action', event.target.value)} /></label>
-    <label className="field-inline"><span>{t('audit.resource_type')}</span><input aria-label={t('audit.resource_type')} value={value('resource_type')} onChange={event => updateFilter('resource_type', event.target.value)} /></label>
-    <label className="field-inline"><span>{t('audit.from')}</span><input aria-label={t('audit.from')} type="datetime-local" value={value('from')} onChange={event => updateFilter('from', event.target.value)} /></label>
-    <label className="field-inline"><span>{t('audit.to')}</span><input aria-label={t('audit.to')} type="datetime-local" value={value('to')} onChange={event => updateFilter('to', event.target.value)} /></label>
+  const filters = <form className="resource-filter-form" onSubmit={event => { event.preventDefault(); submitFilters() }}>
+    <label className="field-inline"><span>{t('common.search')}</span><input aria-label={t('common.search')} value={draftValue('keyword')} onChange={event => setDraftValue('keyword', event.target.value)} /></label>
+    <label className="field-inline"><span>{t('audit.action')}</span><input aria-label={t('audit.action')} value={draftValue('action')} onChange={event => setDraftValue('action', event.target.value)} /></label>
+    <label className="field-inline"><span>{t('audit.resource_type')}</span><input aria-label={t('audit.resource_type')} value={draftValue('resource_type')} onChange={event => setDraftValue('resource_type', event.target.value)} /></label>
+    <label className="field-inline"><span>{t('audit.from')}</span><input aria-label={t('audit.from')} type="datetime-local" value={draftValue('from')} onChange={event => setDraftValue('from', event.target.value)} /></label>
+    <label className="field-inline"><span>{t('audit.to')}</span><input aria-label={t('audit.to')} type="datetime-local" value={draftValue('to')} onChange={event => setDraftValue('to', event.target.value)} /></label>
+    <button className="btn-primary" type="submit">{t('common.filter')}</button>
     <button className="btn-secondary" type="button" onClick={() => updateQuery({ page_size: currentPageSize, sort: defaultSort })}>{t('resource.reset_filters')}</button>
     <button className="btn-secondary" type="button" onClick={() => void load()}>{t('resource.refresh')}</button>
-  </>
+  </form>
 
   const shown = detail || selected
   const drawer = shown ? <ResourceDrawer title={shown.action} onClose={() => setSelected(null)}>

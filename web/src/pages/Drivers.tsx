@@ -8,7 +8,7 @@ import {
 import {
   buildResourceSearchParams, parseResourceQuery, resetResourcePage, RESOURCE_PAGE_SIZE_OPTIONS,
   ResourceDrawer, ResourceEmptyState, ResourceErrorState, ResourcePagination, ResourceTable,
-  ResourceWorkspace, type ResourceColumn,
+  ResourceWorkspace, useResourceFilterDraft, type ResourceColumn,
 } from '../components/resource'
 import { NoScopeState } from '../components/ScopeState'
 import { useAuth } from '../hooks/useAuth'
@@ -70,6 +70,8 @@ export default function Drivers() {
     [activeScope, visibleOrganizations, query],
   )
   const updateQuery = useCallback((next: ResourceListParams) => setSearchParams(buildResourceSearchParams(next)), [setSearchParams])
+  const { draftValue, setDraftValue, applyDraft } = useResourceFilterDraft(query, ['keyword'])
+  const submitFilters = () => updateQuery(applyDraft(query))
   const updateFilter = (key: string, value: string) => updateQuery(resetResourcePage({ ...query, [key]: value || undefined }))
 
   const load = useCallback(async () => {
@@ -205,14 +207,15 @@ export default function Drivers() {
     { key: 'actions', header: t('common.action'), render: driver => <button className="btn-secondary" type="button" onClick={() => setSelected(driver)}>{t('driver.inspect')}</button> },
   ], [t])
 
-  const filters = <>
-    <label className="field-inline"><span>{t('common.search')}</span><input aria-label={t('common.search')} value={stringParam('keyword') || ''} onChange={event => updateFilter('keyword', event.target.value)} /></label>
+  const filters = <form className="resource-filter-form" onSubmit={event => { event.preventDefault(); submitFilters() }}>
+    <label className="field-inline"><span>{t('common.search')}</span><input aria-label={t('common.search')} value={draftValue('keyword')} onChange={event => setDraftValue('keyword', event.target.value)} /></label>
     {visibleOrganizations.length ? <label className="field-inline"><span>{t('scope.organization_filter')}</span><select aria-label={t('scope.organization_filter')} value={stringParam('organization_id') || ''} onChange={event => updateFilter('organization_id', event.target.value)}><option value="">{activeScope.kind === 'tenant' ? t('scope.all_organizations') : t('scope.current_scope')}</option>{visibleOrganizations.map(organization => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></label> : null}
     <label className="field-inline"><span>{t('driver.status')}</span><select aria-label={t('driver.status')} value={stringParam('status') || ''} onChange={event => updateFilter('status', event.target.value)}><option value="">{t('driver.all_statuses')}</option><option value="active">{t('driver.statuses.active')}</option><option value="suspended">{t('driver.statuses.suspended')}</option><option value="inactive">{t('driver.statuses.inactive')}</option></select></label>
     <label className="field-inline"><span>{t('driver.license_status')}</span><select aria-label={t('driver.license_status')} value={stringParam('license_status') || ''} onChange={event => updateFilter('license_status', event.target.value)}><option value="">{t('driver.all_license_statuses')}</option><option value="valid">{t('driver.license_statuses.valid')}</option><option value="expiring">{t('driver.license_statuses.expiring')}</option><option value="expired">{t('driver.license_statuses.expired')}</option><option value="missing">{t('driver.license_statuses.missing')}</option></select></label>
+    <button className="btn-primary" type="submit">{t('common.filter')}</button>
     <button className="btn-secondary" type="button" onClick={() => updateQuery({ page_size: currentPageSize, sort: defaultSort })}>{t('resource.reset_filters')}</button>
     <button className="btn-secondary" type="button" onClick={() => void load()}>{t('resource.refresh')}</button>
-  </>
+  </form>
 
   const shown = detail || selected
   const drawer = shown ? <ResourceDrawer title={shown.name} onClose={closeDrawer}>

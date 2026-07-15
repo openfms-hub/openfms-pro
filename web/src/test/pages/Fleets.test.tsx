@@ -75,10 +75,12 @@ describe('Fleets', () => {
   })
 
   it('keeps keyword filtering in URL-backed query state', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<Fleets />)
     await screen.findByText('Fleet A')
 
     fireEvent.change(screen.getByLabelText('common.search'), { target: { value: 'east' } })
+    await user.click(screen.getByRole('button', { name: 'common.filter' }))
 
     await waitFor(() => {
       expect(getOrganizationsPage).toHaveBeenLastCalledWith(expect.objectContaining({

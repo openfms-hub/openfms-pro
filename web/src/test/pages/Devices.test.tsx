@@ -120,6 +120,7 @@ describe('Devices', () => {
     })
 
     await user.type(await screen.findByLabelText('common.search'), 'MDVR')
+    await user.click(screen.getByRole('button', { name: 'common.filter' }))
 
     await waitFor(() => {
       expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({

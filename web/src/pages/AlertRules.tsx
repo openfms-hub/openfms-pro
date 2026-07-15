@@ -12,6 +12,7 @@ import {
   ResourcePagination,
   ResourceTable,
   ResourceWorkspace,
+  useResourceFilterDraft,
   type ResourceColumn,
 } from '../components/resource'
 import { PermissionDeniedState } from '../components/ScopeState'
@@ -64,6 +65,8 @@ export default function AlertRules() {
   const updateQuery = useCallback((nextQuery: ResourceListParams) => {
     setSearchParams(buildResourceSearchParams(nextQuery))
   }, [setSearchParams])
+  const { draftValue, setDraftValue, applyDraft } = useResourceFilterDraft(query, ['keyword'])
+  const submitFilters = () => updateQuery(applyDraft(query))
 
   const updateFilter = (key: string, value: string) => {
     updateQuery(resetResourcePage({
@@ -189,13 +192,13 @@ export default function AlertRules() {
   ], [t])
 
   const filters = (
-    <>
+    <form className="resource-filter-form" onSubmit={event => { event.preventDefault(); submitFilters() }}>
       <label className="field-inline">
         <span>{t('common.search')}</span>
         <input
           aria-label={t('common.search')}
-          value={stringParam('keyword') || ''}
-          onChange={event => updateFilter('keyword', event.target.value)}
+          value={draftValue('keyword')}
+          onChange={event => setDraftValue('keyword', event.target.value)}
           placeholder={t('alert_rule.name')}
         />
       </label>
@@ -226,9 +229,10 @@ export default function AlertRules() {
           <option value="false">{t('alert_rule.disabled')}</option>
         </select>
       </label>
+      <button className="btn-primary" type="submit">{t('common.filter')}</button>
       <button className="btn-secondary" type="button" onClick={resetFilters}>{t('resource.reset_filters')}</button>
       <button className="btn-secondary" type="button" onClick={load}>{t('resource.refresh')}</button>
-    </>
+    </form>
   )
 
   return (

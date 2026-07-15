@@ -68,11 +68,11 @@ test.describe('Single-device asset runtime closure', () => {
     expectRuntimeSummary(deviceBody.data.runtime)
     expect(deviceBody.data.latest_telemetry).toBeTruthy()
 
-    await page.goto(`/?asset_id=${asset.id}`)
+    await page.goto(`/map?asset_id=${asset.id}`)
     await expect(page.locator('.map-page')).toBeVisible()
     await expect(page.locator('.map-container')).toBeVisible()
     const marker = page.locator('.vehicle-marker').first()
-    await expect(marker).toBeVisible()
+    await expect(marker).toBeVisible({ timeout: 15_000 })
     await marker.click()
     const popup = page.locator('.maplibregl-popup')
     await expect(popup.getByText(/Asset Info|资产信息/i)).toBeVisible()
