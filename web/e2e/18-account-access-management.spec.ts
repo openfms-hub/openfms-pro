@@ -1,11 +1,11 @@
 import { expect,test } from '@playwright/test'
-import { loginAs } from './helpers'
+import { loginAs, projectVersion } from './helpers'
 
 test.describe.serial('Account access management',()=>{
   test('admin completes account role scope and token lifecycle',async({page})=>{
     test.setTimeout(90_000)
     await loginAs(page,'admin')
-    await expect(page.locator('.sidebar-subtitle')).toContainText('v1.12')
+    await expect(page.locator('.sidebar-subtitle')).toContainText(projectVersion)
     const adminToken=await page.evaluate(()=>localStorage.getItem('access_token'))
     expect(adminToken).toBeTruthy()
     const adminHeaders={Authorization:`Bearer ${adminToken}`}

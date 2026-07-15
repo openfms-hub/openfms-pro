@@ -1,4 +1,7 @@
 import type { Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+
+export const projectVersion = readFileSync(new URL('../../VERSION', import.meta.url), 'utf8').trim()
 
 export async function loginAs(page: Page, username: string, password = 'admin123') {
   await page.goto('/login')

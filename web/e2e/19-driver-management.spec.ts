@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { apiGet, listItems, loginAs } from './helpers'
+import { apiGet, listItems, loginAs, projectVersion } from './helpers'
 
 test.describe.serial('Driver management', () => {
   test('tenant administrator manages a driver lifecycle from the workspace', async ({ page }) => {
@@ -7,7 +7,7 @@ test.describe.serial('Driver management', () => {
     page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()) })
     await loginAs(page, 'admin')
     await page.goto('/drivers')
-    await expect(page.locator('.sidebar-subtitle')).toContainText('v1.12')
+    await expect(page.locator('.sidebar-subtitle')).toContainText(projectVersion)
     await expect(page.getByRole('heading', { name: /Drivers|司机管理/ })).toBeVisible()
     await expect(page.locator('tbody')).toContainText('张明')
     await expect(page.locator('tbody')).toContainText('李娜')
