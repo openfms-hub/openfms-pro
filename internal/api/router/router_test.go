@@ -67,6 +67,60 @@ func TestOrganizationRoutesRequireMatchingPermission(t *testing.T) {
 	}
 }
 
+func TestOrganizationScopeRequiresAuthenticationButNotOrganizationRead(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	orgID := uuid.New()
+	jwtSvc := auth.NewJWTService("router-test-secret")
+	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "scope-user", tenantID.String(), []string{"user"})
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	userRepo := &routerAuthRepository{
+		permissions: []string{"vehicle:read"},
+		user:        &auth.User{ID: accountID.String(), Username: "scope-user", TenantUUID: tenantID.String(), Status: "active", AuthVersion: 1},
+	}
+	authSvc := auth.NewAuthService(jwtSvc, userRepo, userRepo)
+	h := New(&Deps{
+		Repos: &repository.Repositories{Orgs: &routerOrganizationScopeRepository{scope: &repository.AccountScope{
+			TenantID:            tenantID,
+			RootOrganizationIDs: []uuid.UUID{orgID},
+			OrganizationIDs:     []uuid.UUID{orgID},
+			Organizations: []*repository.Organization{{
+				ID:       orgID,
+				TenantID: tenantID,
+				Name:     "Scoped Fleet",
+				Code:     "SCOPED",
+				Type:     "fleet",
+				Status:   "active",
+				Path:     "/root/scoped",
+			}},
+		}}},
+		AuthSvc: authSvc,
+		JWTSvc:  jwtSvc,
+	})
+	req := httptest.NewRequest(http.MethodGet, "/api/organization-scope", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	data := body["data"].(map[string]any)
+	if data["has_tenant_scope"].(bool) {
+		t.Fatalf("expected organization scope, got %#v", data)
+	}
+	if len(data["organizations"].([]any)) != 1 {
+		t.Fatalf("expected one scoped organization, got %#v", data)
+	}
+}
+
 type routerAuthRepository struct {
 	permissions []string
 	user        *auth.User
@@ -94,4 +148,51 @@ func (r *routerAuthRepository) CheckPermission(context.Context, string, string) 
 
 func (r *routerAuthRepository) GetPermissions(context.Context, string) ([]string, error) {
 	return r.permissions, nil
+}
+
+type routerOrganizationScopeRepository struct {
+	scope *repository.AccountScope
+}
+
+func (r *routerOrganizationScopeRepository) List(context.Context, uuid.UUID, *string) ([]*repository.Organization, error) {
+	return nil, nil
+}
+func (r *routerOrganizationScopeRepository) ListAll(context.Context, uuid.UUID) ([]*repository.Organization, error) {
+	return nil, nil
+}
+func (r *routerOrganizationScopeRepository) ListByPathPrefix(context.Context, uuid.UUID, string) ([]*repository.Organization, error) {
+	return nil, nil
+}
+func (r *routerOrganizationScopeRepository) ListFleets(context.Context, uuid.UUID) ([]*repository.Organization, error) {
+	return nil, nil
+}
+func (r *routerOrganizationScopeRepository) GetByID(context.Context, uuid.UUID, uuid.UUID) (*repository.Organization, error) {
+	return nil, repository.ErrNotFound
+}
+func (r *routerOrganizationScopeRepository) ResolveAccountScope(context.Context, uuid.UUID, uuid.UUID) (*repository.AccountScope, error) {
+	return r.scope, nil
+}
+func (r *routerOrganizationScopeRepository) CreateFleet(context.Context, *repository.Organization) error {
+	return nil
+}
+func (r *routerOrganizationScopeRepository) UpdateFleet(context.Context, *repository.Organization) error {
+	return nil
+}
+func (r *routerOrganizationScopeRepository) DeleteFleet(context.Context, uuid.UUID, uuid.UUID) error {
+	return nil
+}
+func (r *routerOrganizationScopeRepository) ListManagement(context.Context, uuid.UUID, repository.OrganizationListFilter, *repository.AccountScope) (*repository.PagedResult[repository.Organization], error) {
+	return nil, nil
+}
+func (r *routerOrganizationScopeRepository) GetDetail(context.Context, uuid.UUID, uuid.UUID, *repository.AccountScope) (*repository.OrganizationDetail, error) {
+	return nil, repository.ErrNotFound
+}
+func (r *routerOrganizationScopeRepository) CreateOrganization(context.Context, *repository.Organization) error {
+	return nil
+}
+func (r *routerOrganizationScopeRepository) UpdateOrganization(context.Context, *repository.Organization) error {
+	return nil
+}
+func (r *routerOrganizationScopeRepository) ArchiveOrganization(context.Context, uuid.UUID, uuid.UUID) error {
+	return nil
 }
