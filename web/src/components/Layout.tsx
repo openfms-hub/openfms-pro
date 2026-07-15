@@ -106,7 +106,7 @@ function LayoutContent() {
                 onChange={setActiveScope}
               />
             </label>
-            <div className="organization-dock-control" role="group" aria-label={t('scope.dock_panel')}>
+            <div className="organization-dock-control" role="group" aria-label={t('scope.dock_controls')}>
               <button
                 type="button"
                 className={dockPosition === 'hidden' ? 'active' : ''}

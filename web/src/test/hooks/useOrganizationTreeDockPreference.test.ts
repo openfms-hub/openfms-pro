@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
+  ORGANIZATION_TREE_DOCK_CHANGE_EVENT,
   ORGANIZATION_TREE_DOCK_STORAGE_KEY,
   normalizeOrganizationTreeDockPosition,
   useOrganizationTreeDockPreference,
@@ -32,6 +33,23 @@ describe('useOrganizationTreeDockPreference', () => {
 
     expect(result.current.dockPosition).toBe('right')
     expect(localStorage.getItem(ORGANIZATION_TREE_DOCK_STORAGE_KEY)).toBe('right')
+  })
+
+  it('syncs the selected dock position across hook instances in the same tab', () => {
+    const first = renderHook(() => useOrganizationTreeDockPreference())
+    const second = renderHook(() => useOrganizationTreeDockPreference())
+
+    act(() => first.result.current.setDockPosition('left'))
+
+    expect(second.result.current.dockPosition).toBe('left')
+  })
+
+  it('syncs the selected dock position from external change events', () => {
+    const { result } = renderHook(() => useOrganizationTreeDockPreference())
+
+    act(() => window.dispatchEvent(new CustomEvent(ORGANIZATION_TREE_DOCK_CHANGE_EVENT, { detail: 'right' })))
+
+    expect(result.current.dockPosition).toBe('right')
   })
 
   it('normalizes invalid values', () => {
