@@ -7,6 +7,8 @@ RUN CGO_ENABLED=0 go build -o /simulator ./cmd/simulator
 
 FROM alpine:3.20
 RUN apk add --no-cache ca-certificates
+WORKDIR /app
 COPY --from=builder /simulator /simulator
+COPY deploy/simulator ./deploy/simulator
 EXPOSE 7611
 ENTRYPOINT ["/simulator"]

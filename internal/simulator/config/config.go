@@ -1,0 +1,328 @@
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+const (
+	ModeCIOnce   = "ci-once"
+	ModeDemoLoop = "demo-loop"
+)
+
+type Duration struct {
+	time.Duration
+}
+
+func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.ScalarNode {
+		return errors.New("duration must be a string")
+	}
+	parsed, err := time.ParseDuration(node.Value)
+	if err != nil {
+		return fmt.Errorf("invalid duration %q: %w", node.Value, err)
+	}
+	d.Duration = parsed
+	return nil
+}
+
+type Config struct {
+	Version   int        `yaml:"version"`
+	Gateway   Gateway    `yaml:"gateway"`
+	Runtime   Runtime    `yaml:"runtime"`
+	Scenarios []Scenario `yaml:"scenarios"`
+}
+
+type Gateway struct {
+	Host           string         `yaml:"host"`
+	ConnectTimeout Duration       `yaml:"connect_timeout"`
+	AckTimeout     Duration       `yaml:"ack_timeout"`
+	Ports          map[string]int `yaml:"ports"`
+}
+
+type Runtime struct {
+	Mode         string   `yaml:"mode"`
+	TimeScale    float64  `yaml:"time_scale"`
+	CycleDelay   Duration `yaml:"cycle_delay"`
+	MaxCycles    int      `yaml:"max_cycles"`
+	RandomSeed   int64    `yaml:"random_seed"`
+	ShutdownTime Duration `yaml:"shutdown_timeout"`
+}
+
+type Scenario struct {
+	Name    string   `yaml:"name"`
+	Enabled *bool    `yaml:"enabled"`
+	Devices []Device `yaml:"devices"`
+}
+
+func (s Scenario) IsEnabled() bool { return s.Enabled == nil || *s.Enabled }
+
+type Device struct {
+	Name              string   `yaml:"name"`
+	Protocol          string   `yaml:"protocol"`
+	Identity          Identity `yaml:"identity"`
+	Interval          Duration `yaml:"interval"`
+	HeartbeatInterval Duration `yaml:"heartbeat_interval"`
+	RouteFile         string   `yaml:"route_file"`
+	Route             []Point  `yaml:"route"`
+}
+
+type Identity struct {
+	TerminalID          string `yaml:"terminal_id"`
+	IMEI                string `yaml:"imei"`
+	Mode                string `yaml:"mode"`
+	SeedIdentityType    string `yaml:"seed_identity_type"`
+	SeedNormalizedValue string `yaml:"seed_normalized_value"`
+}
+
+type Point struct {
+	Latitude  float64 `yaml:"lat"`
+	Longitude float64 `yaml:"lng"`
+	Speed     float64 `yaml:"speed"`
+	Heading   float64 `yaml:"heading"`
+	Altitude  float64 `yaml:"altitude"`
+}
+
+type routeDocument struct {
+	Points []Point `yaml:"points"`
+}
+
+func Load(path string) (*Config, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read simulator config: %w", err)
+	}
+	var cfg Config
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&cfg); err != nil {
+		return nil, fmt.Errorf("parse simulator config: %w", err)
+	}
+	applyDefaults(&cfg)
+	if err := loadRoutes(&cfg, filepath.Dir(path)); err != nil {
+		return nil, err
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	return &cfg, nil
+}
+
+func applyDefaults(cfg *Config) {
+	if cfg.Gateway.Host == "" {
+		cfg.Gateway.Host = "localhost"
+	}
+	if cfg.Gateway.ConnectTimeout.Duration == 0 {
+		cfg.Gateway.ConnectTimeout.Duration = 5 * time.Second
+	}
+	if cfg.Gateway.AckTimeout.Duration == 0 {
+		cfg.Gateway.AckTimeout.Duration = 3 * time.Second
+	}
+	if cfg.Gateway.Ports == nil {
+		cfg.Gateway.Ports = map[string]int{}
+	}
+	defaults := map[string]int{"jtt808": 7611, "jtt1078": 1078, "teltonika_fmb": 8201}
+	for protocol, port := range defaults {
+		if cfg.Gateway.Ports[protocol] == 0 {
+			cfg.Gateway.Ports[protocol] = port
+		}
+	}
+	if cfg.Runtime.Mode == "" {
+		cfg.Runtime.Mode = ModeCIOnce
+	}
+	if cfg.Runtime.TimeScale == 0 {
+		cfg.Runtime.TimeScale = 1
+	}
+	if cfg.Runtime.CycleDelay.Duration == 0 {
+		cfg.Runtime.CycleDelay.Duration = 5 * time.Second
+	}
+	if cfg.Runtime.ShutdownTime.Duration == 0 {
+		cfg.Runtime.ShutdownTime.Duration = 10 * time.Second
+	}
+	for i := range cfg.Scenarios {
+		for j := range cfg.Scenarios[i].Devices {
+			device := &cfg.Scenarios[i].Devices[j]
+			if device.Interval.Duration == 0 {
+				device.Interval.Duration = 5 * time.Second
+			}
+			if device.HeartbeatInterval.Duration == 0 {
+				device.HeartbeatInterval.Duration = 30 * time.Second
+			}
+		}
+	}
+}
+
+func loadRoutes(cfg *Config, baseDir string) error {
+	for i := range cfg.Scenarios {
+		for j := range cfg.Scenarios[i].Devices {
+			device := &cfg.Scenarios[i].Devices[j]
+			if device.RouteFile == "" {
+				continue
+			}
+			if len(device.Route) > 0 {
+				return fmt.Errorf("scenario %q device %q: route and route_file are mutually exclusive", cfg.Scenarios[i].Name, device.Name)
+			}
+			path := device.RouteFile
+			if !filepath.IsAbs(path) {
+				path = filepath.Join(baseDir, path)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return fmt.Errorf("read route for device %q: %w", device.Name, err)
+			}
+			var route routeDocument
+			decoder := yaml.NewDecoder(bytes.NewReader(data))
+			decoder.KnownFields(true)
+			if err := decoder.Decode(&route); err != nil {
+				return fmt.Errorf("parse route for device %q: %w", device.Name, err)
+			}
+			device.Route = route.Points
+		}
+	}
+	return nil
+}
+
+func (cfg *Config) Validate() error {
+	if cfg.Version != 1 {
+		return fmt.Errorf("unsupported simulator config version: %d", cfg.Version)
+	}
+	if cfg.Runtime.Mode != ModeCIOnce && cfg.Runtime.Mode != ModeDemoLoop {
+		return fmt.Errorf("runtime.mode must be %q or %q", ModeCIOnce, ModeDemoLoop)
+	}
+	if cfg.Runtime.TimeScale <= 0 {
+		return errors.New("runtime.time_scale must be greater than zero")
+	}
+	if cfg.Runtime.MaxCycles < 0 {
+		return errors.New("runtime.max_cycles cannot be negative")
+	}
+	if len(cfg.Scenarios) == 0 {
+		return errors.New("at least one scenario is required")
+	}
+	enabledDevices := 0
+	names := map[string]struct{}{}
+	identities := map[string]string{}
+	for _, scenario := range cfg.Scenarios {
+		if strings.TrimSpace(scenario.Name) == "" {
+			return errors.New("scenario name is required")
+		}
+		if _, exists := names[scenario.Name]; exists {
+			return fmt.Errorf("duplicate scenario name %q", scenario.Name)
+		}
+		names[scenario.Name] = struct{}{}
+		if !scenario.IsEnabled() {
+			continue
+		}
+		for _, device := range scenario.Devices {
+			enabledDevices++
+			if err := validateDevice(cfg, scenario.Name, device, identities); err != nil {
+				return err
+			}
+		}
+	}
+	if enabledDevices == 0 {
+		return errors.New("at least one enabled device is required")
+	}
+	return nil
+}
+
+func validateDevice(cfg *Config, scenarioName string, device Device, identities map[string]string) error {
+	prefix := fmt.Sprintf("scenario %q device %q", scenarioName, device.Name)
+	if strings.TrimSpace(device.Name) == "" {
+		return fmt.Errorf("scenario %q: device name is required", scenarioName)
+	}
+	if cfg.Gateway.Ports[device.Protocol] <= 0 || cfg.Gateway.Ports[device.Protocol] > 65535 {
+		return fmt.Errorf("%s: unsupported protocol %q or invalid port", prefix, device.Protocol)
+	}
+	if len(device.Route) == 0 {
+		return fmt.Errorf("%s: route must contain at least one point", prefix)
+	}
+	for index, point := range device.Route {
+		if point.Latitude < -90 || point.Latitude > 90 || point.Longitude < -180 || point.Longitude > 180 {
+			return fmt.Errorf("%s: route point %d has invalid coordinates", prefix, index)
+		}
+		if point.Speed < 0 || point.Heading < 0 || point.Heading >= 360 {
+			return fmt.Errorf("%s: route point %d has invalid speed or heading", prefix, index)
+		}
+	}
+	identity, observedIdentity, err := validateIdentity(device.Protocol, device.Identity)
+	if err != nil {
+		return fmt.Errorf("%s: %w", prefix, err)
+	}
+	key := device.Protocol + ":" + identity
+	if owner, exists := identities[key]; exists {
+		return fmt.Errorf("%s: identity is already used by %q", prefix, owner)
+	}
+	identities[key] = device.Name
+	if err := validateSeedBaseline(device.Protocol, device.Identity, observedIdentity); err != nil {
+		return fmt.Errorf("%s: %w", prefix, err)
+	}
+	return nil
+}
+
+func validateIdentity(protocol string, identity Identity) (string, string, error) {
+	switch protocol {
+	case "jtt808", "jtt1078":
+		value := identity.TerminalID
+		if len(value) < 7 || len(value) > 12 {
+			return "", "", errors.New("terminal_id must contain 7 to 12 digits")
+		}
+		if _, err := strconv.ParseUint(value, 10, 64); err != nil {
+			return "", "", errors.New("terminal_id must contain digits only")
+		}
+		return value, fmt.Sprintf("%012s", value), nil
+	case "teltonika_fmb":
+		if identity.IMEI == "" {
+			return "", "", errors.New("imei is required")
+		}
+		if identity.Mode == "real" {
+			if len(identity.IMEI) != 15 {
+				return "", "", errors.New("real Teltonika imei must contain 15 digits")
+			}
+			if _, err := strconv.ParseUint(identity.IMEI, 10, 64); err != nil {
+				return "", "", errors.New("real Teltonika imei must contain digits only")
+			}
+		} else if identity.Mode != "" && identity.Mode != "demo" {
+			return "", "", errors.New("Teltonika identity mode must be demo or real")
+		}
+		return identity.IMEI, identity.IMEI, nil
+	default:
+		return "", "", fmt.Errorf("unsupported protocol %q", protocol)
+	}
+}
+
+func validateSeedBaseline(protocol string, identity Identity, observed string) error {
+	if identity.SeedIdentityType == "" && identity.SeedNormalizedValue == "" {
+		return nil
+	}
+	if identity.SeedIdentityType == "" || identity.SeedNormalizedValue == "" {
+		return errors.New("seed_identity_type and seed_normalized_value must be set together")
+	}
+	normalized := strings.TrimSpace(observed)
+	switch identity.SeedIdentityType {
+	case "phone", "msisdn":
+		normalized = strings.TrimLeft(normalized, "0")
+		if normalized == "" {
+			normalized = "0"
+		}
+	case "terminal_id":
+	case "imei":
+		if protocol != "teltonika_fmb" && identity.IMEI == "" {
+			return errors.New("imei seed baseline requires an imei observed by the protocol")
+		}
+		normalized = identity.IMEI
+	default:
+		return fmt.Errorf("unsupported seed_identity_type %q", identity.SeedIdentityType)
+	}
+	if normalized != identity.SeedNormalizedValue {
+		return fmt.Errorf("wire identity normalizes to %q for seed type %q, want %q", normalized, identity.SeedIdentityType, identity.SeedNormalizedValue)
+	}
+	return nil
+}
