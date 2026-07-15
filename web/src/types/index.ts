@@ -45,6 +45,99 @@ export interface AuditLogRecord {
   metadata?: unknown
 }
 
+export interface DashboardOverview {
+  scope: {
+    tenant_id: string
+    organization_id?: string | null
+    organization_name?: string
+    scope_kind: 'tenant' | 'organization'
+  }
+  sections: {
+    assets: DashboardAssetSection
+    devices: DashboardDeviceSection
+    alerts: DashboardAlertSection
+    unknown_devices: DashboardUnknownDeviceSection
+    notifications: DashboardNotificationSection
+  }
+  quick_links: DashboardQuickLink[]
+  generated_at: string
+}
+
+export interface DashboardAssetSection {
+  visible: boolean
+  total: number
+  online: number
+  offline: number
+  alerting: number
+}
+
+export interface DashboardDeviceSection {
+  visible: boolean
+  total: number
+  online: number
+  offline: number
+  stale: number
+}
+
+export interface DashboardAlertSection {
+  visible: boolean
+  open: number
+  active: number
+  acknowledged: number
+  closed_today: number
+  recent: DashboardRecentAlert[]
+}
+
+export interface DashboardUnknownDeviceSection {
+  visible: boolean
+  open: number
+  recent: DashboardRecentUnknownDevice[]
+}
+
+export interface DashboardNotificationSection {
+  visible: boolean
+  unread: number
+  recent: DashboardRecentNotification[]
+}
+
+export interface DashboardRecentAlert {
+  id: string
+  title: string
+  type: string
+  severity: string
+  status: string
+  asset_id?: string | null
+  asset_name?: string
+  asset_code?: string
+  device_name?: string
+  last_seen_at: string
+}
+
+export interface DashboardRecentUnknownDevice {
+  id: string
+  protocol: string
+  identity_type: string
+  normalized_value: string
+  status: string
+  last_seen_at: string
+}
+
+export interface DashboardRecentNotification {
+  id: string
+  alert_id?: string | null
+  channel: string
+  status: string
+  title: string
+  created_at: string
+}
+
+export interface DashboardQuickLink {
+  key: string
+  label_key: string
+  path: string
+  permission: string
+}
+
 export type DriverStatus = 'active' | 'suspended' | 'inactive'
 export type DriverLicenseStatus = 'valid' | 'expiring' | 'expired' | 'missing'
 export interface DriverAssignmentSummary {
