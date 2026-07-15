@@ -98,6 +98,19 @@ func New(deps *Deps) http.Handler {
 				})
 			})
 
+			driverH := handler.NewDriverHandler(deps.Repos)
+			r.Route("/drivers", func(r chi.Router) {
+				r.With(auth.RequirePermission("person:read")).Get("/", driverH.List)
+				r.With(auth.RequirePermission("person:write")).Post("/", driverH.Create)
+				r.Route("/{id}", func(r chi.Router) {
+					r.With(auth.RequirePermission("person:read")).Get("/", driverH.Get)
+					r.With(auth.RequirePermission("person:write")).Put("/", driverH.Update)
+					r.With(auth.RequirePermission("person:write")).Delete("/", driverH.Disable)
+					r.With(auth.RequirePermission("person:write")).Post("/enable", driverH.Enable)
+					r.With(auth.RequirePermission("person:write")).Post("/suspend", driverH.Suspend)
+				})
+			})
+
 			deviceH := handler.NewDeviceHandler(deps.Repos, deps.Msgs)
 			r.Route("/devices", func(r chi.Router) {
 				r.With(auth.RequirePermission("device:read")).
