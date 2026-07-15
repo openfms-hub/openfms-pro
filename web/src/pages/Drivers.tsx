@@ -32,6 +32,11 @@ type AssignmentForm = {
   effective_to: string
 }
 
+function apiErrorCode(error: unknown): string | undefined {
+  const response = (error as { response?: { data?: { error?: { code?: string } } } })?.response
+  return response?.data?.error?.code
+}
+
 export default function Drivers() {
   const { t } = useTranslation()
   const { user } = useAuth()
@@ -115,6 +120,11 @@ export default function Drivers() {
     setSelected(current => current && items.some(item => item.id === current.id) ? current : null)
   }, [items, query])
 
+  const operationError = (error: unknown, errorKey: string) => {
+    const code = apiErrorCode(error)
+    return code ? t(`assignment.errors.${code}`, { defaultValue: t(errorKey) }) : t(errorKey)
+  }
+
   const mutate = async (action: () => Promise<unknown>, errorKey = 'driver.operation_failed') => {
     setBusy(true)
     setActionError('')
@@ -132,8 +142,8 @@ export default function Drivers() {
         setDetail(nextDetail)
         setAssignments(history.items)
       }
-    } catch {
-      setActionError(t(errorKey))
+    } catch (error) {
+      setActionError(operationError(error, errorKey))
     } finally {
       setBusy(false)
     }
@@ -155,12 +165,17 @@ export default function Drivers() {
     if (!selected) return
     setActionError('')
     try {
-      const assets = await getAssetsPage({ page: 1, page_size: 100, organization_id: pageOrganizationScope.organizationId, status: 'active', sort: 'last_seen_at:desc' })
-      const candidates = assets.items.filter(asset => asset.lifecycle_status !== 'retired')
+      const [assets, currentAssignments] = await Promise.all([
+        getAssetsPage({ page: 1, page_size: 100, organization_id: pageOrganizationScope.organizationId, status: 'active', sort: 'last_seen_at:desc' }),
+        getDriverAssignmentsPage({ page: 1, page_size: 100, organization_id: pageOrganizationScope.organizationId, status: 'current' }),
+      ])
+      const occupiedAssetIDs = new Set(currentAssignments.items.map(assignment => assignment.asset_id))
+      const candidates = assets.items.filter(asset => asset.lifecycle_status !== 'retired' && !occupiedAssetIDs.has(asset.id))
       setAssignmentAssets(candidates)
       setAssignmentForm({ asset_id: candidates[0]?.id || '', assignment_type: 'primary', effective_from: toLocalDateTime(new Date()), effective_to: '' })
-    } catch {
-      setActionError(t('assignment.operation_failed'))
+      if (!candidates.length) setActionError(t('assignment.no_available_assets'))
+    } catch (error) {
+      setActionError(operationError(error, 'assignment.operation_failed'))
     }
   }
   const submitAssignment = (event: FormEvent) => {

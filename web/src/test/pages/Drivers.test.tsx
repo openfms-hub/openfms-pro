@@ -63,7 +63,10 @@ describe('Drivers', () => {
     vi.mocked(getDriver).mockResolvedValue(driver)
     vi.mocked(createDriver).mockResolvedValue(driver)
 	vi.mocked(getDriverAssignmentsPage).mockResolvedValue({ items: [assignment], pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 } })
-	vi.mocked(getAssetsPage).mockResolvedValue({ items: [{ id: 'asset-1', code: 'VEH-001', name: '沪A1001', status: 'active', lifecycle_status: 'operating' }], pagination: { page: 1, page_size: 100, total: 1, total_pages: 1 } })
+	vi.mocked(getAssetsPage).mockResolvedValue({ items: [
+		{ id: 'asset-1', code: 'VEH-001', name: '沪A1001', status: 'active', lifecycle_status: 'operating' },
+		{ id: 'asset-2', code: 'VEH-002', name: '沪A1002', status: 'active', lifecycle_status: 'operating' },
+	], pagination: { page: 1, page_size: 100, total: 2, total_pages: 1 } })
 	vi.mocked(createDriverAssignment).mockResolvedValue(assignment)
 	vi.mocked(endDriverAssignment).mockResolvedValue({ ...assignment, status: 'ended', effective_to: '2026-07-15T00:00:00Z' })
   })
@@ -134,11 +137,12 @@ describe('Drivers', () => {
 		await user.click(await screen.findByRole('button', { name: 'driver.inspect' }))
 		await user.click(await screen.findByRole('button', { name: 'assignment.create' }))
 		const dialog = screen.getByRole('dialog', { name: 'assignment.create' })
+		expect(screen.getByLabelText('assignment.asset')).toHaveValue('asset-2')
 		await user.selectOptions(screen.getByLabelText('assignment.type'), 'temporary')
 		fireEvent.change(screen.getByLabelText('assignment.effective_from'), { target: { value: '2030-01-01T08:00' } })
 		fireEvent.change(screen.getByLabelText('assignment.effective_to'), { target: { value: '2030-01-01T18:00' } })
 		await user.click(dialog.querySelector('button[type="submit"]')!)
-		await waitFor(() => expect(createDriverAssignment).toHaveBeenCalledWith(expect.objectContaining({ driver_id: 'driver-1', asset_id: 'asset-1', assignment_type: 'temporary' })))
+		await waitFor(() => expect(createDriverAssignment).toHaveBeenCalledWith(expect.objectContaining({ driver_id: 'driver-1', asset_id: 'asset-2', assignment_type: 'temporary' })))
 
 		vi.spyOn(window, 'confirm').mockReturnValue(true)
 		await user.click(await screen.findByRole('button', { name: 'assignment.end' }))
