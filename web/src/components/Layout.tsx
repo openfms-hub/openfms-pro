@@ -6,6 +6,14 @@ import { getUnreadNotificationCount } from '../api/client'
 import { productRuntimeVersion } from '../version'
 import { OrganizationScopeProvider, useOrganizationScope, type ActiveOrganizationScope } from '../hooks/useOrganizationScope'
 
+type NavItem = {
+  to: string
+  label: string
+  icon: string
+  badge?: number
+  permission?: string
+}
+
 export default function Layout() {
   return (
     <OrganizationScopeProvider>
@@ -39,7 +47,7 @@ function LayoutContent() {
     }
   }, [])
 
-  const navItems = [
+  const navItems: NavItem[] = [
     { to: '/', label: t('nav.map'), icon: '🗺' },
     { to: '/devices', label: t('nav.devices'), icon: '📡' },
     { to: '/vehicles', label: t('nav.vehicles'), icon: '🚛' },
@@ -55,7 +63,8 @@ function LayoutContent() {
     { to: '/tracks', label: t('nav.tracks'), icon: '↗' },
     { to: '/map-settings', label: t('nav.map_settings'), icon: '▣' },
     { to: '/notifications', label: t('nav.notifications'), icon: '◉', badge: unreadNotifications },
-  ]
+    { to: '/audit-logs', label: t('nav.audit_logs'), icon: '◇', permission: 'audit:read' },
+  ].filter(item => !item.permission || user?.permissions.includes(item.permission))
 
   const activeScopeValue = activeScope.kind === 'organization'
     ? `organization:${activeScope.organization_id}`

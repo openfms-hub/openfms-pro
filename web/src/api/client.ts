@@ -11,6 +11,7 @@ import type {
 	AccountRecord,
 	AccountRoleBinding,
 	AccountUpdateInput,
+  AuditLogRecord,
   AssetDetail,
   AssetTrackPoint,
   ClaimUnknownAsExistingDeviceInput,
@@ -145,6 +146,8 @@ export function updateRole(id:string,input:{name:string;description?:string}){re
 export function archiveRole(id:string){return api.delete(`/roles/${id}`)}
 export function replaceRolePermissions(id:string,permissionIds:string[]){return api.put<any,{data:{data:RoleRecord}}>(`/roles/${id}/permissions`,{permission_ids:permissionIds}).then(r=>r.data.data)}
 export function getPermissions(params?:{module?:string;keyword?:string}){return api.get<any,{data:{data:{items:PermissionRecord[]}}}>('/permissions',{params}).then(r=>r.data.data.items)}
+export function getAuditLogsPage(params?:ResourceListParams){return api.get<any,{data:{data:PaginatedResponse<AuditLogRecord>}}>('/audit-logs',{params}).then(r=>r.data.data)}
+export function getAuditLog(id:string){return api.get<any,{data:{data:AuditLogRecord}}>(`/audit-logs/${id}`).then(r=>r.data.data)}
 
 // Drivers
 export function getDriversPage(params?: ResourceListParams) {

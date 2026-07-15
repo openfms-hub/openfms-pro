@@ -28,6 +28,23 @@ export interface PermissionRecord { id:string;name:string;code:string;module:str
 export interface RoleRecord { id:string;name:string;tenant_id:string;code:string;description?:string;is_system:boolean;status:'active'|'archived';permissions?:PermissionRecord[];permission_count?:number;account_binding_count:number;created_at:string;updated_at:string }
 export interface AccountRoleBinding { role_id:string;role_code?:string;role_name?:string;scope_type:'tenant'|'organization';scope_id?:string|null;scope_name?:string }
 
+export interface AuditLogRecord {
+  id: string
+  tenant_id: string
+  actor_account_id?: string | null
+  actor_username?: string
+  actor_display_name?: string
+  action: string
+  resource_type: string
+  resource_id?: string | null
+  occurred_at: string
+  ip_address?: string
+  user_agent?: string
+  before_data?: unknown
+  after_data?: unknown
+  metadata?: unknown
+}
+
 export type DriverStatus = 'active' | 'suspended' | 'inactive'
 export type DriverLicenseStatus = 'valid' | 'expiring' | 'expired' | 'missing'
 export interface DriverAssignmentSummary {
