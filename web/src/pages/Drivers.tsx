@@ -161,7 +161,7 @@ function DriverModal({ title, form, employeeNo, organizations, allowUnassigned, 
   onChange: (form: DriverUpdateInput) => void; onEmployeeNoChange?: (value: string) => void; onClose: () => void; onSubmit: (event: FormEvent) => void;
 }) {
   const { t } = useTranslation()
-  return <div className="modal-overlay" onClick={onClose}><form className="modal modal-large modal-scrollable driver-modal" onClick={event => event.stopPropagation()} onSubmit={onSubmit}><h3>{title}</h3><div className="driver-form-grid">
+  return <div className="modal-overlay" onClick={onClose}><form className="modal modal-large modal-scrollable driver-modal" role="dialog" aria-label={title} onClick={event => event.stopPropagation()} onSubmit={onSubmit}><h3>{title}</h3><div className="driver-form-grid">
     <label className="modal-field"><span>{t('driver.name')}</span><input required maxLength={128} value={form.name} onChange={event => onChange({ ...form, name: event.target.value })} /></label>
     {onEmployeeNoChange ? <label className="modal-field"><span>{t('driver.employee_no')}</span><input maxLength={64} value={employeeNo || ''} onChange={event => onEmployeeNoChange(event.target.value)} /></label> : null}
     <label className="modal-field"><span>{t('driver.organization')}</span><select required={!allowUnassigned} value={form.org_id || ''} onChange={event => onChange({ ...form, org_id: event.target.value || null })}>{allowUnassigned ? <option value="">{t('driver.unassigned')}</option> : <option value="">{t('common.select')}</option>}{organizations.map(organization => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></label>
