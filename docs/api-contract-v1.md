@@ -304,6 +304,7 @@ account:read
 account:write
 role:read
 role:write
+audit:read
 ```
 
 组织范围权限通过 `account_roles.scope_type/scope_id` 控制。
@@ -314,7 +315,7 @@ role:write
 
 | 领域 | 资源 |
 |---|---|
-| 租户组织 | `/organization-scope`、`/organizations`、`/accounts`、`/roles`、`/permissions` |
+| 租户组织 | `/organization-scope`、`/organizations`、`/accounts`、`/roles`、`/permissions`、`/audit-logs` |
 | 资产 | `/assets`、`/vehicles`、`/asset-groups` |
 | 设备 | `/devices`、`/device-identities`、`/device-components`、`/device-sessions`、`/sims` |
 | 绑定状态 | `/asset-device-bindings`、`/assets/{id}/state`、`/devices/{id}/state` |
@@ -400,8 +401,10 @@ Response:
 权限：
 
 ```text
-organization:read
+已登录账号可读取自己的有效 scope，不要求 organization:read
 ```
+
+`organization:read` 只控制 `/organizations` 管理列表和详情，不控制 `/organization-scope`。无组织管理权限的业务账号仍需要读取自己的有效业务范围，否则 Web 无法正确应用全局组织范围。
 
 范围语义：
 
@@ -2999,6 +3002,81 @@ Notification message:
 ```
 
 WebSocket notification delivery is optional for v1.3; polling `/notifications/unread-count` and `/notifications` is sufficient for the MVP.
+
+---
+
+## 25. Audit Logs（Product Runtime v1.14）
+
+审计日志中心暴露当前租户内关键操作的只读追溯记录。它读取现有 `audit_logs`，不允许通过 API 修改、删除或补写审计记录。
+
+### 25.1 端点与权限
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/audit-logs` | `audit:read` + tenant scope | 审计日志列表 |
+| GET | `/audit-logs/{id}` | `audit:read` + tenant scope | 审计日志详情 |
+
+审计日志是租户级安全治理资源，不受顶部全局组织范围选择器收窄。v1.14 要求 tenant scope；organization scope 账号返回 `403 scope.tenant_required`。
+
+### 25.2 列表
+
+Query：
+
+| 参数 | 说明 |
+|---|---|
+| `page` / `page_size` | 统一分页，默认 1 / 20 |
+| `actor_account_id` | 操作账号 UUID |
+| `action` | 精确动作，例如 `account.created` |
+| `resource_type` | 资源类型，例如 `account`、`role`、`driver` |
+| `resource_id` | 资源 UUID |
+| `from` | RFC3339 起始时间，必须与 `to` 同时提供 |
+| `to` | RFC3339 结束时间，必须晚于 `from` |
+| `keyword` | 匹配 action、resource_type、actor username/display name |
+| `sort` | `occurred_at`、`action`、`resource_type` 的 asc/desc |
+
+响应使用 `items + pagination`：
+
+```json
+{
+  "items": [
+    {
+      "id": "audit-uuid",
+      "tenant_id": "tenant-uuid",
+      "actor_account_id": "account-uuid",
+      "actor_username": "admin",
+      "actor_display_name": "Administrator",
+      "action": "assignment.created",
+      "resource_type": "driver_asset_assignment",
+      "resource_id": "assignment-uuid",
+      "occurred_at": "2026-07-15T08:00:00Z",
+      "ip_address": null,
+      "user_agent": "",
+      "before_data": null,
+      "after_data": {
+        "driver_id": "driver-uuid",
+        "asset_id": "asset-uuid"
+      },
+      "metadata": {}
+    }
+  ],
+  "pagination": { "page": 1, "page_size": 20, "total": 1, "total_pages": 1 }
+}
+```
+
+### 25.3 详情
+
+详情返回单条审计日志完整字段，与列表 item 结构一致。详情仍受当前租户限制，跨租户或不存在返回 `404 audit.not_found`。
+
+### 25.4 错误码
+
+| HTTP | Code | 说明 |
+|---|---|---|
+| 400 | `list.invalid_filter` | UUID 或筛选值无效 |
+| 400 | `audit.invalid_time` | 时间格式或时间窗无效 |
+| 400 | `list.invalid_sort` | 排序字段无效 |
+| 403 | `auth.permission_denied` | 缺少 `audit:read` |
+| 403 | `scope.tenant_required` | 缺少 tenant scope |
+| 404 | `audit.not_found` | 当前租户内审计记录不存在 |
 
 ---
 
