@@ -45,6 +45,7 @@ function LayoutContent() {
     { to: '/vehicles', label: t('nav.vehicles'), icon: '🚛' },
     { to: '/fleets', label: t('nav.fleets'), icon: '🚗' },
     { to: '/organizations', label: t('nav.organizations'), icon: '⌘' },
+	{ to: '/accounts', label: t('nav.accounts'), icon: '♙' },
     { to: '/alerts', label: t('nav.alerts'), icon: '🔔' },
     { to: '/alert-rules', label: t('nav.alert_rules'), icon: '⚙' },
     { to: '/geofences', label: t('nav.geofences'), icon: '📍' },

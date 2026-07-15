@@ -10,7 +10,8 @@ const resources = {
   en: {
     translation: {
       app: { title: 'OpenFMS', subtitle: 'Commercial Fleet Platform {{version}}' },
-      nav: { map: 'Map', devices: 'Devices', vehicles: 'Vehicles', fleets: 'Fleets', organizations: 'Organizations', alerts: 'Alerts', alert_rules: 'Alert Rules', geofences: 'Geofences', unknown_devices: 'Unknown Devices', tracks: 'Track History', map_settings: 'Map Settings', notifications: 'Notifications', users: 'Users' },
+      nav: { map: 'Map', devices: 'Devices', vehicles: 'Vehicles', fleets: 'Fleets', organizations: 'Organizations', accounts: 'Accounts', roles: 'Roles & Permissions', alerts: 'Alerts', alert_rules: 'Alert Rules', geofences: 'Geofences', unknown_devices: 'Unknown Devices', tracks: 'Track History', map_settings: 'Map Settings', notifications: 'Notifications', users: 'Users' },
+	  account: { title:'Account Management',account:'Account',username:'Username',password:'Initial password',new_password:'New password',display_name:'Display name',email:'Email',phone:'Phone',locale:'Locale',timezone:'Timezone',status:'Status',roles:'Roles',scope:'Data scope',last_login:'Last login',role_bindings:'Role bindings',no_bindings:'No role binding. The account can sign in but cannot access business resources.',manage_bindings:'Manage bindings',add_binding:'Add binding',reset_password:'Reset password',disable:'Disable',enable:'Enable',create:'Create account',edit:'Edit account',no_data:'No accounts',load_failed:'Failed to load accounts',operation_failed:'The account operation failed',tenant_scope_required:'Tenant scope is required to manage accounts',statuses:{active:'Active',disabled:'Disabled',locked:'Locked'},scopes:{tenant:'Tenant-wide',organization:'Organization'}},
       status: { online: 'Online', offline: 'Offline', alert: 'Alert', online_count: 'Online', alert_count: 'Alerts' },
       runtime: {
         freshness: 'Freshness', reason: 'Reason', source_device: 'Source Device',
@@ -201,14 +202,15 @@ const resources = {
       common: {
         loading: 'Loading...', error: 'Error', save: 'Save', cancel: 'Cancel', confirm: 'Confirm',
         search: 'Search', filter: 'Filter', page: 'Page', total: 'Total', back: 'Back', action: 'Action',
-        confirm_delete: 'Are you sure you want to delete this item?', close: 'Close',
+        confirm_delete: 'Are you sure you want to delete this item?', close: 'Close', all:'All', view:'View', edit:'Edit', delete:'Delete', select:'Select',
       },
     },
   },
   zh: {
     translation: {
       app: { title: 'OpenFMS', subtitle: '开源商用车队管理系统 {{version}}' },
-      nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', organizations: '组织管理', alerts: '告警', alert_rules: '告警规则', geofences: '围栏', unknown_devices: '未知设备', tracks: '历史轨迹', map_settings: '地图设置', notifications: '通知', users: '用户' },
+      nav: { map: '地图', devices: '设备', vehicles: '车辆', fleets: '车队', organizations: '组织管理', accounts: '账号管理', roles: '角色与权限', alerts: '告警', alert_rules: '告警规则', geofences: '围栏', unknown_devices: '未知设备', tracks: '历史轨迹', map_settings: '地图设置', notifications: '通知', users: '用户' },
+	  account: { title:'账号管理',account:'账号',username:'用户名',password:'初始密码',new_password:'新密码',display_name:'显示名称',email:'邮箱',phone:'手机号',locale:'语言',timezone:'时区',status:'状态',roles:'角色',scope:'数据范围',last_login:'最后登录',role_bindings:'角色与范围绑定',no_bindings:'暂无角色绑定。该账号可登录，但不可查看业务资源。',manage_bindings:'管理绑定',add_binding:'添加绑定',reset_password:'重置密码',disable:'停用',enable:'启用',create:'创建账号',edit:'编辑账号',no_data:'暂无账号',load_failed:'账号列表加载失败',operation_failed:'账号操作失败',tenant_scope_required:'账号管理要求租户级数据范围',statuses:{active:'启用',disabled:'停用',locked:'锁定'},scopes:{tenant:'全租户',organization:'指定组织'}},
       status: { online: '在线', offline: '离线', alert: '告警', online_count: '在线设备', alert_count: '告警数' },
       runtime: {
         freshness: '新鲜度', reason: '原因', source_device: '来源设备',
@@ -398,7 +400,7 @@ const resources = {
       common: {
         loading: '加载中...', error: '错误', save: '保存', cancel: '取消', confirm: '确认',
         search: '搜索', filter: '筛选', page: '第', total: '共', back: '返回', action: '操作',
-        confirm_delete: '确定要删除此项吗？', close: '关闭',
+        confirm_delete: '确定要删除此项吗？', close: '关闭', all:'全部', view:'查看', edit:'编辑', delete:'删除', select:'请选择',
       },
     },
   },

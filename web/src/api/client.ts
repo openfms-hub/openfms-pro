@@ -7,6 +7,10 @@ import type {
   AlertRule,
   AlertRuleInput,
   AlertTimelineEvent,
+	AccountCreateInput,
+	AccountRecord,
+	AccountRoleBinding,
+	AccountUpdateInput,
   AssetDetail,
   AssetTrackPoint,
   ClaimUnknownAsExistingDeviceInput,
@@ -27,6 +31,8 @@ import type {
   OrganizationDetail,
   OrganizationInput,
   OrganizationListItem,
+	PermissionRecord,
+	RoleRecord,
   PaginatedResponse,
   ResourceListParams,
   TelemetryObservation,
@@ -115,6 +121,20 @@ export function refreshToken(token: string) {
 export function getOrganizationScope() {
   return api.get<any, { data: { data: OrganizationScope } }>('/organization-scope').then(r => r.data.data)
 }
+
+// Account and access management
+export function getAccountsPage(params?:ResourceListParams){return api.get<any,{data:{data:PaginatedResponse<AccountRecord>}}>('/accounts',{params}).then(r=>r.data.data)}
+export function getAccount(id:string){return api.get<any,{data:{data:AccountRecord}}>(`/accounts/${id}`).then(r=>r.data.data)}
+export function createAccount(input:AccountCreateInput){return api.post<any,{data:{data:AccountRecord}}>('/accounts',input).then(r=>r.data.data)}
+export function updateAccount(id:string,input:AccountUpdateInput){return api.put<any,{data:{data:AccountRecord}}>(`/accounts/${id}`,input).then(r=>r.data.data)}
+export function disableAccount(id:string){return api.delete(`/accounts/${id}`)}
+export function enableAccount(id:string){return api.post(`/accounts/${id}/enable`)}
+export function resetAccountPassword(id:string,newPassword:string){return api.post(`/accounts/${id}/reset-password`,{new_password:newPassword})}
+export function getAccountRoleBindings(id:string){return api.get<any,{data:{data:AccountRoleBinding[]}}>(`/accounts/${id}/role-bindings`).then(r=>r.data.data)}
+export function replaceAccountRoleBindings(id:string,bindings:AccountRoleBinding[]){return api.put<any,{data:{data:AccountRoleBinding[]}}>(`/accounts/${id}/role-bindings`,{bindings}).then(r=>r.data.data)}
+export function getRolesPage(params?:ResourceListParams){return api.get<any,{data:{data:PaginatedResponse<RoleRecord>}}>('/roles',{params}).then(r=>r.data.data)}
+export function getRole(id:string){return api.get<any,{data:{data:RoleRecord}}>(`/roles/${id}`).then(r=>r.data.data)}
+export function getPermissions(params?:{module?:string;keyword?:string}){return api.get<any,{data:{data:{items:PermissionRecord[]}}}>('/permissions',{params}).then(r=>r.data.data.items)}
 
 // Map settings
 export function getMapSettings() {

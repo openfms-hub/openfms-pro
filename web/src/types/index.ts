@@ -20,6 +20,14 @@ export interface ResourceListParams {
   [key: string]: string | number | boolean | null | undefined
 }
 
+export type AccountStatus = 'active' | 'disabled' | 'locked'
+export interface AccountRecord { id:string;tenant_id:string;tenant_slug?:string;username:string;email?:string;phone?:string;display_name?:string;locale:string;timezone:string;status:AccountStatus;last_login_at?:string|null;role_codes:string[];scope_types:string[];permissions?:string[];created_at:string;updated_at:string }
+export interface AccountCreateInput { username:string;password:string;display_name:string;email?:string;phone?:string;locale?:string;timezone?:string }
+export interface AccountUpdateInput { display_name:string;email?:string;phone?:string;locale:string;timezone:string }
+export interface PermissionRecord { id:string;name:string;code:string;module:string;description:string;created_at?:string }
+export interface RoleRecord { id:string;name:string;tenant_id:string;code:string;description?:string;is_system:boolean;status:'active'|'archived';permissions?:PermissionRecord[];account_binding_count:number;created_at:string;updated_at:string }
+export interface AccountRoleBinding { role_id:string;role_code?:string;role_name?:string;scope_type:'tenant'|'organization';scope_id?:string|null;scope_name?:string }
+
 export type ResourceSort = string
 
 export type ResourceQuery = ResourceListParams

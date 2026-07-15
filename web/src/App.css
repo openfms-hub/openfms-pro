@@ -380,6 +380,18 @@
 .organization-child-list strong { color: #1f2937; font-size: 0.84rem; }
 .organization-child-list small { color: #9ca3af; font-size: 0.72rem; }
 
+/* === Access Management === */
+.access-modal { display: grid; gap: 0.7rem; max-height: 86vh; overflow: auto; width: min(520px, calc(100vw - 2rem)); }
+.access-modal.wide { width: min(820px, calc(100vw - 2rem)); }
+.access-modal input,.access-modal select { box-sizing: border-box; margin: 0; width: 100%; }
+.access-binding-summary { border-top: 1px solid #e5e7eb; display: grid; gap: 0.45rem; margin-top: 1rem; padding-top: 0.8rem; }
+.access-binding-summary h4 { font-size: 0.9rem; margin: 0; }
+.access-binding-summary > div { align-items: center; display: flex; gap: 0.8rem; justify-content: space-between; }
+.access-binding-summary span,.access-binding-summary p { color: #6b7280; font-size: 0.78rem; margin: 0; }
+.drawer-actions { border-top: 1px solid #e5e7eb; display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; padding-top: 0.8rem; }
+.binding-editor { display: grid; gap: 0.5rem; }
+.binding-editor-row { align-items: center; display: grid; gap: 0.5rem; grid-template-columns: minmax(130px,1fr) minmax(120px,.8fr) minmax(150px,1fr) auto; }
+
 /* === Map === */
 .map-page { height: 100%; display: flex; flex-direction: column; }
 .map-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
