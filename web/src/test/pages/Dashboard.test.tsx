@@ -103,9 +103,11 @@ describe('Dashboard', () => {
     expect(screen.getByText('dashboard.assets')).toBeInTheDocument()
     expect(screen.getByText('dashboard.devices')).toBeInTheDocument()
     expect(screen.getByText('dashboard.alerts')).toBeInTheDocument()
-    expect(screen.getByText('Overspeed')).toBeInTheDocument()
-    expect(screen.getByText('013800009999')).toBeInTheDocument()
-    expect(screen.getByText('Overspeed notification')).toBeInTheDocument()
+    expect(screen.getAllByText('Overspeed').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('013800009999').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Overspeed notification').length).toBeGreaterThan(0)
+    expect(screen.getByRole('link', { name: /dashboard.alerts/ })).toHaveAttribute('href', '/alerts?status=active')
+    expect(screen.getByText('dashboard.work_items')).toBeInTheDocument()
   })
 
   it('loads overview for the active organization scope', async () => {

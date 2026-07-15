@@ -52,6 +52,7 @@ export interface DashboardOverview {
     organization_name?: string
     scope_kind: 'tenant' | 'organization'
   }
+  scope_summary?: DashboardScopeSummary
   sections: {
     assets: DashboardAssetSection
     devices: DashboardDeviceSection
@@ -59,8 +60,44 @@ export interface DashboardOverview {
     unknown_devices: DashboardUnknownDeviceSection
     notifications: DashboardNotificationSection
   }
+  metrics?: DashboardMetric[]
+  work_items?: DashboardWorkItem[]
   quick_links: DashboardQuickLink[]
+  quick_actions?: DashboardQuickLink[]
   generated_at: string
+}
+
+export interface DashboardScopeSummary {
+  tenant_id: string
+  organization_id?: string | null
+  organization_name?: string
+  scope_kind: 'tenant' | 'organization'
+}
+
+export interface DashboardDeepLink {
+  resource: string
+  href: string
+  filters?: Record<string, string>
+}
+
+export interface DashboardMetric {
+  key: string
+  label_key: string
+  value: number
+  severity?: string
+  link?: DashboardDeepLink
+}
+
+export interface DashboardWorkItem {
+  id: string
+  key: string
+  resource: string
+  title: string
+  subtitle?: string
+  status?: string
+  severity?: string
+  occurred_at: string
+  link?: DashboardDeepLink
 }
 
 export interface DashboardAssetSection {
@@ -136,6 +173,9 @@ export interface DashboardQuickLink {
   label_key: string
   path: string
   permission: string
+  resource?: string
+  href?: string
+  filters?: Record<string, string>
 }
 
 export type DriverStatus = 'active' | 'suspended' | 'inactive'
