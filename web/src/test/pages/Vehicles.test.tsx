@@ -26,6 +26,7 @@ vi.mock('react-i18next', () => ({
 
 import Vehicles from '../../pages/Vehicles'
 import { deleteVehicle, getAssetsPage, getFleets, getOrganizationScope } from '../../api/client'
+import { ORGANIZATION_TREE_DOCK_STORAGE_KEY } from '../../hooks/useOrganizationTreeDockPreference'
 
 const vehicleRows = [
   {
@@ -124,6 +125,26 @@ describe('Vehicles', () => {
     expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
       organization_id: 'org-east',
     }))
+  })
+
+  it('filters vehicles from the docked organization tree panel', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem(ORGANIZATION_TREE_DOCK_STORAGE_KEY, 'left')
+    renderWithProviders(<Vehicles />)
+
+    expect(await screen.findByLabelText('scope.dock_panel')).toHaveClass('dock-left')
+    await user.click(screen.getAllByText('East Org')[0])
+
+    expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      organization_id: 'org-east',
+    }))
+  })
+
+  it('hides the docked organization tree panel by default', async () => {
+    renderWithProviders(<Vehicles />)
+
+    await screen.findAllByText('沪A12345')
+    expect(screen.queryByLabelText('scope.dock_panel')).not.toBeInTheDocument()
   })
 
   it('defaults asset queries to the active organization scope', async () => {
