@@ -40,6 +40,7 @@ func TestOrganizationRoutesRequireMatchingPermission(t *testing.T) {
 		{name: "assignment list requires person read", method: http.MethodGet, path: "/api/driver-asset-assignments", permissions: []string{"vehicle:read"}},
 		{name: "assignment create requires vehicle write", method: http.MethodPost, path: "/api/driver-asset-assignments", body: `{}`, permissions: []string{"person:write"}},
 		{name: "assignment create requires person write", method: http.MethodPost, path: "/api/driver-asset-assignments", body: `{}`, permissions: []string{"vehicle:write"}},
+		{name: "audit list requires audit read", method: http.MethodGet, path: "/api/audit-logs", permissions: []string{"account:read"}},
 		{name: "binding replacement requires role write too", method: http.MethodPut, path: "/api/accounts/11111111-1111-1111-1111-111111111111/role-bindings", body: `{"bindings":[]}`, permissions: []string{"account:write"}},
 	}
 	for _, tt := range tests {

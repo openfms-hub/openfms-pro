@@ -301,6 +301,12 @@ func New(deps *Deps) http.Handler {
 				})
 			})
 			r.With(auth.RequirePermission("role:read")).Get("/permissions", accessH.ListPermissions)
+
+			auditH := handler.NewAuditHandler(deps.Repos)
+			r.Route("/audit-logs", func(r chi.Router) {
+				r.With(auth.RequirePermission("audit:read")).Get("/", auditH.List)
+				r.With(auth.RequirePermission("audit:read")).Get("/{id}", auditH.Get)
+			})
 		})
 
 		if deps.WSHandler != nil {
