@@ -14,6 +14,12 @@ var ErrOrganizationHasActiveChildren = errors.New("organization has active child
 var ErrOrganizationHasChildren = errors.New("organization has children")
 var ErrOrganizationInUse = errors.New("organization is in use")
 var ErrOrganizationArchived = errors.New("organization is archived")
+var ErrAccountUsernameConflict = errors.New("account username conflict")
+var ErrAccountEmailConflict = errors.New("account email conflict")
+var ErrAccountSelfProtected = errors.New("current account is protected")
+var ErrLastTenantAdministrator = errors.New("last tenant administrator is protected")
+var ErrAccountLocked = errors.New("locked account requires an explicit unlock flow")
+var ErrInvalidAccountStatus = errors.New("invalid account status transition")
 
 func checkRowsAffected(res sql.Result) error {
 	n, err := res.RowsAffected()
