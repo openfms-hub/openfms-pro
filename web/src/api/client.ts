@@ -17,6 +17,9 @@ import type {
   ClaimUnknownAsNewDeviceInput,
   Device,
   DriverCreateInput,
+	DriverAssignmentCreateInput,
+	DriverAssignmentEndInput,
+	DriverAssignmentRecord,
   DriverRecord,
   DriverUpdateInput,
   Fleet,
@@ -164,6 +167,18 @@ export function enableDriver(id: string) {
 }
 export function suspendDriver(id: string) {
   return api.post(`/drivers/${id}/suspend`)
+}
+export function getDriverAssignmentsPage(params?: ResourceListParams) {
+  return api.get<any, { data: { data: PaginatedResponse<DriverAssignmentRecord> } }>('/driver-asset-assignments', { params }).then(r => r.data.data)
+}
+export function getDriverAssignment(id: string) {
+  return api.get<any, { data: { data: DriverAssignmentRecord } }>(`/driver-asset-assignments/${id}`).then(r => r.data.data)
+}
+export function createDriverAssignment(input: DriverAssignmentCreateInput) {
+  return api.post<any, { data: { data: DriverAssignmentRecord } }>('/driver-asset-assignments', input).then(r => r.data.data)
+}
+export function endDriverAssignment(id: string, input: DriverAssignmentEndInput = {}) {
+  return api.post<any, { data: { data: DriverAssignmentRecord } }>(`/driver-asset-assignments/${id}/end`, input).then(r => r.data.data)
 }
 
 // Map settings

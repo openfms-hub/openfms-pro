@@ -6,6 +6,7 @@ import { renderWithProviders } from '../utils'
 vi.mock('../../api/client', () => ({
   getAssetDetail: vi.fn(),
   getMapSettings: vi.fn(),
+	getDriverAssignmentsPage: vi.fn(),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -16,7 +17,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import AssetDetail from '../../pages/AssetDetail'
-import { getAssetDetail, getMapSettings } from '../../api/client'
+import { getAssetDetail, getDriverAssignmentsPage, getMapSettings } from '../../api/client'
 
 const assetDetail = {
   asset: {
@@ -97,6 +98,7 @@ describe('AssetDetail', () => {
       attribution: 'OpenStreetMap contributors',
       requires_coordinate_correction: true,
     })
+	vi.mocked(getDriverAssignmentsPage).mockResolvedValue({ items: [], pagination: { page: 1, page_size: 20, total: 0, total_pages: 0 } })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -132,4 +134,26 @@ describe('AssetDetail', () => {
     expect(screen.getByRole('link', { name: 'asset_detail.view_alerts' })).toHaveAttribute('href', '/alerts?asset_id=asset-1')
     expect(screen.getByRole('link', { name: 'asset_detail.view_track' })).toHaveAttribute('href', '/tracks?asset_id=asset-1')
   })
+
+	it('shows current and historical driver context when permissions allow it', async () => {
+		localStorage.setItem('user', JSON.stringify({ id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: ['person:read', 'vehicle:read'] }))
+		vi.mocked(getDriverAssignmentsPage).mockResolvedValue({ items: [{
+			id: 'assignment-1', tenant_id: 'tenant-1', driver_id: 'driver-1', person_id: 'person-1',
+			driver_name: 'Zhang Ming', employee_no: 'DRV-001', asset_id: 'asset-1', asset_code: 'VH-001', asset_name: 'Shanghai Delivery Van',
+			assignment_type: 'primary', status: 'current', effective_from: '2026-07-05T00:00:00Z', effective_to: null,
+			created_at: '2026-07-05T00:00:00Z', updated_at: '2026-07-05T00:00:00Z',
+		}], pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 } })
+		renderWithProviders(<Routes><Route path="/assets/:id" element={<AssetDetail />} /></Routes>, { initialEntries: ['/assets/asset-1'] })
+
+		expect(await screen.findByText('assignment.current_driver')).toBeInTheDocument()
+		expect(screen.getAllByRole('link', { name: 'Zhang Ming' })[0]).toHaveAttribute('href', '/drivers?driver_id=driver-1')
+		expect(getDriverAssignmentsPage).toHaveBeenCalledWith(expect.objectContaining({ asset_id: 'asset-1' }))
+	})
+
+	it('does not request driver context without person read permission', async () => {
+		renderWithProviders(<Routes><Route path="/assets/:id" element={<AssetDetail />} /></Routes>, { initialEntries: ['/assets/asset-1'] })
+		await screen.findByText('Shanghai Delivery Van')
+		expect(getDriverAssignmentsPage).not.toHaveBeenCalled()
+		expect(screen.queryByText('assignment.current_driver')).not.toBeInTheDocument()
+	})
 })

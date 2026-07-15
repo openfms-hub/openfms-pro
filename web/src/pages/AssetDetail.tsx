@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { getAssetDetail, getMapSettings } from '../api/client'
+import { getAssetDetail, getDriverAssignmentsPage, getMapSettings } from '../api/client'
+import { useAuth } from '../hooks/useAuth'
 import { selectDisplayPoint } from '../utils/coordinates'
-import type { Alert, AssetDetail as AssetDetailType, AssetState, GeoJSONPoint, RuntimeSummary } from '../types'
+import type { Alert, AssetDetail as AssetDetailType, AssetState, DriverAssignmentRecord, GeoJSONPoint, RuntimeSummary } from '../types'
 
 function valueOrDash(value: unknown) {
   if (value === null || value === undefined || value === '') return '-'
@@ -104,11 +105,14 @@ function AlertsList({ alerts, t }: { alerts: Alert[]; t: (key: string) => string
 
 export default function AssetDetail() {
   const { t } = useTranslation()
+  const { user } = useAuth()
   const { id } = useParams()
   const [detail, setDetail] = useState<AssetDetailType | null>(null)
   const [displayCoordSystem, setDisplayCoordSystem] = useState('wgs84')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
+  const [driverAssignments, setDriverAssignments] = useState<DriverAssignmentRecord[]>([])
+  const canReadAssignments = !!user?.permissions.includes('person:read') && !!user?.permissions.includes('vehicle:read')
 
   useEffect(() => {
     if (!id) return
@@ -119,6 +123,18 @@ export default function AssetDetail() {
       .catch(() => setError(true))
       .finally(() => setLoading(false))
   }, [id])
+
+  useEffect(() => {
+    if (!id || !canReadAssignments) {
+      setDriverAssignments([])
+      return
+    }
+    let cancelled = false
+    getDriverAssignmentsPage({ page: 1, page_size: 20, asset_id: id, sort: 'effective_from:desc' })
+      .then(result => { if (!cancelled) setDriverAssignments(result.items) })
+      .catch(() => { if (!cancelled) setDriverAssignments([]) })
+    return () => { cancelled = true }
+  }, [id, canReadAssignments])
 
   useEffect(() => {
     let cancelled = false
@@ -174,6 +190,8 @@ export default function AssetDetail() {
         <StateSummary state={detail.current_state} t={t} displayCoordSystem={displayCoordSystem} />
       </section>
 
+      {canReadAssignments ? <DriverAssignmentSection assignments={driverAssignments} t={t} /> : null}
+
       <section className="detail-section">
         <h3>{t('asset_detail.bound_devices')}</h3>
         {detail.bound_devices.length === 0 ? (
@@ -217,4 +235,14 @@ export default function AssetDetail() {
       </section>
     </div>
   )
+}
+
+function DriverAssignmentSection({ assignments, t }: { assignments: DriverAssignmentRecord[]; t: (key: string) => string }) {
+  const current = assignments.find(assignment => assignment.status === 'current')
+  return <section className="detail-section driver-context-section">
+    <h3>{t('assignment.current_driver')}</h3>
+    {current ? <div className="detail-grid"><div><span>{t('driver.name')}</span><strong><Link className="text-link" to={`/drivers?driver_id=${current.driver_id}`}>{current.driver_name}</Link></strong></div><div><span>{t('driver.employee_no')}</span><strong>{current.employee_no || '-'}</strong></div><div><span>{t('assignment.type')}</span><strong>{t(`assignment.types.${current.assignment_type}`)}</strong></div><div><span>{t('assignment.effective_from')}</span><strong>{formatDate(current.effective_from)}</strong></div></div> : <p className="empty-block">{t('assignment.no_current_driver')}</p>}
+    <h4>{t('assignment.recent_history')}</h4>
+    {assignments.length ? <div className="assignment-history-list">{assignments.map(assignment => <div className="assignment-history-item" key={assignment.id}><div><strong><Link className="text-link" to={`/drivers?driver_id=${assignment.driver_id}`}>{assignment.driver_name}</Link></strong><span>{assignment.employee_no || '-'} · {t(`assignment.types.${assignment.assignment_type}`)}</span></div><div><span className={`badge assignment-status-${assignment.status}`}>{t(`assignment.statuses.${assignment.status}`)}</span><small>{formatDate(assignment.effective_from)} - {assignment.effective_to ? formatDate(assignment.effective_to) : t('assignment.open_ended')}</small></div></div>)}</div> : <p className="empty-block">{t('assignment.no_history')}</p>}
+  </section>
 }

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { createDriver, disableDriver, enableDriver, getDriver, getDriversPage, suspendDriver, updateDriver } from '../api/client'
+import {
+  createDriver, createDriverAssignment, disableDriver, enableDriver, endDriverAssignment,
+  getAssetsPage, getDriver, getDriverAssignmentsPage, getDriversPage, suspendDriver, updateDriver,
+} from '../api/client'
 import {
   buildResourceSearchParams, parseResourceQuery, resetResourcePage, RESOURCE_PAGE_SIZE_OPTIONS,
   ResourceDrawer, ResourceEmptyState, ResourceErrorState, ResourcePagination, ResourceTable,
@@ -10,13 +13,24 @@ import {
 import { NoScopeState } from '../components/ScopeState'
 import { useAuth } from '../hooks/useAuth'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
-import type { DriverCreateInput, DriverRecord, DriverUpdateInput, Pagination, ResourceListParams } from '../types'
+import type {
+  DriverAssignmentCreateInput, DriverAssignmentRecord, DriverAssignmentType, DriverCreateInput,
+  DriverRecord, DriverUpdateInput, Pagination, ResourceListParams, VehicleAsset,
+} from '../types'
 
 const defaultPageSize = 20
 const defaultSort = 'name:asc'
 const emptyPagination: Pagination = { page: 1, page_size: defaultPageSize, total: 0, total_pages: 0 }
 const emptyCreate: DriverCreateInput = { org_id: null, name: '', phone: '', email: '', employee_no: '', license_no: '', license_class: '', license_expiry: null }
 const formatDateTime = (value?: string | null) => value ? new Date(value).toLocaleString() : '-'
+const toLocalDateTime = (value: Date) => new Date(value.getTime() - value.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+
+type AssignmentForm = {
+  asset_id: string
+  assignment_type: DriverAssignmentType
+  effective_from: string
+  effective_to: string
+}
 
 export default function Drivers() {
   const { t } = useTranslation()
@@ -32,11 +46,16 @@ export default function Drivers() {
   const [detail, setDetail] = useState<DriverRecord | null>(null)
   const [createForm, setCreateForm] = useState<DriverCreateInput | null>(null)
   const [editForm, setEditForm] = useState<DriverUpdateInput | null>(null)
+  const [assignments, setAssignments] = useState<DriverAssignmentRecord[]>([])
+  const [assignmentForm, setAssignmentForm] = useState<AssignmentForm | null>(null)
+  const [assignmentAssets, setAssignmentAssets] = useState<VehicleAsset[]>([])
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
 
   const canRead = !!user?.permissions.includes('person:read')
+  const canReadAssignments = canRead && !!user?.permissions.includes('vehicle:read')
   const canWrite = !!user?.permissions.includes('person:write') && hasBusinessScope
+  const canAssign = canWrite && canReadAssignments && !!user?.permissions.includes('vehicle:write')
   const stringParam = (key: string) => typeof query[key] === 'string' && query[key] !== '' ? query[key] as string : undefined
   const currentPage = typeof query.page === 'number' ? query.page : 1
   const currentPageSize = typeof query.page_size === 'number' ? query.page_size : defaultPageSize
@@ -60,6 +79,7 @@ export default function Drivers() {
     try {
       const response = await getDriversPage({
         page: currentPage, page_size: currentPageSize, keyword: stringParam('keyword'),
+        driver_id: stringParam('driver_id'),
         organization_id: pageOrganizationScope.organizationId, status: stringParam('status'),
         license_status: stringParam('license_status'), sort: stringParam('sort') || defaultSort,
       })
@@ -76,24 +96,44 @@ export default function Drivers() {
 
   useEffect(() => { if (!scopeLoading) void load() }, [scopeLoading, load])
   useEffect(() => {
-    if (!selected) { setDetail(null); return }
+    if (!selected) { setDetail(null); setAssignments([]); return }
     let live = true
-    getDriver(selected.id).then(value => { if (live) setDetail(value) }).catch(() => { if (live) setDetail(selected) })
+    const historyPromise = canReadAssignments
+      ? getDriverAssignmentsPage({ page: 1, page_size: 20, driver_id: selected.id, sort: 'effective_from:desc' })
+      : Promise.resolve({ items: [] as DriverAssignmentRecord[], pagination: emptyPagination })
+    Promise.all([getDriver(selected.id), historyPromise]).then(([value, history]) => {
+      if (live) { setDetail(value); setAssignments(history.items) }
+    }).catch(() => { if (live) { setDetail(selected); setAssignments([]) } })
     return () => { live = false }
-  }, [selected])
-  useEffect(() => { setSelected(current => current && items.some(item => item.id === current.id) ? current : null) }, [items])
+  }, [selected, canReadAssignments])
+  useEffect(() => {
+    const requestedDriverID = stringParam('driver_id')
+    if (requestedDriverID) {
+      setSelected(items.find(item => item.id === requestedDriverID) || null)
+      return
+    }
+    setSelected(current => current && items.some(item => item.id === current.id) ? current : null)
+  }, [items, query])
 
-  const mutate = async (action: () => Promise<unknown>) => {
+  const mutate = async (action: () => Promise<unknown>, errorKey = 'driver.operation_failed') => {
     setBusy(true)
     setActionError('')
     try {
       await action()
       setCreateForm(null)
       setEditForm(null)
+      setAssignmentForm(null)
       await load()
-      if (selected) setDetail(await getDriver(selected.id))
+      if (selected) {
+        const historyPromise = canReadAssignments
+          ? getDriverAssignmentsPage({ page: 1, page_size: 20, driver_id: selected.id, sort: 'effective_from:desc' })
+          : Promise.resolve({ items: [] as DriverAssignmentRecord[], pagination: emptyPagination })
+        const [nextDetail, history] = await Promise.all([getDriver(selected.id), historyPromise])
+        setDetail(nextDetail)
+        setAssignments(history.items)
+      }
     } catch {
-      setActionError(t('driver.operation_failed'))
+      setActionError(t(errorKey))
     } finally {
       setBusy(false)
     }
@@ -111,6 +151,34 @@ export default function Drivers() {
   }
   const submitCreate = (event: FormEvent) => { event.preventDefault(); if (createForm) void mutate(() => createDriver(createForm)) }
   const submitEdit = (event: FormEvent) => { event.preventDefault(); if (selected && editForm) void mutate(() => updateDriver(selected.id, editForm)) }
+  const openAssignment = async () => {
+    if (!selected) return
+    setActionError('')
+    try {
+      const assets = await getAssetsPage({ page: 1, page_size: 100, organization_id: pageOrganizationScope.organizationId, status: 'active', sort: 'last_seen_at:desc' })
+      const candidates = assets.items.filter(asset => asset.lifecycle_status !== 'retired')
+      setAssignmentAssets(candidates)
+      setAssignmentForm({ asset_id: candidates[0]?.id || '', assignment_type: 'primary', effective_from: toLocalDateTime(new Date()), effective_to: '' })
+    } catch {
+      setActionError(t('assignment.operation_failed'))
+    }
+  }
+  const submitAssignment = (event: FormEvent) => {
+    event.preventDefault()
+    if (!selected || !assignmentForm || !assignmentForm.asset_id || !assignmentForm.effective_from) return
+    const input: DriverAssignmentCreateInput = {
+      driver_id: selected.id,
+      asset_id: assignmentForm.asset_id,
+      assignment_type: assignmentForm.assignment_type,
+      effective_from: new Date(assignmentForm.effective_from).toISOString(),
+      effective_to: assignmentForm.effective_to ? new Date(assignmentForm.effective_to).toISOString() : null,
+    }
+    void mutate(() => createDriverAssignment(input), 'assignment.operation_failed')
+  }
+  const closeDrawer = () => {
+    if (stringParam('driver_id')) updateQuery({ ...query, driver_id: undefined })
+    setSelected(null)
+  }
 
   const columns = useMemo<ResourceColumn<DriverRecord>[]>(() => [
     { key: 'driver', header: t('driver.driver'), render: driver => <div className="resource-asset-cell"><strong>{driver.name}</strong><span className="muted-count">{driver.employee_no || '-'}</span></div> },
@@ -132,7 +200,7 @@ export default function Drivers() {
   </>
 
   const shown = detail || selected
-  const drawer = shown ? <ResourceDrawer title={shown.name} onClose={() => setSelected(null)}>
+  const drawer = shown ? <ResourceDrawer title={shown.name} onClose={closeDrawer}>
     <div className="detail-grid">
       <div><span>{t('driver.employee_no')}</span><strong>{shown.employee_no || '-'}</strong></div><div><span>{t('driver.organization')}</span><strong>{shown.org_name || t('driver.unassigned')}</strong></div>
       <div><span>{t('driver.status')}</span><strong>{t(`driver.statuses.${shown.driver_status}`)}</strong></div><div><span>{t('driver.phone')}</span><strong>{shown.phone || '-'}</strong></div>
@@ -140,9 +208,10 @@ export default function Drivers() {
       <div><span>{t('driver.license_class')}</span><strong>{shown.license_class?.toUpperCase() || '-'}</strong></div><div><span>{t('driver.license_expiry')}</span><strong>{shown.license_expiry || '-'}</strong></div>
       <div><span>{t('driver.license_status')}</span><strong>{t(`driver.license_statuses.${shown.license_status}`)}</strong></div>
     </div>
-    <section className="driver-assignment-summary"><h4>{t('driver.current_assets')}</h4>{shown.current_assets?.length ? shown.current_assets.map(assignment => <div className="driver-assignment-row" key={assignment.assignment_id}><strong>{assignment.asset_name || assignment.asset_code}</strong><span>{t(`driver.assignment_types.${assignment.assignment_type}`)} · {formatDateTime(assignment.effective_from)}</span></div>) : <p>{t('driver.no_assignments')}</p>}</section>
+    <section className="driver-assignment-summary"><h4>{t('driver.current_assets')}</h4>{shown.current_assets?.length ? shown.current_assets.map(assignment => <div className="driver-assignment-row" key={assignment.assignment_id}><strong><Link className="text-link" to={`/assets/${assignment.asset_id}`}>{assignment.asset_name || assignment.asset_code}</Link></strong><span>{t(`assignment.types.${assignment.assignment_type}`)} · {formatDateTime(assignment.effective_from)}</span></div>) : <p>{t('driver.no_assignments')}</p>}</section>
+    <section className="driver-assignment-summary"><h4>{t('assignment.history')}</h4>{assignments.length ? assignments.map(assignment => <div className="driver-assignment-history-row" key={assignment.id}><div><strong><Link className="text-link" to={`/assets/${assignment.asset_id}`}>{assignment.asset_name || assignment.asset_code}</Link></strong><span>{t(`assignment.types.${assignment.assignment_type}`)} · {formatDateTime(assignment.effective_from)} - {assignment.effective_to ? formatDateTime(assignment.effective_to) : t('assignment.open_ended')}</span></div><span className={`badge assignment-status-${assignment.status}`}>{t(`assignment.statuses.${assignment.status}`)}</span>{canAssign && assignment.status === 'current' ? <button className="btn-secondary" type="button" disabled={busy} onClick={() => { if (window.confirm(t('assignment.confirm_end'))) void mutate(() => endDriverAssignment(assignment.id), 'assignment.operation_failed') }}>{t('assignment.end')}</button> : null}</div>) : <p>{t('assignment.no_history')}</p>}</section>
     {actionError ? <p className="context-error">{actionError}</p> : null}
-    {canWrite ? <div className="drawer-actions"><button className="btn-secondary" type="button" onClick={openEdit}>{t('driver.edit')}</button>{shown.driver_status === 'active' ? <button className="btn-secondary" type="button" disabled={busy} onClick={() => void mutate(() => suspendDriver(shown.id))}>{t('driver.suspend')}</button> : null}{shown.driver_status !== 'inactive' ? <button className="btn-danger" type="button" disabled={busy} onClick={() => { if (window.confirm(t('driver.confirm_disable'))) void mutate(() => disableDriver(shown.id)) }}>{t('driver.disable')}</button> : null}{shown.driver_status !== 'active' ? <button className="btn-primary" type="button" disabled={busy} onClick={() => void mutate(() => enableDriver(shown.id))}>{t('driver.enable')}</button> : null}</div> : null}
+    {canWrite ? <div className="drawer-actions"><button className="btn-secondary" type="button" onClick={openEdit}>{t('driver.edit')}</button>{canAssign && shown.driver_status === 'active' ? <button className="btn-primary" type="button" onClick={() => void openAssignment()}>{t('assignment.create')}</button> : null}{shown.driver_status === 'active' ? <button className="btn-secondary" type="button" disabled={busy} onClick={() => void mutate(() => suspendDriver(shown.id))}>{t('driver.suspend')}</button> : null}{shown.driver_status !== 'inactive' ? <button className="btn-danger" type="button" disabled={busy} onClick={() => { if (window.confirm(t('driver.confirm_disable'))) void mutate(() => disableDriver(shown.id)) }}>{t('driver.disable')}</button> : null}{shown.driver_status !== 'active' ? <button className="btn-primary" type="button" disabled={busy} onClick={() => void mutate(() => enableDriver(shown.id))}>{t('driver.enable')}</button> : null}</div> : null}
   </ResourceDrawer> : undefined
 
   if (scopeLoading || loading) return <div className="page"><p>{t('common.loading')}</p></div>
@@ -153,6 +222,7 @@ export default function Drivers() {
     <ResourceWorkspace title={t('driver.title')} countLabel={`${t('common.total')} ${pagination.total}`} actions={canWrite ? <button className="btn-primary" type="button" onClick={openCreate}>{t('driver.create')}</button> : undefined} filters={filters} state={pageOrganizationScope.outOfScope ? <ResourceErrorState label={t('scope.out_of_scope')} /> : failed ? <ResourceErrorState label={t('driver.load_failed')} /> : undefined} table={<ResourceTable rows={items} rowKey={driver => driver.id} columns={columns} empty={<ResourceEmptyState label={t('driver.no_data')} />} />} pagination={<ResourcePagination pagination={pagination} pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS} onPageChange={page => updateQuery({ ...query, page })} onPageSizeChange={pageSize => updateQuery(resetResourcePage({ ...query, page_size: pageSize }))} />} drawer={drawer} />
     {createForm ? <DriverModal title={t('driver.create')} form={createForm} employeeNo={createForm.employee_no} organizations={visibleOrganizations} allowUnassigned={hasTenantScope} busy={busy} error={actionError} onChange={next => setCreateForm({ ...createForm, ...next })} onEmployeeNoChange={employee_no => setCreateForm({ ...createForm, employee_no })} onClose={() => setCreateForm(null)} onSubmit={submitCreate} /> : null}
     {editForm ? <DriverModal title={t('driver.edit')} form={editForm} organizations={visibleOrganizations} allowUnassigned={hasTenantScope} busy={busy} error={actionError} onChange={setEditForm} onClose={() => setEditForm(null)} onSubmit={submitEdit} /> : null}
+    {assignmentForm ? <AssignmentModal form={assignmentForm} assets={assignmentAssets} busy={busy} error={actionError} onChange={setAssignmentForm} onClose={() => setAssignmentForm(null)} onSubmit={submitAssignment} /> : null}
   </div>
 }
 
@@ -171,4 +241,22 @@ function DriverModal({ title, form, employeeNo, organizations, allowUnassigned, 
     <label className="modal-field"><span>{t('driver.license_class')}</span><input maxLength={32} value={form.license_class} onChange={event => onChange({ ...form, license_class: event.target.value })} /></label>
     <label className="modal-field"><span>{t('driver.license_expiry')}</span><input type="date" value={form.license_expiry || ''} onChange={event => onChange({ ...form, license_expiry: event.target.value || null })} /></label>
   </div>{error ? <p className="context-error">{error}</p> : null}<div className="modal-actions"><button type="button" onClick={onClose}>{t('common.cancel')}</button><button className="btn-primary" disabled={busy} type="submit">{t('common.save')}</button></div></form></div>
+}
+
+function AssignmentModal({ form, assets, busy, error, onChange, onClose, onSubmit }: {
+  form: AssignmentForm
+  assets: VehicleAsset[]
+  busy: boolean
+  error: string
+  onChange: (form: AssignmentForm) => void
+  onClose: () => void
+  onSubmit: (event: FormEvent) => void
+}) {
+  const { t } = useTranslation()
+  return <div className="modal-overlay" onClick={onClose}><form className="modal modal-large modal-scrollable assignment-modal" role="dialog" aria-label={t('assignment.create')} onClick={event => event.stopPropagation()} onSubmit={onSubmit}><h3>{t('assignment.create')}</h3><div className="driver-form-grid">
+    <label className="modal-field"><span>{t('assignment.asset')}</span><select required value={form.asset_id} onChange={event => onChange({ ...form, asset_id: event.target.value })}><option value="">{t('common.select')}</option>{assets.map(asset => <option key={asset.id} value={asset.id}>{asset.plate_no || asset.name || asset.code}</option>)}</select></label>
+    <label className="modal-field"><span>{t('assignment.type')}</span><select value={form.assignment_type} onChange={event => onChange({ ...form, assignment_type: event.target.value as DriverAssignmentType })}><option value="primary">{t('assignment.types.primary')}</option><option value="temporary">{t('assignment.types.temporary')}</option><option value="shift">{t('assignment.types.shift')}</option></select></label>
+    <label className="modal-field"><span>{t('assignment.effective_from')}</span><input required type="datetime-local" value={form.effective_from} onChange={event => onChange({ ...form, effective_from: event.target.value })} /></label>
+    <label className="modal-field"><span>{t('assignment.effective_to')}</span><input type="datetime-local" min={form.effective_from} value={form.effective_to} onChange={event => onChange({ ...form, effective_to: event.target.value })} /></label>
+  </div>{error ? <p className="context-error">{error}</p> : null}<div className="modal-actions"><button type="button" onClick={onClose}>{t('common.cancel')}</button><button className="btn-primary" disabled={busy || !form.asset_id} type="submit">{t('common.save')}</button></div></form></div>
 }

@@ -71,6 +71,37 @@ export interface DriverCreateInput {
   license_expiry: string | null
 }
 export type DriverUpdateInput = Omit<DriverCreateInput, 'employee_no'>
+export type DriverAssignmentType = 'primary' | 'temporary' | 'shift'
+export type DriverAssignmentStatus = 'current' | 'upcoming' | 'ended'
+export interface DriverAssignmentRecord {
+  id: string
+  tenant_id: string
+  driver_id: string
+  person_id: string
+  driver_name: string
+  employee_no?: string
+  driver_org_id?: string | null
+  driver_org_name?: string
+  asset_id: string
+  asset_code: string
+  asset_name: string
+  asset_org_id?: string | null
+  asset_org_name?: string
+  assignment_type: DriverAssignmentType
+  status: DriverAssignmentStatus
+  effective_from: string
+  effective_to?: string | null
+  created_at: string
+  updated_at: string
+}
+export interface DriverAssignmentCreateInput {
+  driver_id: string
+  asset_id: string
+  assignment_type: DriverAssignmentType
+  effective_from: string
+  effective_to: string | null
+}
+export interface DriverAssignmentEndInput { effective_to?: string | null }
 
 export type ResourceSort = string
 
