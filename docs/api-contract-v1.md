@@ -2483,6 +2483,170 @@ Rules:
 
 ---
 
+## 23A. Drivers（Product Runtime v1.12）
+
+Driver 是 `persons + drivers` 的正式运营聚合资源。Web 和外部 API 不需要先创建 person 再创建 driver。
+
+### 23A.1 端点与权限
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/drivers` | `person:read` | 司机列表 |
+| POST | `/drivers` | `person:write` | 创建人员和司机档案 |
+| GET | `/drivers/{id}` | `person:read` | 司机详情和当前指派摘要 |
+| PUT | `/drivers/{id}` | `person:write` | 更新人员和证照档案 |
+| DELETE | `/drivers/{id}` | `person:write` | 将司机状态更新为 inactive |
+| POST | `/drivers/{id}/enable` | `person:write` | 将 inactive/suspended 更新为 active |
+| POST | `/drivers/{id}/suspend` | `person:write` | 将 active 更新为 suspended |
+
+所有读取和写入还必须满足当前账号有效组织 scope。范围外或跨租户司机详情按 404 处理。
+
+### 23A.2 列表
+
+Query：
+
+| 参数 | 说明 |
+|---|---|
+| `page` / `page_size` | 统一分页，默认 1 / 20 |
+| `keyword` | name、employee_no、phone、email、license_no |
+| `organization_id` | 页面组织筛选，必须是顶部有效范围的子集 |
+| `status` | active / suspended / inactive |
+| `license_status` | valid / expiring / expired / missing |
+| `sort` | name、employee_no、license_expiry、created_at、updated_at 的 asc/desc |
+
+有效范围为账号授权组织范围、顶部全局组织范围和页面 organization_id 的交集。tenant scope 可读取未归属司机；organization scope 不可读取未归属司机。
+
+响应使用 `items + pagination`：
+
+```json
+{
+  "items": [
+    {
+      "id": "driver-uuid",
+      "person_id": "person-uuid",
+      "tenant_id": "tenant-uuid",
+      "org_id": "organization-uuid",
+      "org_name": "上海城市配送车队",
+      "name": "张明",
+      "phone": "13900001001",
+      "email": null,
+      "employee_no": "DRV-SH-001",
+      "person_status": "active",
+      "driver_status": "active",
+      "license_no": "SH-A1-2026-001",
+      "license_class": "b2",
+      "license_expiry": "2029-12-31",
+      "license_status": "valid",
+      "active_assignment_count": 1,
+      "created_at": "2026-07-05T00:00:00Z",
+      "updated_at": "2026-07-15T00:00:00Z"
+    }
+  ],
+  "pagination": { "page": 1, "page_size": 20, "total": 1, "total_pages": 1 }
+}
+```
+
+### 23A.3 创建
+
+```json
+{
+  "org_id": "organization-uuid",
+  "name": "赵敏",
+  "phone": "13900003001",
+  "email": "zhao@example.com",
+  "employee_no": "DRV-SH-003",
+  "license_no": "SH-B2-2026-003",
+  "license_class": "b2",
+  "license_expiry": "2030-12-31"
+}
+```
+
+规则：
+
+- name 必填，去首尾空格后长度 1 至 128。
+- employee_no 可空，非空时租户内唯一，创建后不可修改。
+- email 可空，非空时必须为合法邮箱格式。
+- license_no 可空，非空时租户内唯一。
+- license_class 可空，服务端统一为小写 canonical code。
+- org_id 非空时必须是当前租户和有效 scope 内的 active 组织。
+- tenant scope 可以省略 org_id；organization scope 必须提供有效 org_id。
+- person、driver 和审计日志在同一事务创建。
+- 创建状态固定为 person active、driver active。
+
+成功返回 201 和 Driver 详情。
+
+### 23A.4 更新
+
+```json
+{
+  "org_id": "organization-uuid",
+  "name": "赵敏",
+  "phone": "13900003002",
+  "email": "zhao.min@example.com",
+  "license_no": "SH-B2-2026-003",
+  "license_class": "b2",
+  "license_expiry": "2031-12-31"
+}
+```
+
+PUT 使用完整可编辑档案语义。请求不接受 id、tenant_id、person_id、employee_no、person_status、driver_status、metadata、created_at 或 updated_at。
+
+### 23A.5 生命周期
+
+- DELETE 只允许 active/suspended -> inactive，返回 204。
+- suspend 只允许 active -> suspended，返回 204。
+- enable 允许 inactive/suspended -> active，返回 204。
+- 重复或不支持的转换返回 `driver.invalid_status`。
+- 生命周期只改变 driver.status，不隐式改变 person.status。
+- 每次转换都要求目标司机当前组织仍在操作者有效 scope。
+
+### 23A.6 证照状态
+
+`license_status` 是按请求当日计算的派生字段：
+
+- missing：license_expiry 为空。
+- expired：到期日早于当日。
+- expiring：到期日位于当日至未来 30 天内。
+- valid：到期日超过未来 30 天。
+
+### 23A.7 当前指派摘要
+
+详情额外返回 `current_assets`：
+
+```json
+{
+  "current_assets": [
+    {
+      "assignment_id": "assignment-uuid",
+      "asset_id": "asset-uuid",
+      "asset_code": "VEH-SH-001",
+      "asset_name": "沪A1001",
+      "assignment_type": "primary",
+      "effective_from": "2026-07-05T08:00:00+08:00",
+      "effective_to": null
+    }
+  ]
+}
+```
+
+当前指派满足 `effective_from <= now` 且 effective_to 为空或晚于 now，并再次应用资产可见范围。v1.12 不提供指派写入端点。
+
+### 23A.8 错误码
+
+| HTTP | Code | 说明 |
+|---|---|---|
+| 400 | `driver.invalid_name` | 姓名无效 |
+| 400 | `driver.invalid_email` | 邮箱无效 |
+| 400 | `driver.invalid_license_expiry` | 日期无效 |
+| 400 | `driver.invalid_status` | 状态或转换无效 |
+| 403 | `scope.out_of_scope` | 组织筛选或写入目标超出有效范围 |
+| 404 | `driver.not_found` | 当前租户和范围内司机不存在 |
+| 409 | `driver.employee_no_conflict` | 工号重复 |
+| 409 | `driver.license_no_conflict` | 驾驶证号重复 |
+| 409 | `driver.organization_inactive` | 目标组织不是 active |
+
+---
+
 ## 24. Notifications
 
 Product Runtime v1.3 adds a lightweight in-app notification runtime. It consumes alert lifecycle changes and `alert_rules.metadata.notifications`, records notification candidates in the database, and exposes them to Web users. It does not send real email or SMS in v1.3.
