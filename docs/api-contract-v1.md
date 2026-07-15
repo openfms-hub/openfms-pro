@@ -2508,6 +2508,7 @@ Query：
 | 参数 | 说明 |
 |---|---|
 | `page` / `page_size` | 统一分页，默认 1 / 20 |
+| `driver_id` | 精确司机 ID，用于资产详情返回司机工作台并打开对应抽屉 |
 | `keyword` | name、employee_no、phone、email、license_no |
 | `organization_id` | 页面组织筛选，必须是顶部有效范围的子集 |
 | `status` | active / suspended / inactive |
@@ -2644,6 +2645,202 @@ PUT 使用完整可编辑档案语义。请求不接受 id、tenant_id、person_
 | 409 | `driver.employee_no_conflict` | 工号重复 |
 | 409 | `driver.license_no_conflict` | 驾驶证号重复 |
 | 409 | `driver.organization_inactive` | 目标组织不是 active |
+
+---
+
+## 23B. Driver Asset Assignments（Product Runtime v1.13）
+
+司机资产指派是 Driver 与 Asset 在一个有效时间区间内的运营关系。v1.13 提供历史查询、创建和结束操作，不建设完整排班系统。
+
+### 23B.1 端点与权限
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/driver-asset-assignments` | `person:read` + `vehicle:read` | 指派历史列表 |
+| POST | `/driver-asset-assignments` | `person:write` + `vehicle:write` | 创建指派 |
+| GET | `/driver-asset-assignments/{id}` | `person:read` + `vehicle:read` | 指派详情 |
+| POST | `/driver-asset-assignments/{id}/end` | `person:write` + `vehicle:write` | 结束或缩短指派 |
+
+所有读取和写入还必须满足当前账号有效 scope。一条指派只有在司机和资产同时可见时才可读取。范围外详情按 404 处理；创建时显式选择范围外司机或资产返回 403 `scope.out_of_scope`。
+
+本版本不提供普通 PUT 或 DELETE。已发生的时间事实不可任意覆盖或物理删除，需要调整时结束原指派并创建新指派。
+
+### 23B.2 时间区间与状态
+
+所有指派使用半开区间：
+
+```text
+[effective_from, effective_to)
+```
+
+- effective_from 包含在区间内。
+- effective_to 不包含在区间内。
+- effective_to 为空表示没有计划结束时间。
+- 前一条在 10:00 结束、后一条在 10:00 开始属于相邻区间，不冲突。
+
+status 不存储在表中，按请求时刻派生：
+
+```text
+upcoming: effective_from > now
+current:  effective_from <= now AND (effective_to IS NULL OR effective_to > now)
+ended:    effective_to IS NOT NULL AND effective_to <= now
+```
+
+### 23B.3 冲突规则
+
+- 同一 tenant 内，同一 driver 的指派区间不得重叠。
+- 同一 tenant 内，同一 asset 的指派区间不得重叠。
+- primary、temporary、shift 均执行相同规则。
+- 冲突由 PostgreSQL 排他约束执行最终并发保护，不只依赖应用层先查后写。
+
+### 23B.4 列表
+
+Query：
+
+| 参数 | 说明 |
+|---|---|
+| `page` / `page_size` | 统一分页，默认 1 / 20 |
+| `driver_id` | 精确司机 UUID |
+| `asset_id` | 精确资产 UUID |
+| `organization_id` | 页面组织筛选，司机和资产组织都必须位于该组织子树 |
+| `assignment_type` | primary / temporary / shift |
+| `status` | current / upcoming / ended |
+| `from` | 可选 RFC3339 查询开始时间 |
+| `to` | 可选 RFC3339 查询结束时间，必须晚于 from |
+| `sort` | effective_from、effective_to、created_at、updated_at 的 asc/desc |
+
+from/to 必须同时提供。返回与查询区间 `[from, to)` 相交的指派：
+
+```text
+assignment.effective_from < to
+AND
+(assignment.effective_to IS NULL OR assignment.effective_to > from)
+```
+
+响应使用 `items + pagination`：
+
+```json
+{
+  "items": [
+    {
+      "id": "assignment-uuid",
+      "tenant_id": "tenant-uuid",
+      "driver_id": "driver-uuid",
+      "person_id": "person-uuid",
+      "driver_name": "张明",
+      "employee_no": "DRV-SH-001",
+      "driver_org_id": "organization-uuid",
+      "driver_org_name": "上海城市配送车队",
+      "asset_id": "asset-uuid",
+      "asset_code": "VEH-SH-001",
+      "asset_name": "沪A1001",
+      "asset_org_id": "organization-uuid",
+      "asset_org_name": "上海城市配送车队",
+      "assignment_type": "primary",
+      "status": "current",
+      "effective_from": "2026-07-05T08:00:00+08:00",
+      "effective_to": null,
+      "created_at": "2026-07-05T08:00:00+08:00",
+      "updated_at": "2026-07-05T08:00:00+08:00"
+    }
+  ],
+  "pagination": { "page": 1, "page_size": 20, "total": 1, "total_pages": 1 }
+}
+```
+
+### 23B.5 创建
+
+请求：
+
+```json
+{
+  "driver_id": "driver-uuid",
+  "asset_id": "asset-uuid",
+  "assignment_type": "temporary",
+  "effective_from": "2026-07-15T08:00:00+08:00",
+  "effective_to": "2026-07-15T18:00:00+08:00"
+}
+```
+
+规则：
+
+- driver_id、asset_id、assignment_type、effective_from 必填。
+- effective_from 和 effective_to 使用 RFC3339。
+- effective_to 可空；非空时必须晚于 effective_from。
+- 请求不接受 tenant_id、status、metadata、created_at、updated_at 或审计字段。
+- driver 和关联 person 必须为 active。
+- asset 必须为 active，且 lifecycle_status 不能为 retired。
+- driver 和 asset 必须属于当前 tenant 并同时处于操作者有效 scope。
+- tenant scope 可操作未归属资源；organization scope 不可操作未归属资源。
+- 同司机或同资产时间冲突返回 409，事务不留下部分写入或审计日志。
+- assignment 与 `assignment.created` 审计在同一事务提交。
+
+成功返回 201 和完整指派详情。
+
+### 23B.6 结束
+
+请求：
+
+```json
+{
+  "effective_to": "2026-07-15T18:00:00+08:00"
+}
+```
+
+规则：
+
+- 请求体可省略 effective_to，省略时使用服务端当前时间。
+- 显式 effective_to 使用 RFC3339。
+- 新结束时间必须晚于 effective_from。
+- 若原 effective_to 非空，新结束时间必须早于原 effective_to。
+- 已在当前时间前结束的历史指派不可重复结束。
+- 允许为当前指派设置未来结束时间。
+- 对尚未开始的未来指派，若省略时间导致服务端当前时间不晚于 effective_from，则返回 `assignment.invalid_time`。
+- 结束时重新验证 driver、asset、tenant 和 scope。
+- assignment 更新与 `assignment.ended` 审计在同一事务提交。
+
+成功返回 200 和更新后的完整指派详情。
+
+### 23B.7 Scope 语义
+
+指派可见性是两侧资源可见性的交集：
+
+```text
+driver visible in account organization scope
+AND
+asset visible in account business scope
+```
+
+- tenant scope 可读取租户内已归属和未归属两侧资源。
+- organization scope 要求 person.org_id 与 asset.org_id 都在有效 OrganizationIDs。
+- direct asset scope 只能使资产可见，若司机不可见，指派仍不可见。
+- organization_id 页面筛选进一步要求两侧组织都位于选中组织及其下级组织中。
+- 无有效 scope 的账号可登录，但不能读取或写入指派资源。
+
+### 23B.8 Driver 与 Asset Web 上下文
+
+- `/drivers?driver_id=<uuid>` 使用 Driver 列表精确过滤，并在加载后自动打开司机抽屉。
+- 司机抽屉通过 `/driver-asset-assignments?driver_id=<uuid>` 读取历史。
+- 资产详情通过 `/driver-asset-assignments?asset_id=<uuid>` 读取当前司机和历史。
+- 司机到资产使用 `/assets/{asset_id}`。
+- 资产到司机使用 `/drivers?driver_id={driver_id}`。
+- Web 链接和隐藏按钮不是安全边界，所有端点继续执行权限与 scope。
+
+### 23B.9 错误码
+
+| HTTP | Code | 说明 |
+|---|---|---|
+| 400 | `assignment.invalid_type` | 指派类型无效 |
+| 400 | `assignment.invalid_time` | 时间格式、顺序或查询时间窗无效 |
+| 400 | `list.invalid_filter` | UUID 或状态筛选无效 |
+| 400 | `list.invalid_sort` | 排序字段无效 |
+| 403 | `scope.out_of_scope` | 创建或结束目标超出有效范围 |
+| 404 | `assignment.not_found` | 当前租户和范围内指派不存在 |
+| 409 | `assignment.driver_inactive` | driver 或 person 不是 active |
+| 409 | `assignment.asset_inactive` | asset 不是 active 或已经 retired |
+| 409 | `assignment.driver_time_conflict` | 同一司机存在重叠区间 |
+| 409 | `assignment.asset_time_conflict` | 同一资产存在重叠区间 |
+| 409 | `assignment.already_ended` | 指派已经结束，不可重复结束 |
 
 ---
 
