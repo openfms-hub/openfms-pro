@@ -6,6 +6,7 @@ import { renderWithProviders } from '../utils'
 import Layout from '../../components/Layout'
 import { productRuntimeVersion } from '../../version'
 import { getOrganizationScope } from '../../api/client'
+import { ORGANIZATION_TREE_DOCK_STORAGE_KEY } from '../../hooks/useOrganizationTreeDockPreference'
 
 vi.mock('../../api/client', () => ({
   getUnreadNotificationCount: vi.fn().mockResolvedValue({ unread_count: 2 }),
@@ -90,6 +91,20 @@ describe('Layout', () => {
         .toEqual({ kind: 'organization', organization_id: 'org-2' })
     })
     expect(screen.queryByRole('tree', { name: 'scope.organization_tree' })).not.toBeInTheDocument()
+  })
+
+  it('persists the organization tree dock preference from the shell controls', async () => {
+    const user = userEvent.setup()
+    renderLayout()
+
+    expect(await screen.findByRole('button', { name: 'scope.dock_hidden' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: 'scope.dock_left' }))
+
+    expect(localStorage.getItem(ORGANIZATION_TREE_DOCK_STORAGE_KEY)).toBe('left')
+    expect(screen.getByRole('button', { name: 'scope.dock_left' })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(screen.getByRole('button', { name: 'scope.dock_right' }))
+    expect(localStorage.getItem(ORGANIZATION_TREE_DOCK_STORAGE_KEY)).toBe('right')
   })
 
   it('renders all navigation links', async () => {

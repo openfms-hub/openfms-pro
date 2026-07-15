@@ -206,6 +206,11 @@ const resources = {
         organization_tree: 'Organization tree',
         search_organizations: 'Search organizations',
         no_organizations: 'No organizations',
+        dock_panel: 'Organization tree panel',
+        dock_controls: 'Organization tree dock controls',
+        dock_hidden: 'Hide organization tree',
+        dock_left: 'Dock organization tree left',
+        dock_right: 'Dock organization tree right',
       },
       common: {
         loading: 'Loading...', error: 'Error', save: 'Save', cancel: 'Cancel', confirm: 'Confirm',
@@ -412,6 +417,11 @@ const resources = {
         organization_tree: '组织树',
         search_organizations: '搜索组织',
         no_organizations: '暂无组织',
+        dock_panel: '组织树面板',
+        dock_controls: '组织树停靠控制',
+        dock_hidden: '隐藏组织树',
+        dock_left: '组织树左侧停靠',
+        dock_right: '组织树右侧停靠',
       },
       common: {
         loading: '加载中...', error: '错误', save: '保存', cancel: '取消', confirm: '确认',

@@ -17,9 +17,10 @@ import {
   useResourceFilterDraft,
   type ResourceColumn,
 } from '../components/resource'
-import { PageOrganizationTreeFilter } from '../components/organization'
+import { DockableOrganizationTreePanel, PageOrganizationTreeFilter } from '../components/organization'
 import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
+import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
 import type { Fleet, Pagination, ResourceListParams, VehicleAsset } from '../types'
 
 const defaultPageSize = 20
@@ -44,6 +45,7 @@ function valueOrDash(value?: string | number | null) {
 export default function Vehicles() {
   const { t } = useTranslation()
   const { scope, activeScope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
+  const { dockPosition } = useOrganizationTreeDockPreference()
   const [searchParams, setSearchParams] = useSearchParams()
   const query = useMemo(
     () => parseResourceQuery(searchParams, { defaultSort, defaultPageSize }),
@@ -283,6 +285,46 @@ export default function Vehicles() {
     </ResourceDrawer>
   ) : undefined
 
+  const dockPanel = dockPosition !== 'hidden' && visibleOrganizations.length ? (
+    <DockableOrganizationTreePanel
+      position={dockPosition}
+      organizations={visibleOrganizations}
+      activeScope={activeScope}
+      selectedId={stringParam('organization_id')}
+      onSelect={organizationId => updateFilter('organization_id', organizationId)}
+      onClear={() => updateFilter('organization_id', '')}
+    />
+  ) : null
+
+  const workspace = (
+    <ResourceWorkspace
+      title={t('vehicle.title')}
+      countLabel={`${t('common.total')} ${pagination.total}`}
+      actions={<button className="btn-primary" type="button" onClick={() => { setEditing({}); setShowForm(true) }}>{t('vehicle.create')}</button>}
+      filters={filters}
+      bulkBar={<ResourceBulkBar selectedCount={selectedKeys.length} onClear={() => setSelectedKeys([])} />}
+      table={
+        <ResourceTable
+          rows={vehicles}
+          rowKey={asset => asset.id}
+          columns={columns}
+          selectedKeys={selectedKeys}
+          onSelectionChange={setSelectedKeys}
+          empty={<ResourceEmptyState label={t('vehicle.no_data')} />}
+        />
+      }
+      pagination={(
+        <ResourcePagination
+          pagination={pagination}
+          onPageChange={nextPage => updateQuery({ ...query, page: nextPage })}
+          pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS}
+          onPageSizeChange={nextPageSize => updateQuery(resetResourcePage({ ...query, page_size: nextPageSize }))}
+        />
+      )}
+      drawer={drawer}
+    />
+  )
+
   return (
     <div className="page">
       {showForm && (
@@ -322,32 +364,13 @@ export default function Vehicles() {
       {scopeLoading || loading ? <p>{t('common.loading')}</p> : !hasBusinessScope ? <NoScopeState /> : pageOrganizationScope.outOfScope ? (
         <ResourceErrorState label={t('scope.out_of_scope')} />
       ) : (
-        <ResourceWorkspace
-          title={t('vehicle.title')}
-          countLabel={`${t('common.total')} ${pagination.total}`}
-          actions={<button className="btn-primary" type="button" onClick={() => { setEditing({}); setShowForm(true) }}>{t('vehicle.create')}</button>}
-          filters={filters}
-          bulkBar={<ResourceBulkBar selectedCount={selectedKeys.length} onClear={() => setSelectedKeys([])} />}
-          table={
-            <ResourceTable
-              rows={vehicles}
-              rowKey={asset => asset.id}
-              columns={columns}
-              selectedKeys={selectedKeys}
-              onSelectionChange={setSelectedKeys}
-              empty={<ResourceEmptyState label={t('vehicle.no_data')} />}
-            />
-          }
-          pagination={(
-            <ResourcePagination
-              pagination={pagination}
-              onPageChange={nextPage => updateQuery({ ...query, page: nextPage })}
-              pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS}
-              onPageSizeChange={nextPageSize => updateQuery(resetResourcePage({ ...query, page_size: nextPageSize }))}
-            />
-          )}
-          drawer={drawer}
-        />
+        dockPanel ? (
+          <div className={`resource-workspace-dock-layout dock-${dockPosition}`}>
+            {dockPosition === 'left' && dockPanel}
+            <div className="resource-workspace-dock-main">{workspace}</div>
+            {dockPosition === 'right' && dockPanel}
+          </div>
+        ) : workspace
       )}
     </div>
   )
