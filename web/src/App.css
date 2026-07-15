@@ -57,6 +57,12 @@
 .page-organization-tree-trigger strong { font-size: 0.85rem; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page-organization-tree-clear { background: transparent; border: 0; color: #2563eb; cursor: pointer; font-size: 0.78rem; font-weight: 700; padding: 0.35rem; }
 .page-organization-tree-popover { background: #fff; border: 1px solid #d1d5db; border-radius: 8px; box-shadow: 0 16px 36px rgba(15, 23, 42, 0.16); left: 0; min-width: 340px; overflow: hidden; position: absolute; top: calc(100% + 0.4rem); z-index: 25; }
+.dockable-organization-tree-panel { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; width: 260px; }
+.dockable-organization-tree-header { align-items: center; border-bottom: 1px solid #e5e7eb; display: flex; gap: 0.75rem; justify-content: space-between; padding: 0.8rem; }
+.dockable-organization-tree-header div { display: grid; gap: 0.2rem; min-width: 0; }
+.dockable-organization-tree-header strong { color: #111827; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dockable-organization-tree-header span { color: #6b7280; font-size: 0.76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dockable-organization-tree-panel .organization-tree-shell { flex: 1; }
 .audit-code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; font-size: 0.82rem; }
 .audit-id { overflow-wrap: anywhere; word-break: break-word; }
 .audit-json-section { margin-top: 1rem; }
