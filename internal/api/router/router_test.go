@@ -36,6 +36,10 @@ func TestOrganizationRoutesRequireMatchingPermission(t *testing.T) {
 		{name: "role list requires role read", method: http.MethodGet, path: "/api/roles", permissions: []string{"role:write"}},
 		{name: "driver list requires person read", method: http.MethodGet, path: "/api/drivers", permissions: []string{"person:write"}},
 		{name: "driver create requires person write", method: http.MethodPost, path: "/api/drivers", body: `{}`, permissions: []string{"person:read"}},
+		{name: "assignment list requires vehicle read", method: http.MethodGet, path: "/api/driver-asset-assignments", permissions: []string{"person:read"}},
+		{name: "assignment list requires person read", method: http.MethodGet, path: "/api/driver-asset-assignments", permissions: []string{"vehicle:read"}},
+		{name: "assignment create requires vehicle write", method: http.MethodPost, path: "/api/driver-asset-assignments", body: `{}`, permissions: []string{"person:write"}},
+		{name: "assignment create requires person write", method: http.MethodPost, path: "/api/driver-asset-assignments", body: `{}`, permissions: []string{"vehicle:write"}},
 		{name: "binding replacement requires role write too", method: http.MethodPut, path: "/api/accounts/11111111-1111-1111-1111-111111111111/role-bindings", body: `{"bindings":[]}`, permissions: []string{"account:write"}},
 	}
 	for _, tt := range tests {

@@ -111,6 +111,16 @@ func New(deps *Deps) http.Handler {
 				})
 			})
 
+			assignmentH := handler.NewDriverAssignmentHandler(deps.Repos)
+			r.Route("/driver-asset-assignments", func(r chi.Router) {
+				r.With(auth.RequirePermission("person:read"), auth.RequirePermission("vehicle:read")).Get("/", assignmentH.List)
+				r.With(auth.RequirePermission("person:write"), auth.RequirePermission("vehicle:write")).Post("/", assignmentH.Create)
+				r.Route("/{id}", func(r chi.Router) {
+					r.With(auth.RequirePermission("person:read"), auth.RequirePermission("vehicle:read")).Get("/", assignmentH.Get)
+					r.With(auth.RequirePermission("person:write"), auth.RequirePermission("vehicle:write")).Post("/end", assignmentH.End)
+				})
+			})
+
 			deviceH := handler.NewDeviceHandler(deps.Repos, deps.Msgs)
 			r.Route("/devices", func(r chi.Router) {
 				r.With(auth.RequirePermission("device:read")).

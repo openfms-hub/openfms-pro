@@ -92,8 +92,17 @@ func (h *DriverHandler) List(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusBadRequest, "list.invalid_filter", "Invalid license status")
 		return
 	}
+	var driverID *uuid.UUID
+	if raw := r.URL.Query().Get("driver_id"); raw != "" {
+		parsed, err := uuid.Parse(raw)
+		if err != nil {
+			middleware.JSONError(w, http.StatusBadRequest, "list.invalid_filter", "Invalid driver ID")
+			return
+		}
+		driverID = &parsed
+	}
 	result, err := h.repos.Drivers.ListManagement(r.Context(), tenantID, repository.DriverListFilter{
-		Page: query.Page, Keyword: query.Keyword, OrganizationID: query.OrganizationID,
+		Page: query.Page, DriverID: driverID, Keyword: query.Keyword, OrganizationID: query.OrganizationID,
 		Status: query.Status, LicenseStatus: licenseStatus, Sort: query.Sort,
 	}, scope)
 	if err != nil {

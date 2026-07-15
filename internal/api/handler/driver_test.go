@@ -38,6 +38,20 @@ func TestDriverHandlerListUsesScopeFiltersAndDateOnlyResponse(t *testing.T) {
 	}
 }
 
+func TestDriverHandlerListUsesExactDriverFilter(t *testing.T) {
+	tenantID, accountID, driverID := uuid.New(), uuid.New(), uuid.New()
+	scope := &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}
+	repo := &fakeDriverRepository{}
+	rec := serveDriverRequest(t, repo, scope, tenantID, accountID, http.MethodGet, "/api/drivers?driver_id="+driverID.String(), "")
+	if rec.Code != http.StatusOK || repo.gotListFilter.DriverID == nil || *repo.gotListFilter.DriverID != driverID {
+		t.Fatalf("expected exact driver filter, code=%d filter=%#v", rec.Code, repo.gotListFilter)
+	}
+	rec = serveDriverRequest(t, repo, scope, tenantID, accountID, http.MethodGet, "/api/drivers?driver_id=bad", "")
+	if rec.Code != http.StatusBadRequest || responseErrorCode(t, rec) != "list.invalid_filter" {
+		t.Fatalf("expected invalid driver filter response, got %d/%s", rec.Code, responseErrorCode(t, rec))
+	}
+}
+
 func TestDriverHandlerCreateValidatesContractAndMapsScopeError(t *testing.T) {
 	tenantID, accountID, orgID := uuid.New(), uuid.New(), uuid.New()
 	scope := &repository.AccountScope{TenantID: tenantID, OrganizationIDs: []uuid.UUID{orgID}}
