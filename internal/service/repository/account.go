@@ -42,6 +42,7 @@ type AccountListFilter struct {
 	Keyword        string
 	Status         string
 	RoleCode       string
+	RoleID         *uuid.UUID
 	ScopeType      string
 	OrganizationID *uuid.UUID
 	Sort           string
@@ -91,13 +92,16 @@ func (r *pgAccountRepository) ListManagement(ctx context.Context, tenantID uuid.
 	if filter.RoleCode != "" {
 		add("EXISTS (SELECT 1 FROM account_roles ar JOIN roles r ON r.id = ar.role_id WHERE ar.tenant_id = a.tenant_id AND ar.account_id = a.id AND r.code = $%d)", filter.RoleCode)
 	}
+	if filter.RoleID != nil {
+		add("EXISTS (SELECT 1 FROM account_roles ar WHERE ar.tenant_id = a.tenant_id AND ar.account_id = a.id AND ar.role_id = $%d)", *filter.RoleID)
+	}
 	if filter.ScopeType != "" {
 		add("EXISTS (SELECT 1 FROM account_roles ar WHERE ar.tenant_id = a.tenant_id AND ar.account_id = a.id AND ar.scope_type = $%d)", filter.ScopeType)
 	}
 	if filter.OrganizationID != nil {
 		add("EXISTS (SELECT 1 FROM account_roles ar WHERE ar.tenant_id = a.tenant_id AND ar.account_id = a.id AND ar.scope_type = 'organization' AND ar.scope_id = $%d)", *filter.OrganizationID)
 	}
-	order := map[string]string{"username": "a.username ASC", "username_desc": "a.username DESC", "created_at": "a.created_at ASC", "created_at_desc": "a.created_at DESC", "last_login_at": "a.last_login_at ASC NULLS LAST", "last_login_at_desc": "a.last_login_at DESC NULLS LAST"}[filter.Sort]
+	order := map[string]string{"username:asc": "a.username ASC", "username:desc": "a.username DESC", "display_name:asc": "a.display_name ASC NULLS LAST", "display_name:desc": "a.display_name DESC NULLS LAST", "created_at:asc": "a.created_at ASC", "created_at:desc": "a.created_at DESC", "updated_at:asc": "a.updated_at ASC", "updated_at:desc": "a.updated_at DESC", "last_login_at:asc": "a.last_login_at ASC NULLS LAST", "last_login_at:desc": "a.last_login_at DESC NULLS LAST"}[filter.Sort]
 	if order == "" {
 		order = "a.created_at DESC"
 	}

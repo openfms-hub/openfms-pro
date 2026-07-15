@@ -216,7 +216,7 @@ func (r *pgRoleRepository) ListManagement(ctx context.Context, tenantID uuid.UUI
 		args = append(args, filter.Status)
 		where = append(where, fmt.Sprintf("r.status=$%d", len(args)))
 	}
-	order := map[string]string{"name": "r.name ASC", "name_desc": "r.name DESC", "created_at": "r.created_at ASC", "created_at_desc": "r.created_at DESC", "updated_at": "r.updated_at ASC", "updated_at_desc": "r.updated_at DESC"}[filter.Sort]
+	order := map[string]string{"name:asc": "r.name ASC", "name:desc": "r.name DESC", "code:asc": "r.code ASC", "code:desc": "r.code DESC", "created_at:asc": "r.created_at ASC", "created_at:desc": "r.created_at DESC", "updated_at:asc": "r.updated_at ASC", "updated_at:desc": "r.updated_at DESC"}[filter.Sort]
 	if order == "" {
 		order = "r.is_system DESC,r.name ASC"
 	}

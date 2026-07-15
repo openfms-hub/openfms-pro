@@ -254,15 +254,31 @@ func New(deps *Deps) http.Handler {
 				})
 			})
 
-			roleH := handler.NewRoleHandler(deps.Repos, deps.Msgs)
-			r.Route("/roles", func(r chi.Router) {
-				r.With(auth.RequirePermission("role:read")).
-					Get("/", roleH.List)
-				r.With(auth.RequirePermission("role:write")).
-					Post("/", roleH.Create)
-				r.With(auth.RequirePermission("role:write")).
-					Post("/{id}/permissions", roleH.AssignPermissions)
+			accessH := handler.NewAccessManagementHandler(deps.Repos)
+			r.Route("/accounts", func(r chi.Router) {
+				r.With(auth.RequirePermission("account:read")).Get("/", accessH.ListAccounts)
+				r.With(auth.RequirePermission("account:write")).Post("/", accessH.CreateAccount)
+				r.Route("/{id}", func(r chi.Router) {
+					r.With(auth.RequirePermission("account:read")).Get("/", accessH.GetAccount)
+					r.With(auth.RequirePermission("account:write")).Put("/", accessH.UpdateAccount)
+					r.With(auth.RequirePermission("account:write")).Delete("/", accessH.DisableAccount)
+					r.With(auth.RequirePermission("account:write")).Post("/enable", accessH.EnableAccount)
+					r.With(auth.RequirePermission("account:write")).Post("/reset-password", accessH.ResetPassword)
+					r.With(auth.RequirePermission("account:read"), auth.RequirePermission("role:read")).Get("/role-bindings", accessH.ListBindings)
+					r.With(auth.RequirePermission("account:write"), auth.RequirePermission("role:write")).Put("/role-bindings", accessH.ReplaceBindings)
+				})
 			})
+			r.Route("/roles", func(r chi.Router) {
+				r.With(auth.RequirePermission("role:read")).Get("/", accessH.ListRoles)
+				r.With(auth.RequirePermission("role:write")).Post("/", accessH.CreateRole)
+				r.Route("/{id}", func(r chi.Router) {
+					r.With(auth.RequirePermission("role:read")).Get("/", accessH.GetRole)
+					r.With(auth.RequirePermission("role:write")).Put("/", accessH.UpdateRole)
+					r.With(auth.RequirePermission("role:write")).Delete("/", accessH.ArchiveRole)
+					r.With(auth.RequirePermission("role:write")).Put("/permissions", accessH.ReplacePermissions)
+				})
+			})
+			r.With(auth.RequirePermission("role:read")).Get("/permissions", accessH.ListPermissions)
 		})
 
 		if deps.WSHandler != nil {
