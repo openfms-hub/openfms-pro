@@ -117,8 +117,8 @@ export default function AuditLogs() {
   </ResourceDrawer> : undefined
 
   if (scopeLoading || loading) return <div className="page"><p>{t('common.loading')}</p></div>
-  if (!hasTenantScope) return <div className="page"><ResourceErrorState label={t('audit.tenant_scope_required')} /></div>
   if (!canRead) return <div className="page"><ResourceErrorState label={t('scope.permission_denied')} /></div>
+  if (!hasTenantScope) return <div className="page"><ResourceErrorState label={t('audit.tenant_scope_required')} /></div>
 
   return <div className="page">
     <ResourceWorkspace

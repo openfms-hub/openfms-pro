@@ -76,7 +76,7 @@ test.describe.serial('Driver management', () => {
   test('no-scope account can login but cannot view driver resources', async ({ page }) => {
     await loginAs(page, 'noscope')
     await page.goto('/drivers')
-    await expect(page.getByText(/No visible business scope|暂无可见业务范围/)).toBeVisible()
+    await expect(page.locator('main .empty')).toContainText(/No visible business scope|暂无可见业务范围/)
     expect((await apiGet(page, '/api/drivers')).status()).toBe(403)
   })
 })

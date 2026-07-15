@@ -22,6 +22,6 @@ test.describe('Scope Enforcement Flow', () => {
     await loginAs(page, 'noscope')
 
     await page.goto('/vehicles')
-    await expect(page.getByText('No visible business scope')).toBeVisible()
+    await expect(page.locator('main .empty')).toContainText('No visible business scope')
   })
 })

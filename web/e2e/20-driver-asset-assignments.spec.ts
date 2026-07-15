@@ -106,22 +106,28 @@ test.describe.serial('Driver asset assignments', () => {
 
   test('organization-scoped operators only read assignments visible on both sides', async ({ page }) => {
     await loginAs(page, 'east_ops')
+    const eastScopeResponse = await apiGet(page, '/api/organization-scope')
+    expect(eastScopeResponse.ok()).toBeTruthy()
+    const eastOrganizationIDs = new Set(((await eastScopeResponse.json()).data.organization_ids || []) as string[])
     const eastResponse = await apiGet(page, '/api/driver-asset-assignments?page=1&page_size=100')
     expect(eastResponse.ok()).toBeTruthy()
     const eastItems = listItems((await eastResponse.json()).data)
     expect(eastItems.length).toBeGreaterThan(0)
-    expect(eastItems.every((item: any) => item.driver_org_name.includes('上海') && item.asset_org_name.includes('上海'))).toBeTruthy()
+    expect(eastItems.every((item: any) => eastOrganizationIDs.has(item.driver_org_id) && eastOrganizationIDs.has(item.asset_org_id))).toBeTruthy()
     await page.goto('/drivers')
     await page.locator('tbody tr').first().getByRole('button', { name: /Inspect|查看详情/ }).click()
     await expect(page.locator('.resource-drawer').getByRole('button', { name: /Assign asset|指派资产/ })).toHaveCount(0)
 
     await page.evaluate(() => localStorage.clear())
     await loginAs(page, 'west_ops')
+    const westScopeResponse = await apiGet(page, '/api/organization-scope')
+    expect(westScopeResponse.ok()).toBeTruthy()
+    const westOrganizationIDs = new Set(((await westScopeResponse.json()).data.organization_ids || []) as string[])
     const westResponse = await apiGet(page, '/api/driver-asset-assignments?page=1&page_size=100')
     expect(westResponse.ok()).toBeTruthy()
     const westItems = listItems((await westResponse.json()).data)
     expect(westItems.length).toBeGreaterThan(0)
-    expect(westItems.every((item: any) => item.driver_org_name.includes('北京') && item.asset_org_name.includes('北京'))).toBeTruthy()
+    expect(westItems.every((item: any) => westOrganizationIDs.has(item.driver_org_id) && westOrganizationIDs.has(item.asset_org_id))).toBeTruthy()
   })
 
   test('no-scope account cannot read assignment resources', async ({ page }) => {

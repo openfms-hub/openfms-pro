@@ -81,7 +81,7 @@ npm run build
 npm run test:e2e
 ```
 
-The E2E test suite covers 16 key user-flow files:
+The E2E test suite covers 21 key user-flow files:
 1. **Login** — authentication, redirect, logout
 2. **Device Detail** — target device fields, identities, components, bound asset, location API
 3. **Real-time Map** — map rendering, WebSocket, asset-aware telemetry points, and `/api/map-settings`
@@ -98,6 +98,22 @@ The E2E test suite covers 16 key user-flow files:
 14. **Alert Workflow** — alert Resource Workspace, detail drawer, timeline, and comment disposition workflow
 15. **Single-Device Runtime** — asset runtime freshness, bound device runtime, device latest telemetry, focused map/track links, and alert runtime context
 16. **Alert Media Evidence** — scoped evidence metadata, authenticated image preview, unavailable fallback, and device CH1/CH2 context
+17. **Organization Management** — organization tree lifecycle, global scope selector, and read-only subtree access
+18. **Account Access Management** — account, role, permission binding, scope, token invalidation, and system role protection
+19. **Driver Management** — driver profile lifecycle, filters, scoped visibility, and asset links
+20. **Driver Asset Assignments** — time-bounded driver/asset assignment, conflicts, scope, and bidirectional detail links
+21. **Audit Logs** — tenant audit center, auditable action lookup, detail drawer, and no-access behavior
+
+For Product Runtime v1.14 focused verification, run:
+
+```bash
+docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine go test ./internal/api/handler ./internal/api/router ./internal/service/repository -count=1
+cd web && npm run test:unit -- src/test/pages/AuditLogs.test.tsx
+cd web && npm run lint && npm run build
+docker compose -f deploy/docker-compose.yml --profile demo up -d --build
+cd web && npm run test:e2e -- 21-audit-logs.spec.ts
+git diff --check
+```
 
 For Product Runtime v1.8 focused verification, run:
 
