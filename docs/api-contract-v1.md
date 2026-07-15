@@ -2320,6 +2320,15 @@ Rules:
 
 ## 19. Geofences
 
+当前 runtime 中，Geofences 仍按租户级空间配置资源处理：创建、编辑、删除和详情读取要求 tenant scope。`org_id` 和 `geofence_scopes` 是后续围栏归属和作用范围建模基础，但 Product Runtime v1.19 暂不把 `organization_id` 作为 `/geofences` 列表筛选契约。
+
+注意：
+
+- organization scope 账号当前不能管理围栏。
+- `GET /geofences` 在 organization scope 下返回空列表。
+- 围栏归属组织 `org_id` 不等同于围栏作用范围 `geofence_scopes`。
+- 后续若将围栏升级为组织级资源，需要单独定义归属、作用范围、权限和地图绘制入口。
+
 ### 19.1 Endpoints
 
 | Method | Path | 权限 | 说明 |

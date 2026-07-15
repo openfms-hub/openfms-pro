@@ -187,6 +187,14 @@ feat(web): dock organization tree in driver workspace
 3. 如果语义清楚且后端 scope 安全，则接入组织树停靠。
 4. 如果语义不清，记录在 v1.19 status 的延期项，不做 UI 硬接入。
 
+评估结论：
+
+- 当前 `GeofenceHandler` 要求 tenant scope 管理围栏。
+- organization scope 用户访问 `/geofences` 返回空列表，详情和创建返回 forbidden。
+- `GeofenceListFilter` 当前没有 `OrganizationID` 字段，repository workspace list 不按 `org_id` 过滤。
+- `geofence_scopes` 表示围栏作用范围，不能简单等同于资源归属组织。
+- 因此 v1.19 不接入 Geofences 停靠组织树，后续应单独规划“围栏工作台语义整理”。
+
 提交：
 
 ```text
