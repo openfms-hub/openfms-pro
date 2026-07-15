@@ -169,10 +169,29 @@ func TestDashboardOverviewRequiresAuthenticationButNoDashboardPermission(t *test
 		t.Fatalf("unmarshal response: %v", err)
 	}
 	data := body["data"].(map[string]any)
+	if _, ok := data["scope_summary"].(map[string]any); !ok {
+		t.Fatalf("expected scope_summary in dashboard response: %#v", data)
+	}
 	sections := data["sections"].(map[string]any)
 	assets := sections["assets"].(map[string]any)
 	if !assets["visible"].(bool) || assets["total"].(float64) != 3 {
 		t.Fatalf("unexpected asset section: %#v", assets)
+	}
+	metrics := data["metrics"].([]any)
+	if len(metrics) == 0 {
+		t.Fatalf("expected dashboard metrics, got %#v", data)
+	}
+	firstMetric := metrics[0].(map[string]any)
+	if firstMetric["key"] != "assets_total" {
+		t.Fatalf("unexpected first metric: %#v", firstMetric)
+	}
+	link := firstMetric["link"].(map[string]any)
+	if link["resource"] != "vehicles" || link["href"] != "/vehicles" {
+		t.Fatalf("unexpected metric link: %#v", link)
+	}
+	quickActions := data["quick_actions"].([]any)
+	if len(quickActions) == 0 {
+		t.Fatalf("expected quick actions, got %#v", data)
 	}
 	devices := sections["devices"].(map[string]any)
 	if devices["visible"].(bool) {

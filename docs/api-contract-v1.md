@@ -277,9 +277,9 @@ Web 资源工作台的自由输入筛选采用提交式语义：
 
 ---
 
-## 2A. Dashboard / 运营总览（Product Runtime v1.15）
+## 2A. Dashboard / 运营总览（Product Runtime v1.15-v1.16）
 
-Dashboard 是已有业务资源的聚合视图，不是独立资源域。v1.15 不新增 `dashboard:read` 权限。
+Dashboard 是已有业务资源的聚合视图，不是独立资源域。v1.15-v1.16 不新增 `dashboard:read` 权限。
 
 ### 2A.1 获取运营总览
 
@@ -317,6 +317,12 @@ GET /api/dashboard/overview
 ```json
 {
   "scope": {
+    "tenant_id": "tenant-uuid",
+    "organization_id": "org-uuid",
+    "organization_name": "上海城市配送车队",
+    "scope_kind": "organization"
+  },
+  "scope_summary": {
     "tenant_id": "tenant-uuid",
     "organization_id": "org-uuid",
     "organization_name": "上海城市配送车队",
@@ -387,12 +393,61 @@ GET /api/dashboard/overview
       ]
     }
   },
+  "metrics": [
+    {
+      "key": "alerts_open",
+      "label_key": "dashboard.alerts_open",
+      "value": 6,
+      "severity": "warning",
+      "link": {
+        "resource": "alerts",
+        "href": "/alerts?status=active",
+        "filters": {
+          "status": "active"
+        }
+      }
+    }
+  ],
+  "work_items": [
+    {
+      "id": "alert-uuid",
+      "key": "alert:alert-uuid",
+      "resource": "alerts",
+      "title": "Overspeed",
+      "subtitle": "沪A1002",
+      "status": "active",
+      "severity": "warning",
+      "occurred_at": "2026-07-15T08:00:00Z",
+      "link": {
+        "resource": "alerts",
+        "href": "/alerts?alert_id=alert-uuid",
+        "filters": {
+          "alert_id": "alert-uuid"
+        }
+      }
+    }
+  ],
   "quick_links": [
     {
       "key": "assets",
       "label_key": "nav.assets",
       "path": "/vehicles",
-      "permission": "vehicle:read"
+      "permission": "vehicle:read",
+      "resource": "vehicles",
+      "href": "/vehicles"
+    }
+  ],
+  "quick_actions": [
+    {
+      "key": "alerts",
+      "label_key": "nav.alerts",
+      "path": "/alerts?status=active",
+      "permission": "alert:read",
+      "resource": "alerts",
+      "href": "/alerts?status=active",
+      "filters": {
+        "status": "active"
+      }
     }
   ],
   "generated_at": "2026-07-15T08:00:05Z"
@@ -405,6 +460,10 @@ GET /api/dashboard/overview
 - `devices.stale`：无 `last_seen_at` 或最近上报超过 30 分钟的设备数量。
 - `alerts.open`：`status <> closed` 的告警数量。
 - `unknown_devices` 只统计当前租户内状态为 `new` 的未知设备。
+- `metrics`：v1.16 标准运营指标数组。每个指标可带 `link`，用于 Web 从 Dashboard 进入资源工作台。
+- `work_items`：v1.16 待处理事项数组，来源于最近告警、未知设备和通知。每项必须遵守当前权限与 scope。
+- `quick_actions`：v1.16 快捷操作数组，与 `quick_links` 保持兼容；新增 `resource`、`href`、`filters` 供前端复用。
+- `scope_summary`：v1.16 当前 Dashboard 范围摘要。为兼容 v1.15，`scope` 字段继续保留。
 
 错误：
 
