@@ -5,6 +5,7 @@ import { useAuth } from '../hooks/useAuth'
 import { getUnreadNotificationCount } from '../api/client'
 import { productRuntimeVersion } from '../version'
 import { OrganizationScopeProvider, useOrganizationScope } from '../hooks/useOrganizationScope'
+import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
 import { GlobalOrganizationScopePicker } from './organization'
 
 type NavItem = {
@@ -27,6 +28,7 @@ function LayoutContent() {
   const { t } = useTranslation()
   const { user, logout } = useAuth()
   const { scope, activeScope, setActiveScope, loading: scopeLoading, error: scopeError } = useOrganizationScope()
+  const { dockPosition, setDockPosition } = useOrganizationTreeDockPreference()
   const [unreadNotifications, setUnreadNotifications] = useState(0)
 
   useEffect(() => {
@@ -93,16 +95,44 @@ function LayoutContent() {
       </aside>
       <div className="main-shell">
         <header className="context-bar">
-          <label className="organization-scope-selector">
-            <span>{t('scope.global_scope')}</span>
-            <GlobalOrganizationScopePicker
-              scope={scope}
-              activeScope={activeScope}
-              loading={scopeLoading}
-              error={scopeError}
-              onChange={setActiveScope}
-            />
-          </label>
+          <div className="context-tools">
+            <label className="organization-scope-selector">
+              <span>{t('scope.global_scope')}</span>
+              <GlobalOrganizationScopePicker
+                scope={scope}
+                activeScope={activeScope}
+                loading={scopeLoading}
+                error={scopeError}
+                onChange={setActiveScope}
+              />
+            </label>
+            <div className="organization-dock-control" role="group" aria-label={t('scope.dock_panel')}>
+              <button
+                type="button"
+                className={dockPosition === 'hidden' ? 'active' : ''}
+                aria-pressed={dockPosition === 'hidden'}
+                onClick={() => setDockPosition('hidden')}
+              >
+                {t('scope.dock_hidden')}
+              </button>
+              <button
+                type="button"
+                className={dockPosition === 'left' ? 'active' : ''}
+                aria-pressed={dockPosition === 'left'}
+                onClick={() => setDockPosition('left')}
+              >
+                {t('scope.dock_left')}
+              </button>
+              <button
+                type="button"
+                className={dockPosition === 'right' ? 'active' : ''}
+                aria-pressed={dockPosition === 'right'}
+                onClick={() => setDockPosition('right')}
+              >
+                {t('scope.dock_right')}
+              </button>
+            </div>
+          </div>
         </header>
         <main className="content">
           <Outlet />
