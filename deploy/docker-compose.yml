@@ -131,8 +131,47 @@ services:
       - "-mode=demo-loop"
     depends_on:
       gateway:
-        condition: service_started
+        condition: service_healthy
+      backend:
+        condition: service_healthy
     restart: unless-stopped
+
+  # ============================================================================
+  # Simulator smoke (optional) — finite JT/T 808 + unknown-device run for CI/E2E
+  # Activate with: docker compose --profile simulator-smoke run --rm simulator-smoke-jtt808
+  # ============================================================================
+  simulator-smoke-jtt808:
+    build:
+      context: ..
+      dockerfile: deploy/docker/simulator.Dockerfile
+    profiles:
+      - simulator-smoke
+    command:
+      - "-config=/app/deploy/simulator/openfms-demo.yaml"
+      - "-mode=ci-once"
+    depends_on:
+      gateway:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    restart: "no"
+
+  # ============================================================================
+  # Simulator smoke (optional) — finite JT/T 1078/MDVR control signaling run
+  # ============================================================================
+  simulator-smoke-jtt1078:
+    build:
+      context: ..
+      dockerfile: deploy/docker/simulator.Dockerfile
+    profiles:
+      - simulator-smoke
+    command:
+      - "-config=/app/deploy/simulator/jtt1078-demo.yaml"
+      - "-mode=ci-once"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    restart: "no"
 
   # ============================================================================
   # Teltonika extension simulator (optional, not part of the core demo profile)

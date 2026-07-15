@@ -88,6 +88,17 @@ Gateway smoke 使用同一配置的有限模式：
 ```text
 docker compose -f deploy/docker-compose.yml --profile demo up -d gateway backend
 ./scripts/smoke-gateway.sh
+./scripts/smoke-jtt1078.sh
+./scripts/smoke-simulator-v1.sh
 ```
 
 JT/T 1078/MDVR 当前只覆盖控制信令 smoke 和媒体占位边界；媒体事件映射、RTP、存储和播放能力仍需后续契约确认。
+
+Compose 也提供有限运行 profile：
+
+```text
+docker compose -f deploy/docker-compose.yml --profile simulator-smoke run --rm simulator-smoke-jtt808
+docker compose -f deploy/docker-compose.yml --profile simulator-smoke run --rm simulator-smoke-jtt1078
+```
+
+其中 `simulator-smoke-jtt808` 和 `simulator-smoke-jtt1078` 使用 `ci-once`，正常完成后退出；人工演示仍使用 `simulator` 的 `demo-loop`。
