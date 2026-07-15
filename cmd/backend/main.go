@@ -100,7 +100,7 @@ func main() {
 		}
 	}()
 
-	wsHandler := ws.NewWSHandler(hub, jwtSvc)
+	wsHandler := ws.NewWSHandler(hub, jwtSvc, authSvc)
 
 	alertEngine := alert.NewEngineWithEvents(repos.Alerts, repos.Events, rdb, slog.Default())
 	alertEngine.AddRule(alert.NewOverspeedRule(120))

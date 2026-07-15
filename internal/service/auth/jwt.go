@@ -19,11 +19,12 @@ const (
 var ErrInvalidToken = errors.New("invalid token")
 
 type Claims struct {
-	UserID    string   `json:"user_id"`
-	Username  string   `json:"username"`
-	TenantID  string   `json:"tenant_id"`
-	Roles     []string `json:"roles"`
-	TokenType string   `json:"token_type"`
+	UserID      string   `json:"user_id"`
+	Username    string   `json:"username"`
+	TenantID    string   `json:"tenant_id"`
+	Roles       []string `json:"roles"`
+	TokenType   string   `json:"token_type"`
+	AuthVersion int      `json:"auth_version"`
 	jwt.RegisteredClaims
 }
 
@@ -42,21 +43,30 @@ func NewJWTService(secret string) *JWTService {
 }
 
 func (s *JWTService) GenerateAccessToken(userID, username, tenantID string, roles []string) (string, error) {
-	return s.generateToken(userID, username, tenantID, roles, AccessTokenType, s.accessTTL)
+	return s.GenerateAccessTokenWithVersion(userID, username, tenantID, roles, 1)
+}
+
+func (s *JWTService) GenerateAccessTokenWithVersion(userID, username, tenantID string, roles []string, authVersion int) (string, error) {
+	return s.generateToken(userID, username, tenantID, roles, AccessTokenType, s.accessTTL, authVersion)
 }
 
 func (s *JWTService) GenerateRefreshToken(userID, username, tenantID string) (string, error) {
-	return s.generateToken(userID, username, tenantID, nil, RefreshTokenType, s.refreshTTL)
+	return s.GenerateRefreshTokenWithVersion(userID, username, tenantID, 1)
 }
 
-func (s *JWTService) generateToken(userID, username, tenantID string, roles []string, tokenType string, ttl time.Duration) (string, error) {
+func (s *JWTService) GenerateRefreshTokenWithVersion(userID, username, tenantID string, authVersion int) (string, error) {
+	return s.generateToken(userID, username, tenantID, nil, RefreshTokenType, s.refreshTTL, authVersion)
+}
+
+func (s *JWTService) generateToken(userID, username, tenantID string, roles []string, tokenType string, ttl time.Duration, authVersion int) (string, error) {
 	now := time.Now()
 	claims := Claims{
-		UserID:    userID,
-		Username:  username,
-		TenantID:  tenantID,
-		Roles:     roles,
-		TokenType: tokenType,
+		UserID:      userID,
+		Username:    username,
+		TenantID:    tenantID,
+		Roles:       roles,
+		TokenType:   tokenType,
+		AuthVersion: authVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   userID,
 			IssuedAt:  jwt.NewNumericDate(now),
@@ -83,6 +93,9 @@ func (s *JWTService) ValidateToken(tokenString string) (*Claims, error) {
 	if !token.Valid {
 		return nil, ErrInvalidToken
 	}
+	if claims.AuthVersion <= 0 {
+		return nil, fmt.Errorf("%w: missing auth version", ErrInvalidToken)
+	}
 	return claims, nil
 }
 
@@ -94,7 +107,7 @@ func (s *JWTService) RefreshAccessToken(refreshTokenString string) (string, erro
 	if claims.TokenType != RefreshTokenType {
 		return "", fmt.Errorf("%w: expected refresh token", ErrInvalidToken)
 	}
-	return s.GenerateAccessToken(claims.UserID, claims.Username, claims.TenantID, claims.Roles)
+	return s.GenerateAccessTokenWithVersion(claims.UserID, claims.Username, claims.TenantID, claims.Roles, claims.AuthVersion)
 }
 
 func (s *JWTService) AccessTTL() time.Duration {

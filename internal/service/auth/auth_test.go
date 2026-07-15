@@ -4,6 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -61,6 +64,20 @@ func TestJWT_ValidateValidToken(t *testing.T) {
 	}
 	if claims.TokenType != AccessTokenType {
 		t.Errorf("expected TokenType %s, got %s", AccessTokenType, claims.TokenType)
+	}
+}
+
+func TestJWT_RejectsTokenWithoutAuthVersion(t *testing.T) {
+	svc := NewJWTService("test-secret")
+	now := time.Now()
+	claims := &Claims{UserID: "user1", Username: "testuser", TenantID: "tenant1", TokenType: AccessTokenType, RegisteredClaims: jwt.RegisteredClaims{Subject: "user1", IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)), NotBefore: jwt.NewNumericDate(now), Issuer: "openfms"}}
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	raw, err := token.SignedString(svc.secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = svc.ValidateToken(raw); err == nil {
+		t.Fatal("expected legacy token without auth_version to be rejected")
 	}
 }
 
@@ -272,10 +289,12 @@ func TestLangFromHeader_zhWithWeight(t *testing.T) {
 
 // mockUserRepo implements UserRepository for testing.
 type mockUserRepo struct {
-	users             map[string]*User
-	permissions       map[string][]string
-	getByUsernameErr  error
-	getPermissionsErr error
+	users              map[string]*User
+	permissions        map[string][]string
+	getByUsernameErr   error
+	getPermissionsErr  error
+	updateLastLoginErr error
+	lastLoginUpdates   int
 }
 
 func (m *mockUserRepo) GetByUsername(_ context.Context, username string) (*User, error) {
@@ -287,6 +306,20 @@ func (m *mockUserRepo) GetByUsername(_ context.Context, username string) (*User,
 		return nil, ErrUserNotFound
 	}
 	return user, nil
+}
+
+func (m *mockUserRepo) GetByID(_ context.Context, userID string) (*User, error) {
+	for _, user := range m.users {
+		if user.ID == userID {
+			return user, nil
+		}
+	}
+	return nil, ErrUserNotFound
+}
+
+func (m *mockUserRepo) UpdateLastLogin(_ context.Context, _ string, _ time.Time) error {
+	m.lastLoginUpdates++
+	return m.updateLastLoginErr
 }
 
 func (m *mockUserRepo) GetUserPermissions(_ context.Context, userID string) ([]string, error) {
@@ -366,6 +399,40 @@ func TestService_LoginSuccess(t *testing.T) {
 	}
 	if len(resp.User.Permissions) != 2 {
 		t.Errorf("expected 2 permissions, got %d", len(resp.User.Permissions))
+	}
+	if repo.lastLoginUpdates != 1 {
+		t.Fatalf("expected successful login to update last_login_at once, got %d", repo.lastLoginUpdates)
+	}
+}
+
+func TestServiceRefreshRejectsChangedAuthVersion(t *testing.T) {
+	repo := &mockUserRepo{users: map[string]*User{"testuser": {ID: "user1", Username: "testuser", TenantID: "tenant1", Status: "active", AuthVersion: 2}}, permissions: map[string][]string{}}
+	jwtSvc := NewJWTService("test-secret")
+	service := NewAuthService(jwtSvc, repo, &mockPermissionChecker{})
+	token, err := jwtSvc.GenerateRefreshTokenWithVersion("user1", "testuser", "tenant1", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = service.Refresh(context.Background(), token); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("expected invalid token after auth version change, got %v", err)
+	}
+}
+
+func TestAuthMiddlewareRejectsInactiveAccount(t *testing.T) {
+	repo := &mockUserRepo{users: map[string]*User{"testuser": {ID: "user1", Username: "testuser", TenantID: "tenant1", Status: "disabled", AuthVersion: 1}}, permissions: map[string][]string{}}
+	jwtSvc := NewJWTService("test-secret")
+	service := NewAuthService(jwtSvc, repo, &mockPermissionChecker{})
+	token, err := jwtSvc.GenerateAccessToken("user1", "testuser", "tenant1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := AuthMiddleware(jwtSvc, service)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for disabled account, got %d", rec.Code)
 	}
 }
 

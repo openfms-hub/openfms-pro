@@ -16,15 +16,20 @@ var upgrader = websocket.Upgrader{
 }
 
 type WSHandler struct {
-	hub    *Hub
-	jwtSvc *auth.JWTService
+	hub       *Hub
+	jwtSvc    *auth.JWTService
+	validator auth.AccountStateValidator
 }
 
-func NewWSHandler(hub *Hub, jwtSvc *auth.JWTService) *WSHandler {
-	return &WSHandler{
+func NewWSHandler(hub *Hub, jwtSvc *auth.JWTService, validators ...auth.AccountStateValidator) *WSHandler {
+	h := &WSHandler{
 		hub:    hub,
 		jwtSvc: jwtSvc,
 	}
+	if len(validators) > 0 {
+		h.validator = validators[0]
+	}
+	return h
 }
 
 func (h *WSHandler) ServeWS(w http.ResponseWriter, r *http.Request) {
@@ -41,6 +46,16 @@ func (h *WSHandler) ServeWS(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		claims = c
+	}
+	if claims.TokenType != auth.AccessTokenType {
+		http.Error(w, "invalid token type", http.StatusUnauthorized)
+		return
+	}
+	if h.validator != nil {
+		if err := h.validator.ValidateAccountState(r.Context(), claims); err != nil {
+			http.Error(w, "revoked token", http.StatusUnauthorized)
+			return
+		}
 	}
 
 	if claims.UserID == "" {

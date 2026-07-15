@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/openfms-hub/open-fms/internal/service/auth"
@@ -32,7 +33,36 @@ func (a *authUserRepoAdapter) GetByUsername(ctx context.Context, username string
 		DisplayName:  u.DisplayName,
 		TenantID:     u.TenantID,
 		TenantUUID:   u.TenantUUID.String(),
+		Status:       u.Status,
+		AuthVersion:  u.AuthVersion,
 	}, nil
+}
+
+func (a *authUserRepoAdapter) GetByID(ctx context.Context, userID string) (*auth.User, error) {
+	id, err := uuid.Parse(userID)
+	if err != nil {
+		return nil, auth.ErrUserNotFound
+	}
+	u, err := a.repos.Accounts.GetAuthStateByID(ctx, id)
+	if err != nil {
+		if err == repository.ErrNotFound {
+			return nil, auth.ErrUserNotFound
+		}
+		return nil, err
+	}
+	return &auth.User{ID: u.ID.String(), Username: u.Username, PasswordHash: u.PasswordHash, Email: u.Email, DisplayName: u.DisplayName, TenantID: u.TenantSlug, TenantUUID: u.TenantID.String(), Status: u.Status, AuthVersion: u.AuthVersion}, nil
+}
+
+func (a *authUserRepoAdapter) UpdateLastLogin(ctx context.Context, userID string, occurredAt time.Time) error {
+	id, err := uuid.Parse(userID)
+	if err != nil {
+		return auth.ErrUserNotFound
+	}
+	u, err := a.repos.Accounts.GetAuthStateByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	return a.repos.Accounts.UpdateLastLogin(ctx, u.TenantID, id, occurredAt)
 }
 
 func (a *authUserRepoAdapter) GetUserPermissions(ctx context.Context, userID string) ([]string, error) {

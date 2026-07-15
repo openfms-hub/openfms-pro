@@ -10,6 +10,8 @@ import (
 var (
 	ErrInvalidCredentials = errors.New("invalid credentials")
 	ErrUserNotFound       = errors.New("user not found")
+	ErrAccountInactive    = errors.New("account inactive")
+	ErrAuthVersionChanged = errors.New("authentication version changed")
 )
 
 type User struct {
@@ -20,11 +22,15 @@ type User struct {
 	DisplayName  string
 	TenantID     string
 	TenantUUID   string
+	Status       string
+	AuthVersion  int
 }
 
 type UserRepository interface {
 	GetByUsername(ctx context.Context, username string) (*User, error)
+	GetByID(ctx context.Context, userID string) (*User, error)
 	GetUserPermissions(ctx context.Context, userID string) ([]string, error)
+	UpdateLastLogin(ctx context.Context, userID string, occurredAt time.Time) error
 }
 
 type LoginResponse struct {
@@ -72,6 +78,12 @@ func (s *AuthService) Login(ctx context.Context, username, password string) (*Lo
 		slog.Error("login: password verification failed", "username", username, "error", err)
 		return nil, ErrInvalidCredentials
 	}
+	if !user.IsActive() {
+		return nil, ErrInvalidCredentials
+	}
+	if err := s.userRepo.UpdateLastLogin(ctx, user.ID, time.Now().UTC()); err != nil {
+		return nil, err
+	}
 
 	return s.buildLoginResponse(ctx, user)
 }
@@ -85,9 +97,12 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*LoginR
 		return nil, ErrInvalidToken
 	}
 
-	user, err := s.userRepo.GetByUsername(ctx, claims.Username)
+	user, err := s.userRepo.GetByID(ctx, claims.UserID)
 	if err != nil {
 		return nil, err
+	}
+	if err := validateUserClaims(user, claims); err != nil {
+		return nil, ErrInvalidToken
 	}
 
 	return s.buildLoginResponse(ctx, user)
@@ -109,12 +124,13 @@ func (s *AuthService) buildLoginResponse(ctx context.Context, user *User) (*Logi
 
 	tokenTenantID := user.TokenTenantID()
 
-	accessToken, err := s.jwtSvc.GenerateAccessToken(user.ID, user.Username, tokenTenantID, roles)
+	authVersion := user.EffectiveAuthVersion()
+	accessToken, err := s.jwtSvc.GenerateAccessTokenWithVersion(user.ID, user.Username, tokenTenantID, roles, authVersion)
 	if err != nil {
 		return nil, err
 	}
 
-	refreshToken, err := s.jwtSvc.GenerateRefreshToken(user.ID, user.Username, tokenTenantID)
+	refreshToken, err := s.jwtSvc.GenerateRefreshTokenWithVersion(user.ID, user.Username, tokenTenantID, authVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -132,6 +148,35 @@ func (s *AuthService) buildLoginResponse(ctx context.Context, user *User) (*Logi
 			Permissions: permissions,
 		},
 	}, nil
+}
+
+func (u *User) EffectiveAuthVersion() int {
+	if u.AuthVersion > 0 {
+		return u.AuthVersion
+	}
+	return 1
+}
+func (u *User) IsActive() bool { return u.Status == "" || u.Status == "active" }
+
+func validateUserClaims(user *User, claims *Claims) error {
+	if user == nil || !user.IsActive() {
+		return ErrAccountInactive
+	}
+	if user.ID != claims.UserID || user.TokenTenantID() != claims.TenantID {
+		return ErrInvalidToken
+	}
+	if user.EffectiveAuthVersion() != claims.AuthVersion {
+		return ErrAuthVersionChanged
+	}
+	return nil
+}
+
+func (s *AuthService) ValidateAccountState(ctx context.Context, claims *Claims) error {
+	user, err := s.userRepo.GetByID(ctx, claims.UserID)
+	if err != nil {
+		return err
+	}
+	return validateUserClaims(user, claims)
 }
 
 func (u *User) TokenTenantID() string {

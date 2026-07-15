@@ -52,13 +52,13 @@ func New(deps *Deps) http.Handler {
 			r.Post("/login", authHandler.LoginHandler)
 			r.Post("/refresh", authHandler.RefreshHandler)
 			r.Group(func(r chi.Router) {
-				r.Use(auth.AuthMiddleware(deps.JWTSvc))
+				r.Use(auth.AuthMiddleware(deps.JWTSvc, deps.AuthSvc))
 				r.Get("/me", authHandler.MeHandler)
 			})
 		})
 
 		r.Group(func(r chi.Router) {
-			r.Use(auth.AuthMiddleware(deps.JWTSvc))
+			r.Use(auth.AuthMiddleware(deps.JWTSvc, deps.AuthSvc))
 			r.Use(auth.PermissionMiddleware(deps.AuthSvc))
 
 			scopeH := handler.NewOrganizationScopeHandler(deps.Repos, deps.Msgs)
@@ -267,7 +267,7 @@ func New(deps *Deps) http.Handler {
 
 		if deps.WSHandler != nil {
 			r.Group(func(r chi.Router) {
-				r.Use(auth.AuthMiddleware(deps.JWTSvc))
+				r.Use(auth.AuthMiddleware(deps.JWTSvc, deps.AuthSvc))
 				r.Get("/ws", deps.WSHandler.ServeWS)
 			})
 		}

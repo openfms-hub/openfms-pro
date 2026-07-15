@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/openfms-hub/open-fms/internal/service/auth"
@@ -34,7 +35,7 @@ func TestOrganizationRoutesRequireMatchingPermission(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			userRepo := &routerAuthRepository{permissions: tt.permissions}
+			userRepo := &routerAuthRepository{permissions: tt.permissions, user: &auth.User{ID: accountID.String(), Username: "router-user", TenantUUID: tenantID.String(), Status: "active", AuthVersion: 1}}
 			authSvc := auth.NewAuthService(jwtSvc, userRepo, userRepo)
 			h := New(&Deps{Repos: &repository.Repositories{}, AuthSvc: authSvc, JWTSvc: jwtSvc})
 			req := httptest.NewRequest(tt.method, tt.path, strings.NewReader(tt.body))
@@ -59,11 +60,20 @@ func TestOrganizationRoutesRequireMatchingPermission(t *testing.T) {
 
 type routerAuthRepository struct {
 	permissions []string
+	user        *auth.User
 }
 
 func (r *routerAuthRepository) GetByUsername(context.Context, string) (*auth.User, error) {
 	return nil, auth.ErrUserNotFound
 }
+
+func (r *routerAuthRepository) GetByID(context.Context, string) (*auth.User, error) {
+	if r.user == nil {
+		return nil, auth.ErrUserNotFound
+	}
+	return r.user, nil
+}
+func (r *routerAuthRepository) UpdateLastLogin(context.Context, string, time.Time) error { return nil }
 
 func (r *routerAuthRepository) GetUserPermissions(context.Context, string) ([]string, error) {
 	return r.permissions, nil

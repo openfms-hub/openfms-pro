@@ -21,7 +21,11 @@ type PermissionChecker interface {
 	GetPermissions(ctx context.Context, userID string) ([]string, error)
 }
 
-func AuthMiddleware(jwtSvc *JWTService) func(http.Handler) http.Handler {
+type AccountStateValidator interface {
+	ValidateAccountState(context.Context, *Claims) error
+}
+
+func AuthMiddleware(jwtSvc *JWTService, validators ...AccountStateValidator) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			header := r.Header.Get("Authorization")
@@ -45,6 +49,12 @@ func AuthMiddleware(jwtSvc *JWTService) func(http.Handler) http.Handler {
 			if claims.TokenType != AccessTokenType {
 				writeAuthError(w, r, http.StatusUnauthorized, "auth.token_invalid", "Invalid token type")
 				return
+			}
+			if len(validators) > 0 && validators[0] != nil {
+				if err := validators[0].ValidateAccountState(r.Context(), claims); err != nil {
+					writeAuthError(w, r, http.StatusUnauthorized, "auth.token_revoked", "Account session is no longer valid")
+					return
+				}
 			}
 
 			ctx := context.WithValue(r.Context(), claimsKey, claims)
