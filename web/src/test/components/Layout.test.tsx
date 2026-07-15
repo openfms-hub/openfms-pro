@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { renderWithProviders } from '../utils'
@@ -54,10 +54,13 @@ describe('Layout', () => {
       has_tenant_scope: true,
       direct_scopes: [{ scope_type: 'tenant', scope_id: 'tenant-1' }],
       root_organization_ids: ['org-1'],
-      organization_ids: ['org-1'],
+      organization_ids: ['org-1', 'org-2'],
       organizations: [{
         id: 'org-1', parent_id: null, code: 'ORG-001', name: 'Shanghai Fleet',
         type: 'fleet', path: '/org-1/', status: 'active',
+      }, {
+        id: 'org-2', parent_id: 'org-1', code: 'PD-001', name: 'Pudong Team',
+        type: 'fleet', path: '/org-1/org-2/', status: 'active',
       }],
     })
   })
@@ -71,8 +74,22 @@ describe('Layout', () => {
 
   it('shows the active tenant-wide organization scope in the shell', async () => {
     renderLayout()
-    expect(await screen.findByLabelText('scope.global_scope')).toHaveValue('tenant')
-    expect(screen.getByRole('option', { name: 'scope.tenant_wide' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'scope.global_scope' })).toHaveTextContent('scope.tenant_wide')
+  })
+
+  it('changes the active organization scope from the tree picker', async () => {
+    const user = userEvent.setup()
+    renderLayout()
+
+    await user.click(await screen.findByRole('button', { name: 'scope.global_scope' }))
+    expect(screen.getByRole('tree', { name: 'scope.organization_tree' })).toBeInTheDocument()
+    await user.click(screen.getByText('Pudong Team'))
+
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem('openfms.active_organization_scope') || 'null'))
+        .toEqual({ kind: 'organization', organization_id: 'org-2' })
+    })
+    expect(screen.queryByRole('tree', { name: 'scope.organization_tree' })).not.toBeInTheDocument()
   })
 
   it('renders all navigation links', async () => {

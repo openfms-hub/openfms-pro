@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '../hooks/useAuth'
 import { getUnreadNotificationCount } from '../api/client'
 import { productRuntimeVersion } from '../version'
-import { OrganizationScopeProvider, useOrganizationScope, type ActiveOrganizationScope } from '../hooks/useOrganizationScope'
+import { OrganizationScopeProvider, useOrganizationScope } from '../hooks/useOrganizationScope'
+import { GlobalOrganizationScopePicker } from './organization'
 
 type NavItem = {
   to: string
@@ -67,19 +68,6 @@ function LayoutContent() {
     { to: '/audit-logs', label: t('nav.audit_logs'), icon: '◇', permission: 'audit:read' },
   ].filter(item => !item.permission || user?.permissions.includes(item.permission))
 
-  const activeScopeValue = activeScope.kind === 'organization'
-    ? `organization:${activeScope.organization_id}`
-    : activeScope.kind
-
-  const changeActiveScope = (value: string) => {
-    const next: ActiveOrganizationScope = value === 'tenant'
-      ? { kind: 'tenant' }
-      : value.startsWith('organization:')
-        ? { kind: 'organization', organization_id: value.slice('organization:'.length) }
-        : { kind: 'none' }
-    setActiveScope(next)
-  }
-
   return (
     <div className="app-layout">
       <aside className="sidebar">
@@ -107,26 +95,13 @@ function LayoutContent() {
         <header className="context-bar">
           <label className="organization-scope-selector">
             <span>{t('scope.global_scope')}</span>
-            {scopeLoading ? (
-              <strong>{t('common.loading')}</strong>
-            ) : scopeError ? (
-              <strong className="context-error">{t('scope.load_failed')}</strong>
-            ) : (
-              <select
-                aria-label={t('scope.global_scope')}
-                value={activeScopeValue}
-                onChange={event => changeActiveScope(event.target.value)}
-                disabled={activeScope.kind === 'none'}
-              >
-                {scope?.has_tenant_scope && <option value="tenant">{t('scope.tenant_wide')}</option>}
-                {scope?.organizations.map(organization => (
-                  <option key={organization.id} value={`organization:${organization.id}`}>
-                    {organization.name}
-                  </option>
-                ))}
-                {activeScope.kind === 'none' && <option value="none">{t('scope.no_scope')}</option>}
-              </select>
-            )}
+            <GlobalOrganizationScopePicker
+              scope={scope}
+              activeScope={activeScope}
+              loading={scopeLoading}
+              error={scopeError}
+              onChange={setActiveScope}
+            />
           </label>
         </header>
         <main className="content">
