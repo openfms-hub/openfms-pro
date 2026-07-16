@@ -65,6 +65,8 @@ This index separates active project documents from historical AI-generated miles
 - [Product Runtime v1.13 司机与资产指派设计](superpowers/specs/2026-07-15-product-runtime-v1.13-driver-asset-assignments-design.md)
 - [Product Runtime v1.13 司机与资产指派实施计划](superpowers/plans/2026-07-15-product-runtime-v1.13-driver-asset-assignments.md)
 - [Product Runtime v1.13 状态](product-runtime-v1.13-status.md)
+- [Product Runtime v1.21 设备管理闭环设计](superpowers/specs/2026-07-16-product-runtime-v1.21-device-management-design.md)
+- [Product Runtime v1.21 设备管理闭环实施计划](superpowers/plans/2026-07-16-product-runtime-v1.21-device-management.md)
 
 These documents supersede the old MVP table model.
 
