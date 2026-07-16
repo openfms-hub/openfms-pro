@@ -42,8 +42,13 @@ const resources = {
       },
       vehicle: {
         title: 'Vehicles', plate: 'Plate', model: 'Model', brand: 'Brand', color: 'Color', fleet: 'Fleet', device: 'Device',
-        name: 'Name', status: 'Status', lifecycle: 'Lifecycle',
-        create: 'Add Vehicle', edit: 'Edit Vehicle', delete: 'Delete', no_data: 'No vehicles found',
+        name: 'Name', code: 'Asset Code', vin: 'VIN', status: 'Status', lifecycle: 'Lifecycle',
+        create: 'Add Vehicle', edit: 'Edit Vehicle', delete: 'Delete', no_data: 'No vehicles found', operation_failed: 'Vehicle operation failed',
+        plate_help: 'License plate or the primary display identifier for this vehicle asset.',
+        name_help: 'Optional asset name. If left blank, the plate number is used as the display name.',
+        code_help: 'Tenant-level asset code. It is used for business lookup and should remain stable after creation.',
+        fleet_help: 'Organization or fleet that owns this asset. The selectable list is limited by the active organization scope.',
+        vin_help: 'Vehicle identification number. Leave blank when it is not available in the demo.',
       },
       asset_detail: {
         profile: 'Profile', current_state: 'Current State', bound_devices: 'Bound Devices', open_alerts: 'Open Alerts',
@@ -262,8 +267,13 @@ const resources = {
       },
       vehicle: {
         title: '车辆管理', plate: '车牌号', model: '型号', brand: '品牌', color: '颜色', fleet: '所属车队', device: '绑定设备',
-        name: '名称', status: '状态', lifecycle: '生命周期',
-        create: '添加车辆', edit: '编辑车辆', delete: '删除', no_data: '暂无车辆',
+        name: '名称', code: '资产编码', vin: 'VIN', status: '状态', lifecycle: '生命周期',
+        create: '添加车辆', edit: '编辑车辆', delete: '删除', no_data: '暂无车辆', operation_failed: '车辆操作失败',
+        plate_help: '车辆车牌号，或该车辆资产最主要的显示标识。',
+        name_help: '可选资产名称。不填写时，默认使用车牌号作为显示名称。',
+        code_help: '租户内资产编码，用于业务检索。创建后原则上应保持稳定。',
+        fleet_help: '资产所属组织或车队。可选范围受当前全局组织范围限制。',
+        vin_help: '车辆识别代码。Demo 阶段没有可暂不填写。',
       },
       asset_detail: {
         profile: '资产档案', current_state: '实时状态', bound_devices: '绑定设备', open_alerts: '未关闭告警',
