@@ -18,6 +18,7 @@ import {
   type ResourceColumn,
 } from '../components/resource'
 import { DockableOrganizationTreePanel, PageOrganizationTreeFilter } from '../components/organization'
+import { FieldHint } from '../components/FieldHint'
 import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
@@ -360,24 +361,21 @@ export default function Devices() {
                 <input required value={createForm.name} onChange={event => setCreateForm({ ...createForm, name: event.target.value })} />
               </label>
               <label className="modal-field">
-                <span>{t('device_detail.serial_no')}</span>
+                <span>{t('device_detail.serial_no')}<FieldHint text={t('device.serial_no_help')} /></span>
                 <input placeholder="SN-20260716001" value={createForm.serial_no || ''} onChange={event => setCreateForm({ ...createForm, serial_no: event.target.value })} />
-                <small className="field-help">{t('device.serial_no_help')}</small>
               </label>
               <label className="modal-field">
-                <span>{requiredLabel(t('device.model'))}</span>
+                <span>{requiredLabel(t('device.model'))}<FieldHint text={t('device.model_help')} /></span>
                 <select required value={createForm.model_code || ''} onChange={event => {
                   const model = deviceModelOptions.find(item => item.code === event.target.value)
                   setCreateForm({ ...createForm, model_code: event.target.value, protocol_hint: model?.protocol || createForm.protocol_hint })
                 }}>
                   {deviceModelOptions.map(model => <option key={model.code} value={model.code}>{model.label}</option>)}
                 </select>
-                <small className="field-help">{t('device.model_help')}</small>
               </label>
               <label className="modal-field">
-                <span>{t('device.type')}</span>
+                <span>{t('device.type')}<FieldHint text={t('device.type_help')} /></span>
                 <input disabled value={deviceModelOptions.find(model => model.code === createForm.model_code)?.type || '-'} />
-                <small className="field-help">{t('device.type_help')}</small>
               </label>
               <label className="modal-field">
                 <span>{requiredLabel(t('device.protocol'))}</span>
@@ -398,9 +396,8 @@ export default function Devices() {
                 </select>
               </label>
               <label className="modal-field">
-                <span>{requiredLabel(t('device_detail.identity_raw'))}</span>
+                <span>{requiredLabel(t('device_detail.identity_raw'))}<FieldHint text={t('device.raw_value_help')} /></span>
                 <input required placeholder="013800001001 / 867123456789012" value={createForm.primary_identity_value || ''} onChange={event => setCreateForm({ ...createForm, primary_identity_value: event.target.value })} />
-                <small className="field-help">{t('device.raw_value_help')}</small>
               </label>
               <label className="modal-field">
                 <span>{t('device.status')}</span>

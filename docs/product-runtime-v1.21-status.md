@@ -17,7 +17,9 @@ Product Runtime v1.21 进入实现阶段，主线为设备管理闭环。
 - Web 设备详情支持编辑 Profile 和新增设备身份。
 - Add Device 和设备详情 Profile 的型号改为下拉选择；设备 Type 由型号推导，不再要求用户手工判断。
 - 设备表单补充 Serial No、Model、Type、Raw Value 的帮助说明，并对必填项增加显式 `*` 标识。
+- 设备表单字段说明改为 label 旁 `?` 提示，减少表单正文干扰。
 - 设备详情支持对已有设备绑定或更换资产；后端会先结束冲突的 active primary binding，再建立新的绑定关系。
+- 设备删除仍采用退役软删除；默认设备列表隐藏 `retired` 设备，显式筛选 `Status=retired` 时可查看。
 - Unknown Device Claim New Device 表单补充设备档案字段，Claim 成功后提供进入设备详情的入口。
 
 ## 2. 边界
@@ -50,6 +52,7 @@ v1.21 不做：
 - `admin / admin123` 登录通过。
 - API 烟测通过：创建设备、新增设备身份、读取设备组件。
 - API 烟测通过：创建设备后调用 `/devices/{id}/asset-binding` 绑定到 A1002，并返回 `bound_asset`。
+- API 烟测通过：创建设备后删除，默认列表不再返回该 retired 设备；显式 `status=retired` 可查到。
 
 待完成：
 

@@ -856,6 +856,8 @@ func buildDeviceListWhere(tenantID uuid.UUID, filter DeviceListFilter, scope *Ac
 	if filter.Status != "" {
 		args = append(args, filter.Status)
 		conditions = append(conditions, fmt.Sprintf(`d.status = $%d`, len(args)))
+	} else {
+		conditions = append(conditions, `d.status <> 'retired'`)
 	}
 	if filter.DeviceType != "" {
 		args = append(args, filter.DeviceType)
