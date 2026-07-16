@@ -428,6 +428,55 @@ func TestDeviceRepositoryGetByIDScopedOutOfScope(t *testing.T) {
 	}
 }
 
+func TestDeviceRepositoryUpdateStatusByDeviceIDUpdatesRuntimeSnapshot(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	deviceID := uuid.New()
+	slug := "device-status-snapshot-" + tenantID.String()
+
+	seedTargetDevice(t, db, tenantID, deviceID, slug, "Runtime Status Device", "demo-jtt808-tracker", "jtt808")
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO device_identities (id, tenant_id, device_id, protocol, identity_type, raw_value, normalized_value, status)
+		VALUES ($1, $2, $3, 'jtt808', 'terminal_id', '013800001002', '013800001002', 'verified')`,
+		uuid.New(), tenantID, deviceID,
+	)
+	if err != nil {
+		t.Fatalf("seed identity: %v", err)
+	}
+
+	repo := NewDeviceRepository(db)
+	if err := repo.UpdateStatusByDeviceID(ctx, "013800001002", "online"); err != nil {
+		t.Fatalf("UpdateStatusByDeviceID online returned error: %v", err)
+	}
+	if err := repo.UpdateStatusByDeviceID(ctx, "013800001002", "offline"); err != nil {
+		t.Fatalf("UpdateStatusByDeviceID offline returned error: %v", err)
+	}
+
+	var deviceStatus string
+	var onlineStatus string
+	var lastSeen sql.NullTime
+	if err := db.QueryRowContext(ctx, `
+		SELECT device.status, snapshot.online_status, snapshot.last_seen_at
+		FROM devices device
+		JOIN device_state_snapshots snapshot ON snapshot.device_id = device.id
+		WHERE device.id = $1`,
+		deviceID,
+	).Scan(&deviceStatus, &onlineStatus, &lastSeen); err != nil {
+		t.Fatalf("query runtime status: %v", err)
+	}
+	if deviceStatus != "active" {
+		t.Fatalf("devices.status changed to %q, want active", deviceStatus)
+	}
+	if onlineStatus != "offline" {
+		t.Fatalf("online_status = %q, want offline", onlineStatus)
+	}
+	if !lastSeen.Valid {
+		t.Fatal("expected last_seen_at to be preserved after offline update")
+	}
+}
+
 func TestDeviceRepositoryGetByIDScopedDirectAssetScope(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()

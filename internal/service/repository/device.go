@@ -827,8 +827,19 @@ func (r *pgDeviceRepository) UpdateStatusByDeviceID(ctx context.Context, deviceI
 		return fmt.Errorf("update device status: %w", err)
 	}
 	res, err := r.db.ExecContext(ctx, `
-		UPDATE devices SET status = $1, updated_at = $2
-		WHERE id = $3`, status, time.Now().UTC(), resolved.Device.ID)
+		INSERT INTO device_state_snapshots (
+			device_id, tenant_id, online_status, last_seen_at, updated_at
+		)
+		VALUES ($1, $2, $3, $4, $4)
+		ON CONFLICT (device_id)
+		DO UPDATE SET
+			online_status = EXCLUDED.online_status,
+			last_seen_at = CASE
+				WHEN EXCLUDED.online_status = 'online' THEN EXCLUDED.last_seen_at
+				ELSE device_state_snapshots.last_seen_at
+			END,
+			updated_at = EXCLUDED.updated_at`,
+		resolved.Device.ID, resolved.Device.TenantID, status, time.Now().UTC())
 	if err != nil {
 		return fmt.Errorf("update device status: %w", err)
 	}
