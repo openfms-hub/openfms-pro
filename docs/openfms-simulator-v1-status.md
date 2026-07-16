@@ -1,8 +1,8 @@
 # OpenFMS Simulator v1 状态与验收记录
 
-日期：2026-07-15
+日期：2026-07-16
 
-当前状态：Simulator v1 主链实现完成，等待主线审核。
+当前状态：Simulator v1 主链已通过主线审核，已合并回本地 `main`。
 
 ## 1. 范围
 
@@ -65,6 +65,22 @@ docker compose -f deploy/docker-compose.yml build gateway simulator
 ./scripts/smoke-jtt1078.sh
 ./scripts/smoke-simulator-v1.sh
 ```
+
+本次主线合并验收已执行：
+
+- `git merge --no-ff 12a03af47c5b6a574ee59b91fb22a6aae735a4b9 -m "merge: simulator v1"`：成功。
+- `git diff --check HEAD~1..HEAD`：通过。
+- Docker Go 全量测试与三份 simulator 配置校验：通过。
+- `docker compose -f deploy/docker-compose.yml up -d --build timescale redis backend gateway`：通过。
+- `docker compose -f deploy/docker-compose.yml build simulator`：通过。
+- `./scripts/smoke-simulator-v1.sh`：通过。
+
+live smoke 结果：
+
+- 已知 JT/T 808 设备 telemetry 从 `56` 增至 `66`。
+- 固定未知 JT/T 808 设备 `seen_count` 从 `18` 增至 `21`。
+- JT/T 1078 CH1 输出 `rtp_packets=3` 与 `boundary=rtp_transport_only_no_media_object`。
+- JT/T 1078 CH2 输出 `boundary=no_rtp_no_media_object`。
 
 ## 5. Docker 运行方式
 
