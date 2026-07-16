@@ -222,7 +222,7 @@ describe('MapPage', () => {
         heading: 90,
       })
 
-    renderWithProviders(<MapPage />, { initialEntries: ['/?asset_id=asset-1'] })
+    renderWithProviders(<MapPage />, { initialEntries: ['/map?asset_id=asset-1'] })
 
     await waitFor(() => expect(maplibreMocks.Marker).toHaveBeenCalledTimes(2))
     fireEvent.click(maplibreMocks.markerElements[0])
@@ -253,7 +253,7 @@ describe('MapPage', () => {
       heading: 90,
     })
 
-    renderWithProviders(<MapPage />, { initialEntries: ['/?asset_id=asset-1'] })
+    renderWithProviders(<MapPage />, { initialEntries: ['/map?asset_id=asset-1'] })
 
     await waitFor(() => expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalledTimes(1))
     expect(maplibreMocks.boundsMock.extend).toHaveBeenLastCalledWith([120.1551, 30.2741])

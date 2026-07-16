@@ -144,7 +144,7 @@ describe('DeviceDetail', () => {
     expect(screen.getAllByText('Front Camera').length).toBeGreaterThan(0)
     expect(screen.getByText('Fuel Sensor')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '沪A12345' })).toHaveAttribute('href', '/assets/asset-1')
-    expect(screen.getByRole('link', { name: 'device_detail.view_map' })).toHaveAttribute('href', '/?asset_id=asset-1')
+    expect(screen.getByRole('link', { name: 'device_detail.view_map' })).toHaveAttribute('href', '/map?asset_id=asset-1')
     expect(screen.getByRole('link', { name: 'device_detail.view_track' })).toHaveAttribute('href', '/tracks?asset_id=asset-1')
     expect(screen.getByText('36.2 km/h')).toBeInTheDocument()
     expect(screen.getByText('121.473700, 31.230400')).toBeInTheDocument()

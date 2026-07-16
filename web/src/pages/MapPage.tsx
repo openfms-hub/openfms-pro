@@ -282,7 +282,7 @@ export default function MapPage() {
         <h2>{t('nav.map')}</h2>
         <div className="map-status">
           <span className={`ws-indicator ${connected ? 'connected' : 'disconnected'}`} />
-          {connected ? t('status.online') : t('common.loading')}
+          {connected ? t('status.online') : t('status.offline')}
           <span className="position-count">{t('map.device_count', { count: positions.length })}</span>
         </div>
       </div>

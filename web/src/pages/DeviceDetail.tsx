@@ -104,7 +104,7 @@ export default function DeviceDetail() {
         {device.bound_asset ? (
           <div>
             <Link className="btn-secondary" to={`/assets/${device.bound_asset.id}`}>{t('device_detail.view_asset')}</Link>
-            <Link className="btn-secondary" to={`/?asset_id=${device.bound_asset.id}`}>{t('device_detail.view_map')}</Link>
+            <Link className="btn-secondary" to={`/map?asset_id=${device.bound_asset.id}`}>{t('device_detail.view_map')}</Link>
             <Link className="btn-primary" to={`/tracks?asset_id=${device.bound_asset.id}`}>{t('device_detail.view_track')}</Link>
           </div>
         ) : null}

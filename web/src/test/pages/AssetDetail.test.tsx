@@ -130,7 +130,7 @@ describe('AssetDetail', () => {
     expect(screen.getByText('primary_tracker')).toBeInTheDocument()
     expect(screen.getByText(/bound_device_current/)).toBeInTheDocument()
     expect(screen.getByText('Speeding')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'asset_detail.view_map' })).toHaveAttribute('href', '/?asset_id=asset-1')
+    expect(screen.getByRole('link', { name: 'asset_detail.view_map' })).toHaveAttribute('href', '/map?asset_id=asset-1')
     expect(screen.getByRole('link', { name: 'asset_detail.view_alerts' })).toHaveAttribute('href', '/alerts?asset_id=asset-1')
     expect(screen.getByRole('link', { name: 'asset_detail.view_track' })).toHaveAttribute('href', '/tracks?asset_id=asset-1')
   })

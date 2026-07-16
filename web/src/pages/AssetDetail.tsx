@@ -167,7 +167,7 @@ export default function AssetDetail() {
           </div>
         </div>
         <div>
-          <Link className="btn-secondary" to={`/?asset_id=${asset.id}`}>{t('asset_detail.view_map')}</Link>
+          <Link className="btn-secondary" to={`/map?asset_id=${asset.id}`}>{t('asset_detail.view_map')}</Link>
           <Link className="btn-secondary" to={`/alerts?asset_id=${asset.id}`}>{t('asset_detail.view_alerts')}</Link>
           <Link className="btn-primary" to={`/tracks?asset_id=${asset.id}`}>{t('asset_detail.view_track')}</Link>
         </div>
