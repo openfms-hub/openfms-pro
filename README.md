@@ -168,7 +168,7 @@ Gateway smoke test:
 Go tests:
 
 ```bash
-docker run --rm -v "$PWD":/workspace -w /workspace golang:1.26 go test ./...
+docker run --rm -v "$PWD":/workspace -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
 ```
 
 Frontend unit tests and build:

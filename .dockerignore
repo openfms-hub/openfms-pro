@@ -1,0 +1,36 @@
+.git
+.github
+.superpowers
+
+# Local environment
+.env
+.env.local
+.env.*.local
+
+# Frontend dependencies and build artifacts
+node_modules
+web/node_modules
+web/dist
+web/build
+web/coverage
+web/playwright-report
+web/test-results
+*.tsbuildinfo
+
+# Go and test artifacts
+bin
+*.test
+*.out
+coverage.out
+
+# Local editor / OS files
+.DS_Store
+Thumbs.db
+.idea
+.vscode
+*.swp
+*.swo
+*~
+
+# Runtime data
+deploy/data

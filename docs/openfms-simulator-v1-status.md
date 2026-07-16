@@ -58,7 +58,7 @@ Simulator v1 只通过 gateway wire protocol 接入 OpenFMS，不直接写数据
 Go 相关验证均通过 Docker 执行：
 
 ```text
-docker run --rm -v "$PWD:/workspace" -w /workspace golang:1.26-alpine sh -lc '/usr/local/go/bin/go test ./... -count=1'
+docker run --rm -v "$PWD:/workspace" -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh -count=1'
 docker run --rm -v "$PWD:/workspace" -w /workspace golang:1.26-alpine sh -lc '/usr/local/go/bin/go run ./cmd/simulator -config=deploy/simulator/openfms-demo.yaml -validate-config && /usr/local/go/bin/go run ./cmd/simulator -config=deploy/simulator/teltonika-demo.yaml -validate-config && /usr/local/go/bin/go run ./cmd/simulator -config=deploy/simulator/jtt1078-demo.yaml -validate-config'
 docker compose -f deploy/docker-compose.yml build gateway simulator
 ./scripts/smoke-gateway.sh

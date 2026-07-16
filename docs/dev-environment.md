@@ -115,10 +115,10 @@ go run ./cmd/simulator -host localhost -port 8201 -protocol teltonika -vehicles 
 ```bash
 # Go
 go vet ./...
-go test ./... -v
+./scripts/test-go.sh -v
 
 # Go in the pinned container used by Product Runtime v1 verification
-docker run --rm -v "$PWD":/workspace -w /workspace golang:1.26 go test ./...
+docker run --rm -v "$PWD":/workspace -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
 
 # Frontend unit tests
 cd web

@@ -48,7 +48,7 @@ See [docs/dev-environment.md](docs/dev-environment.md) for detailed setup.
 - Run Go tests before committing:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...
+docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
 ```
 
 ### Frontend
