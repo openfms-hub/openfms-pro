@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
@@ -33,15 +33,37 @@ const deviceRows = [
   },
 ]
 
+const organizationRows = [
+  {
+    id: 'org-root',
+    parent_id: null,
+    code: 'ROOT',
+    name: '上海城市配送车队',
+    type: 'fleet',
+    path: '/org-root',
+    status: 'active',
+  },
+  {
+    id: 'org-child',
+    parent_id: 'org-root',
+    code: 'PD',
+    name: '浦东运营部',
+    type: 'department',
+    path: '/org-root/org-child',
+    status: 'active',
+  },
+]
+
 describe('Devices', () => {
   beforeEach(() => {
+    localStorage.clear()
     vi.mocked(getOrganizationScope).mockResolvedValue({
       tenant_id: 'tenant-1',
       has_tenant_scope: true,
       direct_scopes: [],
-      root_organization_ids: [],
-      organization_ids: [],
-      organizations: [],
+      root_organization_ids: ['org-root'],
+      organization_ids: ['org-root', 'org-child'],
+      organizations: organizationRows,
     })
     vi.mocked(getDevices).mockResolvedValue(deviceRows)
     vi.mocked(getDevicesPage).mockResolvedValue({
@@ -210,6 +232,40 @@ describe('Devices', () => {
       expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
         page: 1,
         protocol: 'teltonika_fmb',
+      }))
+    })
+  })
+
+  it('filters devices from the page organization tree filter', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Devices />)
+
+    await screen.findByText('MDVR-001')
+    await user.click(screen.getByRole('button', { name: 'scope.organization_filter' }))
+    await user.click(screen.getByText('浦东运营部'))
+
+    await waitFor(() => {
+      expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        organization_id: 'org-child',
+      }))
+    })
+  })
+
+  it('filters devices from the docked organization tree panel', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem('openfms.organization_tree_dock', 'left')
+
+    renderWithProviders(<Devices />)
+
+    const panel = await screen.findByLabelText('scope.dock_panel')
+    expect(panel).toHaveClass('dock-left')
+    await user.click(within(panel).getByText('浦东运营部'))
+
+    await waitFor(() => {
+      expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        organization_id: 'org-child',
       }))
     })
   })

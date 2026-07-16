@@ -8,11 +8,13 @@ import {
 import {
   buildResourceSearchParams, parseResourceQuery, resetResourcePage, RESOURCE_PAGE_SIZE_OPTIONS,
   ResourceDrawer, ResourceEmptyState, ResourceErrorState, ResourcePagination, ResourceTable,
-  ResourceWorkspace, useResourceFilterDraft, type ResourceColumn,
+  ResourceWorkspace, ResourceWorkspaceDockLayout, useResourceFilterDraft, type ResourceColumn,
 } from '../components/resource'
+import { DockableOrganizationTreePanel, PageOrganizationTreeFilter } from '../components/organization'
 import { NoScopeState } from '../components/ScopeState'
 import { useAuth } from '../hooks/useAuth'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
+import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
 import type {
   DriverAssignmentCreateInput, DriverAssignmentRecord, DriverAssignmentType, DriverCreateInput,
   DriverRecord, DriverUpdateInput, Pagination, ResourceListParams, VehicleAsset,
@@ -41,6 +43,7 @@ export default function Drivers() {
   const { t } = useTranslation()
   const { user } = useAuth()
   const { scope, activeScope, loading: scopeLoading, hasBusinessScope, hasTenantScope } = useOrganizationScope()
+  const { dockPosition } = useOrganizationTreeDockPreference()
   const [searchParams, setSearchParams] = useSearchParams()
   const query = useMemo(() => parseResourceQuery(searchParams, { defaultSort, defaultPageSize }), [searchParams])
   const [items, setItems] = useState<DriverRecord[]>([])
@@ -209,7 +212,7 @@ export default function Drivers() {
 
   const filters = <form className="resource-filter-form" onSubmit={event => { event.preventDefault(); submitFilters() }}>
     <label className="field-inline"><span>{t('common.search')}</span><input aria-label={t('common.search')} value={draftValue('keyword')} onChange={event => setDraftValue('keyword', event.target.value)} /></label>
-    {visibleOrganizations.length ? <label className="field-inline"><span>{t('scope.organization_filter')}</span><select aria-label={t('scope.organization_filter')} value={stringParam('organization_id') || ''} onChange={event => updateFilter('organization_id', event.target.value)}><option value="">{activeScope.kind === 'tenant' ? t('scope.all_organizations') : t('scope.current_scope')}</option>{visibleOrganizations.map(organization => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></label> : null}
+    {visibleOrganizations.length ? <PageOrganizationTreeFilter organizations={visibleOrganizations} activeScope={activeScope} selectedId={stringParam('organization_id')} onChange={organizationId => updateFilter('organization_id', organizationId)} onClear={() => updateFilter('organization_id', '')} /> : null}
     <label className="field-inline"><span>{t('driver.status')}</span><select aria-label={t('driver.status')} value={stringParam('status') || ''} onChange={event => updateFilter('status', event.target.value)}><option value="">{t('driver.all_statuses')}</option><option value="active">{t('driver.statuses.active')}</option><option value="suspended">{t('driver.statuses.suspended')}</option><option value="inactive">{t('driver.statuses.inactive')}</option></select></label>
     <label className="field-inline"><span>{t('driver.license_status')}</span><select aria-label={t('driver.license_status')} value={stringParam('license_status') || ''} onChange={event => updateFilter('license_status', event.target.value)}><option value="">{t('driver.all_license_statuses')}</option><option value="valid">{t('driver.license_statuses.valid')}</option><option value="expiring">{t('driver.license_statuses.expiring')}</option><option value="expired">{t('driver.license_statuses.expired')}</option><option value="missing">{t('driver.license_statuses.missing')}</option></select></label>
     <button className="btn-primary" type="submit">{t('common.filter')}</button>
@@ -236,8 +239,13 @@ export default function Drivers() {
   if (!hasBusinessScope) return <div className="page"><NoScopeState /></div>
   if (!canRead) return <div className="page"><ResourceErrorState label={t('scope.permission_denied')} /></div>
 
+  const dockPanel = dockPosition !== 'hidden' && visibleOrganizations.length ? <DockableOrganizationTreePanel position={dockPosition} organizations={visibleOrganizations} activeScope={activeScope} selectedId={stringParam('organization_id')} onSelect={organizationId => updateFilter('organization_id', organizationId)} onClear={() => updateFilter('organization_id', '')} /> : null
+  const workspace = <ResourceWorkspace title={t('driver.title')} countLabel={`${t('common.total')} ${pagination.total}`} actions={canWrite ? <button className="btn-primary" type="button" onClick={openCreate}>{t('driver.create')}</button> : undefined} filters={filters} state={pageOrganizationScope.outOfScope ? <ResourceErrorState label={t('scope.out_of_scope')} /> : failed ? <ResourceErrorState label={t('driver.load_failed')} /> : undefined} table={<ResourceTable rows={items} rowKey={driver => driver.id} columns={columns} empty={<ResourceEmptyState label={t('driver.no_data')} />} />} pagination={<ResourcePagination pagination={pagination} pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS} onPageChange={page => updateQuery({ ...query, page })} onPageSizeChange={pageSize => updateQuery(resetResourcePage({ ...query, page_size: pageSize }))} />} drawer={drawer} />
+
   return <div className="page">
-    <ResourceWorkspace title={t('driver.title')} countLabel={`${t('common.total')} ${pagination.total}`} actions={canWrite ? <button className="btn-primary" type="button" onClick={openCreate}>{t('driver.create')}</button> : undefined} filters={filters} state={pageOrganizationScope.outOfScope ? <ResourceErrorState label={t('scope.out_of_scope')} /> : failed ? <ResourceErrorState label={t('driver.load_failed')} /> : undefined} table={<ResourceTable rows={items} rowKey={driver => driver.id} columns={columns} empty={<ResourceEmptyState label={t('driver.no_data')} />} />} pagination={<ResourcePagination pagination={pagination} pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS} onPageChange={page => updateQuery({ ...query, page })} onPageSizeChange={pageSize => updateQuery(resetResourcePage({ ...query, page_size: pageSize }))} />} drawer={drawer} />
+    <ResourceWorkspaceDockLayout dockPosition={dockPosition} dockPanel={dockPanel}>
+      {workspace}
+    </ResourceWorkspaceDockLayout>
     {createForm ? <DriverModal title={t('driver.create')} form={createForm} employeeNo={createForm.employee_no} organizations={visibleOrganizations} allowUnassigned={hasTenantScope} busy={busy} error={actionError} onChange={next => setCreateForm({ ...createForm, ...next })} onEmployeeNoChange={employee_no => setCreateForm({ ...createForm, employee_no })} onClose={() => setCreateForm(null)} onSubmit={submitCreate} /> : null}
     {editForm ? <DriverModal title={t('driver.edit')} form={editForm} organizations={visibleOrganizations} allowUnassigned={hasTenantScope} busy={busy} error={actionError} onChange={setEditForm} onClose={() => setEditForm(null)} onSubmit={submitEdit} /> : null}
     {assignmentForm ? <AssignmentModal form={assignmentForm} assets={assignmentAssets} busy={busy} error={actionError} onChange={setAssignmentForm} onClose={() => setAssignmentForm(null)} onSubmit={submitAssignment} /> : null}

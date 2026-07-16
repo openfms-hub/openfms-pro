@@ -81,7 +81,7 @@ npm run build
 npm run test:e2e
 ```
 
-The E2E test suite covers 21 key user-flow files:
+The E2E test suite covers 26 key user-flow files:
 1. **Login** — authentication, redirect, logout
 2. **Device Detail** — target device fields, identities, components, bound asset, location API
 3. **Real-time Map** — map rendering, WebSocket, asset-aware telemetry points, and `/api/map-settings`
@@ -104,6 +104,34 @@ The E2E test suite covers 21 key user-flow files:
 20. **Driver Asset Assignments** — time-bounded driver/asset assignment, conflicts, scope, and bidirectional detail links
 21. **Audit Logs** — tenant audit center, auditable action lookup, detail drawer, and no-access behavior
 22. **Dashboard Workspace** — default operations dashboard, `/map` navigation, scoped sections, and no-scope state
+23. **Platform Layout Organization Tree** — top global organization scope tree and resource page child-scope rule
+24. **Dockable Organization Tree** — hide/left/right organization tree docking and persisted dock preference
+25. **Dockable Resource Pages** — device, alert, and driver workspace docked organization tree filtering
+26. **Global Search** — top global quick search for asset, device, driver, alert, plus scoped no-leak checks
+
+For Product Runtime v1.20 focused verification, run:
+
+```bash
+docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26-bookworm sh -lc '/usr/local/go/bin/go test ./...'
+docker run --rm -v /Users/honsen/Documents/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
+docker compose -f deploy/docker-compose.yml --profile demo up -d --build
+cd web && npm run test:e2e -- 26-global-search.spec.ts
+git diff --check
+```
+
+v1.20 重点验证顶部全局快速搜索：`/api/search` 聚合资产、设备、司机、告警四类资源，搜索结果遵守权限和组织 scope，Web 可从顶部搜索框直接跳转到对应详情或上下文页面。
+
+For Product Runtime v1.19 focused verification, run:
+
+```bash
+docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26-bookworm sh -lc '/usr/local/go/bin/go test ./...'
+docker run --rm -v /Users/honsen/Documents/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
+docker compose -f deploy/docker-compose.yml --profile demo up -d --build
+cd web && npm run test:e2e -- 24-dockable-organization-tree.spec.ts 25-dockable-resource-pages.spec.ts
+git diff --check
+```
+
+v1.19 重点验证多资源页可停靠组织树：资产页不回退，设备、告警、司机页接入停靠面板并写入页面内 `organization_id` 筛选；围栏页暂不接入，后续单独整理归属组织与作用范围语义。
 
 For Product Runtime v1.18 focused verification, run:
 

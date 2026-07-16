@@ -10,13 +10,17 @@ import {
   ResourceBulkBar,
   ResourceEmptyState,
   ResourcePagination,
+  ResourceErrorState,
   ResourceTable,
   ResourceWorkspace,
+  ResourceWorkspaceDockLayout,
   useResourceFilterDraft,
   type ResourceColumn,
 } from '../components/resource'
+import { DockableOrganizationTreePanel, PageOrganizationTreeFilter } from '../components/organization'
 import { NoScopeState } from '../components/ScopeState'
-import { useOrganizationScope } from '../hooks/useOrganizationScope'
+import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
+import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
 import type { Device, Pagination, ResourceListParams } from '../types'
 
 const defaultPageSize = 20
@@ -31,7 +35,8 @@ const emptyPagination: Pagination = {
 
 export default function Devices() {
   const { t } = useTranslation()
-  const { loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
+  const { scope, activeScope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
+  const { dockPosition } = useOrganizationTreeDockPreference()
   const [searchParams, setSearchParams] = useSearchParams()
   const query = useMemo(
     () => parseResourceQuery(searchParams, { defaultSort, defaultPageSize }),
@@ -49,6 +54,14 @@ export default function Devices() {
 
   const currentPage = typeof query.page === 'number' ? query.page : 1
   const currentPageSize = typeof query.page_size === 'number' ? query.page_size : defaultPageSize
+  const visibleOrganizations = useMemo(
+    () => organizationsWithinActiveScope(scope, activeScope),
+    [scope, activeScope],
+  )
+  const pageOrganizationScope = useMemo(
+    () => resolvePageOrganizationScope(activeScope, visibleOrganizations, stringParam('organization_id')),
+    [activeScope, visibleOrganizations, query],
+  )
 
   const updateQuery = useCallback((nextQuery: ResourceListParams) => {
     setSearchParams(buildResourceSearchParams(nextQuery))
@@ -71,6 +84,12 @@ export default function Devices() {
       setLoading(false)
       return
     }
+    if (pageOrganizationScope.outOfScope) {
+      setDevices([])
+      setPagination({ ...emptyPagination, page_size: currentPageSize })
+      setLoading(false)
+      return
+    }
     setLoading(true)
     getDevicesPage({
       page: currentPage,
@@ -80,6 +99,7 @@ export default function Devices() {
       device_type: stringParam('device_type'),
       protocol: stringParam('protocol'),
       binding_state: stringParam('binding_state'),
+      organization_id: pageOrganizationScope.organizationId,
       sort: stringParam('sort') || defaultSort,
     }).then(res => {
       setDevices(res.items)
@@ -88,7 +108,7 @@ export default function Devices() {
       setDevices([])
       setPagination({ ...emptyPagination, page_size: currentPageSize })
     }).finally(() => setLoading(false))
-  }, [scopeLoading, hasBusinessScope, currentPage, currentPageSize, query])
+  }, [scopeLoading, hasBusinessScope, pageOrganizationScope, currentPage, currentPageSize, query])
 
   useEffect(() => {
     setSelectedKeys(keys => keys.filter(key => devices.some(device => device.id === key)))
@@ -145,6 +165,15 @@ export default function Devices() {
           onChange={event => setDraftValue('keyword', event.target.value)}
         />
       </label>
+      {visibleOrganizations.length ? (
+        <PageOrganizationTreeFilter
+          organizations={visibleOrganizations}
+          activeScope={activeScope}
+          selectedId={stringParam('organization_id')}
+          onChange={organizationId => updateFilter('organization_id', organizationId)}
+          onClear={() => updateFilter('organization_id', '')}
+        />
+      ) : null}
       <label className="field-inline">
         <span>{t('device.status')}</span>
         <select aria-label={t('device.status')} value={stringParam('status') || ''} onChange={event => updateFilter('status', event.target.value)}>
@@ -185,6 +214,44 @@ export default function Devices() {
   )
 
   const showInitialLoading = scopeLoading || (loading && devices.length === 0 && !stringParam('keyword'))
+  const dockPanel = dockPosition !== 'hidden' && visibleOrganizations.length ? (
+    <DockableOrganizationTreePanel
+      position={dockPosition}
+      organizations={visibleOrganizations}
+      activeScope={activeScope}
+      selectedId={stringParam('organization_id')}
+      onSelect={organizationId => updateFilter('organization_id', organizationId)}
+      onClear={() => updateFilter('organization_id', '')}
+    />
+  ) : null
+
+  const workspace = (
+    <ResourceWorkspace
+      title={t('device.title')}
+      countLabel={`${t('common.total')} ${pagination.total}`}
+      filters={filters}
+      bulkBar={<ResourceBulkBar selectedCount={selectedKeys.length} onClear={() => setSelectedKeys([])} />}
+      state={pageOrganizationScope.outOfScope ? <ResourceErrorState label={t('scope.out_of_scope')} /> : undefined}
+      table={
+        <ResourceTable
+          rows={devices}
+          rowKey={device => device.id}
+          columns={columns}
+          selectedKeys={selectedKeys}
+          onSelectionChange={setSelectedKeys}
+          empty={<ResourceEmptyState label={t('device.no_data')} />}
+        />
+      }
+      pagination={(
+        <ResourcePagination
+          pagination={pagination}
+          onPageChange={nextPage => updateQuery({ ...query, page: nextPage })}
+          pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS}
+          onPageSizeChange={nextPageSize => updateQuery(resetResourcePage({ ...query, page_size: nextPageSize }))}
+        />
+      )}
+    />
+  )
 
   return (
     <div className="page">
@@ -202,30 +269,9 @@ export default function Devices() {
           <p>{t('common.loading')}</p>
         </>
       ) : !hasBusinessScope ? <NoScopeState /> : (
-        <ResourceWorkspace
-          title={t('device.title')}
-          countLabel={`${t('common.total')} ${pagination.total}`}
-          filters={filters}
-          bulkBar={<ResourceBulkBar selectedCount={selectedKeys.length} onClear={() => setSelectedKeys([])} />}
-          table={
-            <ResourceTable
-              rows={devices}
-              rowKey={device => device.id}
-              columns={columns}
-              selectedKeys={selectedKeys}
-              onSelectionChange={setSelectedKeys}
-              empty={<ResourceEmptyState label={t('device.no_data')} />}
-            />
-          }
-          pagination={(
-            <ResourcePagination
-              pagination={pagination}
-              onPageChange={nextPage => updateQuery({ ...query, page: nextPage })}
-              pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS}
-              onPageSizeChange={nextPageSize => updateQuery(resetResourcePage({ ...query, page_size: nextPageSize }))}
-            />
-          )}
-        />
+        <ResourceWorkspaceDockLayout dockPosition={dockPosition} dockPanel={dockPanel}>
+          {workspace}
+        </ResourceWorkspaceDockLayout>
       )}
     </div>
   )

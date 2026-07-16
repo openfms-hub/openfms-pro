@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
@@ -56,6 +56,7 @@ const tenantScope = {
 describe('Drivers', () => {
   beforeEach(() => {
     localStorage.removeItem('openfms.active_organization_scope')
+    localStorage.removeItem('openfms.organization_tree_dock')
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({ id: 'account-1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: ['person:read', 'person:write', 'vehicle:read', 'vehicle:write'] }))
     vi.mocked(getOrganizationScope).mockResolvedValue(tenantScope)
@@ -89,6 +90,36 @@ describe('Drivers', () => {
     renderWithProviders(<Drivers />)
     await screen.findByText('Zhang Ming')
     expect(getDriversPage).toHaveBeenLastCalledWith(expect.objectContaining({ organization_id: 'org-east' }))
+  })
+
+  it('filters drivers from the page organization tree filter', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Drivers />)
+
+    await screen.findByText('Zhang Ming')
+    await user.click(screen.getByRole('button', { name: 'scope.organization_filter' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'scope.organization_filter' })).getByText('East Fleet'))
+
+    await waitFor(() => expect(getDriversPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      page: 1,
+      organization_id: 'org-east',
+    })))
+  })
+
+  it('filters drivers from the docked organization tree panel', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem('openfms.organization_tree_dock', 'left')
+
+    renderWithProviders(<Drivers />)
+
+    const panel = await screen.findByLabelText('scope.dock_panel')
+    expect(panel).toHaveClass('dock-left')
+    await user.click(within(panel).getByText('East Fleet'))
+
+    await waitFor(() => expect(getDriversPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      page: 1,
+      organization_id: 'org-east',
+    })))
   })
 
   it('opens the detail drawer with current asset assignment', async () => {

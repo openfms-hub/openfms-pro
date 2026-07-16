@@ -36,6 +36,7 @@
 .logout-icon { display: none; }
 
 .main-shell { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sr-only { border: 0; clip: rect(0 0 0 0); height: 1px; margin: -1px; overflow: hidden; padding: 0; position: absolute; white-space: nowrap; width: 1px; }
 .context-bar {
   min-height: 58px; padding: 0.65rem 1.5rem; background: #fff; border-bottom: 1px solid #e5e7eb;
   display: flex; align-items: center; justify-content: flex-end;
@@ -52,6 +53,27 @@
 .global-scope-trigger { align-items: center; background: #fff; border: 1px solid #d1d5db; border-radius: 6px; color: #111827; cursor: pointer; display: inline-flex; gap: 0.5rem; justify-content: space-between; min-width: 220px; padding: 0.45rem 0.65rem; }
 .global-scope-trigger strong { color: #111827; font-size: 0.85rem; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .global-scope-popover { background: #fff; border: 1px solid #d1d5db; border-radius: 8px; box-shadow: 0 16px 36px rgba(15, 23, 42, 0.16); left: 0; min-width: 360px; overflow: hidden; position: absolute; top: calc(100% + 0.4rem); z-index: 30; }
+.global-search { max-width: 420px; min-width: 280px; position: relative; width: min(34vw, 420px); }
+.global-search-label { display: block; }
+.global-search input { background: #f9fafb; border: 1px solid #d1d5db; border-radius: 7px; color: #111827; font-size: 0.86rem; height: 36px; padding: 0 2rem 0 0.75rem; width: 100%; }
+.global-search input:focus { background: #fff; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); outline: none; }
+.global-search-clear { align-items: center; background: transparent; border: 0; color: #6b7280; cursor: pointer; display: inline-flex; font-size: 0.78rem; font-weight: 800; height: 26px; justify-content: center; position: absolute; right: 0.35rem; top: 5px; width: 26px; }
+.global-search-clear:hover { color: #111827; }
+.global-search-panel { background: #fff; border: 1px solid #d1d5db; border-radius: 8px; box-shadow: 0 18px 40px rgba(15, 23, 42, 0.18); left: 0; max-height: 420px; overflow: auto; padding: 0.35rem; position: absolute; right: 0; top: calc(100% + 0.4rem); z-index: 35; }
+.global-search-state { color: #6b7280; font-size: 0.84rem; padding: 0.75rem; }
+.global-search-state.error { color: #b91c1c; }
+.global-search-result { align-items: center; background: transparent; border: 0; border-radius: 6px; color: #111827; cursor: pointer; display: grid; gap: 0.65rem; grid-template-columns: auto minmax(0, 1fr) auto; min-height: 54px; padding: 0.55rem 0.6rem; text-align: left; width: 100%; }
+.global-search-result:hover,
+.global-search-result.active { background: #eff6ff; }
+.global-search-type { border-radius: 999px; color: #fff; font-size: 0.7rem; font-weight: 800; min-width: 3rem; padding: 0.18rem 0.45rem; text-align: center; text-transform: uppercase; }
+.global-search-type.type-asset { background: #2563eb; }
+.global-search-type.type-device { background: #0f766e; }
+.global-search-type.type-driver { background: #7c3aed; }
+.global-search-type.type-alert { background: #dc2626; }
+.global-search-copy { display: grid; gap: 0.15rem; min-width: 0; }
+.global-search-copy strong { font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.global-search-copy small { color: #6b7280; font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.global-search-status { color: #4b5563; font-size: 0.74rem; font-weight: 700; max-width: 5.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .organization-dock-control { background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 7px; display: inline-flex; gap: 0.15rem; padding: 0.2rem; }
 .organization-dock-control button { background: transparent; border: 0; border-radius: 5px; color: #4b5563; cursor: pointer; font-size: 0.76rem; font-weight: 700; padding: 0.38rem 0.55rem; }
 .organization-dock-control button.active { background: #fff; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1); color: #111827; }
@@ -556,6 +578,8 @@
   .global-organization-scope-picker { max-width: 68%; }
   .global-scope-trigger { min-width: 0; width: 100%; }
   .global-scope-popover { left: auto; min-width: min(360px, 88vw); right: 0; }
+  .global-search { max-width: none; min-width: 0; width: 100%; }
+  .global-search-panel { left: 0; right: 0; }
   .page-organization-tree-control { width: 100%; }
   .page-organization-tree-trigger { min-width: 0; width: 100%; }
   .page-organization-tree-popover { min-width: min(340px, 88vw); }
