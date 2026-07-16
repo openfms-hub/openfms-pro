@@ -37,7 +37,7 @@ test.describe('Global quick search', () => {
     await page.goto('/')
     await openFirstGlobalSearchResult(page, 'MDVR')
     await expect(page).toHaveURL(new RegExp(deviceHref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
-    await expect(page.locator('main')).toContainText(/Device Details|设备详情/)
+    await expect(page.locator('main')).toContainText(/Identities|身份/)
 
     const driverHref = await firstSearchHref(page, '张明', 'driver')
     await page.goto('/')
