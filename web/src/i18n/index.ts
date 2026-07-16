@@ -96,7 +96,7 @@ const resources = {
       map: {
         asset_info: 'Asset Info', asset: 'Asset', device: 'Device', asset_detail: 'Asset Detail',
         view_track: 'Track', speed: 'Speed', status: 'Status', last_seen: 'Last Seen',
-        device_count: '{{count}} devices',
+        device_count: '{{count}} devices', position_count: '{{count}} positions', asset_panel: 'Asset context panel',
       },
       fleet: {
         title: 'Fleets', name: 'Name', description: 'Description', vehicle_count: 'Vehicles',
@@ -320,7 +320,7 @@ const resources = {
       map: {
         asset_info: '资产信息', asset: '资产', device: '设备', asset_detail: '资产详情',
         view_track: '轨迹', speed: '速度', status: '状态', last_seen: '最后上报',
-        device_count: '{{count}} 台设备',
+        device_count: '{{count}} 台设备', position_count: '{{count}} 个点位', asset_panel: '资产上下文面板',
       },
       fleet: {
         title: '车队管理', name: '名称', description: '描述', vehicle_count: '车辆数',

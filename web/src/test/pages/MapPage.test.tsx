@@ -168,7 +168,7 @@ describe('MapPage', () => {
 
   it('displays device count text', () => {
     renderWithProviders(<MapPage />)
-    expect(screen.getByText('map.device_count')).toBeInTheDocument()
+    expect(screen.getByText('map.position_count')).toBeInTheDocument()
   })
 
   it('does not enable websocket subscription without business scope', async () => {
@@ -227,6 +227,11 @@ describe('MapPage', () => {
     await waitFor(() => expect(maplibreMocks.Marker).toHaveBeenCalledTimes(2))
     fireEvent.click(maplibreMocks.markerElements[0])
 
+    expect(await screen.findByLabelText('map.asset_panel')).toBeInTheDocument()
+    expect(screen.getAllByText('沪A1002').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('MDVR-001').length).toBeGreaterThan(0)
+    expect(screen.getByRole('link', { name: 'map.asset_detail' })).toHaveAttribute('href', '/assets/asset-1')
+    expect(screen.getByRole('link', { name: 'map.view_track' })).toHaveAttribute('href', '/tracks?asset_id=asset-1')
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/assets/asset-1'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/tracks?asset_id=asset-1'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('map.asset_info'))

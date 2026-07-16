@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -72,6 +72,7 @@ export default function MapPage() {
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map())
   const [positions, setPositions] = useState<DevicePosition[]>([])
   const [devices, setDevices] = useState<Device[]>([])
+  const [selectedPosition, setSelectedPosition] = useState<DevicePosition | null>(null)
   const [mapSettings, setMapSettings] = useState<MapSettings>(FALLBACK_MAP_SETTINGS)
   const [mapReady, setMapReady] = useState(false)
   const hasFitBoundsRef = useRef(false)
@@ -136,6 +137,7 @@ export default function MapPage() {
         existing.setLngLat([longitude, latitude])
         element.style.backgroundColor = color
         element.title = `${markerKey} - ${pos.speed.toFixed(1)} km/h`
+        element.onclick = () => setSelectedPosition(pos)
         existing.setPopup(new maplibregl.Popup({ offset: 25 }).setHTML(popupHtml))
       } else {
         const el = document.createElement('div')
@@ -149,6 +151,7 @@ export default function MapPage() {
         el.style.boxShadow = '0 2px 6px rgba(0,0,0,0.3)'
         el.style.cursor = 'pointer'
         el.title = `${markerKey} - ${pos.speed.toFixed(1)} km/h`
+        el.addEventListener('click', () => setSelectedPosition(pos))
 
         const marker = new maplibregl.Marker({ element: el })
           .setLngLat([longitude, latitude])
@@ -177,6 +180,13 @@ export default function MapPage() {
       }
     }
   }, [buildPopupHtml, focusAssetId, mapReady, mapSettings.display_coord_system, positions])
+
+  useEffect(() => {
+    setSelectedPosition(current => {
+      if (!current) return current
+      return positions.find(pos => (pos.asset_id ?? pos.device_id) === (current.asset_id ?? current.device_id)) || null
+    })
+  }, [positions])
 
   useEffect(() => {
     let cancelled = false
@@ -276,6 +286,14 @@ export default function MapPage() {
     return () => { map.remove(); mapRef.current = null; setMapReady(false) }
   }, [mapSettings])
 
+  const selectedDevice = selectedPosition ? findDeviceForPosition(selectedPosition) : undefined
+  const selectedAssetName = selectedPosition
+    ? selectedPosition.asset_name || selectedDevice?.bound_asset?.name || selectedDevice?.bound_asset?.code || selectedPosition.asset_id || '-'
+    : '-'
+  const selectedDeviceName = selectedPosition
+    ? selectedPosition.device_name || selectedDevice?.name || selectedDevice?.device_id || selectedPosition.device_id
+    : '-'
+
   return (
     <div className="map-page">
       <div className="map-header">
@@ -283,10 +301,36 @@ export default function MapPage() {
         <div className="map-status">
           <span className={`ws-indicator ${connected ? 'connected' : 'disconnected'}`} />
           {connected ? t('status.online') : t('status.offline')}
-          <span className="position-count">{t('map.device_count', { count: positions.length })}</span>
+          <span className="position-count">{t('map.position_count', { count: positions.length })}</span>
         </div>
       </div>
-      {!scopeLoading && !hasBusinessScope ? <NoScopeState /> : <div ref={mapContainer} className="map-container" />}
+      {!scopeLoading && !hasBusinessScope ? <NoScopeState /> : (
+        <div className="map-workspace">
+          <div ref={mapContainer} className="map-container" />
+          {selectedPosition ? (
+            <aside className="map-asset-panel" aria-label={t('map.asset_panel')}>
+              <div className="map-asset-panel-header">
+                <div>
+                  <span>{t('map.asset_info')}</span>
+                  <strong>{selectedAssetName}</strong>
+                </div>
+                <button type="button" onClick={() => setSelectedPosition(null)} aria-label={t('common.close')}>×</button>
+              </div>
+              <div className="detail-grid">
+                <div><span>{t('map.asset')}</span><strong>{selectedAssetName}</strong></div>
+                <div><span>{t('map.device')}</span><strong>{selectedDeviceName}</strong></div>
+                <div><span>{t('map.speed')}</span><strong>{selectedPosition.speed.toFixed(1)} km/h</strong></div>
+                <div><span>{t('map.status')}</span><strong>{selectedPosition.status}</strong></div>
+                <div><span>{t('map.last_seen')}</span><strong>{formatDate(selectedPosition.ts)}</strong></div>
+              </div>
+              <div className="table-actions">
+                {selectedPosition.asset_id ? <Link className="text-link" to={`/assets/${selectedPosition.asset_id}`}>{t('map.asset_detail')}</Link> : null}
+                {selectedPosition.asset_id ? <Link className="text-link" to={`/tracks?asset_id=${selectedPosition.asset_id}`}>{t('map.view_track')}</Link> : null}
+              </div>
+            </aside>
+          ) : null}
+        </div>
+      )}
     </div>
   )
 }
