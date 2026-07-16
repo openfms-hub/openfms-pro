@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { bindDeviceAsset, createDeviceIdentity, getAssetsPage, getDevice, getDeviceLocation, updateDevice } from '../api/client'
+import { bindDeviceAsset, createDeviceComponent, createDeviceIdentity, createDeviceMediaChannel, getAssetsPage, getDevice, getDeviceLocation, updateDevice } from '../api/client'
 import { FieldHint } from '../components/FieldHint'
-import type { Device, DeviceIdentityInput, DeviceUpdateInput, RuntimeSummary, TelemetryObservation, VehicleAsset } from '../types'
+import type { Device, DeviceComponentInput, DeviceIdentityInput, DeviceUpdateInput, MediaChannelInput, RuntimeSummary, TelemetryObservation, VehicleAsset } from '../types'
 
 function valueOrDash(value: unknown) {
   if (value === null || value === undefined || value === '') return '-'
@@ -73,9 +73,23 @@ export default function DeviceDetail() {
   const [profileForm, setProfileForm] = useState<DeviceUpdateInput | null>(null)
   const [identityForm, setIdentityForm] = useState<DeviceIdentityInput | null>(null)
   const [assetForm, setAssetForm] = useState<{ asset_id: string } | null>(null)
+  const [componentForm, setComponentForm] = useState<DeviceComponentInput | null>(null)
+  const [mediaChannelForm, setMediaChannelForm] = useState<MediaChannelInput | null>(null)
   const [assets, setAssets] = useState<VehicleAsset[]>([])
   const [saving, setSaving] = useState(false)
   const [actionError, setActionError] = useState('')
+
+  const loadDevice = async () => {
+    if (!id) return
+    const deviceData = await getDevice(id)
+    setDevice(deviceData)
+    if (deviceData.latest_telemetry) {
+      setLatest(deviceData.latest_telemetry)
+      return
+    }
+    const latestData = await getDeviceLocation(id).catch(() => null)
+    setLatest(latestData)
+  }
 
   useEffect(() => {
     if (!id) return
@@ -150,6 +164,38 @@ export default function DeviceDetail() {
       const updated = await bindDeviceAsset(id, { asset_id: assetForm.asset_id })
       setDevice(updated)
       setAssetForm(null)
+    } catch {
+      setActionError(t('device.operation_failed'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const saveComponent = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!id || !componentForm) return
+    setSaving(true)
+    setActionError('')
+    try {
+      await createDeviceComponent(id, componentForm)
+      setComponentForm(null)
+      await loadDevice()
+    } catch {
+      setActionError(t('device.operation_failed'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const saveMediaChannel = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!id || !mediaChannelForm) return
+    setSaving(true)
+    setActionError('')
+    try {
+      await createDeviceMediaChannel(id, { ...mediaChannelForm, component_id: mediaChannelForm.component_id || undefined })
+      setMediaChannelForm(null)
+      await loadDevice()
     } catch {
       setActionError(t('device.operation_failed'))
     } finally {
@@ -285,7 +331,13 @@ export default function DeviceDetail() {
       </section>
 
       <section className="detail-section">
-        <h3>{t('device_detail.components')}</h3>
+        <div className="section-heading-row">
+          <h3>{t('device_detail.components')}</h3>
+          <button className="btn-secondary" type="button" onClick={() => {
+            setActionError('')
+            setComponentForm({ component_type: 'media_channel', channel_no: 'CH1', name: '', semantic_type: 'front_camera', status: 'active' })
+          }}>{t('device_detail.add_component')}</button>
+        </div>
         {!device.components?.length ? (
           <p className="empty-block">{t('device_detail.no_components')}</p>
         ) : (
@@ -315,7 +367,13 @@ export default function DeviceDetail() {
       </section>
 
       <section className="detail-section">
-        <h3>{t('device_detail.media_channels')}</h3>
+        <div className="section-heading-row">
+          <h3>{t('device_detail.media_channels')}</h3>
+          <button className="btn-secondary" type="button" onClick={() => {
+            setActionError('')
+            setMediaChannelForm({ channel_no: 'CH1', name: '', channel_type: 'front_camera', status: 'active' })
+          }}>{t('device_detail.add_media_channel')}</button>
+        </div>
         {!device.media_channels?.length ? (
           <p className="empty-block">{t('device_detail.no_media_channels')}</p>
         ) : (
@@ -390,6 +448,39 @@ export default function DeviceDetail() {
             </label>
             {actionError ? <p className="error-banner">{actionError}</p> : null}
             <div className="modal-actions"><button type="button" onClick={() => setAssetForm(null)}>{t('common.cancel')}</button><button className="btn-primary" disabled={saving} type="submit">{t('common.save')}</button></div>
+          </form>
+        </div>
+      ) : null}
+
+      {componentForm ? (
+        <div className="modal-overlay" onClick={() => setComponentForm(null)}>
+          <form className="modal" onClick={event => event.stopPropagation()} onSubmit={saveComponent}>
+            <h3>{t('device_detail.add_component')}</h3>
+            <label className="modal-field"><span>{requiredLabel(t('device_detail.component_type'))}<FieldHint text={t('device_detail.component_type_help')} /></span><select aria-label={t('device_detail.component_type')} required value={componentForm.component_type} onChange={event => setComponentForm({ ...componentForm, component_type: event.target.value })}><option value="media_channel">media_channel</option><option value="io_channel">io_channel</option><option value="sensor_channel">sensor_channel</option><option value="can_channel">can_channel</option><option value="algorithm">algorithm</option></select></label>
+            <label className="modal-field"><span>{requiredLabel(t('device_detail.channel'))}<FieldHint text={t('device_detail.channel_help')} /></span><input aria-label={t('device_detail.channel')} required value={componentForm.channel_no} onChange={event => setComponentForm({ ...componentForm, channel_no: event.target.value })} /></label>
+            <label className="modal-field"><span>{t('device_detail.component_name')}</span><input aria-label={t('device_detail.component_name')} value={componentForm.name || ''} onChange={event => setComponentForm({ ...componentForm, name: event.target.value })} /></label>
+            <label className="modal-field"><span>{requiredLabel(t('device_detail.semantic_type'))}<FieldHint text={t('device_detail.semantic_type_help')} /></span><input aria-label={t('device_detail.semantic_type')} required value={componentForm.semantic_type} onChange={event => setComponentForm({ ...componentForm, semantic_type: event.target.value })} /></label>
+            <label className="modal-field"><span>{t('device_detail.bus_type')}</span><input aria-label={t('device_detail.bus_type')} value={componentForm.bus_type || ''} onChange={event => setComponentForm({ ...componentForm, bus_type: event.target.value })} /></label>
+            <label className="modal-field"><span>{t('device_detail.direction')}</span><select aria-label={t('device_detail.direction')} value={componentForm.direction || ''} onChange={event => setComponentForm({ ...componentForm, direction: event.target.value || undefined })}><option value="">{t('common.select')}</option><option value="input">input</option><option value="output">output</option></select></label>
+            <label className="modal-field"><span>{t('device_detail.unit')}</span><input aria-label={t('device_detail.unit')} value={componentForm.unit || ''} onChange={event => setComponentForm({ ...componentForm, unit: event.target.value })} /></label>
+            <label className="modal-field"><span>{t('device.status')}</span><select aria-label={t('device.status')} value={componentForm.status || 'active'} onChange={event => setComponentForm({ ...componentForm, status: event.target.value })}><option value="active">active</option><option value="inactive">inactive</option><option value="faulty">faulty</option></select></label>
+            {actionError ? <p className="error-banner">{actionError}</p> : null}
+            <div className="modal-actions"><button type="button" onClick={() => setComponentForm(null)}>{t('common.cancel')}</button><button className="btn-primary" disabled={saving} type="submit">{t('common.save')}</button></div>
+          </form>
+        </div>
+      ) : null}
+
+      {mediaChannelForm ? (
+        <div className="modal-overlay" onClick={() => setMediaChannelForm(null)}>
+          <form className="modal" onClick={event => event.stopPropagation()} onSubmit={saveMediaChannel}>
+            <h3>{t('device_detail.add_media_channel')}</h3>
+            <label className="modal-field"><span>{requiredLabel(t('device_detail.channel'))}<FieldHint text={t('device_detail.media_channel_help')} /></span><input aria-label={t('device_detail.channel')} required value={mediaChannelForm.channel_no} onChange={event => setMediaChannelForm({ ...mediaChannelForm, channel_no: event.target.value })} /></label>
+            <label className="modal-field"><span>{t('device_detail.channel_name')}</span><input aria-label={t('device_detail.channel_name')} value={mediaChannelForm.name || ''} onChange={event => setMediaChannelForm({ ...mediaChannelForm, name: event.target.value })} /></label>
+            <label className="modal-field"><span>{requiredLabel(t('device_detail.channel_type'))}</span><select aria-label={t('device_detail.channel_type')} required value={mediaChannelForm.channel_type} onChange={event => setMediaChannelForm({ ...mediaChannelForm, channel_type: event.target.value })}><option value="front_camera">front_camera</option><option value="rear_camera">rear_camera</option><option value="cabin_camera">cabin_camera</option><option value="left_camera">left_camera</option><option value="right_camera">right_camera</option></select></label>
+            <label className="modal-field"><span>{t('device_detail.related_component')}</span><select aria-label={t('device_detail.related_component')} value={mediaChannelForm.component_id || ''} onChange={event => setMediaChannelForm({ ...mediaChannelForm, component_id: event.target.value || undefined })}><option value="">{t('common.select')}</option>{device.components?.map(component => <option key={component.id} value={component.id}>{component.name || component.channel_no || component.semantic_type}</option>)}</select></label>
+            <label className="modal-field"><span>{t('device.status')}</span><select aria-label={t('device.status')} value={mediaChannelForm.status || 'active'} onChange={event => setMediaChannelForm({ ...mediaChannelForm, status: event.target.value })}><option value="active">active</option><option value="inactive">inactive</option><option value="faulty">faulty</option></select></label>
+            {actionError ? <p className="error-banner">{actionError}</p> : null}
+            <div className="modal-actions"><button type="button" onClick={() => setMediaChannelForm(null)}>{t('common.cancel')}</button><button className="btn-primary" disabled={saving} type="submit">{t('common.save')}</button></div>
           </form>
         </div>
       ) : null}

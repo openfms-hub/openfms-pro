@@ -109,6 +109,39 @@ func TestDeviceRepositoryListComponents(t *testing.T) {
 	}
 }
 
+func TestDeviceRepositoryCreateComponent(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	deviceID := uuid.New()
+	slug := "device-component-create-test-" + tenantID.String()
+
+	seedTargetDevice(t, db, tenantID, deviceID, slug, "MDVR Device", "demo-mdvr", "jtt808")
+	repo := NewDeviceRepository(db)
+	component := &DeviceComponent{
+		TenantID:      tenantID,
+		DeviceID:      deviceID,
+		ComponentType: "sensor_channel",
+		ChannelNo:     "IO1",
+		Name:          "Door Sensor",
+		SemanticType:  "door_sensor",
+		BusType:       "io",
+		Direction:     "input",
+		Status:        "active",
+	}
+	if err := repo.CreateComponent(ctx, component); err != nil {
+		t.Fatalf("CreateComponent returned error: %v", err)
+	}
+	components, err := repo.ListComponents(ctx, tenantID, deviceID)
+	if err != nil {
+		t.Fatalf("ListComponents returned error: %v", err)
+	}
+	if len(components) != 1 || components[0].ID != component.ID || components[0].ChannelNo != "IO1" {
+		t.Fatalf("unexpected created components: %#v", components)
+	}
+}
+
 func TestDeviceRepositoryGetBoundAsset(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()

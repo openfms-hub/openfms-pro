@@ -339,6 +339,14 @@ export interface MediaChannel {
   component_name?: string
 }
 
+export interface MediaChannelInput {
+  component_id?: string | null
+  channel_no: string
+  name?: string
+  channel_type: string
+  status?: string
+}
+
 export interface MediaEvidence {
   id: string
   media_type: string
@@ -409,6 +417,17 @@ export interface DeviceComponent {
   direction?: string
   unit?: string
   status: string
+}
+
+export interface DeviceComponentInput {
+  component_type: string
+  channel_no: string
+  name?: string
+  semantic_type: string
+  bus_type?: string
+  direction?: string
+  unit?: string
+  status?: string
 }
 
 export interface BoundAsset {

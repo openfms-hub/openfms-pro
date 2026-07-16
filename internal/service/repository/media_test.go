@@ -192,6 +192,39 @@ func TestMediaRepositoryListChannelsByDevice(t *testing.T) {
 	}
 }
 
+func TestMediaRepositoryCreateChannel(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	fixture := seedMediaRepositoryFixture(t, db)
+	repo := NewMediaRepository(db)
+
+	channel := &MediaChannel{
+		TenantID:    fixture.tenantID,
+		DeviceID:    fixture.deviceID,
+		ComponentID: &fixture.componentID,
+		ChannelNo:   "CH9",
+		Name:        "Rear Camera",
+		ChannelType: "rear_camera",
+		Status:      "active",
+	}
+	if err := repo.CreateChannel(ctx, channel); err != nil {
+		t.Fatalf("CreateChannel returned error: %v", err)
+	}
+	channels, err := repo.ListChannelsByDevice(ctx, fixture.tenantID, fixture.deviceID)
+	if err != nil {
+		t.Fatalf("ListChannelsByDevice returned error: %v", err)
+	}
+	found := false
+	for _, item := range channels {
+		if item.ID == channel.ID && item.ChannelNo == "CH9" && item.ComponentName == "Front Camera Component" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("created channel not found in list: %#v", channels)
+	}
+}
+
 type mediaRepositoryFixture struct {
 	tenantID     uuid.UUID
 	orgID        uuid.UUID

@@ -19,6 +19,7 @@ import type {
   DashboardOverview,
   Device,
   DeviceComponent,
+  DeviceComponentInput,
   DeviceCreateInput,
   DeviceIdentity,
   DeviceIdentityInput,
@@ -36,6 +37,8 @@ import type {
   LoginResponse,
   MapProvider,
   MapSettings,
+  MediaChannel,
+  MediaChannelInput,
   MediaObjectDetail,
   NotificationMarkAllResult,
   NotificationRecord,
@@ -246,6 +249,12 @@ export function createDeviceIdentity(id: string, data: DeviceIdentityInput) {
 }
 export function getDeviceComponents(id: string) {
   return api.get<any, { data: { data: DeviceComponent[] } }>(`/devices/${id}/components`).then(r => r.data.data)
+}
+export function createDeviceComponent(id: string, data: DeviceComponentInput) {
+  return api.post<any, { data: { data: DeviceComponent } }>(`/devices/${id}/components`, data).then(r => r.data.data)
+}
+export function createDeviceMediaChannel(id: string, data: MediaChannelInput) {
+  return api.post<any, { data: { data: MediaChannel } }>(`/devices/${id}/media-channels`, data).then(r => r.data.data)
 }
 export function bindDeviceAsset(id: string, data: { asset_id: string; notes?: string }) {
   return api.post<any, { data: { data: Device } }>(`/devices/${id}/asset-binding`, data).then(r => r.data.data)

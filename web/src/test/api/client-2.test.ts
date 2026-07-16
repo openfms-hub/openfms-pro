@@ -30,7 +30,7 @@ vi.mock('axios', () => ({
 // Import every helper AFTER the mock so they bind to the mocked instance.
 import {
   getDevices, getDevice, createDevice, updateDevice, deleteDevice,
-  getDeviceIdentities, createDeviceIdentity, getDeviceComponents, bindDeviceAsset,
+  getDeviceIdentities, createDeviceIdentity, getDeviceComponents, createDeviceComponent, createDeviceMediaChannel, bindDeviceAsset,
   searchGlobal,
   getDevicesPage,
   getDeviceLocation, getDeviceTrack, getDeviceStats,
@@ -180,6 +180,28 @@ describe('Devices API helpers', () => {
 
     expect(api.get).toHaveBeenCalledWith('/devices/d1/components')
     expect(result).toEqual(components)
+  })
+
+  it('createDeviceComponent(id, data) calls POST /devices/:id/components', async () => {
+    const component = { id: 'c9', component_type: 'sensor_channel', channel_no: 'IO1', semantic_type: 'door_sensor', status: 'active' }
+    const input = { component_type: 'sensor_channel', channel_no: 'IO1', semantic_type: 'door_sensor', status: 'active' }
+    api.post.mockResolvedValue(envelope(component))
+
+    const result = await createDeviceComponent('d1', input)
+
+    expect(api.post).toHaveBeenCalledWith('/devices/d1/components', input)
+    expect(result).toEqual(component)
+  })
+
+  it('createDeviceMediaChannel(id, data) calls POST /devices/:id/media-channels', async () => {
+    const channel = { id: 'mc9', channel_no: 'CH9', name: 'Rear Camera', channel_type: 'rear_camera', status: 'active' }
+    const input = { channel_no: 'CH9', name: 'Rear Camera', channel_type: 'rear_camera', status: 'active' }
+    api.post.mockResolvedValue(envelope(channel))
+
+    const result = await createDeviceMediaChannel('d1', input)
+
+    expect(api.post).toHaveBeenCalledWith('/devices/d1/media-channels', input)
+    expect(result).toEqual(channel)
   })
 
   it('bindDeviceAsset(id, data) calls POST /devices/:id/asset-binding', async () => {

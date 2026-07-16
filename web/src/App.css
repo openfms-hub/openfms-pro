@@ -143,6 +143,8 @@
 .detail-section h3 { margin: 0 0 0.75rem; color: #1f2937; font-size: 1rem; }
 .section-header-inline { align-items: center; display: flex; gap: 0.75rem; justify-content: space-between; margin-bottom: 0.75rem; }
 .section-header-inline h3 { margin: 0; }
+.section-heading-row { align-items: center; display: flex; gap: 0.75rem; justify-content: space-between; margin-bottom: 0.75rem; }
+.section-heading-row h3 { margin: 0; }
 .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
 .detail-grid div { min-width: 0; }
 .detail-grid span { display: block; color: #6b7280; font-size: 0.75rem; margin-bottom: 0.25rem; }

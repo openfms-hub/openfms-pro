@@ -75,6 +75,7 @@ type MediaRepository interface {
 	GetByIDScoped(ctx context.Context, id uuid.UUID, scope *AccountScope) (*MediaObject, error)
 	ListByAlertScoped(ctx context.Context, alertID uuid.UUID, scope *AccountScope, limit int) ([]*MediaObject, error)
 	ListChannelsByDevice(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*MediaChannel, error)
+	CreateChannel(ctx context.Context, channel *MediaChannel) error
 }
 
 type pgMediaRepository struct {
@@ -181,6 +182,52 @@ func (r *pgMediaRepository) ListChannelsByDevice(ctx context.Context, tenantID u
 		return nil, fmt.Errorf("list device media channel rows: %w", err)
 	}
 	return channels, nil
+}
+
+func (r *pgMediaRepository) CreateChannel(ctx context.Context, channel *MediaChannel) error {
+	if channel == nil || channel.TenantID == uuid.Nil || channel.DeviceID == uuid.Nil {
+		return ErrInvalidArgument
+	}
+	channel.ChannelNo = strings.TrimSpace(channel.ChannelNo)
+	channel.Name = strings.TrimSpace(channel.Name)
+	channel.ChannelType = strings.TrimSpace(channel.ChannelType)
+	channel.Status = strings.TrimSpace(channel.Status)
+	if channel.ChannelNo == "" || channel.ChannelType == "" {
+		return ErrInvalidArgument
+	}
+	if channel.Status == "" {
+		channel.Status = "active"
+	}
+	if channel.ID == uuid.Nil {
+		channel.ID = uuid.New()
+	}
+	metadata := channel.Metadata
+	if metadata == nil {
+		metadata = map[string]any{}
+	}
+	metadataBytes, err := json.Marshal(metadata)
+	if err != nil {
+		return fmt.Errorf("marshal media channel metadata: %w", err)
+	}
+	_, err = r.db.ExecContext(ctx, `
+		INSERT INTO media_channels (
+			id, tenant_id, device_id, component_id, channel_no, name, channel_type, status, metadata
+		)
+		VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), $7, $8, $9)`,
+		channel.ID,
+		channel.TenantID,
+		channel.DeviceID,
+		channel.ComponentID,
+		channel.ChannelNo,
+		channel.Name,
+		channel.ChannelType,
+		channel.Status,
+		metadataBytes,
+	)
+	if err != nil {
+		return fmt.Errorf("create media channel: %w", err)
+	}
+	return nil
 }
 
 type mediaVisibilityContext struct {

@@ -235,6 +235,17 @@ func (r *fakeMediaRepository) ListChannelsByDevice(ctx context.Context, tenantID
 	return r.channels, nil
 }
 
+func (r *fakeMediaRepository) CreateChannel(ctx context.Context, channel *repository.MediaChannel) error {
+	if channel.ID == uuid.Nil {
+		channel.ID = uuid.New()
+	}
+	if channel.Status == "" {
+		channel.Status = "active"
+	}
+	r.channels = append(r.channels, channel)
+	return nil
+}
+
 type fakePreviewResolver struct {
 	content  *mediaservice.PreviewContent
 	err      error

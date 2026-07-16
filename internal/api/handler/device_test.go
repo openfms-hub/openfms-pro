@@ -338,6 +338,126 @@ func TestDeviceHandlerCreateIdentity(t *testing.T) {
 	}
 }
 
+func TestDeviceHandlerCreateComponent(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "MDVR",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			CreatedAt:       time.Now().UTC(),
+			UpdatedAt:       time.Now().UTC(),
+		},
+	}
+	scope := &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}
+
+	rec := serveDeviceRequestWithRepositories(t, &repository.Repositories{
+		Devices: devices,
+		Orgs:    &fakeOrganizationScopeRepository{scope: scope},
+	}, tenantID, accountID, http.MethodPost, "/api/devices/"+deviceID.String()+"/components", `{"component_type":"media_channel","channel_no":"CH9","name":"Rear Camera","semantic_type":"rear_camera","status":"active"}`)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if devices.createdComponent == nil || devices.createdComponent.ChannelNo != "CH9" || devices.createdComponent.SemanticType != "rear_camera" {
+		t.Fatalf("unexpected created component: %#v", devices.createdComponent)
+	}
+}
+
+func TestDeviceHandlerCreateMediaChannel(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	componentID := uuid.New()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "MDVR",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			CreatedAt:       time.Now().UTC(),
+			UpdatedAt:       time.Now().UTC(),
+		},
+		createdComponent: &repository.DeviceComponent{
+			ID:            componentID,
+			TenantID:      tenantID,
+			DeviceID:      deviceID,
+			ComponentType: "media_channel",
+			ChannelNo:     "CH9",
+			Name:          "Rear Camera",
+			SemanticType:  "rear_camera",
+			Status:        "active",
+		},
+	}
+	media := &fakeMediaRepository{}
+	scope := &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}
+
+	rec := serveDeviceRequestWithRepositories(t, &repository.Repositories{
+		Devices: devices,
+		Media:   media,
+		Orgs:    &fakeOrganizationScopeRepository{scope: scope},
+	}, tenantID, accountID, http.MethodPost, "/api/devices/"+deviceID.String()+"/media-channels", `{"component_id":"`+componentID.String()+`","channel_no":"CH9","name":"Rear Stream","channel_type":"rear_camera","status":"active"}`)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(media.channels) != 1 || media.channels[0].ChannelNo != "CH9" || media.channels[0].ComponentID == nil || *media.channels[0].ComponentID != componentID {
+		t.Fatalf("unexpected created media channel: %#v", media.channels)
+	}
+}
+
+func TestDeviceHandlerCreateMediaChannelRejectsForeignComponent(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	componentID := uuid.New()
+	foreignComponentID := uuid.New()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "MDVR",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			CreatedAt:       time.Now().UTC(),
+			UpdatedAt:       time.Now().UTC(),
+		},
+		createdComponent: &repository.DeviceComponent{
+			ID:            componentID,
+			TenantID:      tenantID,
+			DeviceID:      deviceID,
+			ComponentType: "media_channel",
+			ChannelNo:     "CH1",
+			Name:          "Front Camera",
+			SemanticType:  "front_camera",
+			Status:        "active",
+		},
+	}
+	media := &fakeMediaRepository{}
+	scope := &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}
+
+	rec := serveDeviceRequestWithRepositories(t, &repository.Repositories{
+		Devices: devices,
+		Media:   media,
+		Orgs:    &fakeOrganizationScopeRepository{scope: scope},
+	}, tenantID, accountID, http.MethodPost, "/api/devices/"+deviceID.String()+"/media-channels", `{"component_id":"`+foreignComponentID.String()+`","channel_no":"CH9","name":"Rear Stream","channel_type":"rear_camera","status":"active"}`)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(media.channels) != 0 {
+		t.Fatalf("expected no created media channels, got %#v", media.channels)
+	}
+}
+
 func TestDeviceHandlerDirectDeviceScopeDoesNotExposeOutOfScopeBoundAsset(t *testing.T) {
 	tenantID := uuid.New()
 	accountID := uuid.New()
@@ -749,6 +869,8 @@ func serveDeviceRequestWithRepositories(t *testing.T, repos *repository.Reposito
 
 	router := chi.NewRouter()
 	router.Post("/api/devices/{id}/asset-binding", h.BindAsset)
+	router.Post("/api/devices/{id}/components", h.CreateComponent)
+	router.Post("/api/devices/{id}/media-channels", h.CreateMediaChannel)
 	handler := apimiddleware.RequestID(auth.AuthMiddleware(jwtSvc)(router))
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -769,6 +891,7 @@ type fakeDeviceRepository struct {
 	updateCalls        int
 	deleteCalls        int
 	createdIdentity    *repository.DeviceIdentity
+	createdComponent   *repository.DeviceComponent
 }
 
 func (r *fakeDeviceRepository) Create(ctx context.Context, d *repository.Device) error {
@@ -824,7 +947,21 @@ func (r *fakeDeviceRepository) CreateIdentity(ctx context.Context, identity *rep
 }
 
 func (r *fakeDeviceRepository) ListComponents(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*repository.DeviceComponent, error) {
+	if r.createdComponent != nil {
+		return []*repository.DeviceComponent{r.createdComponent}, nil
+	}
 	return []*repository.DeviceComponent{}, nil
+}
+
+func (r *fakeDeviceRepository) CreateComponent(ctx context.Context, component *repository.DeviceComponent) error {
+	r.createdComponent = component
+	if component.ID == uuid.Nil {
+		component.ID = uuid.New()
+	}
+	if component.Status == "" {
+		component.Status = "active"
+	}
+	return nil
 }
 
 func (r *fakeDeviceRepository) GetBoundAsset(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID, ts time.Time) (*repository.BoundAssetSummary, error) {

@@ -1581,6 +1581,7 @@ Response 与 `assets(asset_type=vehicle)` 一致。
 | POST | `/devices/{id}/identities` | `device_identity:write` | 新增身份 |
 | GET | `/devices/{id}/components` | `device:read` | 组件列表 |
 | POST | `/devices/{id}/components` | `device:write` | 新增组件 |
+| POST | `/devices/{id}/media-channels` | `device:write` | 新增媒体通道 |
 | POST | `/devices/{id}/asset-binding` | `device:write` + `asset_binding:write` | 绑定或更换资产 |
 | GET | `/devices/{id}/sessions` | `device:read` | 连接会话 |
 
@@ -1815,7 +1816,83 @@ Rules:
 - 同租户内 `(protocol, identity_type, normalized_value)` 必须唯一。
 - 该接口用于设备详情维护和 Unknown Device Claim 后补全。
 
-### 9.7 POST /devices/{id}/asset-binding
+### 9.7 POST /devices/{id}/components
+
+Request:
+
+```json
+{
+  "component_type": "sensor_channel",
+  "channel_no": "IO1",
+  "name": "Door Sensor",
+  "semantic_type": "door_sensor",
+  "bus_type": "io",
+  "direction": "input",
+  "unit": "",
+  "status": "active"
+}
+```
+
+Response:
+
+```json
+{
+  "id": "component-uuid",
+  "component_type": "sensor_channel",
+  "channel_no": "IO1",
+  "name": "Door Sensor",
+  "semantic_type": "door_sensor",
+  "bus_type": "io",
+  "direction": "input",
+  "unit": "",
+  "status": "active"
+}
+```
+
+Rules:
+
+- 该接口是 v1.25 的设备详情内组件建档入口，适合 MDVR/Dashcam 外接摄像头、IO、串口、传感器和算法模块。
+- `component_type`、`channel_no`、`semantic_type` 必填。
+- `channel_no` 是设备侧通道号或接口号，例如 `CH1`、`IO1`、`RS232-1`。
+- `semantic_type` 表示业务含义，例如 `front_camera`、`door_sensor`、`fuel_level`、`dms_algorithm`。
+- 创建前必须能在当前账号 scope 内查看该设备。
+
+### 9.8 POST /devices/{id}/media-channels
+
+Request:
+
+```json
+{
+  "component_id": "component-uuid",
+  "channel_no": "CH1",
+  "name": "Front Camera",
+  "channel_type": "front_camera",
+  "status": "active"
+}
+```
+
+Response:
+
+```json
+{
+  "id": "media-channel-uuid",
+  "component_id": "component-uuid",
+  "component_name": "Front Camera Component",
+  "channel_no": "CH1",
+  "name": "Front Camera",
+  "channel_type": "front_camera",
+  "status": "active"
+}
+```
+
+Rules:
+
+- 该接口是 v1.25 的设备详情内媒体通道建档入口。
+- `channel_no`、`channel_type` 必填。
+- `component_id` 可选；传入时必须是当前设备下的组件。
+- 媒体通道用于直播、截图、事件视频和告警关联媒体的通道语义，不替代 `device_components`。
+
+### 9.9 POST /devices/{id}/asset-binding
 
 Request:
 
@@ -1883,11 +1960,13 @@ MDVR、网关、采集器等复合设备的摄像头、IO、串口传感器和�
 
 | Method | Path | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/device-components` | `device:read` | 全局组件查询 |
-| POST | `/device-components` | `device:write` | 创建组件 |
-| GET | `/device-components/{id}` | `device:read` | 详情 |
-| PUT | `/device-components/{id}` | `device:write` | 更新 |
-| DELETE | `/device-components/{id}` | `device:write` | 删除或停用 |
+| GET | `/device-components` | `device:read` | 全局组件查询，后续扩展 |
+| POST | `/device-components` | `device:write` | 全局创建组件，后续扩展 |
+| GET | `/device-components/{id}` | `device:read` | 详情，后续扩展 |
+| PUT | `/device-components/{id}` | `device:write` | 更新，后续扩展 |
+| DELETE | `/device-components/{id}` | `device:write` | 删除或停用，后续扩展 |
+
+v1.25 当前实现优先使用设备详情内入口：`GET /devices/{id}/components` 与 `POST /devices/{id}/components`。
 
 ### 11.2 POST /device-components
 
