@@ -116,7 +116,7 @@ services:
     restart: unless-stopped
 
   # ============================================================================
-  # Simulator (optional) — Generates JT/T 808 + Teltonika FMB traffic
+  # Simulator (optional) — Deterministic JT/T 808 demo aligned with seed data
   # Activate with: docker compose --profile demo up
   # ============================================================================
   simulator:
@@ -127,33 +127,64 @@ services:
       - dev
       - demo
     command:
-      - "-host=gateway"
-      - "-port=7611"
-      - "-protocol=jtt808"
-      - "-vehicles=5"
-      - "-interval=5s"
-      - "-alarm-rate=0.05"
+      - "-config=/app/deploy/simulator/openfms-demo.yaml"
+      - "-mode=demo-loop"
     depends_on:
       gateway:
-        condition: service_started
+        condition: service_healthy
+      backend:
+        condition: service_healthy
     restart: unless-stopped
 
   # ============================================================================
-  # Teltonika FMB Simulator (optional)
+  # Simulator smoke (optional) — finite JT/T 808 + unknown-device run for CI/E2E
+  # Activate with: docker compose --profile simulator-smoke run --rm simulator-smoke-jtt808
+  # ============================================================================
+  simulator-smoke-jtt808:
+    build:
+      context: ..
+      dockerfile: deploy/docker/simulator.Dockerfile
+    profiles:
+      - simulator-smoke
+    command:
+      - "-config=/app/deploy/simulator/openfms-demo.yaml"
+      - "-mode=ci-once"
+    depends_on:
+      gateway:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    restart: "no"
+
+  # ============================================================================
+  # Simulator smoke (optional) — finite JT/T 1078/MDVR control signaling run
+  # ============================================================================
+  simulator-smoke-jtt1078:
+    build:
+      context: ..
+      dockerfile: deploy/docker/simulator.Dockerfile
+    profiles:
+      - simulator-smoke
+    command:
+      - "-config=/app/deploy/simulator/jtt1078-demo.yaml"
+      - "-mode=ci-once"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    restart: "no"
+
+  # ============================================================================
+  # Teltonika extension simulator (optional, not part of the core demo profile)
   # ============================================================================
   simulator-teltonika:
     build:
       context: ..
       dockerfile: deploy/docker/simulator.Dockerfile
     profiles:
-      - dev
-      - demo
+      - teltonika
     command:
-      - "-host=gateway"
-      - "-port=8201"
-      - "-protocol=teltonika"
-      - "-vehicles=3"
-      - "-interval=5s"
+      - "-config=/app/deploy/simulator/teltonika-demo.yaml"
+      - "-mode=demo-loop"
     depends_on:
       gateway:
         condition: service_started

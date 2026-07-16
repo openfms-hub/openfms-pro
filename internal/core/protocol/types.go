@@ -89,3 +89,21 @@ type Ack struct {
 	ErrorCode uint16
 	Detail    string
 }
+
+// NormalizedMediaPacket is a gateway-level media transport observation.
+//
+// It intentionally represents only the wire packet boundary. Media storage,
+// transcoding, playback, evidence mapping, and product-level media events live
+// outside the protocol gateway and must not be inferred from this type alone.
+type NormalizedMediaPacket struct {
+	DeviceID       string
+	Protocol       string
+	ChannelID      int
+	Sequence       uint16
+	DataType       int
+	SubpackageType int
+	Timestamp      uint64
+	PayloadBytes   int
+	ReceivedAt     time.Time
+	Boundary       string
+}

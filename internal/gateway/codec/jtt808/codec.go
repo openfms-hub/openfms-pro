@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strings"
 	"time"
 
 	"github.com/openfms-hub/open-fms/internal/core/protocol"
@@ -26,8 +27,8 @@ func init() {
 // Codec implements protocol.Codec for JT/T 808.
 type Codec struct{}
 
-func (c *Codec) Name() string                    { return "jtt808" }
-func (c *Codec) Port() int                       { return portJTT808 }
+func (c *Codec) Name() string                     { return "jtt808" }
+func (c *Codec) Port() int                        { return portJTT808 }
 func (c *Codec) HeartbeatInterval() time.Duration { return heartbeatSec * time.Second }
 
 // Handshake reads the 0x0100 registration and 0x0102 authentication messages,
@@ -393,23 +394,33 @@ func parseLocationReport(frame *protocol.Frame) (*protocol.NormalizedTelemetry, 
 	}
 
 	telemetry := &protocol.NormalizedTelemetry{
-		DeviceID:    frame.DeviceID,
-		Timestamp:   ts,
-		Latitude:    float64(lat) / 1e6,
-		Longitude:   float64(lng) / 1e6,
-		Altitude:    float64(altitude),
-		Speed:       float64(speed) / 10,
-		Heading:     float64(heading),
-		Ignition:    status&0x01 != 0,
-		Alarms:      parseAlarms(alarmFlag),
-		RawProtocol: "jtt808",
-		ReceivedAt:  time.Now(),
+		DeviceID:         frame.DeviceID,
+		Protocol:         "jtt808",
+		ObservedDeviceID: normalizeObservedDeviceID(frame.DeviceID),
+		Timestamp:        ts,
+		Latitude:         float64(lat) / 1e6,
+		Longitude:        float64(lng) / 1e6,
+		Altitude:         float64(altitude),
+		Speed:            float64(speed) / 10,
+		Heading:          float64(heading),
+		Ignition:         status&0x01 != 0,
+		Alarms:           parseAlarms(alarmFlag),
+		RawProtocol:      "jtt808",
+		ReceivedAt:       time.Now(),
 	}
 
 	// Parse optional附加信息 items for odometer, fuel, etc.
 	parseOptionalItems(r, telemetry)
 
 	return telemetry, nil
+}
+
+func normalizeObservedDeviceID(deviceID string) string {
+	normalized := strings.TrimLeft(deviceID, "0")
+	if normalized == "" {
+		return deviceID
+	}
+	return normalized
 }
 
 func parseUniversalResponse(frame *protocol.Frame) (*protocol.Ack, error) {
@@ -604,25 +615,39 @@ func EncodeAuth(phone, authToken string) ([]byte, error) {
 }
 
 func EncodeLocationReport(phone string, lat, lng, speed, heading float64, altitude float64, ts time.Time) ([]byte, error) {
+	return EncodeLocationReportWithOptions(phone, lat, lng, speed, heading, altitude, ts, LocationOptions{Status: 0x01})
+}
+
+type LocationOptions struct {
+	AlarmFlag   uint32
+	Status      uint32
+	Odometer    *float64
+	FuelLevel   *float64
+	Temperature *float64
+	Satellites  *int
+}
+
+func EncodeLocationReportWithOptions(phone string, lat, lng, speed, heading float64, altitude float64, ts time.Time, opts LocationOptions) ([]byte, error) {
 	bcd, err := stringToBCDPhone(phone)
 	if err != nil {
 		return nil, err
 	}
 
 	body := make([]byte, 28)
-	binary.BigEndian.PutUint32(body[0:4], 0)
-	binary.BigEndian.PutUint32(body[4:8], 0x01)
+	binary.BigEndian.PutUint32(body[0:4], opts.AlarmFlag)
+	binary.BigEndian.PutUint32(body[4:8], opts.Status)
 	binary.BigEndian.PutUint32(body[8:12], uint32(lat*1e6))
 	binary.BigEndian.PutUint32(body[12:16], uint32(lng*1e6))
 	binary.BigEndian.PutUint16(body[16:18], uint16(altitude))
 	binary.BigEndian.PutUint16(body[18:20], uint16(speed*10))
 	binary.BigEndian.PutUint16(body[20:22], uint16(heading))
-	body[22] = bcdByte(ts.Year()-2000)
+	body[22] = bcdByte(ts.Year() - 2000)
 	body[23] = bcdByte(int(ts.Month()))
 	body[24] = bcdByte(ts.Day())
 	body[25] = bcdByte(ts.Hour())
 	body[26] = bcdByte(ts.Minute())
 	body[27] = bcdByte(ts.Second())
+	body = appendLocationOptionalItems(body, opts)
 
 	header := buildHeader(0x0200, bcd, body, nextSeqNum())
 	frame := append(header, body...)
@@ -630,6 +655,26 @@ func EncodeLocationReport(phone string, lat, lng, speed, heading float64, altitu
 	frame = append(frame, cs)
 	escaped := escape(frame)
 	return append([]byte{flagByte}, append(escaped, flagByte)...), nil
+}
+
+func appendLocationOptionalItems(body []byte, opts LocationOptions) []byte {
+	if opts.Odometer != nil {
+		body = append(body, 0x01, 0x04)
+		body = binary.BigEndian.AppendUint32(body, uint32(*opts.Odometer*10))
+	}
+	if opts.FuelLevel != nil {
+		body = append(body, 0x02, 0x02)
+		body = binary.BigEndian.AppendUint16(body, uint16(*opts.FuelLevel))
+	}
+	if opts.Temperature != nil {
+		body = append(body, 0x03, 0x02)
+		body = binary.BigEndian.AppendUint16(body, uint16(int16(*opts.Temperature)))
+	}
+	if opts.Satellites != nil {
+		body = append(body, 0x07, 0x02)
+		body = binary.BigEndian.AppendUint16(body, uint16(*opts.Satellites))
+	}
+	return body
 }
 
 func EncodeHeartbeat(phone string) ([]byte, error) {

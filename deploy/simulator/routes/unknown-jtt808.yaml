@@ -1,0 +1,4 @@
+points:
+  - {lat: 31.1980, lng: 121.4100, speed: 0, heading: 45, altitude: 7, ignition: true, satellites: 9}
+  - {lat: 31.1990, lng: 121.4125, speed: 16, heading: 55, altitude: 7, ignition: true, satellites: 10}
+  - {lat: 31.2005, lng: 121.4150, speed: 28, heading: 63, altitude: 8, ignition: true, satellites: 10}

@@ -84,6 +84,9 @@ These documents supersede the old MVP table model.
 - [Gateway Ingestion Blueprint v1](gateway-ingestion-blueprint-v1.md)
   Gateway, protocol, device identity, raw message, unknown-device, and ingestion boundary blueprint.
 
+- [OpenFMS Simulator v1 Status](openfms-simulator-v1-status.md)
+  Simulator v1 scope, Docker smoke commands, protocol boundaries, and acceptance results.
+
 - [Telemetry / Event Pipeline Blueprint v1](telemetry-event-pipeline-blueprint-v1.md)
   Backend pipeline blueprint from canonical ingestion events to telemetry, state snapshots, events, alerts, and notification inputs.
 

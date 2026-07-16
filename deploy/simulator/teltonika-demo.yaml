@@ -1,0 +1,31 @@
+version: 1
+
+gateway:
+  host: gateway
+  connect_timeout: 5s
+  ack_timeout: 3s
+  ports:
+    teltonika_fmb: 8201
+
+runtime:
+  mode: demo-loop
+  time_scale: 1
+  cycle_delay: 15s
+  max_cycles: 0
+
+scenarios:
+  - name: openfms-teltonika-extension
+    devices:
+      - name: bj-b2001-teltonika-demo
+        protocol: teltonika_fmb
+        identity:
+          imei: DEMO-BJ-001
+          mode: demo
+          seed_identity_type: imei
+          seed_normalized_value: DEMO-BJ-001
+        interval: 5s
+        route:
+          - {lat: 39.9042, lng: 116.4074, speed: 0, heading: 0, altitude: 12}
+          - {lat: 39.9060, lng: 116.4110, speed: 25, heading: 65, altitude: 12}
+          - {lat: 39.9080, lng: 116.4150, speed: 40, heading: 70, altitude: 12}
+          - {lat: 39.9100, lng: 116.4190, speed: 0, heading: 75, altitude: 12}
