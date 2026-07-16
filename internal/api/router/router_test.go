@@ -291,6 +291,118 @@ func TestDashboardOverviewRejectsOutOfScopeOrganization(t *testing.T) {
 	}
 }
 
+func TestGlobalSearchRequiresAuthenticationButNoSearchPermission(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	assetID := uuid.New()
+	jwtSvc := auth.NewJWTService("router-test-secret")
+	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "search-user", tenantID.String(), []string{"user"})
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	userRepo := &routerAuthRepository{
+		permissions: []string{"vehicle:read"},
+		user:        &auth.User{ID: accountID.String(), Username: "search-user", TenantUUID: tenantID.String(), Status: "active", AuthVersion: 1},
+	}
+	authSvc := auth.NewAuthService(jwtSvc, userRepo, userRepo)
+	searchRepo := &routerSearchRepository{result: &repository.SearchResult{
+		Query: "沪A1002",
+		Items: []repository.SearchItem{{
+			Type:         repository.SearchTypeAsset,
+			ID:           assetID,
+			Title:        "沪A1002",
+			Subtitle:     "VH-SH-A1002",
+			Status:       "online",
+			MatchedField: "plate_no",
+			Href:         "/assets/" + assetID.String(),
+		}},
+	}}
+	h := New(&Deps{
+		Repos: &repository.Repositories{
+			Orgs: &routerOrganizationScopeRepository{scope: &repository.AccountScope{
+				TenantID:       tenantID,
+				HasTenantScope: true,
+			}},
+			Search: searchRepo,
+		},
+		AuthSvc: authSvc,
+		JWTSvc:  jwtSvc,
+	})
+	req := httptest.NewRequest(http.MethodGet, "/api/search?q=%E6%B2%AAA1002&types=asset,device&limit=5", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !searchRepo.called {
+		t.Fatalf("expected search repository to be called")
+	}
+	if searchRepo.filter.Query != "沪A1002" || searchRepo.filter.Limit != 5 {
+		t.Fatalf("unexpected search filter: %+v", searchRepo.filter)
+	}
+	if len(searchRepo.filter.Types) != 1 || searchRepo.filter.Types[0] != repository.SearchTypeAsset {
+		t.Fatalf("expected only asset type after permission filtering, got %+v", searchRepo.filter.Types)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	data := body["data"].(map[string]any)
+	items := data["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["href"] != "/assets/"+assetID.String() {
+		t.Fatalf("unexpected search response: %#v", data)
+	}
+}
+
+func TestGlobalSearchRejectsShortQuery(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	jwtSvc := auth.NewJWTService("router-test-secret")
+	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "search-user", tenantID.String(), []string{"user"})
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	userRepo := &routerAuthRepository{
+		permissions: []string{"vehicle:read"},
+		user:        &auth.User{ID: accountID.String(), Username: "search-user", TenantUUID: tenantID.String(), Status: "active", AuthVersion: 1},
+	}
+	authSvc := auth.NewAuthService(jwtSvc, userRepo, userRepo)
+	searchRepo := &routerSearchRepository{}
+	h := New(&Deps{
+		Repos: &repository.Repositories{
+			Orgs: &routerOrganizationScopeRepository{scope: &repository.AccountScope{
+				TenantID:       tenantID,
+				HasTenantScope: true,
+			}},
+			Search: searchRepo,
+		},
+		AuthSvc: authSvc,
+		JWTSvc:  jwtSvc,
+	})
+	req := httptest.NewRequest(http.MethodGet, "/api/search?q=A", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if searchRepo.called {
+		t.Fatalf("expected search repository not to be called")
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if body["error"].(map[string]any)["code"] != "search.query_too_short" {
+		t.Fatalf("unexpected error: %#v", body)
+	}
+}
+
 type routerAuthRepository struct {
 	permissions []string
 	user        *auth.User
@@ -380,4 +492,19 @@ func (r *routerDashboardRepository) GetOverview(_ context.Context, _ uuid.UUID, 
 		return r.overview, nil
 	}
 	return &repository.DashboardOverview{}, nil
+}
+
+type routerSearchRepository struct {
+	result *repository.SearchResult
+	filter repository.SearchFilter
+	called bool
+}
+
+func (r *routerSearchRepository) Search(_ context.Context, _ uuid.UUID, filter repository.SearchFilter, _ *repository.AccountScope) (*repository.SearchResult, error) {
+	r.called = true
+	r.filter = filter
+	if r.result != nil {
+		return r.result, nil
+	}
+	return &repository.SearchResult{Query: filter.Query, Items: []repository.SearchItem{}}, nil
 }
