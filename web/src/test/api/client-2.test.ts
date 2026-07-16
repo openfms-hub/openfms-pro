@@ -30,6 +30,7 @@ vi.mock('axios', () => ({
 // Import every helper AFTER the mock so they bind to the mocked instance.
 import {
   getDevices, getDevice, createDevice, updateDevice, deleteDevice,
+  getDeviceIdentities, createDeviceIdentity, getDeviceComponents,
   searchGlobal,
   getDevicesPage,
   getDeviceLocation, getDeviceTrack, getDeviceStats,
@@ -149,6 +150,36 @@ describe('Devices API helpers', () => {
     await deleteDevice('d1')
 
     expect(api.delete).toHaveBeenCalledWith('/devices/d1')
+  })
+
+  it('getDeviceIdentities(id) calls GET /devices/:id/identities', async () => {
+    const identities = [{ id: 'i1', protocol: 'jtt808', identity_type: 'terminal_id', raw_value: '013800001001', status: 'verified' }]
+    api.get.mockResolvedValue(envelope(identities))
+
+    const result = await getDeviceIdentities('d1')
+
+    expect(api.get).toHaveBeenCalledWith('/devices/d1/identities')
+    expect(result).toEqual(identities)
+  })
+
+  it('createDeviceIdentity(id, data) calls POST /devices/:id/identities', async () => {
+    const identity = { id: 'i1', protocol: 'jtt808', identity_type: 'terminal_id', raw_value: '013800001001', status: 'verified' }
+    api.post.mockResolvedValue(envelope(identity))
+
+    const result = await createDeviceIdentity('d1', { identity_type: 'terminal_id', raw_value: '013800001001' })
+
+    expect(api.post).toHaveBeenCalledWith('/devices/d1/identities', { identity_type: 'terminal_id', raw_value: '013800001001' })
+    expect(result).toEqual(identity)
+  })
+
+  it('getDeviceComponents(id) calls GET /devices/:id/components', async () => {
+    const components = [{ id: 'c1', component_type: 'camera', channel_no: 'CH1', status: 'active' }]
+    api.get.mockResolvedValue(envelope(components))
+
+    const result = await getDeviceComponents('d1')
+
+    expect(api.get).toHaveBeenCalledWith('/devices/d1/components')
+    expect(result).toEqual(components)
   })
 
   it('getDeviceLocation(deviceId) calls GET /devices/:id/location', async () => {

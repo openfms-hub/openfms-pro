@@ -279,6 +279,65 @@ func TestDeviceHandlerGetLoadRuntimeError(t *testing.T) {
 	}
 }
 
+func TestDeviceHandlerUpdateRejectsRuntimeStatus(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Status Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       time.Now().UTC(),
+			UpdatedAt:       time.Now().UTC(),
+		},
+	}
+
+	rec := serveDeviceRequestWithBody(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}, tenantID, accountID, http.MethodPut, "/api/devices/"+deviceID.String(), `{"status":"offline"}`)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if devices.updateCalls != 0 {
+		t.Fatalf("expected update not called, got %d", devices.updateCalls)
+	}
+}
+
+func TestDeviceHandlerCreateIdentity(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Identity Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       time.Now().UTC(),
+			UpdatedAt:       time.Now().UTC(),
+		},
+	}
+
+	rec := serveDeviceRequestWithBody(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}, tenantID, accountID, http.MethodPost, "/api/devices/"+deviceID.String()+"/identities", `{"identity_type":"terminal_id","raw_value":"013800001999"}`)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if devices.createdIdentity == nil {
+		t.Fatal("expected identity to be created")
+	}
+	if devices.createdIdentity.Protocol != "jtt808" || devices.createdIdentity.IdentityType != "terminal_id" || devices.createdIdentity.RawValue != "013800001999" {
+		t.Fatalf("unexpected identity: %#v", devices.createdIdentity)
+	}
+}
+
 func TestDeviceHandlerDirectDeviceScopeDoesNotExposeOutOfScopeBoundAsset(t *testing.T) {
 	tenantID := uuid.New()
 	accountID := uuid.New()
@@ -593,6 +652,9 @@ func serveDeviceRequestWithBody(t *testing.T, devices repository.DeviceRepositor
 	router.Get("/api/devices/{id}/location", h.GetLocation)
 	router.Get("/api/devices/{id}/track", h.GetTrack)
 	router.Get("/api/devices/{id}/stats", h.GetStats)
+	router.Get("/api/devices/{id}/identities", h.ListIdentities)
+	router.Post("/api/devices/{id}/identities", h.CreateIdentity)
+	router.Get("/api/devices/{id}/components", h.ListComponents)
 	router.Put("/api/devices/{id}", h.Update)
 	router.Delete("/api/devices/{id}", h.Delete)
 	handler := apimiddleware.RequestID(auth.AuthMiddleware(jwtSvc)(router))
@@ -614,6 +676,7 @@ type fakeDeviceRepository struct {
 	workspaceListCalls int
 	updateCalls        int
 	deleteCalls        int
+	createdIdentity    *repository.DeviceIdentity
 }
 
 func (r *fakeDeviceRepository) Create(ctx context.Context, d *repository.Device) error {
@@ -651,7 +714,21 @@ func (r *fakeDeviceRepository) ResolveIdentity(ctx context.Context, tenantID uui
 }
 
 func (r *fakeDeviceRepository) ListIdentities(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*repository.DeviceIdentity, error) {
+	if r.createdIdentity != nil {
+		return []*repository.DeviceIdentity{r.createdIdentity}, nil
+	}
 	return []*repository.DeviceIdentity{}, nil
+}
+
+func (r *fakeDeviceRepository) CreateIdentity(ctx context.Context, identity *repository.DeviceIdentity) error {
+	r.createdIdentity = identity
+	if identity.ID == uuid.Nil {
+		identity.ID = uuid.New()
+	}
+	if identity.Status == "" {
+		identity.Status = "verified"
+	}
+	return nil
 }
 
 func (r *fakeDeviceRepository) ListComponents(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*repository.DeviceComponent, error) {

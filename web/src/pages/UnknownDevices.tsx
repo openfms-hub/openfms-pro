@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   blockUnknownDevice,
   claimUnknownDeviceAsExistingDevice,
@@ -32,6 +32,11 @@ type ClaimDraft = {
   unknown: UnknownDeviceDetail
   mode: ClaimMode
   deviceName: string
+  modelCode: string
+  serialNo: string
+  protocolHint: string
+  status: string
+  lifecycleStatus: string
   existingDeviceId: string
   assetId: string
 }
@@ -68,6 +73,7 @@ export default function UnknownDevices() {
   const [selectedKeys, setSelectedKeys] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [claimDraft, setClaimDraft] = useState<ClaimDraft | null>(null)
+  const [lastClaimedDeviceId, setLastClaimedDeviceId] = useState<string | null>(null)
 
   const stringParam = (key: string) => {
     const value = query[key]
@@ -152,6 +158,11 @@ export default function UnknownDevices() {
       unknown: detail,
       mode: 'new_device',
       deviceName: '',
+      modelCode: 'demo-jtt808-tracker',
+      serialNo: '',
+      protocolHint: detail.protocol || 'jtt808',
+      status: 'active',
+      lifecycleStatus: 'installed',
       existingDeviceId: '',
       assetId: '',
     })
@@ -162,9 +173,14 @@ export default function UnknownDevices() {
     if (claimDraft.mode === 'new_device') {
       const deviceName = claimDraft.deviceName.trim()
       if (!deviceName) return
-      updateRow(await claimUnknownDeviceAsNewDevice(claimDraft.unknown.id, {
+      const updated = await claimUnknownDeviceAsNewDevice(claimDraft.unknown.id, {
         device: {
           name: deviceName,
+          model_code: claimDraft.modelCode.trim() || undefined,
+          serial_no: claimDraft.serialNo.trim() || undefined,
+          protocol_hint: claimDraft.protocolHint.trim() || undefined,
+          status: claimDraft.status || 'active',
+          lifecycle_status: claimDraft.lifecycleStatus || 'installed',
         },
         identity: {
           status: 'verified',
@@ -172,16 +188,20 @@ export default function UnknownDevices() {
         ...(claimDraft.assetId.trim()
           ? { asset_binding: { asset_id: claimDraft.assetId.trim() } }
           : {}),
-      }))
+      })
+      updateRow(updated)
+      setLastClaimedDeviceId(updated.claimed_device_id || null)
     } else {
       const deviceId = claimDraft.existingDeviceId.trim()
       if (!deviceId) return
-      updateRow(await claimUnknownDeviceAsExistingDevice(claimDraft.unknown.id, {
+      const updated = await claimUnknownDeviceAsExistingDevice(claimDraft.unknown.id, {
         device_id: deviceId,
         identity: {
           status: 'verified',
         },
-      }))
+      })
+      updateRow(updated)
+      setLastClaimedDeviceId(updated.claimed_device_id || deviceId)
     }
     setClaimDraft(null)
   }
@@ -262,7 +282,7 @@ export default function UnknownDevices() {
     <div className="page">
       {claimDraft && (
         <div className="modal-overlay" onClick={() => setClaimDraft(null)}>
-          <div className="modal" onClick={event => event.stopPropagation()}>
+          <div className="modal modal-large modal-scrollable" onClick={event => event.stopPropagation()}>
             <h3>{t('unknown_device.claim')}</h3>
             <p className="modal-context">{claimDraft.unknown.protocol} / {claimDraft.unknown.normalized_value || claimDraft.unknown.raw_value}</p>
             <div className="modal-choice-group" role="group" aria-label={t('unknown_device.claim_mode')}>
@@ -294,6 +314,53 @@ export default function UnknownDevices() {
                     value={claimDraft.deviceName}
                     onChange={event => setClaimDraft(prev => prev ? { ...prev, deviceName: event.target.value } : prev)}
                   />
+                </label>
+                <label className="modal-field">
+                  <span>{t('device.model')}</span>
+                  <input
+                    aria-label={t('device.model')}
+                    value={claimDraft.modelCode}
+                    onChange={event => setClaimDraft(prev => prev ? { ...prev, modelCode: event.target.value } : prev)}
+                  />
+                </label>
+                <label className="modal-field">
+                  <span>{t('device_detail.serial_no')}</span>
+                  <input
+                    aria-label={t('device_detail.serial_no')}
+                    value={claimDraft.serialNo}
+                    onChange={event => setClaimDraft(prev => prev ? { ...prev, serialNo: event.target.value } : prev)}
+                  />
+                </label>
+                <label className="modal-field">
+                  <span>{t('device.protocol')}</span>
+                  <select
+                    aria-label={t('device.protocol')}
+                    value={claimDraft.protocolHint}
+                    onChange={event => setClaimDraft(prev => prev ? { ...prev, protocolHint: event.target.value } : prev)}
+                  >
+                    <option value="jtt808">{t('device.protocol_jtt808')}</option>
+                    <option value="jtt1078">JT/T 1078</option>
+                    <option value="teltonika_fmb">{t('device.protocol_teltonika_fmb')}</option>
+                  </select>
+                </label>
+                <label className="modal-field">
+                  <span>{t('device.status')}</span>
+                  <select value={claimDraft.status} onChange={event => setClaimDraft(prev => prev ? { ...prev, status: event.target.value } : prev)}>
+                    <option value="active">{t('device.status_active')}</option>
+                    <option value="inactive">{t('device.status_inactive')}</option>
+                    <option value="suspended">suspended</option>
+                    <option value="retired">retired</option>
+                  </select>
+                </label>
+                <label className="modal-field">
+                  <span>{t('device_detail.lifecycle')}</span>
+                  <select value={claimDraft.lifecycleStatus} onChange={event => setClaimDraft(prev => prev ? { ...prev, lifecycleStatus: event.target.value } : prev)}>
+                    <option value="inventory">inventory</option>
+                    <option value="installed">installed</option>
+                    <option value="repair">repair</option>
+                    <option value="lost">lost</option>
+                    <option value="retired">retired</option>
+                  </select>
                 </label>
                 <label className="modal-field">
                   <span>{t('unknown_device.optional_asset_id')}</span>
@@ -356,30 +423,37 @@ export default function UnknownDevices() {
           <p>{t('common.loading')}</p>
         </>
       ) : !hasTenantScope ? <PermissionDeniedState /> : (
-        <ResourceWorkspace
-          title={t('unknown_device.title')}
-          countLabel={`${t('common.total')} ${pagination.total}`}
-          filters={filters}
-          bulkBar={<ResourceBulkBar selectedCount={selectedKeys.length} onClear={() => setSelectedKeys([])} />}
-          table={
-            <ResourceTable
-              rows={devices}
-              rowKey={device => device.id}
-              columns={columns}
-              selectedKeys={selectedKeys}
-              onSelectionChange={setSelectedKeys}
-              empty={<ResourceEmptyState label={t('unknown_device.no_data')} />}
-            />
-          }
-          pagination={(
-            <ResourcePagination
-              pagination={pagination}
-              onPageChange={nextPage => updateQuery({ ...query, page: nextPage })}
-              pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS}
-              onPageSizeChange={nextPageSize => updateQuery(resetResourcePage({ ...query, page_size: nextPageSize }))}
-            />
-          )}
-        />
+        <>
+          {lastClaimedDeviceId ? (
+            <p className="success-banner">
+              {t('unknown_device.claim_success')} <Link className="text-link" to={`/devices/${lastClaimedDeviceId}`}>{t('device.detail')}</Link>
+            </p>
+          ) : null}
+          <ResourceWorkspace
+            title={t('unknown_device.title')}
+            countLabel={`${t('common.total')} ${pagination.total}`}
+            filters={filters}
+            bulkBar={<ResourceBulkBar selectedCount={selectedKeys.length} onClear={() => setSelectedKeys([])} />}
+            table={
+              <ResourceTable
+                rows={devices}
+                rowKey={device => device.id}
+                columns={columns}
+                selectedKeys={selectedKeys}
+                onSelectionChange={setSelectedKeys}
+                empty={<ResourceEmptyState label={t('unknown_device.no_data')} />}
+              />
+            }
+            pagination={(
+              <ResourcePagination
+                pagination={pagination}
+                onPageChange={nextPage => updateQuery({ ...query, page: nextPage })}
+                pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS}
+                onPageSizeChange={nextPageSize => updateQuery(resetResourcePage({ ...query, page_size: nextPageSize }))}
+              />
+            )}
+          />
+        </>
       )}
     </div>
   )

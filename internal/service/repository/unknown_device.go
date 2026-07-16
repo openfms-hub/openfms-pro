@@ -72,7 +72,11 @@ type UnknownDeviceClaimNewDevice struct {
 	ActorID         uuid.UUID
 	DeviceName      string
 	ModelID         *uuid.UUID
+	ModelCode       string
+	SerialNo        string
+	ProtocolHint    string
 	Status          string
+	LifecycleStatus string
 	IdentityStatus  string
 	AssetID         *uuid.UUID
 }
@@ -417,14 +421,29 @@ func (r *pgUnknownDeviceRepository) ClaimNewDevice(ctx context.Context, input Un
 	if status == "" {
 		status = "active"
 	}
+	lifecycleStatus := input.LifecycleStatus
+	if lifecycleStatus == "" {
+		lifecycleStatus = "installed"
+	}
+	protocolHint := strings.TrimSpace(input.ProtocolHint)
+	if protocolHint == "" {
+		protocolHint = unknown.Protocol
+	}
 	deviceName := input.DeviceName
 	if strings.TrimSpace(deviceName) == "" {
 		deviceName = unknown.NormalizedValue
 	}
+	modelID := input.ModelID
+	if modelID == nil && strings.TrimSpace(input.ModelCode) != "" {
+		var resolvedModelID uuid.UUID
+		if err := tx.QueryRowContext(ctx, `SELECT id FROM device_models WHERE model_code = $1`, strings.TrimSpace(input.ModelCode)).Scan(&resolvedModelID); err == nil {
+			modelID = &resolvedModelID
+		}
+	}
 	_, err = tx.ExecContext(ctx, `
-		INSERT INTO devices (id, tenant_id, model_id, name, protocol_hint, status, lifecycle_status)
-		VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, 'installed')`,
-		deviceID, input.TenantID, input.ModelID, strings.TrimSpace(deviceName), unknown.Protocol, status,
+		INSERT INTO devices (id, tenant_id, model_id, name, serial_no, protocol_hint, status, lifecycle_status)
+		VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), $6, $7, $8)`,
+		deviceID, input.TenantID, modelID, strings.TrimSpace(deviceName), strings.TrimSpace(input.SerialNo), protocolHint, status, lifecycleStatus,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("insert claimed device: %w", err)

@@ -95,6 +95,7 @@ type DeviceRepository interface {
 	GetByDeviceID(ctx context.Context, deviceID string) (*Device, error)
 	ResolveIdentity(ctx context.Context, tenantID uuid.UUID, protocol string, identityType string, rawValue string) (*DeviceIdentityResolution, error)
 	ListIdentities(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*DeviceIdentity, error)
+	CreateIdentity(ctx context.Context, identity *DeviceIdentity) error
 	ListComponents(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*DeviceComponent, error)
 	GetBoundAsset(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID, ts time.Time) (*BoundAssetSummary, error)
 	LoadRuntime(ctx context.Context, tenantID uuid.UUID, device *Device) error
@@ -146,6 +147,11 @@ func (r *pgDeviceRepository) Create(ctx context.Context, d *Device) error {
 	var modelID *uuid.UUID
 	if d.ModelID != nil {
 		modelID = d.ModelID
+	} else if strings.TrimSpace(d.ModelCode) != "" {
+		var resolvedModelID uuid.UUID
+		if err := r.db.QueryRowContext(ctx, `SELECT id FROM device_models WHERE model_code = $1`, strings.TrimSpace(d.ModelCode)).Scan(&resolvedModelID); err == nil {
+			modelID = &resolvedModelID
+		}
 	} else {
 		modelCode := "demo-jtt808-tracker"
 		if protocol == "teltonika_fmb" || protocol == "teltonika" {
@@ -399,6 +405,70 @@ func (r *pgDeviceRepository) ListComponents(ctx context.Context, tenantID uuid.U
 		components = append(components, &component)
 	}
 	return components, rows.Err()
+}
+
+func (r *pgDeviceRepository) CreateIdentity(ctx context.Context, identity *DeviceIdentity) error {
+	if identity == nil {
+		return ErrInvalidArgument
+	}
+	if identity.TenantID == uuid.Nil || identity.DeviceID == uuid.Nil {
+		return ErrInvalidArgument
+	}
+	protocol := strings.TrimSpace(identity.Protocol)
+	identityType := strings.TrimSpace(identity.IdentityType)
+	rawValue := strings.TrimSpace(identity.RawValue)
+	if protocol == "" || identityType == "" || rawValue == "" {
+		return ErrInvalidArgument
+	}
+	status := strings.TrimSpace(identity.Status)
+	if status == "" {
+		status = "verified"
+	}
+	if status != "unknown" && status != "pending" && status != "verified" && status != "released" && status != "blocked" {
+		return ErrInvalidArgument
+	}
+	if identity.ID == uuid.Nil {
+		identity.ID = uuid.New()
+	}
+	identity.NormalizedValue = normalizeDeviceIdentity(identityType, rawValue)
+	var verifiedAt *time.Time
+	if status == "verified" {
+		now := time.Now().UTC()
+		verifiedAt = &now
+	}
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO device_identities (
+			id,
+			tenant_id,
+			device_id,
+			protocol,
+			identity_type,
+			raw_value,
+			normalized_value,
+			status,
+			first_seen_at,
+			last_seen_at,
+			verified_at
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW(), $9)`,
+		identity.ID,
+		identity.TenantID,
+		identity.DeviceID,
+		protocol,
+		identityType,
+		rawValue,
+		identity.NormalizedValue,
+		status,
+		verifiedAt,
+	)
+	if err != nil {
+		return fmt.Errorf("create device identity: %w", err)
+	}
+	identity.Protocol = protocol
+	identity.IdentityType = identityType
+	identity.RawValue = rawValue
+	identity.Status = status
+	return nil
 }
 
 func (r *pgDeviceRepository) GetBoundAsset(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID, ts time.Time) (*BoundAssetSummary, error) {
@@ -673,14 +743,26 @@ func (r *pgDeviceRepository) Update(ctx context.Context, d *Device) error {
 	if protocol == "" {
 		protocol = d.Protocol
 	}
+	var modelID *uuid.UUID
+	if d.ModelID != nil {
+		modelID = d.ModelID
+	} else if strings.TrimSpace(d.ModelCode) != "" {
+		var resolvedModelID uuid.UUID
+		if err := r.db.QueryRowContext(ctx, `SELECT id FROM device_models WHERE model_code = $1`, strings.TrimSpace(d.ModelCode)).Scan(&resolvedModelID); err == nil {
+			modelID = &resolvedModelID
+		}
+	}
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE devices
 		SET name = $1,
 		    protocol_hint = COALESCE(NULLIF($2, ''), protocol_hint),
 		    status = $3,
-		    updated_at = $4
-		WHERE id = $5 AND tenant_id = $6`,
-		d.Name, protocol, d.Status, d.UpdatedAt, d.ID, tenantID,
+		    serial_no = NULLIF($4, ''),
+		    lifecycle_status = COALESCE(NULLIF($5, ''), lifecycle_status),
+		    model_id = COALESCE($6, model_id),
+		    updated_at = $7
+		WHERE id = $8 AND tenant_id = $9`,
+		d.Name, protocol, d.Status, d.SerialNo, d.LifecycleStatus, modelID, d.UpdatedAt, d.ID, tenantID,
 	)
 	if err != nil {
 		return fmt.Errorf("update device: %w", err)

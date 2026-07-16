@@ -1732,6 +1732,9 @@ Request:
   "protocol_hint": "jtt808",
   "status": "active",
   "lifecycle_status": "inventory",
+  "primary_identity_type": "terminal_id",
+  "primary_identity_value": "013800001001",
+  "bound_asset_id": "asset-uuid",
   "identities": [
     {
       "protocol": "jtt808",
@@ -1747,8 +1750,69 @@ Request:
 Rules:
 
 - `device_type` 不在 request 中提交，由 `model_id` 推导。
-- identity 创建时默认 `status = pending` 或 `verified`，取决于后台流程。
+- v1.21 Web 建档表单可使用 `primary_identity_type` / `primary_identity_value` 创建主身份；`identities[]` 用于高级场景一次提交多个身份。
+- identity 创建时默认 `status = verified`，除非请求显式传入 `pending`。
 - `protocol_hint` 应是该型号 `supported_protocols` 的成员之一。
+- `status` 是设备档案状态，只允许 `active` / `inactive` / `suspended` / `retired`，不能用 `online` / `offline` 表示运行时在线状态。
+- `bound_asset_id` 可选；传入时必须在当前账号 scope 内。
+
+v1.21 兼容说明：
+
+- `model_code` 可作为 `model_id` 的轻量替代，后端会尝试解析到 `device_models`。
+- `protocol` 作为旧字段仍被接受，但新 Web 应优先提交 `protocol_hint`。
+
+### 9.5 PUT /devices/{id}
+
+Request:
+
+```json
+{
+  "name": "MDVR-SH-001",
+  "serial_no": "SN001",
+  "model_code": "demo-mdvr",
+  "protocol_hint": "jtt808",
+  "status": "active",
+  "lifecycle_status": "installed"
+}
+```
+
+Rules:
+
+- 只更新请求中出现的字段。
+- `status` 和 `lifecycle_status` 必须符合设备档案枚举。
+- 在线/离线状态不通过该接口更新。
+
+### 9.6 POST /devices/{id}/identities
+
+Request:
+
+```json
+{
+  "protocol": "jtt808",
+  "identity_type": "terminal_id",
+  "raw_value": "013800001001",
+  "status": "verified"
+}
+```
+
+Response:
+
+```json
+{
+  "id": "identity-uuid",
+  "protocol": "jtt808",
+  "identity_type": "terminal_id",
+  "raw_value": "013800001001",
+  "normalized_value": "013800001001",
+  "status": "verified"
+}
+```
+
+Rules:
+
+- `protocol` 为空时使用设备 `protocol_hint`。
+- 同租户内 `(protocol, identity_type, normalized_value)` 必须唯一。
+- 该接口用于设备详情维护和 Unknown Device Claim 后补全。
 
 ---
 
@@ -2537,7 +2601,11 @@ Request:
   "device": {
     "name": "MDVR 013800009999",
     "model_id": "device-model-uuid",
+    "model_code": "demo-mdvr",
+    "serial_no": "SN-MDVR-001",
+    "protocol_hint": "jtt808",
     "status": "active",
+    "lifecycle_status": "installed",
     "metadata": {
       "source": "unknown_device_claim"
     }
@@ -2553,6 +2621,14 @@ Request:
 ```
 
 `asset_binding` is optional. If omitted, the created device remains staged and unbound.
+
+v1.21 notes:
+
+- Claim New Device reuses the device profile fields from `POST /devices`.
+- `model_code` can be used when Web does not have a model UUID.
+- `protocol_hint` defaults to the unknown device protocol when omitted.
+- Created devices use `status = active` and `lifecycle_status = installed` by default.
+- Claim success response includes `claimed_device_id`; Web should provide a path to `/devices/{claimed_device_id}`.
 
 `POST /unknown-devices/{id}/claim-existing-device`
 
