@@ -17,6 +17,7 @@ vi.mock('react-i18next', () => ({
 
 import Fleets from '../../pages/Fleets'
 import { getOrganizationsPage, getOrganizationScope } from '../../api/client'
+import { ORGANIZATION_TREE_DOCK_STORAGE_KEY } from '../../hooks/useOrganizationTreeDockPreference'
 
 const fleetRows = [{
   id: 'fleet-1', parent_id: 'org-root', name: 'Fleet A', code: 'FLT-A',
@@ -26,6 +27,7 @@ const fleetRows = [{
 describe('Fleets', () => {
   beforeEach(() => {
     localStorage.removeItem('openfms.active_organization_scope')
+    localStorage.removeItem(ORGANIZATION_TREE_DOCK_STORAGE_KEY)
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -72,6 +74,28 @@ describe('Fleets', () => {
       type: 'fleet',
       sort: 'updated_at:desc',
     }))
+  })
+
+  it('filters fleets from the docked organization tree panel', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem(ORGANIZATION_TREE_DOCK_STORAGE_KEY, 'left')
+    renderWithProviders(<Fleets />)
+
+    expect(await screen.findByLabelText('scope.dock_panel')).toHaveClass('dock-left')
+    await user.click(screen.getAllByText('Fleet A')[0])
+
+    await waitFor(() => {
+      expect(getOrganizationsPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        organization_id: 'fleet-1',
+      }))
+    })
+  })
+
+  it('hides the docked organization tree panel by default', async () => {
+    renderWithProviders(<Fleets />)
+
+    await screen.findByText('Fleet A')
+    expect(screen.queryByLabelText('scope.dock_panel')).not.toBeInTheDocument()
   })
 
   it('keeps keyword filtering in URL-backed query state', async () => {
