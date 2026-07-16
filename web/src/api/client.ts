@@ -26,6 +26,8 @@ import type {
   DriverUpdateInput,
   Fleet,
   Geofence,
+  GlobalSearchParams,
+  GlobalSearchResponse,
   LoginResponse,
   MapProvider,
   MapSettings,
@@ -133,6 +135,15 @@ export function getOrganizationScope() {
 // Dashboard
 export function getDashboardOverview(params?: { organization_id?: string; recent_limit?: number }) {
   return api.get<any, { data: { data: DashboardOverview } }>('/dashboard/overview', { params }).then(r => r.data.data)
+}
+
+// Global search
+export function searchGlobal(params: GlobalSearchParams) {
+  const queryParams = {
+    ...params,
+    types: Array.isArray(params.types) ? params.types.join(',') : params.types,
+  }
+  return api.get<any, { data: { data: GlobalSearchResponse } }>('/search', { params: queryParams }).then(r => r.data.data)
 }
 
 // Account and access management

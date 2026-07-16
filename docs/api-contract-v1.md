@@ -277,6 +277,98 @@ Web 资源工作台的自由输入筛选采用提交式语义：
 
 ---
 
+### 2.11 Global Search / 全局快速搜索（Product Runtime v1.20）
+
+全局快速搜索是平台顶部运营上下文栏的轻量聚合入口，用于快速定位资产、设备、司机和告警。它不是新的资源权限域，也不引入独立搜索基础设施。
+
+v1.20 搜索必须继续使用当前 PostgreSQL 查询能力，不引入 Elasticsearch、Meilisearch、Typesense、搜索索引表或异步索引任务。
+
+#### 2.11.1 搜索
+
+```http
+GET /api/search
+```
+
+请求参数：
+
+| 参数 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `q` | string | 必填 | 搜索关键词，trim 后至少 2 个字符。 |
+| `limit` | integer | 8 | 总结果数量上限，范围 1-20。 |
+| `types` | string | 空 | 可选逗号分隔类型：`asset,device,driver,alert`；为空表示搜索当前账号有权限的全部 P0 类型。 |
+| `organization_id` | UUID | 空 | 可选组织子范围，必须在当前账号 scope 与顶部全局组织范围内。Web v1.20 默认不额外传。 |
+
+P0 搜索类型：
+
+| 类型 | 资源 | 搜索字段 | 跳转 |
+|---|---|---|---|
+| `asset` | 资产/车辆 | name、code、plate_no、VIN | `/assets/{id}` |
+| `device` | 设备 | name、serial_no、protocol_hint、device identity raw/normalized value | `/devices/{id}` |
+| `driver` | 司机 | name、employee_no、phone、email、license_no | `/drivers?driver_id={id}` |
+| `alert` | 告警 | title、detail、type、asset/device context | `/alerts?alert_id={id}` |
+
+权限与 scope：
+
+- 需要登录。
+- 不新增 `search:read` 权限。
+- 每类结果按对应资源读取权限决定是否返回：`vehicle:read`/`asset:read`、`device:read`、`person:read`、`alert:read`。
+- 搜索结果必须满足：账号授权 scope ∩ 顶部全局组织范围 ∩ 资源读取权限。
+- 无有效业务 scope 的账号返回空结果，不默认放权。
+- `href` 只是 Web 跳转提示，目标页面和详情 API 仍必须独立校验权限。
+
+响应 payload：
+
+```json
+{
+  "query": "沪A1002",
+  "items": [
+    {
+      "type": "asset",
+      "id": "asset-uuid",
+      "title": "沪A1002",
+      "subtitle": "A1002 · 上海城市配送车队",
+      "status": "online",
+      "matched_field": "plate_no",
+      "href": "/assets/asset-uuid"
+    }
+  ]
+}
+```
+
+完整响应示例：
+
+```json
+{
+  "data": {
+    "query": "沪A1002",
+    "items": [
+      {
+        "type": "asset",
+        "id": "asset-uuid",
+        "title": "沪A1002",
+        "subtitle": "A1002 · 上海城市配送车队",
+        "status": "online",
+        "matched_field": "plate_no",
+        "href": "/assets/asset-uuid"
+      }
+    ]
+  },
+  "request_id": "request-id"
+}
+```
+
+错误：
+
+| 场景 | HTTP | `error.code` |
+|---|---|---|
+| `q` 为空或不足 2 字符 | 400 | `search.query_too_short` |
+| `limit` 非法 | 400 | `search.invalid_limit` |
+| `types` 包含未知类型 | 400 | `search.invalid_type` |
+| `organization_id` 越权 | 403 | `scope.out_of_scope` |
+| 未认证 | 401 | `auth.unauthorized` |
+
+---
+
 ## 2A. Dashboard / 运营总览（Product Runtime v1.15-v1.16）
 
 Dashboard 是已有业务资源的聚合视图，不是独立资源域。v1.15-v1.16 不新增 `dashboard:read` 权限。

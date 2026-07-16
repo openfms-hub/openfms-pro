@@ -178,6 +178,30 @@ export interface DashboardQuickLink {
   filters?: Record<string, string>
 }
 
+export type GlobalSearchResultType = 'asset' | 'device' | 'driver' | 'alert'
+
+export interface GlobalSearchResult {
+  type: GlobalSearchResultType
+  id: string
+  title: string
+  subtitle?: string
+  status?: string
+  matched_field?: string
+  href: string
+}
+
+export interface GlobalSearchResponse {
+  query: string
+  items: GlobalSearchResult[]
+}
+
+export interface GlobalSearchParams {
+  q: string
+  limit?: number
+  types?: GlobalSearchResultType[] | string
+  organization_id?: string
+}
+
 export type DriverStatus = 'active' | 'suspended' | 'inactive'
 export type DriverLicenseStatus = 'valid' | 'expiring' | 'expired' | 'missing'
 export interface DriverAssignmentSummary {

@@ -30,6 +30,7 @@ vi.mock('axios', () => ({
 // Import every helper AFTER the mock so they bind to the mocked instance.
 import {
   getDevices, getDevice, createDevice, updateDevice, deleteDevice,
+  searchGlobal,
   getDevicesPage,
   getDeviceLocation, getDeviceTrack, getDeviceStats,
   getVehicles, getVehicle, createVehicle, updateVehicle, deleteVehicle,
@@ -282,6 +283,33 @@ describe('Assets API helpers', () => {
     })
     expect(result.items).toHaveLength(1)
     expect(result.pagination.total).toBe(21)
+  })
+})
+
+describe('Global search API helpers', () => {
+  it('searchGlobal(params) calls GET /search and unwraps results', async () => {
+    const payload = {
+      query: '沪A1002',
+      items: [
+        {
+          type: 'asset' as const,
+          id: 'asset-1',
+          title: '沪A1002',
+          subtitle: 'VH-SH-A1002 · 上海城市配送车队',
+          status: 'online',
+          matched_field: 'plate_no',
+          href: '/assets/asset-1',
+        },
+      ],
+    }
+    api.get.mockResolvedValue(envelope(payload))
+
+    const result = await searchGlobal({ q: '沪A1002', limit: 8, types: ['asset', 'device'] })
+
+    expect(api.get).toHaveBeenCalledWith('/search', {
+      params: { q: '沪A1002', limit: 8, types: 'asset,device' },
+    })
+    expect(result).toEqual(payload)
   })
 })
 
