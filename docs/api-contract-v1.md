@@ -1581,6 +1581,7 @@ Response 与 `assets(asset_type=vehicle)` 一致。
 | POST | `/devices/{id}/identities` | `device_identity:write` | 新增身份 |
 | GET | `/devices/{id}/components` | `device:read` | 组件列表 |
 | POST | `/devices/{id}/components` | `device:write` | 新增组件 |
+| POST | `/devices/{id}/asset-binding` | `device:write` + `asset_binding:write` | 绑定或更换资产 |
 | GET | `/devices/{id}/sessions` | `device:read` | 连接会话 |
 
 ### 9.2 GET /devices
@@ -1813,6 +1814,24 @@ Rules:
 - `protocol` 为空时使用设备 `protocol_hint`。
 - 同租户内 `(protocol, identity_type, normalized_value)` 必须唯一。
 - 该接口用于设备详情维护和 Unknown Device Claim 后补全。
+
+### 9.7 POST /devices/{id}/asset-binding
+
+Request:
+
+```json
+{
+  "asset_id": "asset-uuid",
+  "notes": "updated from device profile"
+}
+```
+
+Rules:
+
+- `asset_id` 必须在当前账号 scope 内。
+- 如果设备已有 active 绑定且目标资产不同，后端先结束旧绑定，再创建新绑定。
+- 如果设备已经绑定同一资产，接口返回当前设备详情，不重复创建绑定。
+- 该接口是 v1.21 的最小换绑入口；完整安装/拆机/历史审计流程后续再扩展。
 
 ---
 

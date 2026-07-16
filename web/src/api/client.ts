@@ -247,6 +247,9 @@ export function createDeviceIdentity(id: string, data: DeviceIdentityInput) {
 export function getDeviceComponents(id: string) {
   return api.get<any, { data: { data: DeviceComponent[] } }>(`/devices/${id}/components`).then(r => r.data.data)
 }
+export function bindDeviceAsset(id: string, data: { asset_id: string; notes?: string }) {
+  return api.post<any, { data: { data: Device } }>(`/devices/${id}/asset-binding`, data).then(r => r.data.data)
+}
 export function getDeviceLocation(deviceId: string) {
   return api.get<any, { data: { data: TelemetryObservation } }>(`/devices/${deviceId}/location`).then(r => r.data.data)
 }

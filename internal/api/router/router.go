@@ -149,6 +149,8 @@ func New(deps *Deps) http.Handler {
 						Post("/identities", deviceH.CreateIdentity)
 					r.With(auth.RequirePermission("device:read")).
 						Get("/components", deviceH.ListComponents)
+					r.With(auth.RequirePermission("device:write"), auth.RequirePermission("asset_binding:write")).
+						Post("/asset-binding", deviceH.BindAsset)
 				})
 			})
 

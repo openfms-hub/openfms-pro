@@ -30,7 +30,7 @@ vi.mock('axios', () => ({
 // Import every helper AFTER the mock so they bind to the mocked instance.
 import {
   getDevices, getDevice, createDevice, updateDevice, deleteDevice,
-  getDeviceIdentities, createDeviceIdentity, getDeviceComponents,
+  getDeviceIdentities, createDeviceIdentity, getDeviceComponents, bindDeviceAsset,
   searchGlobal,
   getDevicesPage,
   getDeviceLocation, getDeviceTrack, getDeviceStats,
@@ -180,6 +180,16 @@ describe('Devices API helpers', () => {
 
     expect(api.get).toHaveBeenCalledWith('/devices/d1/components')
     expect(result).toEqual(components)
+  })
+
+  it('bindDeviceAsset(id, data) calls POST /devices/:id/asset-binding', async () => {
+    const device = { id: 'd1', bound_asset: { id: 'a1', asset_type: 'vehicle', code: 'A1001', name: '沪A1001' } }
+    api.post.mockResolvedValue(envelope(device))
+
+    const result = await bindDeviceAsset('d1', { asset_id: 'a1' })
+
+    expect(api.post).toHaveBeenCalledWith('/devices/d1/asset-binding', { asset_id: 'a1' })
+    expect(result).toEqual(device)
   })
 
   it('getDeviceLocation(deviceId) calls GET /devices/:id/location', async () => {

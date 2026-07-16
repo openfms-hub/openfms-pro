@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { createDeviceIdentity, getDevice, getDeviceLocation, updateDevice } from '../api/client'
-import type { Device, DeviceIdentityInput, DeviceUpdateInput, RuntimeSummary, TelemetryObservation } from '../types'
+import { bindDeviceAsset, createDeviceIdentity, getAssetsPage, getDevice, getDeviceLocation, updateDevice } from '../api/client'
+import type { Device, DeviceIdentityInput, DeviceUpdateInput, RuntimeSummary, TelemetryObservation, VehicleAsset } from '../types'
 
 function valueOrDash(value: unknown) {
   if (value === null || value === undefined || value === '') return '-'
@@ -52,6 +52,16 @@ function formatTelemetryPosition(telemetry?: TelemetryObservation | null) {
   return `${lng.toFixed(6)}, ${lat.toFixed(6)}`
 }
 
+const deviceModelOptions = [
+  { code: 'demo-jtt808-tracker', label: 'Demo JT/T 808 GPS Tracker', type: 'gps_tracker', protocol: 'jtt808' },
+  { code: 'demo-mdvr', label: 'Demo MDVR', type: 'mdvr', protocol: 'jtt808' },
+  { code: 'demo-teltonika-fmb', label: 'Demo Teltonika FMB', type: 'gps_tracker', protocol: 'teltonika_fmb' },
+]
+
+function requiredLabel(label: string) {
+  return <>{label}<span className="required-mark">*</span></>
+}
+
 export default function DeviceDetail() {
   const { t } = useTranslation()
   const { id } = useParams()
@@ -61,6 +71,8 @@ export default function DeviceDetail() {
   const [error, setError] = useState(false)
   const [profileForm, setProfileForm] = useState<DeviceUpdateInput | null>(null)
   const [identityForm, setIdentityForm] = useState<DeviceIdentityInput | null>(null)
+  const [assetForm, setAssetForm] = useState<{ asset_id: string } | null>(null)
+  const [assets, setAssets] = useState<VehicleAsset[]>([])
   const [saving, setSaving] = useState(false)
   const [actionError, setActionError] = useState('')
 
@@ -90,6 +102,12 @@ export default function DeviceDetail() {
     return () => { cancelled = true }
   }, [id])
 
+  useEffect(() => {
+    getAssetsPage({ page: 1, page_size: 100, sort: 'created_at:desc' })
+      .then(result => setAssets(result.items))
+      .catch(() => setAssets([]))
+  }, [])
+
   const saveProfile = async (event: FormEvent) => {
     event.preventDefault()
     if (!id || !profileForm) return
@@ -115,6 +133,22 @@ export default function DeviceDetail() {
       const identity = await createDeviceIdentity(id, identityForm)
       setDevice(current => current ? { ...current, identities: [...(current.identities || []), identity] } : current)
       setIdentityForm(null)
+    } catch {
+      setActionError(t('device.operation_failed'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const saveAssetBinding = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!id || !assetForm?.asset_id) return
+    setSaving(true)
+    setActionError('')
+    try {
+      const updated = await bindDeviceAsset(id, { asset_id: assetForm.asset_id })
+      setDevice(updated)
+      setAssetForm(null)
     } catch {
       setActionError(t('device.operation_failed'))
     } finally {
@@ -172,7 +206,13 @@ export default function DeviceDetail() {
       </section>
 
       <section className="detail-section">
-        <h3>{t('device_detail.bound_asset')}</h3>
+        <div className="section-header-inline">
+          <h3>{t('device_detail.bound_asset')}</h3>
+          <button className="btn-secondary" type="button" onClick={() => {
+            setActionError('')
+            setAssetForm({ asset_id: device.bound_asset?.id || '' })
+          }}>{device.bound_asset ? t('device_detail.change_asset') : t('device_detail.bind_asset')}</button>
+        </div>
         {device.bound_asset ? (
           <div className="detail-grid">
             <div><span>{t('device_detail.asset_name')}</span><strong><Link className="text-link" to={`/assets/${device.bound_asset.id}`}>{device.bound_asset.name || device.bound_asset.code}</Link></strong></div>
@@ -308,10 +348,11 @@ export default function DeviceDetail() {
           <form className="modal modal-large" onClick={event => event.stopPropagation()} onSubmit={saveProfile}>
             <h3>{t('device.edit')}</h3>
             <div className="driver-form-grid">
-              <label className="modal-field"><span>{t('device.name')}</span><input required value={profileForm.name || ''} onChange={event => setProfileForm({ ...profileForm, name: event.target.value })} /></label>
-              <label className="modal-field"><span>{t('device_detail.serial_no')}</span><input value={profileForm.serial_no || ''} onChange={event => setProfileForm({ ...profileForm, serial_no: event.target.value })} /></label>
-              <label className="modal-field"><span>{t('device.model')}</span><input value={profileForm.model_code || ''} onChange={event => setProfileForm({ ...profileForm, model_code: event.target.value })} /></label>
-              <label className="modal-field"><span>{t('device.protocol')}</span><select value={profileForm.protocol_hint || 'jtt808'} onChange={event => setProfileForm({ ...profileForm, protocol_hint: event.target.value })}><option value="jtt808">{t('device.protocol_jtt808')}</option><option value="jtt1078">JT/T 1078</option><option value="teltonika_fmb">{t('device.protocol_teltonika_fmb')}</option></select></label>
+              <label className="modal-field"><span>{requiredLabel(t('device.name'))}</span><input required value={profileForm.name || ''} onChange={event => setProfileForm({ ...profileForm, name: event.target.value })} /></label>
+              <label className="modal-field"><span>{t('device_detail.serial_no')}</span><input placeholder="SN-20260716001" value={profileForm.serial_no || ''} onChange={event => setProfileForm({ ...profileForm, serial_no: event.target.value })} /><small className="field-help">{t('device.serial_no_help')}</small></label>
+              <label className="modal-field"><span>{requiredLabel(t('device.model'))}</span><select required value={profileForm.model_code || ''} onChange={event => { const model = deviceModelOptions.find(item => item.code === event.target.value); setProfileForm({ ...profileForm, model_code: event.target.value, protocol_hint: model?.protocol || profileForm.protocol_hint }) }}>{deviceModelOptions.map(model => <option key={model.code} value={model.code}>{model.label}</option>)}</select><small className="field-help">{t('device.model_help')}</small></label>
+              <label className="modal-field"><span>{t('device.type')}</span><input disabled value={deviceModelOptions.find(model => model.code === profileForm.model_code)?.type || device.device_type || '-'} /><small className="field-help">{t('device.type_help')}</small></label>
+              <label className="modal-field"><span>{requiredLabel(t('device.protocol'))}</span><select value={profileForm.protocol_hint || 'jtt808'} onChange={event => setProfileForm({ ...profileForm, protocol_hint: event.target.value })}><option value="jtt808">{t('device.protocol_jtt808')}</option><option value="jtt1078">JT/T 1078</option><option value="teltonika_fmb">{t('device.protocol_teltonika_fmb')}</option></select></label>
               <label className="modal-field"><span>{t('device.status')}</span><select value={profileForm.status || 'active'} onChange={event => setProfileForm({ ...profileForm, status: event.target.value })}><option value="active">{t('device.status_active')}</option><option value="inactive">{t('device.status_inactive')}</option><option value="suspended">suspended</option><option value="retired">retired</option></select></label>
               <label className="modal-field"><span>{t('device_detail.lifecycle')}</span><select value={profileForm.lifecycle_status || 'installed'} onChange={event => setProfileForm({ ...profileForm, lifecycle_status: event.target.value })}><option value="inventory">inventory</option><option value="installed">installed</option><option value="repair">repair</option><option value="lost">lost</option><option value="retired">retired</option></select></label>
             </div>
@@ -326,11 +367,29 @@ export default function DeviceDetail() {
           <form className="modal" onClick={event => event.stopPropagation()} onSubmit={saveIdentity}>
             <h3>{t('device_detail.add_identity')}</h3>
             <label className="modal-field"><span>{t('device.protocol')}</span><select value={identityForm.protocol || 'jtt808'} onChange={event => setIdentityForm({ ...identityForm, protocol: event.target.value })}><option value="jtt808">{t('device.protocol_jtt808')}</option><option value="jtt1078">JT/T 1078</option><option value="teltonika_fmb">{t('device.protocol_teltonika_fmb')}</option></select></label>
-            <label className="modal-field"><span>{t('device_detail.identity_type')}</span><select value={identityForm.identity_type} onChange={event => setIdentityForm({ ...identityForm, identity_type: event.target.value })}><option value="terminal_id">terminal_id</option><option value="terminal_phone">terminal_phone</option><option value="imei">imei</option><option value="serial_no">serial_no</option><option value="vendor_device_id">vendor_device_id</option></select></label>
-            <label className="modal-field"><span>{t('device_detail.identity_raw')}</span><input required value={identityForm.raw_value} onChange={event => setIdentityForm({ ...identityForm, raw_value: event.target.value })} /></label>
+            <label className="modal-field"><span>{requiredLabel(t('device_detail.identity_type'))}</span><select value={identityForm.identity_type} onChange={event => setIdentityForm({ ...identityForm, identity_type: event.target.value })}><option value="terminal_id">terminal_id</option><option value="terminal_phone">terminal_phone</option><option value="imei">imei</option><option value="serial_no">serial_no</option><option value="vendor_device_id">vendor_device_id</option></select></label>
+            <label className="modal-field"><span>{requiredLabel(t('device_detail.identity_raw'))}</span><input required placeholder="013800001001 / 867123456789012" value={identityForm.raw_value} onChange={event => setIdentityForm({ ...identityForm, raw_value: event.target.value })} /><small className="field-help">{t('device.raw_value_help')}</small></label>
             <label className="modal-field"><span>{t('device.status')}</span><select value={identityForm.status || 'verified'} onChange={event => setIdentityForm({ ...identityForm, status: event.target.value })}><option value="verified">verified</option><option value="pending">pending</option></select></label>
             {actionError ? <p className="error-banner">{actionError}</p> : null}
             <div className="modal-actions"><button type="button" onClick={() => setIdentityForm(null)}>{t('common.cancel')}</button><button className="btn-primary" disabled={saving} type="submit">{t('common.save')}</button></div>
+          </form>
+        </div>
+      ) : null}
+
+      {assetForm ? (
+        <div className="modal-overlay" onClick={() => setAssetForm(null)}>
+          <form className="modal" onClick={event => event.stopPropagation()} onSubmit={saveAssetBinding}>
+            <h3>{device.bound_asset ? t('device_detail.change_asset') : t('device_detail.bind_asset')}</h3>
+            <label className="modal-field">
+              <span>{requiredLabel(t('device_detail.bound_asset'))}</span>
+              <select required value={assetForm.asset_id} onChange={event => setAssetForm({ asset_id: event.target.value })}>
+                <option value="">{t('common.select')}</option>
+                {assets.map(asset => <option key={asset.id} value={asset.id}>{asset.plate_no || asset.name || asset.code}</option>)}
+              </select>
+              <small className="field-help">{t('device.asset_binding_help')}</small>
+            </label>
+            {actionError ? <p className="error-banner">{actionError}</p> : null}
+            <div className="modal-actions"><button type="button" onClick={() => setAssetForm(null)}>{t('common.cancel')}</button><button className="btn-primary" disabled={saving} type="submit">{t('common.save')}</button></div>
           </form>
         </div>
       ) : null}

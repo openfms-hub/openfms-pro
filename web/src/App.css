@@ -299,6 +299,8 @@
 .modal textarea { min-height: 80px; resize: vertical; }
 .modal-field { display: block; color: #6b7280; font-size: 0.8rem; }
 .modal-field span { display: block; margin-bottom: 0.25rem; }
+.field-help { color: #6b7280; display: block; font-size: 0.74rem; line-height: 1.35; margin: -0.35rem 0 0.55rem; }
+.required-mark { color: #dc2626; margin-left: 0.2rem; }
 .modal-checkbox { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; color: #374151; font-size: 0.85rem; }
 .modal-checkbox input { width: auto; margin: 0; }
 .modal-choice-group { display: grid; gap: 0.5rem; margin-bottom: 0.75rem; }

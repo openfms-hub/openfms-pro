@@ -45,6 +45,16 @@ const emptyCreateDevice: DeviceCreateInput = {
   bound_asset_id: '',
 }
 
+const deviceModelOptions = [
+  { code: 'demo-jtt808-tracker', label: 'Demo JT/T 808 GPS Tracker', type: 'gps_tracker', protocol: 'jtt808' },
+  { code: 'demo-mdvr', label: 'Demo MDVR', type: 'mdvr', protocol: 'jtt808' },
+  { code: 'demo-teltonika-fmb', label: 'Demo Teltonika FMB', type: 'gps_tracker', protocol: 'teltonika_fmb' },
+]
+
+function requiredLabel(label: string) {
+  return <>{label}<span className="required-mark">*</span></>
+}
+
 export default function Devices() {
   const { t } = useTranslation()
   const { scope, activeScope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
@@ -346,19 +356,31 @@ export default function Devices() {
             <h3>{t('device.create')}</h3>
             <div className="driver-form-grid">
               <label className="modal-field">
-                <span>{t('device.name')}</span>
+                <span>{requiredLabel(t('device.name'))}</span>
                 <input required value={createForm.name} onChange={event => setCreateForm({ ...createForm, name: event.target.value })} />
               </label>
               <label className="modal-field">
                 <span>{t('device_detail.serial_no')}</span>
-                <input value={createForm.serial_no || ''} onChange={event => setCreateForm({ ...createForm, serial_no: event.target.value })} />
+                <input placeholder="SN-20260716001" value={createForm.serial_no || ''} onChange={event => setCreateForm({ ...createForm, serial_no: event.target.value })} />
+                <small className="field-help">{t('device.serial_no_help')}</small>
               </label>
               <label className="modal-field">
-                <span>{t('device.model')}</span>
-                <input value={createForm.model_code || ''} onChange={event => setCreateForm({ ...createForm, model_code: event.target.value })} />
+                <span>{requiredLabel(t('device.model'))}</span>
+                <select required value={createForm.model_code || ''} onChange={event => {
+                  const model = deviceModelOptions.find(item => item.code === event.target.value)
+                  setCreateForm({ ...createForm, model_code: event.target.value, protocol_hint: model?.protocol || createForm.protocol_hint })
+                }}>
+                  {deviceModelOptions.map(model => <option key={model.code} value={model.code}>{model.label}</option>)}
+                </select>
+                <small className="field-help">{t('device.model_help')}</small>
               </label>
               <label className="modal-field">
-                <span>{t('device.protocol')}</span>
+                <span>{t('device.type')}</span>
+                <input disabled value={deviceModelOptions.find(model => model.code === createForm.model_code)?.type || '-'} />
+                <small className="field-help">{t('device.type_help')}</small>
+              </label>
+              <label className="modal-field">
+                <span>{requiredLabel(t('device.protocol'))}</span>
                 <select value={createForm.protocol_hint || 'jtt808'} onChange={event => setCreateForm({ ...createForm, protocol_hint: event.target.value })}>
                   <option value="jtt808">{t('device.protocol_jtt808')}</option>
                   <option value="jtt1078">JT/T 1078</option>
@@ -366,7 +388,7 @@ export default function Devices() {
                 </select>
               </label>
               <label className="modal-field">
-                <span>{t('device_detail.identity_type')}</span>
+                <span>{requiredLabel(t('device_detail.identity_type'))}</span>
                 <select value={createForm.primary_identity_type || 'terminal_id'} onChange={event => setCreateForm({ ...createForm, primary_identity_type: event.target.value })}>
                   <option value="terminal_id">terminal_id</option>
                   <option value="terminal_phone">terminal_phone</option>
@@ -376,8 +398,9 @@ export default function Devices() {
                 </select>
               </label>
               <label className="modal-field">
-                <span>{t('device_detail.identity_raw')}</span>
-                <input required value={createForm.primary_identity_value || ''} onChange={event => setCreateForm({ ...createForm, primary_identity_value: event.target.value })} />
+                <span>{requiredLabel(t('device_detail.identity_raw'))}</span>
+                <input required placeholder="013800001001 / 867123456789012" value={createForm.primary_identity_value || ''} onChange={event => setCreateForm({ ...createForm, primary_identity_value: event.target.value })} />
+                <small className="field-help">{t('device.raw_value_help')}</small>
               </label>
               <label className="modal-field">
                 <span>{t('device.status')}</span>

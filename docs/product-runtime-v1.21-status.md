@@ -15,6 +15,9 @@ Product Runtime v1.21 进入实现阶段，主线为设备管理闭环。
 - 新增 `/devices/{id}/components` 设备组件列表接口。
 - Web 设备列表增加“添加设备”表单。
 - Web 设备详情支持编辑 Profile 和新增设备身份。
+- Add Device 和设备详情 Profile 的型号改为下拉选择；设备 Type 由型号推导，不再要求用户手工判断。
+- 设备表单补充 Serial No、Model、Type、Raw Value 的帮助说明，并对必填项增加显式 `*` 标识。
+- 设备详情支持对已有设备绑定或更换资产；后端会先结束冲突的 active primary binding，再建立新的绑定关系。
 - Unknown Device Claim New Device 表单补充设备档案字段，Claim 成功后提供进入设备详情的入口。
 
 ## 2. 边界
@@ -46,6 +49,7 @@ v1.21 不做：
 - `/ready` 健康检查通过。
 - `admin / admin123` 登录通过。
 - API 烟测通过：创建设备、新增设备身份、读取设备组件。
+- API 烟测通过：创建设备后调用 `/devices/{id}/asset-binding` 绑定到 A1002，并返回 `bound_asset`。
 
 待完成：
 
@@ -57,7 +61,8 @@ v1.21 不做：
 2. 设备列表点击“添加设备”，填写名称、协议、主身份后保存成功。
 3. 可选绑定资产后，设备详情显示绑定资产。
 4. 设备详情点击编辑，可修改名称、序列号、型号、协议、状态、生命周期。
-5. 设备详情点击新增身份，可新增非重复身份。
-6. Unknown Devices 中 Claim New Device，可填写设备档案字段并认领成功。
-7. Claim 成功后页面显示进入设备详情的入口。
-8. 资产、地图、轨迹、告警、Dashboard、全局搜索基础功能不回退。
+5. 设备详情 Profile 中可为已有设备绑定或更换资产；保存后 Bound Asset 区域刷新。
+6. 设备详情点击新增身份，可新增非重复身份。
+7. Unknown Devices 中 Claim New Device，可填写设备档案字段并认领成功。
+8. Claim 成功后页面显示进入设备详情的入口。
+9. 资产、地图、轨迹、告警、Dashboard、全局搜索基础功能不回退。
