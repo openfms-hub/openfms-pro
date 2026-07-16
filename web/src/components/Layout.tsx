@@ -7,6 +7,7 @@ import { productRuntimeVersion } from '../version'
 import { OrganizationScopeProvider, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
 import { GlobalOrganizationScopePicker } from './organization'
+import { GlobalSearch } from './search'
 
 type NavItem = {
   to: string
@@ -106,6 +107,7 @@ function LayoutContent() {
                 onChange={setActiveScope}
               />
             </label>
+            <GlobalSearch />
             <div className="organization-dock-control" role="group" aria-label={t('scope.dock_controls')}>
               <button
                 type="button"

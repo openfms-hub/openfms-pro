@@ -11,6 +11,7 @@ import { ORGANIZATION_TREE_DOCK_STORAGE_KEY } from '../../hooks/useOrganizationT
 vi.mock('../../api/client', () => ({
   getUnreadNotificationCount: vi.fn().mockResolvedValue({ unread_count: 2 }),
   getOrganizationScope: vi.fn(),
+  searchGlobal: vi.fn().mockResolvedValue({ query: '', items: [] }),
 }))
 
 vi.mock('react-i18next', () => ({
