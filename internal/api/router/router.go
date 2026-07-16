@@ -143,6 +143,14 @@ func New(deps *Deps) http.Handler {
 						Get("/track", deviceH.GetTrack)
 					r.With(auth.RequirePermission("telemetry:read")).
 						Get("/stats", deviceH.GetStats)
+					r.With(auth.RequirePermission("device_identity:read")).
+						Get("/identities", deviceH.ListIdentities)
+					r.With(auth.RequirePermission("device_identity:write")).
+						Post("/identities", deviceH.CreateIdentity)
+					r.With(auth.RequirePermission("device:read")).
+						Get("/components", deviceH.ListComponents)
+					r.With(auth.RequirePermission("device:write"), auth.RequirePermission("asset_binding:write")).
+						Post("/asset-binding", deviceH.BindAsset)
 				})
 			})
 

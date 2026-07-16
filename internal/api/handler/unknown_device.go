@@ -165,9 +165,13 @@ func (h *UnknownDeviceHandler) ClaimNewDevice(w http.ResponseWriter, r *http.Req
 
 	var req struct {
 		Device struct {
-			Name    string `json:"name"`
-			ModelID string `json:"model_id"`
-			Status  string `json:"status"`
+			Name            string `json:"name"`
+			ModelID         string `json:"model_id"`
+			ModelCode       string `json:"model_code"`
+			SerialNo        string `json:"serial_no"`
+			ProtocolHint    string `json:"protocol_hint"`
+			Status          string `json:"status"`
+			LifecycleStatus string `json:"lifecycle_status"`
 		} `json:"device"`
 		Identity struct {
 			Status string `json:"status"`
@@ -202,6 +206,14 @@ func (h *UnknownDeviceHandler) ClaimNewDevice(w http.ResponseWriter, r *http.Req
 		}
 		assetID = &parsed
 	}
+	if req.Device.Status != "" && !validDeviceStatus(req.Device.Status) {
+		middleware.JSONError(w, http.StatusBadRequest, "device.invalid_status", "Invalid device status")
+		return
+	}
+	if req.Device.LifecycleStatus != "" && !validDeviceLifecycleStatus(req.Device.LifecycleStatus) {
+		middleware.JSONError(w, http.StatusBadRequest, "device.invalid_lifecycle_status", "Invalid device lifecycle status")
+		return
+	}
 
 	result, err := h.repos.Unknowns.ClaimNewDevice(r.Context(), repository.UnknownDeviceClaimNewDevice{
 		UnknownDeviceID: id,
@@ -209,7 +221,11 @@ func (h *UnknownDeviceHandler) ClaimNewDevice(w http.ResponseWriter, r *http.Req
 		ActorID:         actorID,
 		DeviceName:      req.Device.Name,
 		ModelID:         modelID,
+		ModelCode:       req.Device.ModelCode,
+		SerialNo:        req.Device.SerialNo,
+		ProtocolHint:    req.Device.ProtocolHint,
 		Status:          req.Device.Status,
+		LifecycleStatus: req.Device.LifecycleStatus,
 		IdentityStatus:  req.Identity.Status,
 		AssetID:         assetID,
 	})

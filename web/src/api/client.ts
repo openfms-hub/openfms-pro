@@ -18,6 +18,11 @@ import type {
   ClaimUnknownAsNewDeviceInput,
   DashboardOverview,
   Device,
+  DeviceComponent,
+  DeviceCreateInput,
+  DeviceIdentity,
+  DeviceIdentityInput,
+  DeviceUpdateInput,
   DriverCreateInput,
 	DriverAssignmentCreateInput,
 	DriverAssignmentEndInput,
@@ -224,14 +229,26 @@ export function getDevices(params?: Record<string, any>) {
 export function getDevice(id: string) {
   return api.get<any, { data: { data: Device } }>(`/devices/${id}`).then(r => r.data.data)
 }
-export function createDevice(data: any) {
-  return api.post('/devices', data).then(extractData)
+export function createDevice(data: DeviceCreateInput) {
+  return api.post<any, { data: { data: Device } }>('/devices', data).then(r => r.data.data)
 }
-export function updateDevice(id: string, data: any) {
-  return api.put(`/devices/${id}`, data).then(extractData)
+export function updateDevice(id: string, data: DeviceUpdateInput) {
+  return api.put<any, { data: { data: Device } }>(`/devices/${id}`, data).then(r => r.data.data)
 }
 export function deleteDevice(id: string) {
   return api.delete(`/devices/${id}`).then(extractData)
+}
+export function getDeviceIdentities(id: string) {
+  return api.get<any, { data: { data: DeviceIdentity[] } }>(`/devices/${id}/identities`).then(r => r.data.data)
+}
+export function createDeviceIdentity(id: string, data: DeviceIdentityInput) {
+  return api.post<any, { data: { data: DeviceIdentity } }>(`/devices/${id}/identities`, data).then(r => r.data.data)
+}
+export function getDeviceComponents(id: string) {
+  return api.get<any, { data: { data: DeviceComponent[] } }>(`/devices/${id}/components`).then(r => r.data.data)
+}
+export function bindDeviceAsset(id: string, data: { asset_id: string; notes?: string }) {
+  return api.post<any, { data: { data: Device } }>(`/devices/${id}/asset-binding`, data).then(r => r.data.data)
 }
 export function getDeviceLocation(deviceId: string) {
   return api.get<any, { data: { data: TelemetryObservation } }>(`/devices/${deviceId}/location`).then(r => r.data.data)

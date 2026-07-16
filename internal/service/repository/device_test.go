@@ -405,6 +405,47 @@ func TestDeviceRepositoryListWorkspacePaginatesAndFilters(t *testing.T) {
 	}
 }
 
+func TestDeviceRepositoryListWorkspaceHidesRetiredByDefault(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	orgID := uuid.New()
+	siblingOrgID := uuid.New()
+	activeDeviceID := uuid.New()
+	retiredDeviceID := uuid.New()
+	slug := "device-workspace-retired-test-" + tenantID.String()
+
+	seedDeviceScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
+	seedDeviceScopeDevice(t, db, tenantID, activeDeviceID, "Visible Active Device")
+	seedDeviceScopeDevice(t, db, tenantID, retiredDeviceID, "Hidden Retired Device")
+	if err := NewDeviceRepository(db).Delete(ctx, retiredDeviceID); err != nil {
+		t.Fatalf("retire device: %v", err)
+	}
+
+	repo := NewDeviceRepository(db)
+	defaultResult, err := repo.ListDevicesWorkspace(ctx, tenantID.String(), DeviceListFilter{
+		Page: PageRequest{Page: 1, PageSize: 20},
+	}, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListDevicesWorkspace returned error: %v", err)
+	}
+	if defaultResult.Pagination.Total != 1 || len(defaultResult.Items) != 1 || defaultResult.Items[0].ID != activeDeviceID {
+		t.Fatalf("expected only active device by default, pagination=%#v items=%#v", defaultResult.Pagination, defaultResult.Items)
+	}
+
+	retiredResult, err := repo.ListDevicesWorkspace(ctx, tenantID.String(), DeviceListFilter{
+		Status: "retired",
+		Page:   PageRequest{Page: 1, PageSize: 20},
+	}, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListDevicesWorkspace retired filter returned error: %v", err)
+	}
+	if retiredResult.Pagination.Total != 1 || len(retiredResult.Items) != 1 || retiredResult.Items[0].ID != retiredDeviceID {
+		t.Fatalf("expected retired device when explicitly filtered, pagination=%#v items=%#v", retiredResult.Pagination, retiredResult.Items)
+	}
+}
+
 func TestDeviceRepositoryGetByIDScopedOutOfScope(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()

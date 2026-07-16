@@ -7,6 +7,8 @@ vi.mock('../../api/client', () => ({
   getOrganizationScope: vi.fn(),
   getDevices: vi.fn(),
   getDevicesPage: vi.fn(),
+  getAssetsPage: vi.fn(),
+  createDevice: vi.fn(),
   deleteDevice: vi.fn().mockResolvedValue(undefined),
 }))
 
@@ -18,7 +20,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Devices from '../../pages/Devices'
-import { getDevices, getDevicesPage, getOrganizationScope } from '../../api/client'
+import { getAssetsPage, getDevices, getDevicesPage, getOrganizationScope } from '../../api/client'
 
 const deviceRows = [
   {
@@ -69,6 +71,10 @@ describe('Devices', () => {
     vi.mocked(getDevicesPage).mockResolvedValue({
       items: deviceRows,
       pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    })
+    vi.mocked(getAssetsPage).mockResolvedValue({
+      items: [],
+      pagination: { page: 1, page_size: 50, total: 0, total_pages: 0 },
     })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({

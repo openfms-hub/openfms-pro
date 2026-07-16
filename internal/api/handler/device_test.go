@@ -279,6 +279,65 @@ func TestDeviceHandlerGetLoadRuntimeError(t *testing.T) {
 	}
 }
 
+func TestDeviceHandlerUpdateRejectsRuntimeStatus(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Status Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       time.Now().UTC(),
+			UpdatedAt:       time.Now().UTC(),
+		},
+	}
+
+	rec := serveDeviceRequestWithBody(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}, tenantID, accountID, http.MethodPut, "/api/devices/"+deviceID.String(), `{"status":"offline"}`)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if devices.updateCalls != 0 {
+		t.Fatalf("expected update not called, got %d", devices.updateCalls)
+	}
+}
+
+func TestDeviceHandlerCreateIdentity(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Identity Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       time.Now().UTC(),
+			UpdatedAt:       time.Now().UTC(),
+		},
+	}
+
+	rec := serveDeviceRequestWithBody(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}, tenantID, accountID, http.MethodPost, "/api/devices/"+deviceID.String()+"/identities", `{"identity_type":"terminal_id","raw_value":"013800001999"}`)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if devices.createdIdentity == nil {
+		t.Fatal("expected identity to be created")
+	}
+	if devices.createdIdentity.Protocol != "jtt808" || devices.createdIdentity.IdentityType != "terminal_id" || devices.createdIdentity.RawValue != "013800001999" {
+		t.Fatalf("unexpected identity: %#v", devices.createdIdentity)
+	}
+}
+
 func TestDeviceHandlerDirectDeviceScopeDoesNotExposeOutOfScopeBoundAsset(t *testing.T) {
 	tenantID := uuid.New()
 	accountID := uuid.New()
@@ -570,6 +629,78 @@ func TestDeviceHandlerDeleteOutOfScopeDeviceReturnsNotFound(t *testing.T) {
 	}
 }
 
+func TestDeviceHandlerBindAssetReplacesTargetPrimaryBinding(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	oldDeviceID := uuid.New()
+	assetID := uuid.New()
+	oldBindingID := uuid.New()
+	now := time.Now().UTC()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Replacement Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       now,
+			UpdatedAt:       now,
+		},
+		boundAsset: &repository.BoundAssetSummary{ID: assetID, AssetType: "vehicle", Code: "A1002", Name: "沪A1002"},
+	}
+	bindings := &fakeAssetDeviceBindingRepository{
+		targetBindings: []*repository.AssetDeviceBinding{
+			{
+				ID:            oldBindingID,
+				TenantID:      tenantID,
+				AssetID:       assetID,
+				DeviceID:      oldDeviceID,
+				BindingRole:   "primary_tracker",
+				Status:        "active",
+				EffectiveFrom: now.Add(-time.Hour),
+			},
+		},
+	}
+	assets := &fakeAssetRepository{
+		detail: &repository.AssetDetail{
+			Asset: repository.VehicleAsset{
+				ID:       assetID,
+				TenantID: tenantID,
+				Code:     "A1002",
+				Name:     "沪A1002",
+				Status:   "active",
+			},
+		},
+	}
+	scope := &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}
+
+	rec := serveDeviceRequestWithRepositories(t, &repository.Repositories{
+		Devices:  devices,
+		Assets:   assets,
+		Bindings: bindings,
+		Orgs:     &fakeOrganizationScopeRepository{scope: scope},
+	}, tenantID, accountID, http.MethodPost, "/api/devices/"+deviceID.String()+"/asset-binding", `{"asset_id":"`+assetID.String()+`"}`)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(bindings.endedIDs) != 1 || bindings.endedIDs[0] != oldBindingID {
+		t.Fatalf("expected old target binding to be ended, got %#v", bindings.endedIDs)
+	}
+	if bindings.bound == nil {
+		t.Fatal("expected replacement binding to be created")
+	}
+	if bindings.bound.AssetID != assetID || bindings.bound.DeviceID != deviceID || bindings.bound.BindingRole != "primary_tracker" {
+		t.Fatalf("unexpected created binding: %#v", bindings.bound)
+	}
+	if assets.gotScopedDetailScope != scope {
+		t.Fatal("expected asset lookup to use account scope")
+	}
+}
+
 func serveDeviceRequest(t *testing.T, devices repository.DeviceRepository, telemetry repository.TelemetryRepository, scope *repository.AccountScope, tenantID uuid.UUID, accountID uuid.UUID, method string, path string) *httptest.ResponseRecorder {
 	return serveDeviceRequestWithBody(t, devices, telemetry, scope, tenantID, accountID, method, path, "")
 }
@@ -593,8 +724,31 @@ func serveDeviceRequestWithBody(t *testing.T, devices repository.DeviceRepositor
 	router.Get("/api/devices/{id}/location", h.GetLocation)
 	router.Get("/api/devices/{id}/track", h.GetTrack)
 	router.Get("/api/devices/{id}/stats", h.GetStats)
+	router.Get("/api/devices/{id}/identities", h.ListIdentities)
+	router.Post("/api/devices/{id}/identities", h.CreateIdentity)
+	router.Get("/api/devices/{id}/components", h.ListComponents)
 	router.Put("/api/devices/{id}", h.Update)
 	router.Delete("/api/devices/{id}", h.Delete)
+	handler := apimiddleware.RequestID(auth.AuthMiddleware(jwtSvc)(router))
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func serveDeviceRequestWithRepositories(t *testing.T, repos *repository.Repositories, tenantID uuid.UUID, accountID uuid.UUID, method string, path string, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	jwtSvc := auth.NewJWTService("test-secret")
+	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "device-user", tenantID.String(), []string{"admin"})
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	h := NewDeviceHandler(repos, nil)
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("X-Request-ID", "device-test-request-id")
+	rec := httptest.NewRecorder()
+
+	router := chi.NewRouter()
+	router.Post("/api/devices/{id}/asset-binding", h.BindAsset)
 	handler := apimiddleware.RequestID(auth.AuthMiddleware(jwtSvc)(router))
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -614,6 +768,7 @@ type fakeDeviceRepository struct {
 	workspaceListCalls int
 	updateCalls        int
 	deleteCalls        int
+	createdIdentity    *repository.DeviceIdentity
 }
 
 func (r *fakeDeviceRepository) Create(ctx context.Context, d *repository.Device) error {
@@ -651,7 +806,21 @@ func (r *fakeDeviceRepository) ResolveIdentity(ctx context.Context, tenantID uui
 }
 
 func (r *fakeDeviceRepository) ListIdentities(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*repository.DeviceIdentity, error) {
+	if r.createdIdentity != nil {
+		return []*repository.DeviceIdentity{r.createdIdentity}, nil
+	}
 	return []*repository.DeviceIdentity{}, nil
+}
+
+func (r *fakeDeviceRepository) CreateIdentity(ctx context.Context, identity *repository.DeviceIdentity) error {
+	r.createdIdentity = identity
+	if identity.ID == uuid.Nil {
+		identity.ID = uuid.New()
+	}
+	if identity.Status == "" {
+		identity.Status = "verified"
+	}
+	return nil
 }
 
 func (r *fakeDeviceRepository) ListComponents(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*repository.DeviceComponent, error) {
@@ -708,6 +877,34 @@ func (r *fakeDeviceRepository) UpdateStatusByDeviceID(ctx context.Context, devic
 
 func (r *fakeDeviceRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	r.deleteCalls++
+	return nil
+}
+
+type fakeAssetDeviceBindingRepository struct {
+	activeByDevice *repository.AssetDeviceBinding
+	targetBindings []*repository.AssetDeviceBinding
+	endedIDs       []uuid.UUID
+	bound          *repository.AssetDeviceBinding
+}
+
+func (r *fakeAssetDeviceBindingRepository) GetActiveByDevice(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID, ts time.Time) (*repository.AssetDeviceBinding, error) {
+	if r.activeByDevice == nil {
+		return nil, repository.ErrNotFound
+	}
+	return r.activeByDevice, nil
+}
+
+func (r *fakeAssetDeviceBindingRepository) GetActiveByAsset(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID) ([]*repository.AssetDeviceBinding, error) {
+	return r.targetBindings, nil
+}
+
+func (r *fakeAssetDeviceBindingRepository) Bind(ctx context.Context, binding *repository.AssetDeviceBinding) error {
+	r.bound = binding
+	return nil
+}
+
+func (r *fakeAssetDeviceBindingRepository) End(ctx context.Context, tenantID uuid.UUID, bindingID uuid.UUID, endedAt time.Time) error {
+	r.endedIDs = append(r.endedIDs, bindingID)
 	return nil
 }
 

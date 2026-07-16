@@ -1,7 +1,7 @@
-import { useCallback, useState, useEffect, useMemo } from 'react'
+import { useCallback, useState, useEffect, useMemo, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
-import { getDevicesPage, deleteDevice } from '../api/client'
+import { getAssetsPage, getDevicesPage, createDevice, deleteDevice } from '../api/client'
 import {
   buildResourceSearchParams,
   parseResourceQuery,
@@ -18,10 +18,11 @@ import {
   type ResourceColumn,
 } from '../components/resource'
 import { DockableOrganizationTreePanel, PageOrganizationTreeFilter } from '../components/organization'
+import { FieldHint } from '../components/FieldHint'
 import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
-import type { Device, Pagination, ResourceListParams } from '../types'
+import type { Device, DeviceCreateInput, Pagination, ResourceListParams, VehicleAsset } from '../types'
 
 const defaultPageSize = 20
 const defaultSort = 'last_seen_at:desc'
@@ -31,6 +32,28 @@ const emptyPagination: Pagination = {
   page_size: defaultPageSize,
   total: 0,
   total_pages: 0,
+}
+
+const emptyCreateDevice: DeviceCreateInput = {
+  name: '',
+  serial_no: '',
+  model_code: 'demo-jtt808-tracker',
+  protocol_hint: 'jtt808',
+  status: 'active',
+  lifecycle_status: 'installed',
+  primary_identity_type: 'terminal_id',
+  primary_identity_value: '',
+  bound_asset_id: '',
+}
+
+const deviceModelOptions = [
+  { code: 'demo-jtt808-tracker', label: 'Demo JT/T 808 GPS Tracker', type: 'gps_tracker', protocol: 'jtt808' },
+  { code: 'demo-mdvr', label: 'Demo MDVR', type: 'mdvr', protocol: 'jtt808' },
+  { code: 'demo-teltonika-fmb', label: 'Demo Teltonika FMB', type: 'gps_tracker', protocol: 'teltonika_fmb' },
+]
+
+function requiredLabel(label: string) {
+  return <>{label}<span className="required-mark">*</span></>
 }
 
 export default function Devices() {
@@ -46,6 +69,10 @@ export default function Devices() {
   const [pagination, setPagination] = useState<Pagination>(emptyPagination)
   const [loading, setLoading] = useState(true)
   const [selectedKeys, setSelectedKeys] = useState<string[]>([])
+  const [assets, setAssets] = useState<VehicleAsset[]>([])
+  const [createForm, setCreateForm] = useState<DeviceCreateInput | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [formError, setFormError] = useState('')
 
   const stringParam = (key: string) => {
     const value = query[key]
@@ -114,10 +141,60 @@ export default function Devices() {
     setSelectedKeys(keys => keys.filter(key => devices.some(device => device.id === key)))
   }, [devices])
 
+  useEffect(() => {
+    if (scopeLoading || !hasBusinessScope || pageOrganizationScope.outOfScope) return
+    getAssetsPage({
+      page: 1,
+      page_size: 50,
+      organization_id: pageOrganizationScope.organizationId,
+      sort: 'created_at:desc',
+    }).then(result => setAssets(result.items)).catch(() => setAssets([]))
+  }, [scopeLoading, hasBusinessScope, pageOrganizationScope])
+
+  const reloadDevices = async () => {
+    const res = await getDevicesPage({
+      page: currentPage,
+      page_size: currentPageSize,
+      keyword: stringParam('keyword'),
+      status: stringParam('status'),
+      device_type: stringParam('device_type'),
+      protocol: stringParam('protocol'),
+      binding_state: stringParam('binding_state'),
+      organization_id: pageOrganizationScope.organizationId,
+      sort: stringParam('sort') || defaultSort,
+    })
+    setDevices(res.items)
+    setPagination(res.pagination)
+  }
+
   const handleDelete = async (id: string) => {
     if (!window.confirm(t('common.confirm_delete'))) return
     await deleteDevice(id)
     setDevices(prev => prev.filter(d => d.id !== id))
+  }
+
+  const submitCreateDevice = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!createForm) return
+    setSaving(true)
+    setFormError('')
+    try {
+      await createDevice({
+        ...createForm,
+        serial_no: createForm.serial_no?.trim() || undefined,
+        model_code: createForm.model_code?.trim() || undefined,
+        protocol_hint: createForm.protocol_hint?.trim() || undefined,
+        primary_identity_type: createForm.primary_identity_type?.trim() || undefined,
+        primary_identity_value: createForm.primary_identity_value?.trim() || undefined,
+        bound_asset_id: createForm.bound_asset_id || undefined,
+      })
+      setCreateForm(null)
+      await reloadDevices()
+    } catch {
+      setFormError(t('device.operation_failed'))
+    } finally {
+      setSaving(false)
+    }
   }
 
   const resetFilters = () => {
@@ -229,6 +306,7 @@ export default function Devices() {
     <ResourceWorkspace
       title={t('device.title')}
       countLabel={`${t('common.total')} ${pagination.total}`}
+      actions={<button className="btn-primary" type="button" onClick={() => { setFormError(''); setCreateForm({ ...emptyCreateDevice }) }}>{t('device.create')}</button>}
       filters={filters}
       bulkBar={<ResourceBulkBar selectedCount={selectedKeys.length} onClear={() => setSelectedKeys([])} />}
       state={pageOrganizationScope.outOfScope ? <ResourceErrorState label={t('scope.out_of_scope')} /> : undefined}
@@ -273,6 +351,91 @@ export default function Devices() {
           {workspace}
         </ResourceWorkspaceDockLayout>
       )}
+      {createForm ? (
+        <div className="modal-overlay" onClick={() => setCreateForm(null)}>
+          <form className="modal modal-large modal-scrollable" onClick={event => event.stopPropagation()} onSubmit={submitCreateDevice}>
+            <h3>{t('device.create')}</h3>
+            <div className="driver-form-grid">
+              <label className="modal-field">
+                <span>{requiredLabel(t('device.name'))}</span>
+                <input required value={createForm.name} onChange={event => setCreateForm({ ...createForm, name: event.target.value })} />
+              </label>
+              <label className="modal-field">
+                <span>{t('device_detail.serial_no')}<FieldHint text={t('device.serial_no_help')} /></span>
+                <input placeholder="SN-20260716001" value={createForm.serial_no || ''} onChange={event => setCreateForm({ ...createForm, serial_no: event.target.value })} />
+              </label>
+              <label className="modal-field">
+                <span>{requiredLabel(t('device.model'))}<FieldHint text={t('device.model_help')} /></span>
+                <select required value={createForm.model_code || ''} onChange={event => {
+                  const model = deviceModelOptions.find(item => item.code === event.target.value)
+                  setCreateForm({ ...createForm, model_code: event.target.value, protocol_hint: model?.protocol || createForm.protocol_hint })
+                }}>
+                  {deviceModelOptions.map(model => <option key={model.code} value={model.code}>{model.label}</option>)}
+                </select>
+              </label>
+              <label className="modal-field">
+                <span>{t('device.type')}<FieldHint text={t('device.type_help')} /></span>
+                <input disabled value={deviceModelOptions.find(model => model.code === createForm.model_code)?.type || '-'} />
+              </label>
+              <label className="modal-field">
+                <span>{requiredLabel(t('device.protocol'))}</span>
+                <select value={createForm.protocol_hint || 'jtt808'} onChange={event => setCreateForm({ ...createForm, protocol_hint: event.target.value })}>
+                  <option value="jtt808">{t('device.protocol_jtt808')}</option>
+                  <option value="jtt1078">JT/T 1078</option>
+                  <option value="teltonika_fmb">{t('device.protocol_teltonika_fmb')}</option>
+                </select>
+              </label>
+              <label className="modal-field">
+                <span>{requiredLabel(t('device_detail.identity_type'))}</span>
+                <select value={createForm.primary_identity_type || 'terminal_id'} onChange={event => setCreateForm({ ...createForm, primary_identity_type: event.target.value })}>
+                  <option value="terminal_id">terminal_id</option>
+                  <option value="terminal_phone">terminal_phone</option>
+                  <option value="imei">imei</option>
+                  <option value="serial_no">serial_no</option>
+                  <option value="vendor_device_id">vendor_device_id</option>
+                </select>
+              </label>
+              <label className="modal-field">
+                <span>{requiredLabel(t('device_detail.identity_raw'))}<FieldHint text={t('device.raw_value_help')} /></span>
+                <input required placeholder="013800001001 / 867123456789012" value={createForm.primary_identity_value || ''} onChange={event => setCreateForm({ ...createForm, primary_identity_value: event.target.value })} />
+              </label>
+              <label className="modal-field">
+                <span>{t('device.status')}</span>
+                <select value={createForm.status || 'active'} onChange={event => setCreateForm({ ...createForm, status: event.target.value })}>
+                  <option value="active">{t('device.status_active')}</option>
+                  <option value="inactive">{t('device.status_inactive')}</option>
+                  <option value="suspended">suspended</option>
+                  <option value="retired">retired</option>
+                </select>
+              </label>
+              <label className="modal-field">
+                <span>{t('device_detail.lifecycle')}</span>
+                <select value={createForm.lifecycle_status || 'installed'} onChange={event => setCreateForm({ ...createForm, lifecycle_status: event.target.value })}>
+                  <option value="inventory">inventory</option>
+                  <option value="installed">installed</option>
+                  <option value="repair">repair</option>
+                  <option value="lost">lost</option>
+                  <option value="retired">retired</option>
+                </select>
+              </label>
+              <label className="modal-field">
+                <span>{t('device_detail.bound_asset')}</span>
+                <select value={createForm.bound_asset_id || ''} onChange={event => setCreateForm({ ...createForm, bound_asset_id: event.target.value })}>
+                  <option value="">{t('common.select')}</option>
+                  {assets.map(asset => (
+                    <option key={asset.id} value={asset.id}>{asset.plate_no || asset.name || asset.code}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {formError ? <p className="error-banner">{formError}</p> : null}
+            <div className="modal-actions">
+              <button type="button" onClick={() => setCreateForm(null)}>{t('common.cancel')}</button>
+              <button className="btn-primary" type="submit" disabled={saving}>{t('common.save')}</button>
+            </div>
+          </form>
+        </div>
+      ) : null}
     </div>
   )
 }

@@ -4,8 +4,12 @@ import { Route, Routes } from 'react-router-dom'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
+  bindDeviceAsset: vi.fn(),
+  createDeviceIdentity: vi.fn(),
   getDevice: vi.fn(),
+  getAssetsPage: vi.fn(),
   getDeviceLocation: vi.fn(),
+  updateDevice: vi.fn(),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -16,7 +20,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import DeviceDetail from '../../pages/DeviceDetail'
-import { getDevice, getDeviceLocation } from '../../api/client'
+import { getAssetsPage, getDevice, getDeviceLocation } from '../../api/client'
 
 const device = {
   id: 'device-1',
@@ -120,6 +124,10 @@ describe('DeviceDetail', () => {
   beforeEach(() => {
     vi.mocked(getDevice).mockResolvedValue(device)
     vi.mocked(getDeviceLocation).mockResolvedValue(latestTelemetry)
+    vi.mocked(getAssetsPage).mockResolvedValue({
+      items: [],
+      pagination: { page: 1, page_size: 100, total: 0, total_pages: 0 },
+    })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],

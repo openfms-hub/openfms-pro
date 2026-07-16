@@ -366,6 +366,39 @@ export interface DeviceIdentity {
   status: string
 }
 
+export interface DeviceIdentityInput {
+  protocol?: string
+  identity_type: string
+  raw_value: string
+  status?: string
+}
+
+export interface DeviceCreateInput {
+  name: string
+  serial_no?: string
+  model_id?: string
+  model_code?: string
+  protocol_hint?: string
+  protocol?: string
+  status?: string
+  lifecycle_status?: string
+  primary_identity_type?: string
+  primary_identity_value?: string
+  bound_asset_id?: string
+  identities?: DeviceIdentityInput[]
+}
+
+export interface DeviceUpdateInput {
+  name?: string
+  serial_no?: string
+  model_code?: string
+  protocol_hint?: string
+  protocol?: string
+  status?: string
+  lifecycle_status?: string
+  phone?: string
+}
+
 export interface DeviceComponent {
   id: string
   component_type: string
@@ -798,7 +831,11 @@ export interface ClaimUnknownAsNewDeviceInput {
   device: {
     name: string
     model_id?: string
+    model_code?: string
+    serial_no?: string
+    protocol_hint?: string
     status?: string
+    lifecycle_status?: string
     metadata?: Record<string, any>
   }
   identity?: {
