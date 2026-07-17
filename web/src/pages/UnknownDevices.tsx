@@ -5,6 +5,7 @@ import {
   blockUnknownDevice,
   claimUnknownDeviceAsExistingDevice,
   claimUnknownDeviceAsNewDevice,
+  getAssetsPage,
   getUnknownDevice,
   getUnknownDevicesPage,
   ignoreUnknownDevice,
@@ -25,7 +26,7 @@ import {
 import { FieldHint } from '../components/FieldHint'
 import { PermissionDeniedState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
-import type { Pagination, ResourceListParams, UnknownDevice, UnknownDeviceDetail } from '../types'
+import type { Pagination, ResourceListParams, UnknownDevice, UnknownDeviceDetail, VehicleAsset } from '../types'
 
 type ClaimMode = 'new_device' | 'existing_device'
 
@@ -88,6 +89,7 @@ export default function UnknownDevices() {
   const [selectedKeys, setSelectedKeys] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [claimDraft, setClaimDraft] = useState<ClaimDraft | null>(null)
+  const [claimAssets, setClaimAssets] = useState<VehicleAsset[]>([])
   const [lastClaimedDeviceId, setLastClaimedDeviceId] = useState<string | null>(null)
 
   const stringParam = (key: string) => {
@@ -164,11 +166,19 @@ export default function UnknownDevices() {
 
   const openClaim = async (device: UnknownDevice) => {
     let detail: UnknownDeviceDetail = device
+    let assets: VehicleAsset[] = []
     try {
       detail = await getUnknownDevice(device.id)
     } catch {
       detail = device
     }
+    try {
+      const assetPage = await getAssetsPage({ page: 1, page_size: 100, sort: 'created_at:desc' })
+      assets = assetPage.items
+    } catch {
+      assets = []
+    }
+    setClaimAssets(assets)
     setClaimDraft({
       unknown: detail,
       mode: 'new_device',
@@ -300,6 +310,12 @@ export default function UnknownDevices() {
           <div className="modal modal-large modal-scrollable" onClick={event => event.stopPropagation()}>
             <h3>{t('unknown_device.claim')}</h3>
             <p className="modal-context">{claimDraft.unknown.protocol} / {claimDraft.unknown.normalized_value || claimDraft.unknown.raw_value}</p>
+            <div className="detail-grid">
+              <div><span>{t('unknown_device.raw_value')}<FieldHint text={t('device.raw_value_help')} /></span><strong>{claimDraft.unknown.raw_value}</strong></div>
+              <div><span>{t('unknown_device.normalized_value')}</span><strong>{claimDraft.unknown.normalized_value || '-'}</strong></div>
+              <div><span>{t('unknown_device.identity_type')}</span><strong>{claimDraft.unknown.identity_type}</strong></div>
+              <div><span>{t('unknown_device.count')}</span><strong>{seenCount(claimDraft.unknown)}</strong></div>
+            </div>
             <div className="modal-choice-group" role="group" aria-label={t('unknown_device.claim_mode')}>
               <label className="modal-radio">
                 <input
@@ -350,7 +366,7 @@ export default function UnknownDevices() {
                   <input aria-label={t('device.type')} disabled value={deviceModelOptions.find(model => model.code === claimDraft.modelCode)?.type || '-'} />
                 </label>
                 <label className="modal-field">
-                  <span>{t('device_detail.serial_no')}</span>
+                  <span>{t('device_detail.serial_no')}<FieldHint text={t('device.serial_no_help')} /></span>
                   <input
                     aria-label={t('device_detail.serial_no')}
                     value={claimDraft.serialNo}
@@ -389,12 +405,15 @@ export default function UnknownDevices() {
                   </select>
                 </label>
                 <label className="modal-field">
-                  <span>{t('unknown_device.optional_asset_id')}</span>
-                  <input
-                    aria-label={t('unknown_device.optional_asset_id')}
+                  <span>{t('unknown_device.optional_asset')}<FieldHint text={t('unknown_device.optional_asset_help')} /></span>
+                  <select
+                    aria-label={t('unknown_device.optional_asset')}
                     value={claimDraft.assetId}
                     onChange={event => setClaimDraft(prev => prev ? { ...prev, assetId: event.target.value } : prev)}
-                  />
+                  >
+                    <option value="">{t('common.select')}</option>
+                    {claimAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.plate_no || asset.name || asset.code}</option>)}
+                  </select>
                 </label>
               </>
             ) : (
