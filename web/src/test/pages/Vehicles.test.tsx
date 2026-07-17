@@ -101,9 +101,9 @@ describe('Vehicles', () => {
     await user.type(screen.getByLabelText('vehicle.code'), 'VEH-A9009')
     await user.selectOptions(screen.getByLabelText('vehicle.fleet'), 'org-east')
     await user.type(screen.getByLabelText('vehicle.vin'), 'LDC613P23A1300001')
-    await user.type(screen.getByLabelText('vehicle.brand'), '东风')
-    await user.type(screen.getByLabelText('vehicle.model'), '厢式货车')
-    await user.type(screen.getByLabelText('vehicle.color'), '白色')
+    await user.selectOptions(screen.getByLabelText('vehicle.brand'), '东风')
+    await user.selectOptions(screen.getByLabelText('vehicle.model'), '厢式货车')
+    await user.selectOptions(screen.getByLabelText('vehicle.color'), '白色')
     await user.click(screen.getByRole('button', { name: 'common.save' }))
 
     await waitFor(() => {

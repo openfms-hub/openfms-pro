@@ -6,7 +6,6 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { useWebSocket, useRealtimePositions } from '../hooks/useWebSocket'
 import { getDeviceLocation, getDevices, getMapSettings } from '../api/client'
 import { DockableOrganizationTreePanel } from '../components/organization'
-import { ResourceErrorState } from '../components/resource'
 import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
@@ -84,7 +83,10 @@ export default function MapPage() {
   const focusAssetId = searchParams.get('asset_id')
   const requestedOrganizationId = searchParams.get('organization_id') || undefined
   const visibleOrganizations = organizationsWithinActiveScope(scope, activeScope)
-  const pageOrganizationScope = resolvePageOrganizationScope(activeScope, visibleOrganizations, requestedOrganizationId)
+  const requestedOrganizationIsVisible = !requestedOrganizationId
+    || visibleOrganizations.some(organization => organization.id === requestedOrganizationId)
+  const effectiveRequestedOrganizationId = requestedOrganizationIsVisible ? requestedOrganizationId : undefined
+  const pageOrganizationScope = resolvePageOrganizationScope(activeScope, visibleOrganizations, effectiveRequestedOrganizationId)
   const mapDockPosition = dockPosition === 'right' ? 'right' : 'left'
 
   const findDeviceForPosition = useCallback((pos: DevicePosition) => {
@@ -150,6 +152,14 @@ export default function MapPage() {
     setSearchParams(next)
     hasFitBoundsRef.current = false
   }
+
+  useEffect(() => {
+    if (!requestedOrganizationId || requestedOrganizationIsVisible) return
+    const next = new URLSearchParams(searchParams)
+    next.delete('organization_id')
+    setSearchParams(next, { replace: true })
+    hasFitBoundsRef.current = false
+  }, [requestedOrganizationId, requestedOrganizationIsVisible, searchParams, setSearchParams])
 
   useEffect(() => {
     const map = mapRef.current
@@ -348,7 +358,7 @@ export default function MapPage() {
       <div className="map-header">
         <h2>{t('nav.map')}</h2>
       </div>
-      {!scopeLoading && !hasBusinessScope ? <NoScopeState /> : pageOrganizationScope.outOfScope ? <ResourceErrorState label={t('scope.out_of_scope')} /> : (
+      {!scopeLoading && !hasBusinessScope ? <NoScopeState /> : (
         <div className={`map-workspace map-dock-${mapDockPosition}`}>
           <aside className="map-side-panel" aria-label={t('map.asset_list')}>
             {visibleOrganizations.length ? (
@@ -356,7 +366,7 @@ export default function MapPage() {
                 position={mapDockPosition}
                 organizations={visibleOrganizations}
                 activeScope={activeScope}
-                selectedId={requestedOrganizationId}
+                selectedId={effectiveRequestedOrganizationId}
                 onSelect={updateOrganizationFilter}
                 onClear={clearOrganizationFilter}
               />

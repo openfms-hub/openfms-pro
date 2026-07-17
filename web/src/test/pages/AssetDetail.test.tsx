@@ -171,6 +171,9 @@ describe('AssetDetail', () => {
     await user.selectOptions(screen.getByLabelText('vehicle.fleet'), 'org-east')
     await user.clear(screen.getByLabelText('vehicle.vin'))
     await user.type(screen.getByLabelText('vehicle.vin'), 'VIN9009')
+    await user.selectOptions(screen.getByLabelText('vehicle.brand'), '东风')
+    await user.selectOptions(screen.getByLabelText('vehicle.model'), '厢式货车')
+    await user.selectOptions(screen.getByLabelText('vehicle.color'), '白色')
     await user.click(screen.getByRole('button', { name: 'common.save' }))
 
     await waitFor(() => expect(updateVehicle).toHaveBeenCalledWith('asset-1', expect.objectContaining({
@@ -180,6 +183,9 @@ describe('AssetDetail', () => {
       org_id: 'org-east',
       fleet_id: 'org-east',
       vin: 'VIN9009',
+      brand: '东风',
+      model: '厢式货车',
+      color: '白色',
       status: 'active',
     })))
     await waitFor(() => expect(getAssetDetail).toHaveBeenCalledTimes(2))

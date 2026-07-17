@@ -20,6 +20,10 @@ type AssetProfileFormState = {
   lifecycle_status: string
 }
 
+const VEHICLE_BRAND_OPTIONS = ['东风', '福田', '江铃', '依维柯', 'Toyota', 'Mercedes-Benz', 'Volvo']
+const VEHICLE_MODEL_OPTIONS = ['厢式货车', '冷链车', '牵引车', '4G MDVR 运营车', 'Dashcam 网约车', 'Hiace', 'Actros']
+const VEHICLE_COLOR_OPTIONS = ['白色', '银色', '蓝色', '黄色', '黑色', '红色']
+
 function valueOrDash(value: unknown) {
   if (value === null || value === undefined || value === '') return '-'
   if (typeof value === 'boolean') return value ? 'on' : 'off'
@@ -364,6 +368,9 @@ function AssetProfileModal({
   t: (key: string) => string
 }) {
   const setField = (key: keyof AssetProfileFormState, value: string) => onChange({ ...form, [key]: value })
+  const brandOptions = withCurrentOption(VEHICLE_BRAND_OPTIONS, form.brand)
+  const modelOptions = withCurrentOption(VEHICLE_MODEL_OPTIONS, form.model)
+  const colorOptions = withCurrentOption(VEHICLE_COLOR_OPTIONS, form.color)
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -391,15 +398,24 @@ function AssetProfileModal({
           </label>
           <label className="modal-field">
             <span>{t('vehicle.brand')}</span>
-            <input aria-label={t('vehicle.brand')} value={form.brand} onChange={event => setField('brand', event.target.value)} />
+            <select aria-label={t('vehicle.brand')} value={form.brand} onChange={event => setField('brand', event.target.value)}>
+              <option value="">{t('common.select')}</option>
+              {brandOptions.map(option => <option key={option} value={option}>{option}</option>)}
+            </select>
           </label>
           <label className="modal-field">
             <span>{t('vehicle.model')}</span>
-            <input aria-label={t('vehicle.model')} value={form.model} onChange={event => setField('model', event.target.value)} />
+            <select aria-label={t('vehicle.model')} value={form.model} onChange={event => setField('model', event.target.value)}>
+              <option value="">{t('common.select')}</option>
+              {modelOptions.map(option => <option key={option} value={option}>{option}</option>)}
+            </select>
           </label>
           <label className="modal-field">
             <span>{t('vehicle.color')}</span>
-            <input aria-label={t('vehicle.color')} value={form.color} onChange={event => setField('color', event.target.value)} />
+            <select aria-label={t('vehicle.color')} value={form.color} onChange={event => setField('color', event.target.value)}>
+              <option value="">{t('common.select')}</option>
+              {colorOptions.map(option => <option key={option} value={option}>{option}</option>)}
+            </select>
           </label>
           <label className="modal-field">
             <span>{t('vehicle.status')}</span>
@@ -427,6 +443,10 @@ function AssetProfileModal({
       </form>
     </div>
   )
+}
+
+function withCurrentOption(options: string[], current: string) {
+  return current && !options.includes(current) ? [current, ...options] : options
 }
 
 function DriverAssignmentSection({ assignments, t }: { assignments: DriverAssignmentRecord[]; t: (key: string) => string }) {
