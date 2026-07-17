@@ -49,6 +49,10 @@ const resources = {
         code_help: 'Tenant-level asset code. It is used for business lookup and should remain stable after creation.',
         fleet_help: 'Organization or fleet that owns this asset. The selectable list is limited by the active organization scope.',
         vin_help: 'Vehicle identification number. Leave blank when it is not available in the demo.',
+        brand_help: 'Vehicle manufacturer or brand. Use the closest option in the demo list.',
+        model_help: 'Vehicle business model or category used for operations and filtering.',
+        color_help: 'Primary exterior color used for quick identification.',
+        required_fields: 'Please complete plate, asset code, and fleet before saving.',
       },
       asset_detail: {
         profile: 'Profile', current_state: 'Current State', bound_devices: 'Bound Devices', open_alerts: 'Open Alerts',
@@ -296,6 +300,10 @@ const resources = {
         code_help: '租户内资产编码，用于业务检索。创建后原则上应保持稳定。',
         fleet_help: '资产所属组织或车队。可选范围受当前全局组织范围限制。',
         vin_help: '车辆识别代码。Demo 阶段没有可暂不填写。',
+        brand_help: '车辆厂家或品牌。Demo 阶段先从列表中选择最接近的选项。',
+        model_help: '车辆业务车型或类别，用于运营识别和筛选。',
+        color_help: '车辆主要外观颜色，用于快速识别。',
+        required_fields: '请先填写车牌号、资产编码和所属车队。',
       },
       asset_detail: {
         profile: '资产档案', current_state: '实时状态', bound_devices: '绑定设备', open_alerts: '未关闭告警',

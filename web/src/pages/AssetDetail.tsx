@@ -478,21 +478,21 @@ function AssetProfileModal({
             <input aria-label={t('vehicle.vin')} value={form.vin} onChange={event => setField('vin', event.target.value)} />
           </label>
           <label className="modal-field">
-            <span>{t('vehicle.brand')}</span>
+            <span>{t('vehicle.brand')}<FieldHint text={t('vehicle.brand_help')} /></span>
             <select aria-label={t('vehicle.brand')} value={form.brand} onChange={event => setField('brand', event.target.value)}>
               <option value="">{t('common.select')}</option>
               {brandOptions.map(option => <option key={option} value={option}>{option}</option>)}
             </select>
           </label>
           <label className="modal-field">
-            <span>{t('vehicle.model')}</span>
+            <span>{t('vehicle.model')}<FieldHint text={t('vehicle.model_help')} /></span>
             <select aria-label={t('vehicle.model')} value={form.model} onChange={event => setField('model', event.target.value)}>
               <option value="">{t('common.select')}</option>
               {modelOptions.map(option => <option key={option} value={option}>{option}</option>)}
             </select>
           </label>
           <label className="modal-field">
-            <span>{t('vehicle.color')}</span>
+            <span>{t('vehicle.color')}<FieldHint text={t('vehicle.color_help')} /></span>
             <select aria-label={t('vehicle.color')} value={form.color} onChange={event => setField('color', event.target.value)}>
               <option value="">{t('common.select')}</option>
               {colorOptions.map(option => <option key={option} value={option}>{option}</option>)}

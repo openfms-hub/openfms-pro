@@ -164,13 +164,21 @@ export default function Vehicles() {
     if (!editing) return
     setSaving(true)
     setFormError('')
+    const plateNo = (editing.plate_no || editing.plate || '').trim()
+    const assetCode = editing.code?.trim() || ''
+    const organizationID = editing.org_id || editing.fleet_id || ''
+    if (!plateNo || (!editing.id && !assetCode) || !organizationID) {
+      setFormError(t('vehicle.required_fields'))
+      setSaving(false)
+      return
+    }
     const payload = {
-      plate_no: (editing.plate_no || editing.plate || '').trim(),
-      plate: (editing.plate_no || editing.plate || '').trim(),
-      code: editing.id ? undefined : editing.code?.trim() || undefined,
-      name: editing.name?.trim() || (editing.plate_no || editing.plate || '').trim(),
-      org_id: editing.org_id || undefined,
-      fleet_id: editing.org_id || editing.fleet_id || undefined,
+      plate_no: plateNo,
+      plate: plateNo,
+      code: editing.id ? undefined : assetCode,
+      name: editing.name?.trim() || plateNo,
+      org_id: organizationID,
+      fleet_id: organizationID,
       vin: editing.vin?.trim() || undefined,
       brand: editing.brand?.trim() || undefined,
       model: editing.model?.trim() || undefined,
@@ -382,12 +390,12 @@ export default function Vehicles() {
                 <input aria-label={t('vehicle.name')} value={editing?.name || ''} onChange={event => setEditing(previous => ({ ...previous, name: event.target.value }))} />
               </label>
               <label className="modal-field">
-                <span>{t('vehicle.code')}<FieldHint text={t('vehicle.code_help')} /></span>
-                <input aria-label={t('vehicle.code')} disabled={!!editing?.id} value={editing?.code || ''} onChange={event => setEditing(previous => ({ ...previous, code: event.target.value }))} />
+                <span>{editing?.id ? t('vehicle.code') : requiredLabel(t('vehicle.code'))}<FieldHint text={t('vehicle.code_help')} /></span>
+                <input aria-label={t('vehicle.code')} required={!editing?.id} disabled={!!editing?.id} value={editing?.code || ''} onChange={event => setEditing(previous => ({ ...previous, code: event.target.value }))} />
               </label>
               <label className="modal-field">
-                <span>{t('vehicle.fleet')}<FieldHint text={t('vehicle.fleet_help')} /></span>
-                <select aria-label={t('vehicle.fleet')} value={editing?.org_id || editing?.fleet_id || ''} onChange={event => setEditing(previous => ({ ...previous, org_id: event.target.value || null, fleet_id: event.target.value || null }))}>
+                <span>{requiredLabel(t('vehicle.fleet'))}<FieldHint text={t('vehicle.fleet_help')} /></span>
+                <select aria-label={t('vehicle.fleet')} required value={editing?.org_id || editing?.fleet_id || ''} onChange={event => setEditing(previous => ({ ...previous, org_id: event.target.value || null, fleet_id: event.target.value || null }))}>
                   <option value="">{t('common.select')}</option>
                   {visibleOrganizations.map(organization => <option key={organization.id} value={organization.id}>{organization.name}</option>)}
                 </select>
@@ -397,21 +405,21 @@ export default function Vehicles() {
                 <input aria-label={t('vehicle.vin')} value={editing?.vin || ''} onChange={event => setEditing(previous => ({ ...previous, vin: event.target.value }))} />
               </label>
               <label className="modal-field">
-                <span>{t('vehicle.brand')}</span>
+                <span>{t('vehicle.brand')}<FieldHint text={t('vehicle.brand_help')} /></span>
                 <select aria-label={t('vehicle.brand')} value={editing?.brand || ''} onChange={event => setEditing(previous => ({ ...previous, brand: event.target.value }))}>
                   <option value="">{t('common.select')}</option>
                   {withCurrentOption(VEHICLE_BRAND_OPTIONS, editing?.brand).map(option => <option key={option} value={option}>{option}</option>)}
                 </select>
               </label>
               <label className="modal-field">
-                <span>{t('vehicle.model')}</span>
+                <span>{t('vehicle.model')}<FieldHint text={t('vehicle.model_help')} /></span>
                 <select aria-label={t('vehicle.model')} value={editing?.model || ''} onChange={event => setEditing(previous => ({ ...previous, model: event.target.value }))}>
                   <option value="">{t('common.select')}</option>
                   {withCurrentOption(VEHICLE_MODEL_OPTIONS, editing?.model).map(option => <option key={option} value={option}>{option}</option>)}
                 </select>
               </label>
               <label className="modal-field">
-                <span>{t('vehicle.color')}</span>
+                <span>{t('vehicle.color')}<FieldHint text={t('vehicle.color_help')} /></span>
                 <select aria-label={t('vehicle.color')} value={editing?.color || ''} onChange={event => setEditing(previous => ({ ...previous, color: event.target.value }))}>
                   <option value="">{t('common.select')}</option>
                   {withCurrentOption(VEHICLE_COLOR_OPTIONS, editing?.color).map(option => <option key={option} value={option}>{option}</option>)}

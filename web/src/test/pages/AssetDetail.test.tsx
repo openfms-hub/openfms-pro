@@ -203,6 +203,9 @@ describe('AssetDetail', () => {
     await user.click(screen.getAllByRole('button', { name: 'asset_detail.edit_profile' })[0])
 
     expect(screen.getByText('vehicle.plate_help')).toBeInTheDocument()
+    expect(screen.getByText('vehicle.brand_help')).toBeInTheDocument()
+    expect(screen.getByText('vehicle.model_help')).toBeInTheDocument()
+    expect(screen.getByText('vehicle.color_help')).toBeInTheDocument()
     await user.clear(screen.getByLabelText('vehicle.plate'))
     await user.type(screen.getByLabelText('vehicle.plate'), '沪A9009')
     await user.clear(screen.getByLabelText('vehicle.name'))
