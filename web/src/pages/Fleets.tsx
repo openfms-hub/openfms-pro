@@ -205,6 +205,9 @@ export default function Fleets() {
       </div>
       <div className="table-actions">
         <Link className="text-link" to={`/vehicles?organization_id=${drawerFleet.id}`}>{t('fleet.view_assets')}</Link>
+        <Link className="text-link" to={`/devices?organization_id=${drawerFleet.id}`}>{t('fleet.view_devices')}</Link>
+        <Link className="text-link" to={`/drivers?organization_id=${drawerFleet.id}`}>{t('fleet.view_drivers')}</Link>
+        <Link className="text-link" to={`/map?organization_id=${drawerFleet.id}`}>{t('fleet.view_map')}</Link>
       </div>
     </ResourceDrawer>
   ) : undefined

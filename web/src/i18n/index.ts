@@ -110,7 +110,8 @@ const resources = {
       fleet: {
         title: 'Fleets', name: 'Name', description: 'Description', vehicle_count: 'Vehicles',
         code: 'Code', path: 'Path', status: 'Status', parent: 'Parent organization', updated_at: 'Updated',
-        inspect: 'Inspect', view_assets: 'View assets', drawer_title: 'Fleet details', all_statuses: 'All statuses',
+        inspect: 'Inspect', view_assets: 'View assets', view_devices: 'View devices', view_drivers: 'View drivers', view_map: 'View map',
+        drawer_title: 'Fleet details', all_statuses: 'All statuses',
         create: 'Create Fleet', edit: 'Edit Fleet', delete: 'Delete', no_data: 'No fleets',
         stats: { online_rate: 'Online Rate', alerts: 'Alerts', mileage: 'Mileage' },
       },
@@ -123,7 +124,8 @@ const resources = {
         select_prompt: 'Select an organization', no_data: 'No organizations', no_children: 'No child organizations',
         load_failed: 'Organizations could not be loaded', children: 'Direct children',
         direct_children: 'Direct children', descendants: 'Descendants', direct_assets: 'Direct assets', account_scopes: 'Account scopes',
-        view_assets: 'View assets', view_fleet: 'Open fleet workspace',
+        view_assets: 'View assets', view_devices: 'View devices', view_drivers: 'View drivers', view_map: 'View map',
+        view_fleet: 'Open fleet workspace',
         confirm_deactivate: 'Deactivate this organization?', confirm_archive: 'Archive this organization?',
         types: { company: 'Company', region: 'Region', department: 'Department', project: 'Project', fleet: 'Fleet' },
         errors: {
@@ -343,7 +345,8 @@ const resources = {
       fleet: {
         title: '车队管理', name: '名称', description: '描述', vehicle_count: '车辆数',
         code: '编码', path: '路径', status: '状态', parent: '上级组织', updated_at: '更新时间',
-        inspect: '查看', view_assets: '查看资产', drawer_title: '车队详情', all_statuses: '全部状态',
+        inspect: '查看', view_assets: '查看资产', view_devices: '查看设备', view_drivers: '查看司机', view_map: '查看地图',
+        drawer_title: '车队详情', all_statuses: '全部状态',
         create: '创建车队', edit: '编辑车队', delete: '删除', no_data: '暂无车队',
         stats: { online_rate: '在线率', alerts: '告警数', mileage: '里程统计' },
       },
@@ -356,7 +359,8 @@ const resources = {
         select_prompt: '请选择组织', no_data: '暂无组织', no_children: '暂无下级组织',
         load_failed: '组织数据加载失败', children: '直属子组织',
         direct_children: '直属子组织', descendants: '全部后代', direct_assets: '直属资产', account_scopes: '账号范围引用',
-        view_assets: '查看资产', view_fleet: '打开车队工作台',
+        view_assets: '查看资产', view_devices: '查看设备', view_drivers: '查看司机', view_map: '查看地图',
+        view_fleet: '打开车队工作台',
         confirm_deactivate: '确认停用该组织？', confirm_archive: '确认归档该组织？',
         types: { company: '公司', region: '区域', department: '部门', project: '项目', fleet: '车队' },
         errors: {

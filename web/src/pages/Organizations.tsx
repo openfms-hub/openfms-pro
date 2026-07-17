@@ -359,6 +359,9 @@ export default function Organizations() {
 
               <div className="organization-quick-links">
                 <Link to={`/vehicles?organization_id=${selected.id}`}>{t('organization.view_assets')}</Link>
+                <Link to={`/devices?organization_id=${selected.id}`}>{t('organization.view_devices')}</Link>
+                <Link to={`/drivers?organization_id=${selected.id}`}>{t('organization.view_drivers')}</Link>
+                <Link to={`/map?organization_id=${selected.id}`}>{t('organization.view_map')}</Link>
                 {selected.type === 'fleet' && <Link to={`/fleets?organization_id=${selected.id}`}>{t('organization.view_fleet')}</Link>}
               </div>
 
