@@ -305,6 +305,7 @@ export default function AssetDetail() {
 
       <section className="detail-section">
         <h3>{t('asset_detail.bound_devices')}</h3>
+        <p className="section-helper">{t('asset_detail.bound_devices_help')}</p>
         {detail.bound_devices.length === 0 ? (
           <p className="empty-block">{t('asset_detail.no_bound_devices')}</p>
         ) : (

@@ -150,6 +150,7 @@
 .detail-grid span { display: block; color: #6b7280; font-size: 0.75rem; margin-bottom: 0.25rem; }
 .detail-grid strong { display: block; color: #111827; font-size: 0.9rem; overflow-wrap: anywhere; }
 .empty-block { color: #9ca3af; margin: 0; padding: 0.5rem 0; font-size: 0.9rem; }
+.section-helper { color: #6b7280; margin: -0.25rem 0 0.75rem; font-size: 0.88rem; line-height: 1.45; }
 .compact-table { box-shadow: none; border: 1px solid #f3f4f6; }
 
 /* === Buttons === */
