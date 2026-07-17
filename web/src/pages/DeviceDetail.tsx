@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { bindDeviceAsset, createDeviceComponent, createDeviceIdentity, createDeviceMediaChannel, getAssetsPage, getDevice, getDeviceLocation, updateDevice } from '../api/client'
@@ -61,6 +61,12 @@ const deviceModelOptions = [
 
 function requiredLabel(label: string) {
   return <>{label}<span className="required-mark">*</span></>
+}
+
+type OperationRecommendation = {
+  key: string
+  labelKey: string
+  action?: 'bind_asset' | 'add_identity' | 'add_component'
 }
 
 export default function DeviceDetail() {
@@ -203,6 +209,35 @@ export default function DeviceDetail() {
     }
   }
 
+  const recommendations = useMemo<OperationRecommendation[]>(() => {
+    if (!device) return []
+    const items: OperationRecommendation[] = []
+    if (!device.bound_asset) items.push({ key: 'bind_asset', labelKey: 'device_detail.recommend_bind_asset', action: 'bind_asset' })
+    if (!device.identities?.length) items.push({ key: 'add_identity', labelKey: 'device_detail.recommend_add_identity', action: 'add_identity' })
+    if (!device.components?.length) items.push({ key: 'add_component', labelKey: 'device_detail.recommend_add_component', action: 'add_component' })
+    if (!latest && !device.runtime) items.push({ key: 'check_telemetry', labelKey: 'device_detail.recommend_check_telemetry' })
+    return items
+  }, [device, latest])
+
+  const openRecommendationAction = (action?: OperationRecommendation['action']) => {
+    if (!device) return
+    setActionError('')
+    if (action === 'bind_asset') {
+      setAssetForm({ asset_id: device.bound_asset?.id || '' })
+    }
+    if (action === 'add_identity') {
+      setIdentityForm({
+        protocol: device.protocol_hint || device.protocol || 'jtt808',
+        identity_type: 'terminal_id',
+        raw_value: '',
+        status: 'verified',
+      })
+    }
+    if (action === 'add_component') {
+      setComponentForm({ component_type: 'media_channel', channel_no: 'CH1', name: '', semantic_type: 'front_camera', status: 'active' })
+    }
+  }
+
   if (loading) return <div className="page"><p>{t('common.loading')}</p></div>
   if (error || !device) return <div className="page"><p className="error-banner">{t('common.error')}</p></div>
 
@@ -226,6 +261,40 @@ export default function DeviceDetail() {
           </div>
         ) : null}
       </div>
+
+      <section className="detail-section">
+        <div className="section-header-inline">
+          <h3>{t('device_detail.operations')}</h3>
+          <Link className="btn-secondary" to={`/audit-logs?resource_type=device&resource_id=${device.id}`}>{t('device_detail.view_audit_logs')}</Link>
+        </div>
+        <div className="operations-workbench">
+          <div className="operations-checklist">
+            {recommendations.length ? recommendations.map(item => (
+              <div className="operations-checklist-item" key={item.key}>
+                <span className="badge badge-warning">{t('device_detail.needs_action')}</span>
+                <strong>{t(item.labelKey)}</strong>
+                {item.action ? <button className="btn-secondary" type="button" onClick={() => openRecommendationAction(item.action)}>{t('device_detail.fix_now')}</button> : null}
+              </div>
+            )) : (
+              <div className="operations-checklist-item operations-checklist-ready">
+                <span className="badge badge-online">{t('device_detail.ready')}</span>
+                <strong>{t('device_detail.recommend_ready')}</strong>
+              </div>
+            )}
+          </div>
+          <div className="operations-links">
+            {device.bound_asset ? (
+              <>
+                <Link className="text-link" to={`/assets/${device.bound_asset.id}`}>{t('device_detail.view_asset')}</Link>
+                <Link className="text-link" to={`/map?asset_id=${device.bound_asset.id}`}>{t('device_detail.view_map')}</Link>
+                <Link className="text-link" to={`/tracks?asset_id=${device.bound_asset.id}`}>{t('device_detail.view_track')}</Link>
+              </>
+            ) : (
+              <span>{t('device_detail.no_bound_asset')}</span>
+            )}
+          </div>
+        </div>
+      </section>
 
       <section className="detail-section">
         <div className="section-header-inline">

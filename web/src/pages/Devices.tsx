@@ -56,6 +56,10 @@ function requiredLabel(label: string) {
   return <>{label}<span className="required-mark">*</span></>
 }
 
+function needsAttention(device: Device) {
+  return device.status === 'offline' || device.status === 'inactive' || !device.bound_asset || !device.identities?.length
+}
+
 export default function Devices() {
   const { t } = useTranslation()
   const { scope, activeScope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
@@ -230,6 +234,14 @@ export default function Devices() {
     },
   ], [t])
 
+  const operationsSummary = useMemo(() => {
+    const bound = devices.filter(device => !!device.bound_asset).length
+    const unbound = devices.length - bound
+    const attention = devices.filter(needsAttention).length
+    const withoutIdentity = devices.filter(device => !device.identities?.length).length
+    return { bound, unbound, attention, withoutIdentity }
+  }, [devices])
+
   const filters = (
     <form className="resource-filter-form" onSubmit={event => { event.preventDefault(); submitFilters() }}>
       <label className="field-inline">
@@ -302,14 +314,23 @@ export default function Devices() {
       bulkBar={<ResourceBulkBar selectedCount={selectedKeys.length} onClear={() => setSelectedKeys([])} />}
       state={pageOrganizationScope.outOfScope ? <ResourceErrorState label={t('scope.out_of_scope')} /> : undefined}
       table={
-        <ResourceTable
-          rows={devices}
-          rowKey={device => device.id}
-          columns={columns}
-          selectedKeys={selectedKeys}
-          onSelectionChange={setSelectedKeys}
-          empty={<ResourceEmptyState label={t('device.no_data')} />}
-        />
+        <>
+          <div className="operations-summary-grid" aria-label={t('device.operations_summary')}>
+            <div><span>{t('device.summary_total')}</span><strong>{pagination.total}</strong></div>
+            <div><span>{t('device.summary_bound')}</span><strong>{operationsSummary.bound}</strong></div>
+            <div><span>{t('device.summary_unbound')}</span><strong>{operationsSummary.unbound}</strong></div>
+            <div><span>{t('device.summary_attention')}</span><strong>{operationsSummary.attention}</strong></div>
+            <div><span>{t('device.summary_no_identity')}</span><strong>{operationsSummary.withoutIdentity}</strong></div>
+          </div>
+          <ResourceTable
+            rows={devices}
+            rowKey={device => device.id}
+            columns={columns}
+            selectedKeys={selectedKeys}
+            onSelectionChange={setSelectedKeys}
+            empty={<ResourceEmptyState label={t('device.no_data')} />}
+          />
+        </>
       }
       pagination={(
         <ResourcePagination

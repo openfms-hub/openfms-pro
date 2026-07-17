@@ -114,6 +114,17 @@ describe('Devices', () => {
     expect(screen.getByText('沪A12345')).toBeInTheDocument()
   })
 
+  it('renders the device operations summary for the current page', async () => {
+    renderWithProviders(<Devices />)
+
+    const summary = await screen.findByLabelText('device.operations_summary')
+    expect(within(summary).getByText('device.summary_total')).toBeInTheDocument()
+    expect(within(summary).getByText('device.summary_bound')).toBeInTheDocument()
+    expect(within(summary).getByText('device.summary_unbound')).toBeInTheDocument()
+    expect(within(summary).getByText('device.summary_attention')).toBeInTheDocument()
+    expect(within(summary).getByText('device.summary_no_identity')).toBeInTheDocument()
+  })
+
   it('renders pagination controls', async () => {
     renderWithProviders(<Devices />)
     await screen.findByText('device.name')

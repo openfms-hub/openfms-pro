@@ -170,8 +170,11 @@ describe('DeviceDetail', () => {
     expect(screen.getAllByText('Front Camera').length).toBeGreaterThan(0)
     expect(screen.getByText('Fuel Sensor')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '沪A12345' })).toHaveAttribute('href', '/assets/asset-1')
-    expect(screen.getByRole('link', { name: 'device_detail.view_map' })).toHaveAttribute('href', '/map?asset_id=asset-1')
-    expect(screen.getByRole('link', { name: 'device_detail.view_track' })).toHaveAttribute('href', '/tracks?asset_id=asset-1')
+    expect(screen.getAllByRole('link', { name: 'device_detail.view_map' })[0]).toHaveAttribute('href', '/map?asset_id=asset-1')
+    expect(screen.getAllByRole('link', { name: 'device_detail.view_track' })[0]).toHaveAttribute('href', '/tracks?asset_id=asset-1')
+    expect(screen.getByRole('heading', { name: 'device_detail.operations' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'device_detail.view_audit_logs' })).toHaveAttribute('href', '/audit-logs?resource_type=device&resource_id=device-1')
+    expect(screen.getByText('device_detail.recommend_ready')).toBeInTheDocument()
     expect(screen.getByText('36.2 km/h')).toBeInTheDocument()
     expect(screen.getByText('121.473700, 31.230400')).toBeInTheDocument()
     expect(screen.getByText('fresh')).toBeInTheDocument()
@@ -228,6 +231,32 @@ describe('DeviceDetail', () => {
 
     expect(await screen.findByRole('heading', { name: 'device_detail.media_channels' })).toBeInTheDocument()
     expect(screen.getByText('device_detail.no_media_channels')).toBeInTheDocument()
+  })
+
+  it('shows operations recommendations for incomplete device governance context', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getDevice).mockResolvedValue({
+      ...device,
+      bound_asset: null,
+      identities: [],
+      components: [],
+      latest_telemetry: null,
+      runtime: null,
+    })
+    vi.mocked(getDeviceLocation).mockResolvedValue(null)
+
+    renderWithProviders(
+      <Routes><Route path="/devices/:id" element={<DeviceDetail />} /></Routes>,
+      { initialEntries: ['/devices/device-1'] },
+    )
+
+    expect(await screen.findByText('device_detail.recommend_bind_asset')).toBeInTheDocument()
+    expect(screen.getByText('device_detail.recommend_add_identity')).toBeInTheDocument()
+    expect(screen.getByText('device_detail.recommend_add_component')).toBeInTheDocument()
+    expect(screen.getByText('device_detail.recommend_check_telemetry')).toBeInTheDocument()
+
+    await user.click(screen.getAllByRole('button', { name: 'device_detail.fix_now' })[1])
+    expect(screen.getByRole('heading', { name: 'device_detail.add_identity' })).toBeInTheDocument()
   })
 
   it('creates a device component from the detail page', async () => {
