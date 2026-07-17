@@ -31,10 +31,23 @@ v1.28 不做：
 
 | 项目 | 状态 |
 |---|---|
-| Web Drivers tests | 待验证 |
-| Web AssetDetail regression tests | 待验证 |
-| Web build | 待验证 |
-| Docker backend/frontend smoke | 待验证 |
+| Web Drivers tests | 通过 |
+| Web AssetDetail regression tests | 通过 |
+| Web version tests | 通过 |
+| Web build | 通过 |
+| Docker backend/frontend smoke | 通过 |
+
+验证命令：
+
+```bash
+cd web
+npm run test:unit -- src/test/pages/Drivers.test.tsx src/test/pages/AssetDetail.test.tsx src/test/version.test.ts
+npm run build
+cd ..
+docker compose -f deploy/docker-compose.yml up -d --build backend frontend
+curl -fsS http://localhost:8080/ready
+docker exec deploy-frontend-1 sh -lc 'grep -o "v1\.28" /usr/share/nginx/html/assets/index-*.js | head -n 5'
+```
 
 ## 4. 手动验收重点
 
