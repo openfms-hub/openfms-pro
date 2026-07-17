@@ -37,6 +37,26 @@ function jsonText(value: unknown) {
   return JSON.stringify(value, null, 2)
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+function compactValue(value: unknown) {
+  if (value === undefined || value === null || value === '') return '-'
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value)
+  return JSON.stringify(value)
+}
+
+function auditChangeSummary(before: unknown, after: unknown) {
+  if (!isPlainObject(before) && !isPlainObject(after)) return []
+  const beforeObject = isPlainObject(before) ? before : {}
+  const afterObject = isPlainObject(after) ? after : {}
+  const keys = Array.from(new Set([...Object.keys(beforeObject), ...Object.keys(afterObject)])).sort()
+  return keys
+    .filter(key => compactValue(beforeObject[key]) !== compactValue(afterObject[key]))
+    .map(key => ({ key, before: compactValue(beforeObject[key]), after: compactValue(afterObject[key]) }))
+}
+
 export default function AuditLogs() {
   const { t } = useTranslation()
   const { user } = useAuth()
@@ -120,6 +140,7 @@ export default function AuditLogs() {
   </form>
 
   const shown = detail || selected
+  const changeSummary = shown ? auditChangeSummary(shown.before_data, shown.after_data) : []
   const drawer = shown ? <ResourceDrawer title={shown.action} onClose={() => setSelected(null)}>
     <div className="detail-grid">
       <div><span>{t('audit.occurred_at')}</span><strong>{formatDateTime(shown.occurred_at)}</strong></div>
@@ -129,6 +150,15 @@ export default function AuditLogs() {
       <div><span>{t('audit.ip_address')}</span><strong>{shown.ip_address || '-'}</strong></div>
       <div><span>{t('audit.user_agent')}</span><strong>{shown.user_agent || '-'}</strong></div>
     </div>
+    <section className="audit-json-section">
+      <h4>{t('audit.change_summary')}</h4>
+      {changeSummary.length ? (
+        <table className="audit-change-table">
+          <thead><tr><th>{t('audit.field')}</th><th>{t('audit.before_data')}</th><th>{t('audit.after_data')}</th></tr></thead>
+          <tbody>{changeSummary.map(row => <tr key={row.key}><td>{row.key}</td><td>{row.before}</td><td>{row.after}</td></tr>)}</tbody>
+        </table>
+      ) : <p className="audit-no-change">{t('audit.no_change_summary')}</p>}
+    </section>
     <section className="audit-json-section"><h4>{t('audit.before_data')}</h4><pre>{jsonText(shown.before_data)}</pre></section>
     <section className="audit-json-section"><h4>{t('audit.after_data')}</h4><pre>{jsonText(shown.after_data)}</pre></section>
     <section className="audit-json-section"><h4>{t('audit.metadata')}</h4><pre>{jsonText(shown.metadata)}</pre></section>

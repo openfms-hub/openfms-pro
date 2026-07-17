@@ -33,7 +33,7 @@ const auditLog: AuditLogRecord = {
   ip_address: '127.0.0.1',
   user_agent: 'vitest',
   before_data: null,
-  after_data: { username: 'cyh' },
+  after_data: { username: 'cyh', status: 'active' },
   metadata: { request_id: 'request-1' },
 }
 
@@ -126,6 +126,9 @@ describe('AuditLogs', () => {
     await user.click(await screen.findByRole('button', { name: 'common.view' }))
 
     expect(getAuditLog).toHaveBeenCalledWith('audit-1')
+    expect(await screen.findByText('audit.change_summary')).toBeInTheDocument()
+    expect(screen.getByText('username')).toBeInTheDocument()
+    expect(screen.getByText('cyh')).toBeInTheDocument()
     expect(await screen.findByText(/"username": "cyh"/)).toBeInTheDocument()
     expect(screen.getByText(/"request_id": "request-1"/)).toBeInTheDocument()
   })
