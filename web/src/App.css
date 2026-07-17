@@ -554,11 +554,6 @@
 .map-page { height: 100%; display: flex; flex-direction: column; }
 .map-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
 .map-header h2 { margin: 0; font-size: 1.3rem; }
-.map-status { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: #6b7280; }
-.ws-indicator { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.ws-indicator.connected { background: #22c55e; }
-.ws-indicator.disconnected { background: #ef4444; }
-.position-count { margin-left: 8px; font-weight: 600; color: #374151; }
 .map-workspace { display: grid; flex: 1; gap: 1rem; grid-template-columns: 300px minmax(0, 1fr); min-height: 0; }
 .map-workspace.map-dock-right { grid-template-columns: minmax(0, 1fr) 300px; }
 .map-workspace.map-dock-right .map-side-panel { order: 2; }

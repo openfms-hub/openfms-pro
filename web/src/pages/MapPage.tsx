@@ -314,7 +314,7 @@ export default function MapPage() {
   const handleMessage = useRealtimePositions(onPositions)
   const wsEnabled = !scopeLoading && hasBusinessScope
 
-  const { connected } = useWebSocket(handleMessage, {
+  useWebSocket(handleMessage, {
     enabled: wsEnabled,
     subscribeAll: wsEnabled,
     subscriptions: wsEnabled ? devices.map(device => device.imei || device.device_id).filter(Boolean) : [],
@@ -347,11 +347,6 @@ export default function MapPage() {
     <div className="map-page">
       <div className="map-header">
         <h2>{t('nav.map')}</h2>
-        <div className="map-status">
-          <span className={`ws-indicator ${connected ? 'connected' : 'disconnected'}`} />
-          {connected ? t('status.online') : t('status.offline')}
-          <span className="position-count">{t('map.position_count', { count: positions.length })}</span>
-        </div>
       </div>
       {!scopeLoading && !hasBusinessScope ? <NoScopeState /> : pageOrganizationScope.outOfScope ? <ResourceErrorState label={t('scope.out_of_scope')} /> : (
         <div className={`map-workspace map-dock-${mapDockPosition}`}>

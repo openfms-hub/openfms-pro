@@ -161,14 +161,11 @@ describe('MapPage', () => {
     expect(container.querySelector('.map-container')).toBeInTheDocument()
   })
 
-  it('shows websocket connection indicator', () => {
+  it('does not show the legacy map status summary', () => {
     const { container } = renderWithProviders(<MapPage />)
-    expect(container.querySelector('.ws-indicator')).toBeTruthy()
-  })
-
-  it('displays device count text', () => {
-    renderWithProviders(<MapPage />)
-    expect(screen.getByText('map.position_count')).toBeInTheDocument()
+    expect(container.querySelector('.map-status')).not.toBeInTheDocument()
+    expect(container.querySelector('.ws-indicator')).not.toBeInTheDocument()
+    expect(screen.queryByText('map.position_count')).not.toBeInTheDocument()
   })
 
   it('does not enable websocket subscription without business scope', async () => {
