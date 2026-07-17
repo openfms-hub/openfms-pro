@@ -256,8 +256,11 @@ export function createDeviceComponent(id: string, data: DeviceComponentInput) {
 export function createDeviceMediaChannel(id: string, data: MediaChannelInput) {
   return api.post<any, { data: { data: MediaChannel } }>(`/devices/${id}/media-channels`, data).then(r => r.data.data)
 }
-export function bindDeviceAsset(id: string, data: { asset_id: string; notes?: string }) {
+export function bindDeviceAsset(id: string, data: { asset_id: string; binding_role?: string; notes?: string }) {
   return api.post<any, { data: { data: Device } }>(`/devices/${id}/asset-binding`, data).then(r => r.data.data)
+}
+export function unbindDeviceAsset(id: string) {
+  return api.delete<any, { data: { data: Device } }>(`/devices/${id}/asset-binding`).then(r => r.data.data)
 }
 export function getDeviceLocation(deviceId: string) {
   return api.get<any, { data: { data: TelemetryObservation } }>(`/devices/${deviceId}/location`).then(r => r.data.data)

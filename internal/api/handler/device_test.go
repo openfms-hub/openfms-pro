@@ -821,6 +821,93 @@ func TestDeviceHandlerBindAssetReplacesTargetPrimaryBinding(t *testing.T) {
 	}
 }
 
+func TestDeviceHandlerBindAssetUsesRequestedBindingRole(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	assetID := uuid.New()
+	now := time.Now().UTC()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Video Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       now,
+			UpdatedAt:       now,
+		},
+		boundAsset: &repository.BoundAssetSummary{ID: assetID, AssetType: "vehicle", Code: "A1002", Name: "沪A1002"},
+	}
+	bindings := &fakeAssetDeviceBindingRepository{}
+	assets := &fakeAssetRepository{
+		detail: &repository.AssetDetail{Asset: repository.VehicleAsset{ID: assetID, TenantID: tenantID, Code: "A1002", Name: "沪A1002", Status: "active"}},
+	}
+	scope := &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}
+
+	rec := serveDeviceRequestWithRepositories(t, &repository.Repositories{
+		Devices: devices, Assets: assets, Bindings: bindings, Orgs: &fakeOrganizationScopeRepository{scope: scope},
+	}, tenantID, accountID, http.MethodPost, "/api/devices/"+deviceID.String()+"/asset-binding", `{"asset_id":"`+assetID.String()+`","binding_role":"video_source"}`)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if bindings.bound == nil || bindings.bound.BindingRole != "video_source" {
+		t.Fatalf("expected video_source binding, got %#v", bindings.bound)
+	}
+	if len(bindings.endedIDs) != 0 {
+		t.Fatalf("expected no target primary replacement for video role, got %#v", bindings.endedIDs)
+	}
+}
+
+func TestDeviceHandlerUnbindAssetEndsActiveBinding(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	assetID := uuid.New()
+	bindingID := uuid.New()
+	now := time.Now().UTC()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Bound Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       now,
+			UpdatedAt:       now,
+		},
+	}
+	bindings := &fakeAssetDeviceBindingRepository{activeByDevice: &repository.AssetDeviceBinding{
+		ID:            bindingID,
+		TenantID:      tenantID,
+		AssetID:       assetID,
+		DeviceID:      deviceID,
+		BindingRole:   "primary_tracker",
+		Status:        "active",
+		EffectiveFrom: now.Add(-time.Hour),
+	}}
+	assets := &fakeAssetRepository{
+		detail: &repository.AssetDetail{Asset: repository.VehicleAsset{ID: assetID, TenantID: tenantID, Code: "A1002", Name: "沪A1002", Status: "active"}},
+	}
+	scope := &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}
+
+	rec := serveDeviceRequestWithRepositories(t, &repository.Repositories{
+		Devices: devices, Assets: assets, Bindings: bindings, Orgs: &fakeOrganizationScopeRepository{scope: scope},
+	}, tenantID, accountID, http.MethodDelete, "/api/devices/"+deviceID.String()+"/asset-binding", "")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(bindings.endedIDs) != 1 || bindings.endedIDs[0] != bindingID {
+		t.Fatalf("expected active binding to be ended, got %#v", bindings.endedIDs)
+	}
+}
+
 func serveDeviceRequest(t *testing.T, devices repository.DeviceRepository, telemetry repository.TelemetryRepository, scope *repository.AccountScope, tenantID uuid.UUID, accountID uuid.UUID, method string, path string) *httptest.ResponseRecorder {
 	return serveDeviceRequestWithBody(t, devices, telemetry, scope, tenantID, accountID, method, path, "")
 }
@@ -869,6 +956,7 @@ func serveDeviceRequestWithRepositories(t *testing.T, repos *repository.Reposito
 
 	router := chi.NewRouter()
 	router.Post("/api/devices/{id}/asset-binding", h.BindAsset)
+	router.Delete("/api/devices/{id}/asset-binding", h.UnbindAsset)
 	router.Post("/api/devices/{id}/components", h.CreateComponent)
 	router.Post("/api/devices/{id}/media-channels", h.CreateMediaChannel)
 	handler := apimiddleware.RequestID(auth.AuthMiddleware(jwtSvc)(router))

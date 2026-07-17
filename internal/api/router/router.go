@@ -155,6 +155,8 @@ func New(deps *Deps) http.Handler {
 						Post("/media-channels", deviceH.CreateMediaChannel)
 					r.With(auth.RequirePermission("device:write"), auth.RequirePermission("asset_binding:write")).
 						Post("/asset-binding", deviceH.BindAsset)
+					r.With(auth.RequirePermission("device:write"), auth.RequirePermission("asset_binding:write")).
+						Delete("/asset-binding", deviceH.UnbindAsset)
 				})
 			})
 

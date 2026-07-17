@@ -6,6 +6,9 @@ import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
   getAssetDetail: vi.fn(),
+  getDevicesPage: vi.fn(),
+  bindDeviceAsset: vi.fn(),
+  unbindDeviceAsset: vi.fn(),
   getOrganizationScope: vi.fn(),
   getMapSettings: vi.fn(),
 	getDriverAssignmentsPage: vi.fn(),
@@ -20,7 +23,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import AssetDetail from '../../pages/AssetDetail'
-import { getAssetDetail, getDriverAssignmentsPage, getMapSettings, getOrganizationScope, updateVehicle } from '../../api/client'
+import { bindDeviceAsset, getAssetDetail, getDevicesPage, getDriverAssignmentsPage, getMapSettings, getOrganizationScope, unbindDeviceAsset, updateVehicle } from '../../api/client'
 
 const assetDetail = {
   asset: {
@@ -132,6 +135,20 @@ describe('AssetDetail', () => {
       attribution: 'OpenStreetMap contributors',
       requires_coordinate_correction: true,
     })
+    vi.mocked(getDevicesPage).mockResolvedValue({
+      items: [{
+        id: 'device-3',
+        name: 'Spare Tracker',
+        device_id: '013800001003',
+        model_code: 'demo-jtt808-tracker',
+        protocol_hint: 'jtt808',
+        status: 'active',
+        lifecycle_status: 'installed',
+      }],
+      pagination: { page: 1, page_size: 100, total: 1, total_pages: 1 },
+    })
+    vi.mocked(bindDeviceAsset).mockResolvedValue({ id: 'device-3', name: 'Spare Tracker', device_id: '013800001003', status: 'active', bound_asset: { id: 'asset-1', asset_type: 'vehicle', code: 'VH-001', name: 'Shanghai Delivery Van' } })
+    vi.mocked(unbindDeviceAsset).mockResolvedValue({ id: 'device-1', name: 'MDVR-001', device_id: '013800001001', status: 'active', bound_asset: null })
 	vi.mocked(getDriverAssignmentsPage).mockResolvedValue({ items: [], pagination: { page: 1, page_size: 20, total: 0, total_pages: 0 } })
     vi.mocked(updateVehicle).mockResolvedValue({ id: 'asset-1' })
     localStorage.setItem('access_token', 'fake-token')
@@ -210,6 +227,45 @@ describe('AssetDetail', () => {
       color: '白色',
       status: 'active',
     })))
+    await waitFor(() => expect(getAssetDetail).toHaveBeenCalledTimes(2))
+  })
+
+  it('binds an unbound device from the asset detail workspace', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <Routes><Route path="/assets/:id" element={<AssetDetail />} /></Routes>,
+      { initialEntries: ['/assets/asset-1'] },
+    )
+
+    await screen.findAllByText('Shanghai Delivery Van')
+    await user.click(screen.getByRole('button', { name: 'asset_detail.bind_device' }))
+
+    expect(getDevicesPage).toHaveBeenCalledWith(expect.objectContaining({ binding_state: 'unbound' }))
+    await user.selectOptions(screen.getByLabelText('device.name'), 'device-3')
+    await user.selectOptions(screen.getByLabelText('asset_detail.binding_role'), 'video_source')
+    await user.type(screen.getByLabelText('asset_detail.binding_notes'), 'front camera source')
+    await user.click(screen.getByRole('button', { name: 'common.save' }))
+
+    await waitFor(() => expect(bindDeviceAsset).toHaveBeenCalledWith('device-3', {
+      asset_id: 'asset-1',
+      binding_role: 'video_source',
+      notes: 'front camera source',
+    }))
+    await waitFor(() => expect(getAssetDetail).toHaveBeenCalledTimes(2))
+  })
+
+  it('unbinds a device from the asset detail workspace', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    renderWithProviders(
+      <Routes><Route path="/assets/:id" element={<AssetDetail />} /></Routes>,
+      { initialEntries: ['/assets/asset-1'] },
+    )
+
+    await screen.findAllByText('Shanghai Delivery Van')
+    await user.click(screen.getAllByRole('button', { name: 'device.unbind' })[0])
+
+    await waitFor(() => expect(unbindDeviceAsset).toHaveBeenCalledWith('device-1'))
     await waitFor(() => expect(getAssetDetail).toHaveBeenCalledTimes(2))
   })
 

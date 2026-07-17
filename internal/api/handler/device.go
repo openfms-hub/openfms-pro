@@ -493,8 +493,9 @@ func (h *DeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		AssetID string `json:"asset_id"`
-		Notes   string `json:"notes"`
+		AssetID     string `json:"asset_id"`
+		BindingRole string `json:"binding_role"`
+		Notes       string `json:"notes"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid request body")
@@ -508,6 +509,10 @@ func (h *DeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request) {
 	if _, err := h.repos.Assets.GetDetailScoped(r.Context(), tenantID, assetID, scope); err != nil {
 		middleware.JSONError(w, http.StatusForbidden, "scope.out_of_scope", "Asset is outside the active scope")
 		return
+	}
+	bindingRole := strings.TrimSpace(req.BindingRole)
+	if bindingRole == "" {
+		bindingRole = "primary_tracker"
 	}
 	now := time.Now().UTC()
 	active, err := h.repos.Bindings.GetActiveByDevice(r.Context(), tenantID, dev.ID, now)
@@ -535,7 +540,7 @@ func (h *DeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, targetBinding := range targetBindings {
-		if targetBinding.DeviceID == dev.ID || targetBinding.BindingRole != "primary_tracker" {
+		if targetBinding.DeviceID == dev.ID || bindingRole != "primary_tracker" || targetBinding.BindingRole != "primary_tracker" {
 			continue
 		}
 		if err := h.repos.Bindings.End(r.Context(), tenantID, targetBinding.ID, now); err != nil {
@@ -547,7 +552,7 @@ func (h *DeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request) {
 		TenantID:      tenantID,
 		AssetID:       assetID,
 		DeviceID:      dev.ID,
-		BindingRole:   "primary_tracker",
+		BindingRole:   bindingRole,
 		Status:        "active",
 		EffectiveFrom: now,
 		InstalledAt:   &now,
@@ -556,6 +561,52 @@ func (h *DeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to bind device asset")
 		return
 	}
+	if err := h.enrichDeviceResponse(r.Context(), dev, scope); err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
+		return
+	}
+	middleware.JSON(w, http.StatusOK, newDeviceResponse(dev))
+}
+
+func (h *DeviceHandler) UnbindAsset(w http.ResponseWriter, r *http.Request) {
+	dev, tenantID, ok := h.loadScopedDevice(w, r)
+	if !ok {
+		return
+	}
+	if h.repos.Bindings == nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Asset binding repository is unavailable")
+		return
+	}
+	claims, _ := auth.ClaimsFromContext(r.Context())
+	scope, ok := h.resolveAccountScope(w, r, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	now := time.Now().UTC()
+	active, err := h.repos.Bindings.GetActiveByDevice(r.Context(), tenantID, dev.ID, now)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			if err := h.enrichDeviceResponse(r.Context(), dev, scope); err != nil {
+				middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
+				return
+			}
+			middleware.JSON(w, http.StatusOK, newDeviceResponse(dev))
+			return
+		}
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load active binding")
+		return
+	}
+	if h.repos.Assets != nil {
+		if _, err := h.repos.Assets.GetDetailScoped(r.Context(), tenantID, active.AssetID, scope); err != nil {
+			middleware.JSONError(w, http.StatusForbidden, "scope.out_of_scope", "Asset is outside the active scope")
+			return
+		}
+	}
+	if err := h.repos.Bindings.End(r.Context(), tenantID, active.ID, now); err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to end active binding")
+		return
+	}
+	dev.BoundAsset = nil
 	if err := h.enrichDeviceResponse(r.Context(), dev, scope); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
 		return

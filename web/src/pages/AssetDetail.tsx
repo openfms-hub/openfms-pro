@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { getAssetDetail, getDriverAssignmentsPage, getMapSettings, updateVehicle } from '../api/client'
+import { bindDeviceAsset, getAssetDetail, getDevicesPage, getDriverAssignmentsPage, getMapSettings, unbindDeviceAsset, updateVehicle } from '../api/client'
 import { FieldHint } from '../components/FieldHint'
 import { useAuth } from '../hooks/useAuth'
 import { organizationsWithinActiveScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { selectDisplayPoint } from '../utils/coordinates'
-import type { Alert, AssetDetail as AssetDetailType, AssetState, DriverAssignmentRecord, GeoJSONPoint, OrganizationScopeNode, RuntimeSummary, VehicleAsset } from '../types'
+import type { Alert, AssetDetail as AssetDetailType, AssetState, Device, DriverAssignmentRecord, GeoJSONPoint, OrganizationScopeNode, RuntimeSummary, VehicleAsset } from '../types'
 
 type AssetProfileFormState = {
   plate_no: string
@@ -20,9 +20,16 @@ type AssetProfileFormState = {
   lifecycle_status: string
 }
 
+type AssetDeviceBindingFormState = {
+  device_id: string
+  binding_role: string
+  notes: string
+}
+
 const VEHICLE_BRAND_OPTIONS = ['东风', '福田', '江铃', '依维柯', 'Toyota', 'Mercedes-Benz', 'Volvo']
 const VEHICLE_MODEL_OPTIONS = ['厢式货车', '冷链车', '牵引车', '4G MDVR 运营车', 'Dashcam 网约车', 'Hiace', 'Actros']
 const VEHICLE_COLOR_OPTIONS = ['白色', '银色', '蓝色', '黄色', '黑色', '红色']
+const DEVICE_BINDING_ROLE_OPTIONS = ['primary_tracker', 'video_source', 'sensor_source', 'backup_tracker']
 
 function valueOrDash(value: unknown) {
   if (value === null || value === undefined || value === '') return '-'
@@ -158,6 +165,11 @@ export default function AssetDetail() {
   const [profileForm, setProfileForm] = useState<AssetProfileFormState | null>(null)
   const [profileError, setProfileError] = useState('')
   const [savingProfile, setSavingProfile] = useState(false)
+  const [bindingForm, setBindingForm] = useState<AssetDeviceBindingFormState | null>(null)
+  const [bindingCandidates, setBindingCandidates] = useState<Device[]>([])
+  const [bindingLoading, setBindingLoading] = useState(false)
+  const [bindingError, setBindingError] = useState('')
+  const [savingBinding, setSavingBinding] = useState(false)
   const canReadAssignments = !!user?.permissions.includes('person:read') && !!user?.permissions.includes('vehicle:read')
   const visibleOrganizations = useMemo(
     () => organizationsWithinActiveScope(scope, activeScope),
@@ -213,6 +225,55 @@ export default function AssetDetail() {
     }
   }
 
+  const openDeviceBinding = async () => {
+    setBindingError('')
+    setBindingForm({ device_id: '', binding_role: 'primary_tracker', notes: '' })
+    setBindingLoading(true)
+    try {
+      const result = await getDevicesPage({ page: 1, page_size: 100, binding_state: 'unbound', sort: 'created_at:desc' })
+      setBindingCandidates(result.items)
+    } catch {
+      setBindingCandidates([])
+      setBindingError(t('asset_detail.binding_load_failed'))
+    } finally {
+      setBindingLoading(false)
+    }
+  }
+
+  const saveDeviceBinding = async () => {
+    if (!detail || !bindingForm?.device_id) return
+    setSavingBinding(true)
+    setBindingError('')
+    try {
+      await bindDeviceAsset(bindingForm.device_id, {
+        asset_id: detail.asset.id,
+        binding_role: bindingForm.binding_role || 'primary_tracker',
+        notes: bindingForm.notes.trim() || undefined,
+      })
+      setBindingForm(null)
+      loadDetail()
+    } catch {
+      setBindingError(t('asset_detail.binding_operation_failed'))
+    } finally {
+      setSavingBinding(false)
+    }
+  }
+
+  const removeDeviceBinding = async (device: Device) => {
+    const name = device.name || device.device_id
+    if (!window.confirm(t('asset_detail.confirm_unbind_device', { device: name }))) return
+    setBindingError('')
+    setSavingBinding(true)
+    try {
+      await unbindDeviceAsset(device.id)
+      loadDetail()
+    } catch {
+      setBindingError(t('asset_detail.binding_operation_failed'))
+    } finally {
+      setSavingBinding(false)
+    }
+  }
+
   useEffect(() => {
     if (!id || !canReadAssignments) {
       setDriverAssignments([])
@@ -255,6 +316,19 @@ export default function AssetDetail() {
           onChange={setProfileForm}
           onClose={() => setProfileForm(null)}
           onSubmit={saveProfile}
+          t={t}
+        />
+      ) : null}
+      {bindingForm ? (
+        <AssetDeviceBindingModal
+          form={bindingForm}
+          candidates={bindingCandidates}
+          loading={bindingLoading}
+          busy={savingBinding}
+          error={bindingError}
+          onChange={setBindingForm}
+          onClose={() => setBindingForm(null)}
+          onSubmit={saveDeviceBinding}
           t={t}
         />
       ) : null}
@@ -304,8 +378,12 @@ export default function AssetDetail() {
       {canReadAssignments ? <DriverAssignmentSection assignments={driverAssignments} t={t} /> : null}
 
       <section className="detail-section">
-        <h3>{t('asset_detail.bound_devices')}</h3>
+        <div className="section-header-inline">
+          <h3>{t('asset_detail.bound_devices')}</h3>
+          <button className="btn-secondary" type="button" onClick={openDeviceBinding}>{t('asset_detail.bind_device')}</button>
+        </div>
         <p className="section-helper">{t('asset_detail.bound_devices_help')}</p>
+        {bindingError && !bindingForm ? <p className="error-banner">{bindingError}</p> : null}
         {detail.bound_devices.length === 0 ? (
           <p className="empty-block">{t('asset_detail.no_bound_devices')}</p>
         ) : (
@@ -319,6 +397,7 @@ export default function AssetDetail() {
                 <th>{t('device.status')}</th>
                 <th>{t('runtime.freshness')}</th>
                 <th>{t('runtime.source_device')}</th>
+                <th>{t('common.action')}</th>
               </tr>
             </thead>
             <tbody>
@@ -333,6 +412,7 @@ export default function AssetDetail() {
                     <td><span className={`badge badge-${item.status}`}>{item.status}</span></td>
                     <td>{runtime ? `${runtime.freshness_status} / ${runtime.freshness_reason || '-'}` : '-'}</td>
                     <td>{runtimeSourceDevice(runtime)}</td>
+                    <td><button className="btn-secondary table-action" type="button" disabled={savingBinding} onClick={() => removeDeviceBinding(item.device)}>{t('device.unbind')}</button></td>
                   </tr>
                 )
               })}
@@ -440,6 +520,63 @@ function AssetProfileModal({
         <div className="modal-actions">
           <button type="button" onClick={onClose}>{t('common.cancel')}</button>
           <button type="submit" className="btn-primary" disabled={busy}>{t('common.save')}</button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+function AssetDeviceBindingModal({
+  form,
+  candidates,
+  loading,
+  busy,
+  error,
+  onChange,
+  onClose,
+  onSubmit,
+  t,
+}: {
+  form: AssetDeviceBindingFormState
+  candidates: Device[]
+  loading: boolean
+  busy: boolean
+  error: string
+  onChange: (next: AssetDeviceBindingFormState) => void
+  onClose: () => void
+  onSubmit: () => void
+  t: (key: string) => string
+}) {
+  const selectedDevice = candidates.find(device => device.id === form.device_id)
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <form className="modal" onClick={event => event.stopPropagation()} onSubmit={event => { event.preventDefault(); onSubmit() }}>
+        <h3>{t('asset_detail.bind_device')}</h3>
+        <label className="modal-field">
+          <span>{requiredLabel(t('device.name'))}<FieldHint text={t('asset_detail.bind_device_help')} /></span>
+          <select aria-label={t('device.name')} required value={form.device_id} disabled={loading} onChange={event => onChange({ ...form, device_id: event.target.value })}>
+            <option value="">{loading ? t('common.loading') : t('common.select')}</option>
+            {candidates.map(device => <option key={device.id} value={device.id}>{device.name || device.device_id} · {device.model_code || device.protocol_hint || '-'}</option>)}
+          </select>
+        </label>
+        <label className="modal-field">
+          <span>{requiredLabel(t('asset_detail.binding_role'))}</span>
+          <select aria-label={t('asset_detail.binding_role')} required value={form.binding_role} onChange={event => onChange({ ...form, binding_role: event.target.value })}>
+            {DEVICE_BINDING_ROLE_OPTIONS.map(role => <option key={role} value={role}>{t(`asset_detail.binding_roles.${role}`)}</option>)}
+          </select>
+        </label>
+        <label className="modal-field">
+          <span>{t('asset_detail.binding_notes')}</span>
+          <input aria-label={t('asset_detail.binding_notes')} value={form.notes} onChange={event => onChange({ ...form, notes: event.target.value })} />
+        </label>
+        {selectedDevice ? (
+          <p className="section-helper">{selectedDevice.device_id} · {selectedDevice.protocol_hint || selectedDevice.protocol || '-'}</p>
+        ) : null}
+        {!loading && candidates.length === 0 ? <p className="empty-block">{t('asset_detail.no_bindable_devices')}</p> : null}
+        {error ? <p className="error-banner">{error}</p> : null}
+        <div className="modal-actions">
+          <button type="button" onClick={onClose}>{t('common.cancel')}</button>
+          <button type="submit" className="btn-primary" disabled={busy || loading || !form.device_id}>{t('common.save')}</button>
         </div>
       </form>
     </div>
