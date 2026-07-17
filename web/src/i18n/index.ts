@@ -105,7 +105,8 @@ const resources = {
         view_track: 'Track', speed: 'Speed', status: 'Status', last_seen: 'Last Seen',
         device_count: '{{count}} devices', position_count: '{{count}} positions', asset_panel: 'Asset context panel',
         asset_list: 'Assets in Scope', asset_count: '{{count}} assets', no_assets: 'No assets in current scope',
-        no_position: 'No position',
+        no_position: 'No position', search_assets: 'Search map assets', status_filter: 'Status filter',
+        all_statuses: 'All statuses', clear_focus: 'Clear focus',
       },
       fleet: {
         title: 'Fleets', name: 'Name', description: 'Description', vehicle_count: 'Vehicles',
@@ -340,7 +341,8 @@ const resources = {
         view_track: '轨迹', speed: '速度', status: '状态', last_seen: '最后上报',
         device_count: '{{count}} 台设备', position_count: '{{count}} 个点位', asset_panel: '资产上下文面板',
         asset_list: '当前范围资产', asset_count: '{{count}} 个资产', no_assets: '当前范围暂无资产',
-        no_position: '暂无位置',
+        no_position: '暂无位置', search_assets: '搜索地图资产', status_filter: '状态筛选',
+        all_statuses: '全部状态', clear_focus: '清除聚焦',
       },
       fleet: {
         title: '车队管理', name: '名称', description: '描述', vehicle_count: '车辆数',

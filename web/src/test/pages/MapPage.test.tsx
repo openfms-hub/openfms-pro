@@ -242,6 +242,18 @@ describe('MapPage', () => {
     maplibreMocks.mapMock.fitBounds.mockClear()
     fireEvent.click(screen.getByRole('button', { name: /沪A1002/ }))
     expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('map.search_assets'), { target: { value: 'not-found' } })
+    expect(screen.getByText('map.no_assets')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('map.search_assets'), { target: { value: '沪A1002' } })
+    expect(screen.getByRole('button', { name: /沪A1002/ })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('map.status_filter'), { target: { value: 'offline' } })
+    expect(screen.getByText('map.no_assets')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('map.status_filter'), { target: { value: 'online' } })
+    expect(screen.getByRole('button', { name: /沪A1002/ })).toBeInTheDocument()
+    maplibreMocks.mapMock.fitBounds.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'map.clear_focus' }))
+    expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalled()
   })
 
   it('filters map devices from the organization tree side panel', async () => {
