@@ -327,7 +327,7 @@ export default function UnknownDevices() {
             <h3>{t('unknown_device.claim')}</h3>
             <p className="modal-context">{claimDraft.unknown.protocol} / {claimDraft.unknown.normalized_value || claimDraft.unknown.raw_value}</p>
             <div className="detail-grid">
-              <div><span>{t('unknown_device.raw_value')}<FieldHint text={t('device.raw_value_help')} /></span><strong>{claimDraft.unknown.raw_value}</strong></div>
+              <div><span>{t('unknown_device.raw_value')}</span><strong>{claimDraft.unknown.raw_value}</strong></div>
               <div><span>{t('unknown_device.normalized_value')}</span><strong>{claimDraft.unknown.normalized_value || '-'}</strong></div>
               <div><span>{t('unknown_device.identity_type')}</span><strong>{claimDraft.unknown.identity_type}</strong></div>
               <div><span>{t('unknown_device.count')}</span><strong>{seenCount(claimDraft.unknown)}</strong></div>

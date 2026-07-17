@@ -254,7 +254,7 @@ describe('UnknownDevices', () => {
     await user.click(screen.getByLabelText('unknown_device.claim_as_new_device'))
     expect(getAssetsPage).toHaveBeenCalledWith(expect.objectContaining({ page: 1, page_size: 100 }))
     expect(screen.getByText('device.model_help')).toBeInTheDocument()
-    expect(screen.getByText('device.raw_value_help')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'device.raw_value_help' })).not.toBeInTheDocument()
     expect(screen.getByText('device.serial_no_help')).toBeInTheDocument()
     expect(screen.getByText('unknown_device.optional_asset_help')).toBeInTheDocument()
     expect(screen.getByLabelText('device.type')).toHaveValue('gps_tracker')
