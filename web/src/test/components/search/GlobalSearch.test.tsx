@@ -80,6 +80,43 @@ describe('GlobalSearch', () => {
     expect(screen.getByText('沪A1002')).toBeInTheDocument()
   })
 
+  it('deduplicates results by resource identity', async () => {
+    vi.mocked(searchGlobal).mockResolvedValue({
+      query: '沪A1002',
+      items: [
+        {
+          type: 'asset',
+          id: 'asset-1',
+          title: '沪A1002',
+          subtitle: 'VH-SH-A1002',
+          href: '/assets/asset-1',
+        },
+        {
+          type: 'asset',
+          id: 'asset-1',
+          title: '沪A1002',
+          subtitle: 'Duplicate source device match',
+          href: '/assets/asset-1',
+        },
+        {
+          type: 'device',
+          id: 'device-1',
+          title: 'MDVR-001',
+          href: '/devices/device-1',
+        },
+      ],
+    })
+    renderGlobalSearch()
+
+    fireEvent.change(screen.getByLabelText('global_search.label'), { target: { value: '沪A1002' } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SEARCH_WAIT)
+    })
+
+    expect(screen.getAllByText('沪A1002')).toHaveLength(1)
+    expect(screen.getByText('MDVR-001')).toBeInTheDocument()
+  })
+
   it('opens the first result with Enter', async () => {
     vi.mocked(searchGlobal).mockResolvedValue({
       query: '沪A1002',

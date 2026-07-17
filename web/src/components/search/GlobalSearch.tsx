@@ -8,6 +8,16 @@ import type { GlobalSearchResult } from '../../types'
 const MIN_QUERY_LENGTH = 2
 const SEARCH_DEBOUNCE_MS = 300
 
+function uniqueSearchResults(items: GlobalSearchResult[]): GlobalSearchResult[] {
+  const seen = new Set<string>()
+  return items.filter(item => {
+    const key = `${item.type}:${item.id}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 export function GlobalSearch() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -45,7 +55,7 @@ export function GlobalSearch() {
       searchGlobal({ q: trimmedQuery, limit: 8, organization_id: organizationId })
         .then(response => {
           if (requestSequence !== requestSequenceRef.current) return
-          setItems(response.items || [])
+          setItems(uniqueSearchResults(response.items || []))
           setActiveIndex(0)
         })
         .catch(() => {

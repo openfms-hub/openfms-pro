@@ -79,6 +79,24 @@ const assetDetail = {
         },
       },
     },
+    {
+      binding_role: 'video_source',
+      status: 'active',
+      device: {
+        id: 'device-2',
+        name: 'Dashcam-002',
+        device_id: '013800001002',
+        model_code: 'demo-dashcam',
+        protocol_hint: 'jtt808',
+        status: 'online',
+        runtime: {
+          freshness_status: 'fresh',
+          freshness_reason: 'bound_device_video_context',
+          source_device_id: 'device-2',
+          source_device_name: 'Dashcam-002',
+        },
+      },
+    },
   ],
   open_alerts: [
     {
@@ -145,8 +163,12 @@ describe('AssetDetail', () => {
     expect(screen.getByText('35s')).toBeInTheDocument()
     expect(screen.getByText('5s')).toBeInTheDocument()
     expect(screen.getAllByText('MDVR-001').length).toBeGreaterThan(0)
+    expect(screen.getByText('asset_detail.bound_devices_help')).toBeInTheDocument()
     expect(screen.getByText('primary_tracker')).toBeInTheDocument()
+    expect(screen.getByText('video_source')).toBeInTheDocument()
+    expect(screen.getAllByText('Dashcam-002').length).toBeGreaterThan(0)
     expect(screen.getByText(/bound_device_current/)).toBeInTheDocument()
+    expect(screen.getByText(/bound_device_video_context/)).toBeInTheDocument()
     expect(screen.getByText('Speeding')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'asset_detail.view_map' })).toHaveAttribute('href', '/map?asset_id=asset-1&organization_id=org-east')
     expect(screen.getByRole('link', { name: 'asset_detail.view_alerts' })).toHaveAttribute('href', '/alerts?asset_id=asset-1')
