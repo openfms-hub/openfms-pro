@@ -125,6 +125,11 @@ export default function MapPage() {
   }, [])
 
   const positionKey = (pos: DevicePosition) => pos.asset_id ?? pos.device_id
+  const uniquePositionsByKey = (values: DevicePosition[]) => Array.from(values.reduce((items, pos) => {
+    const key = positionKey(pos)
+    if (!items.has(key)) items.set(key, pos)
+    return items
+  }, new Map<string, DevicePosition>()).values())
 
   const focusPosition = useCallback((pos: DevicePosition) => {
     const map = mapRef.current
@@ -145,7 +150,7 @@ export default function MapPage() {
     const map = mapRef.current
     if (!map || !positions.length) return
     const bounds = new maplibregl.LngLatBounds()
-    positions.forEach(pos => {
+    uniquePositionsByKey(positions).forEach(pos => {
       const selectedPoint = selectDisplayPoint({
         position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
         display_position: pos.display_position,
@@ -245,7 +250,7 @@ export default function MapPage() {
       const bounds = new maplibregl.LngLatBounds()
       const focusPositions = focusAssetId ? positions.filter(pos => pos.asset_id === focusAssetId) : []
       const matchedFocus = focusPositions.length > 0
-      const boundsPositions = focusPositions.length > 0 ? focusPositions : positions
+      const boundsPositions = focusPositions.length > 0 ? uniquePositionsByKey(focusPositions) : uniquePositionsByKey(positions)
       boundsPositions.forEach(pos => {
         const selectedPoint = selectDisplayPoint({
           position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
@@ -365,13 +370,16 @@ export default function MapPage() {
   }, [mapSettings])
 
   const positionByAssetOrDevice = new Map(positions.map(pos => [positionKey(pos), pos]))
-  const assetRows = devices
-    .filter(device => device.bound_asset)
-    .map(device => {
-      const asset = device.bound_asset
-      const position = positions.find(pos => pos.asset_id === asset?.id || pos.device_id === device.id || pos.device_id === device.device_id)
-      return { device, asset, position, key: asset?.id || device.id }
-    })
+  const assetRows = Array.from(devices.reduce((rows, device) => {
+    const asset = device.bound_asset
+    if (!asset?.id) return rows
+    const position = positions.find(pos => pos.asset_id === asset.id || pos.device_id === device.id || pos.device_id === device.device_id)
+    const existing = rows.get(asset.id)
+    if (!existing || (!existing.position && position)) {
+      rows.set(asset.id, { device, asset, position, key: asset.id })
+    }
+    return rows
+  }, new Map<string, { device: Device; asset: NonNullable<Device['bound_asset']>; position?: DevicePosition; key: string }>()).values())
   const filteredAssetRows = assetRows.filter(row => {
     const keyword = assetKeyword.trim().toLowerCase()
     const matchesKeyword = !keyword || [
