@@ -29,7 +29,7 @@ type AssetDeviceBindingFormState = {
 const VEHICLE_BRAND_OPTIONS = ['东风', '福田', '江铃', '依维柯', 'Toyota', 'Mercedes-Benz', 'Volvo']
 const VEHICLE_MODEL_OPTIONS = ['厢式货车', '冷链车', '牵引车', '4G MDVR 运营车', 'Dashcam 网约车', 'Hiace', 'Actros']
 const VEHICLE_COLOR_OPTIONS = ['白色', '银色', '蓝色', '黄色', '黑色', '红色']
-const DEVICE_BINDING_ROLE_OPTIONS = ['primary_tracker', 'video_source', 'sensor_source', 'backup_tracker']
+const DEVICE_BINDING_ROLE_OPTIONS = ['primary_tracker', 'auxiliary_tracker', 'video_device', 'fuel_sensor', 'temperature_sensor', 'driver_terminal']
 
 function valueOrDash(value: unknown) {
   if (value === null || value === undefined || value === '') return '-'

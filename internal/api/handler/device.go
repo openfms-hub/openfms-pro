@@ -565,6 +565,10 @@ func (h *DeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request) {
 		Notes:         firstNonEmpty(strings.TrimSpace(req.Notes), "updated from device profile"),
 	}
 	if err := h.repos.Bindings.Bind(r.Context(), binding); err != nil {
+		if errors.Is(err, repository.ErrInvalidArgument) {
+			middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid asset binding role")
+			return
+		}
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to bind device asset")
 		return
 	}

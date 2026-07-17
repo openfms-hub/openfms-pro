@@ -208,9 +208,9 @@ describe('Devices API helpers', () => {
     const device = { id: 'd1', bound_asset: { id: 'a1', asset_type: 'vehicle', code: 'A1001', name: '沪A1001' } }
     api.post.mockResolvedValue(envelope(device))
 
-    const result = await bindDeviceAsset('d1', { asset_id: 'a1', binding_role: 'video_source' })
+    const result = await bindDeviceAsset('d1', { asset_id: 'a1', binding_role: 'video_device' })
 
-    expect(api.post).toHaveBeenCalledWith('/devices/d1/asset-binding', { asset_id: 'a1', binding_role: 'video_source' })
+    expect(api.post).toHaveBeenCalledWith('/devices/d1/asset-binding', { asset_id: 'a1', binding_role: 'video_device' })
     expect(result).toEqual(device)
   })
 

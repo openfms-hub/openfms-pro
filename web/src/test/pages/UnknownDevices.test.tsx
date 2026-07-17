@@ -262,6 +262,7 @@ describe('UnknownDevices', () => {
     await user.selectOptions(screen.getByLabelText('device.model'), 'demo-mdvr')
     expect(screen.getByLabelText('device.type')).toHaveValue('mdvr')
     await user.selectOptions(screen.getByLabelText('unknown_device.optional_asset'), 'asset-1')
+    expect(screen.getByLabelText('asset_detail.binding_role')).toHaveValue('auxiliary_tracker')
     await user.click(screen.getByRole('button', { name: 'common.save' }))
 
     expect(claimUnknownDeviceAsNewDevice).toHaveBeenCalledWith('unknown-1', {
@@ -277,6 +278,7 @@ describe('UnknownDevices', () => {
       },
       asset_binding: {
         asset_id: 'asset-1',
+        binding_role: 'auxiliary_tracker',
       },
     })
   })

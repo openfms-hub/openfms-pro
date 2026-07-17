@@ -41,6 +41,7 @@ type ClaimDraft = {
   lifecycleStatus: string
   existingDeviceId: string
   assetId: string
+  assetBindingRole: string
 }
 
 const deviceModelOptions = [
@@ -48,6 +49,7 @@ const deviceModelOptions = [
   { code: 'demo-mdvr', label: 'Demo MDVR', type: 'mdvr', protocol: 'jtt808' },
   { code: 'demo-teltonika-fmb', label: 'Demo Teltonika FMB', type: 'gps_tracker', protocol: 'teltonika_fmb' },
 ]
+const assetBindingRoleOptions = ['auxiliary_tracker', 'video_device', 'fuel_sensor', 'temperature_sensor', 'driver_terminal', 'primary_tracker']
 
 const defaultPageSize = 20
 const defaultSort = 'last_seen_at:desc'
@@ -192,6 +194,7 @@ export default function UnknownDevices() {
       lifecycleStatus: 'installed',
       existingDeviceId: '',
       assetId: '',
+      assetBindingRole: 'auxiliary_tracker',
     })
   }
 
@@ -218,7 +221,7 @@ export default function UnknownDevices() {
             status: 'verified',
           },
           ...(claimDraft.assetId.trim()
-            ? { asset_binding: { asset_id: claimDraft.assetId.trim() } }
+            ? { asset_binding: { asset_id: claimDraft.assetId.trim(), binding_role: claimDraft.assetBindingRole || 'auxiliary_tracker' } }
             : {}),
         })
         updateRow(updated)
@@ -428,6 +431,18 @@ export default function UnknownDevices() {
                     {claimAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.plate_no || asset.name || asset.code}</option>)}
                   </select>
                 </label>
+                {claimDraft.assetId ? (
+                  <label className="modal-field">
+                    <span>{t('asset_detail.binding_role')}</span>
+                    <select
+                      aria-label={t('asset_detail.binding_role')}
+                      value={claimDraft.assetBindingRole}
+                      onChange={event => setClaimDraft(prev => prev ? { ...prev, assetBindingRole: event.target.value } : prev)}
+                    >
+                      {assetBindingRoleOptions.map(role => <option key={role} value={role}>{t(`asset_detail.binding_roles.${role}`)}</option>)}
+                    </select>
+                  </label>
+                ) : null}
               </>
             ) : (
               <label className="modal-field">

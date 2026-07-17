@@ -858,18 +858,18 @@ func TestDeviceHandlerBindAssetUsesRequestedBindingRole(t *testing.T) {
 
 	rec := serveDeviceRequestWithRepositories(t, &repository.Repositories{
 		Devices: devices, Assets: assets, Bindings: bindings, Audits: audits, Orgs: &fakeOrganizationScopeRepository{scope: scope},
-	}, tenantID, accountID, http.MethodPost, "/api/devices/"+deviceID.String()+"/asset-binding", `{"asset_id":"`+assetID.String()+`","binding_role":"video_source"}`)
+	}, tenantID, accountID, http.MethodPost, "/api/devices/"+deviceID.String()+"/asset-binding", `{"asset_id":"`+assetID.String()+`","binding_role":"video_device"}`)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if bindings.bound == nil || bindings.bound.BindingRole != "video_source" {
-		t.Fatalf("expected video_source binding, got %#v", bindings.bound)
+	if bindings.bound == nil || bindings.bound.BindingRole != "video_device" {
+		t.Fatalf("expected video_device binding, got %#v", bindings.bound)
 	}
 	if len(bindings.endedIDs) != 0 {
 		t.Fatalf("expected no target primary replacement for video role, got %#v", bindings.endedIDs)
 	}
-	if len(audits.writes) != 1 || audits.writes[0].action != "asset_device_binding.created" || audits.writes[0].after["binding_role"] != "video_source" {
+	if len(audits.writes) != 1 || audits.writes[0].action != "asset_device_binding.created" || audits.writes[0].after["binding_role"] != "video_device" {
 		t.Fatalf("expected created audit for video binding, got %#v", audits.writes)
 	}
 }

@@ -862,6 +862,7 @@ export interface ClaimUnknownAsNewDeviceInput {
   }
   asset_binding?: {
     asset_id: string
+    binding_role?: string
     status?: string
   }
 }

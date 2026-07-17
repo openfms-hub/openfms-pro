@@ -83,7 +83,7 @@ const assetDetail = {
       },
     },
     {
-      binding_role: 'video_source',
+      binding_role: 'video_device',
       status: 'active',
       device: {
         id: 'device-2',
@@ -182,7 +182,7 @@ describe('AssetDetail', () => {
     expect(screen.getAllByText('MDVR-001').length).toBeGreaterThan(0)
     expect(screen.getByText('asset_detail.bound_devices_help')).toBeInTheDocument()
     expect(screen.getByText('primary_tracker')).toBeInTheDocument()
-    expect(screen.getByText('video_source')).toBeInTheDocument()
+    expect(screen.getByText('video_device')).toBeInTheDocument()
     expect(screen.getAllByText('Dashcam-002').length).toBeGreaterThan(0)
     expect(screen.getByText(/bound_device_current/)).toBeInTheDocument()
     expect(screen.getByText(/bound_device_video_context/)).toBeInTheDocument()
@@ -245,13 +245,13 @@ describe('AssetDetail', () => {
 
     expect(getDevicesPage).toHaveBeenCalledWith(expect.objectContaining({ binding_state: 'unbound' }))
     await user.selectOptions(screen.getByLabelText('device.name'), 'device-3')
-    await user.selectOptions(screen.getByLabelText('asset_detail.binding_role'), 'video_source')
+    await user.selectOptions(screen.getByLabelText('asset_detail.binding_role'), 'video_device')
     await user.type(screen.getByLabelText('asset_detail.binding_notes'), 'front camera source')
     await user.click(screen.getByRole('button', { name: 'common.save' }))
 
     await waitFor(() => expect(bindDeviceAsset).toHaveBeenCalledWith('device-3', {
       asset_id: 'asset-1',
-      binding_role: 'video_source',
+      binding_role: 'video_device',
       notes: 'front camera source',
     }))
     await waitFor(() => expect(getAssetDetail).toHaveBeenCalledTimes(2))
