@@ -281,6 +281,19 @@ describe('UnknownDevices', () => {
     })
   })
 
+  it('shows claim errors instead of failing silently', async () => {
+    const user = userEvent.setup()
+    vi.mocked(claimUnknownDeviceAsNewDevice).mockRejectedValueOnce(new Error('claim failed'))
+    renderWithProviders(<UnknownDevices />)
+
+    await waitFor(() => expect(screen.getAllByText('013800009999').length).toBeGreaterThan(0))
+    await user.click(screen.getByRole('button', { name: 'unknown_device.claim' }))
+    await user.type(screen.getByLabelText('unknown_device.device_name'), 'Broken Claim')
+    await user.click(screen.getByRole('button', { name: 'common.save' }))
+
+    expect(await screen.findByText('unknown_device.claim_failed')).toBeInTheDocument()
+  })
+
   it('shows permission state for non-tenant scope accounts', async () => {
     vi.mocked(getOrganizationScope).mockResolvedValue({
       tenant_id: 'tenant-1',

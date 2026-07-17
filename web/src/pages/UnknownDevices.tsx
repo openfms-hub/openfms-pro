@@ -90,6 +90,7 @@ export default function UnknownDevices() {
   const [loading, setLoading] = useState(true)
   const [claimDraft, setClaimDraft] = useState<ClaimDraft | null>(null)
   const [claimAssets, setClaimAssets] = useState<VehicleAsset[]>([])
+  const [claimError, setClaimError] = useState('')
   const [lastClaimedDeviceId, setLastClaimedDeviceId] = useState<string | null>(null)
 
   const stringParam = (key: string) => {
@@ -167,6 +168,7 @@ export default function UnknownDevices() {
   const openClaim = async (device: UnknownDevice) => {
     let detail: UnknownDeviceDetail = device
     let assets: VehicleAsset[] = []
+    setClaimError('')
     try {
       detail = await getUnknownDevice(device.id)
     } catch {
@@ -195,40 +197,51 @@ export default function UnknownDevices() {
 
   const handleClaim = async () => {
     if (!claimDraft) return
-    if (claimDraft.mode === 'new_device') {
-      const deviceName = claimDraft.deviceName.trim()
-      if (!deviceName) return
-      const updated = await claimUnknownDeviceAsNewDevice(claimDraft.unknown.id, {
-        device: {
-          name: deviceName,
-          model_code: claimDraft.modelCode.trim() || undefined,
-          serial_no: claimDraft.serialNo.trim() || undefined,
-          protocol_hint: claimDraft.protocolHint.trim() || undefined,
-          status: claimDraft.status || 'active',
-          lifecycle_status: claimDraft.lifecycleStatus || 'installed',
-        },
-        identity: {
-          status: 'verified',
-        },
-        ...(claimDraft.assetId.trim()
-          ? { asset_binding: { asset_id: claimDraft.assetId.trim() } }
-          : {}),
-      })
-      updateRow(updated)
-      setLastClaimedDeviceId(updated.claimed_device_id || null)
-    } else {
-      const deviceId = claimDraft.existingDeviceId.trim()
-      if (!deviceId) return
-      const updated = await claimUnknownDeviceAsExistingDevice(claimDraft.unknown.id, {
-        device_id: deviceId,
-        identity: {
-          status: 'verified',
-        },
-      })
-      updateRow(updated)
-      setLastClaimedDeviceId(updated.claimed_device_id || deviceId)
+    setClaimError('')
+    try {
+      if (claimDraft.mode === 'new_device') {
+        const deviceName = claimDraft.deviceName.trim()
+        if (!deviceName) {
+          setClaimError(t('unknown_device.claim_required'))
+          return
+        }
+        const updated = await claimUnknownDeviceAsNewDevice(claimDraft.unknown.id, {
+          device: {
+            name: deviceName,
+            model_code: claimDraft.modelCode.trim() || undefined,
+            serial_no: claimDraft.serialNo.trim() || undefined,
+            protocol_hint: claimDraft.protocolHint.trim() || undefined,
+            status: claimDraft.status || 'active',
+            lifecycle_status: claimDraft.lifecycleStatus || 'installed',
+          },
+          identity: {
+            status: 'verified',
+          },
+          ...(claimDraft.assetId.trim()
+            ? { asset_binding: { asset_id: claimDraft.assetId.trim() } }
+            : {}),
+        })
+        updateRow(updated)
+        setLastClaimedDeviceId(updated.claimed_device_id || null)
+      } else {
+        const deviceId = claimDraft.existingDeviceId.trim()
+        if (!deviceId) {
+          setClaimError(t('unknown_device.claim_required'))
+          return
+        }
+        const updated = await claimUnknownDeviceAsExistingDevice(claimDraft.unknown.id, {
+          device_id: deviceId,
+          identity: {
+            status: 'verified',
+          },
+        })
+        updateRow(updated)
+        setLastClaimedDeviceId(updated.claimed_device_id || deviceId)
+      }
+      setClaimDraft(null)
+    } catch {
+      setClaimError(t('unknown_device.claim_failed'))
     }
-    setClaimDraft(null)
   }
 
   const resetFilters = () => {
@@ -438,9 +451,10 @@ export default function UnknownDevices() {
                 </ul>
               </div>
             ) : null}
+            {claimError ? <p className="error-banner">{claimError}</p> : null}
             <div className="modal-actions">
               <button onClick={() => setClaimDraft(null)}>{t('common.cancel')}</button>
-              <button className="btn-primary" onClick={handleClaim}>{t('common.save')}</button>
+              <button type="button" className="btn-primary" onClick={handleClaim}>{t('common.save')}</button>
             </div>
           </div>
         </div>

@@ -43,6 +43,7 @@ type AuditLogListFilter struct {
 type AuditRepository interface {
 	List(context.Context, uuid.UUID, AuditLogListFilter) (*PagedResult[*AuditLog], error)
 	GetByID(context.Context, uuid.UUID, uuid.UUID) (*AuditLog, error)
+	Write(context.Context, uuid.UUID, uuid.UUID, string, string, uuid.UUID, map[string]any, map[string]any, map[string]any) error
 }
 
 type pgAuditRepository struct{ db *sql.DB }
@@ -116,6 +117,18 @@ func (r *pgAuditRepository) GetByID(ctx context.Context, tenantID, id uuid.UUID)
 		return nil, err
 	}
 	return item, nil
+}
+
+func (r *pgAuditRepository) Write(ctx context.Context, tenantID, actorID uuid.UUID, action, resourceType string, resourceID uuid.UUID, before, after, metadata map[string]any) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := writeAudit(ctx, tx, tenantID, actorID, action, resourceType, resourceID, before, after, metadata); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func auditWhere(tenantID uuid.UUID, filter AuditLogListFilter) ([]string, []any, error) {

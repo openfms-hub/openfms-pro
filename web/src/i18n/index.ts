@@ -210,6 +210,8 @@ const resources = {
         optional_asset_help: 'Optionally bind the claimed device to an existing asset immediately. You can also bind it later from the asset or device detail page.',
         recent_observations: 'Recent Observations',
         protocol_help: 'Default protocol comes from the selected model and can be adjusted when the gateway observation requires it.',
+        claim_required: 'Please complete the required claim fields.',
+        claim_failed: 'Claim operation failed. Please check the selected device, identity, and asset.',
         no_data: 'No unknown devices',
       },
       track_history: {
@@ -462,6 +464,8 @@ const resources = {
         optional_asset_help: '可在认领设备时直接绑定到已有资产；也可以后续从资产详情或设备详情中再绑定。',
         recent_observations: '最近观测',
         protocol_help: '默认协议由所选型号带出；如果网关观测协议不同，可在此调整。',
+        claim_required: '请先填写认领所需字段。',
+        claim_failed: '认领操作失败，请检查所选设备、身份与资产。',
         no_data: '暂无未知设备',
       },
       track_history: {

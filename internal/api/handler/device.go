@@ -533,6 +533,9 @@ func (h *DeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request) {
 			middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to end active binding")
 			return
 		}
+		h.auditAssetDeviceBinding(r.Context(), tenantID, claims.UserID, "asset_device_binding.ended", active.ID, bindingAuditMap(active), map[string]any{
+			"asset_id": active.AssetID.String(), "device_id": active.DeviceID.String(), "binding_role": active.BindingRole, "status": "ended",
+		}, map[string]any{"reason": "device_rebound"})
 	}
 	targetBindings, err := h.repos.Bindings.GetActiveByAsset(r.Context(), tenantID, assetID)
 	if err != nil {
@@ -547,8 +550,11 @@ func (h *DeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request) {
 			middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to end asset binding")
 			return
 		}
+		h.auditAssetDeviceBinding(r.Context(), tenantID, claims.UserID, "asset_device_binding.ended", targetBinding.ID, bindingAuditMap(targetBinding), map[string]any{
+			"asset_id": targetBinding.AssetID.String(), "device_id": targetBinding.DeviceID.String(), "binding_role": targetBinding.BindingRole, "status": "ended",
+		}, map[string]any{"reason": "primary_tracker_replaced"})
 	}
-	if err := h.repos.Bindings.Bind(r.Context(), &repository.AssetDeviceBinding{
+	binding := &repository.AssetDeviceBinding{
 		TenantID:      tenantID,
 		AssetID:       assetID,
 		DeviceID:      dev.ID,
@@ -557,10 +563,12 @@ func (h *DeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request) {
 		EffectiveFrom: now,
 		InstalledAt:   &now,
 		Notes:         firstNonEmpty(strings.TrimSpace(req.Notes), "updated from device profile"),
-	}); err != nil {
+	}
+	if err := h.repos.Bindings.Bind(r.Context(), binding); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to bind device asset")
 		return
 	}
+	h.auditAssetDeviceBinding(r.Context(), tenantID, claims.UserID, "asset_device_binding.created", binding.ID, nil, bindingAuditMap(binding), map[string]any{"source": "device_asset_binding_api"})
 	if err := h.enrichDeviceResponse(r.Context(), dev, scope); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
 		return
@@ -606,12 +614,45 @@ func (h *DeviceHandler) UnbindAsset(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to end active binding")
 		return
 	}
+	h.auditAssetDeviceBinding(r.Context(), tenantID, claims.UserID, "asset_device_binding.ended", active.ID, bindingAuditMap(active), map[string]any{
+		"asset_id": active.AssetID.String(), "device_id": active.DeviceID.String(), "binding_role": active.BindingRole, "status": "ended",
+	}, map[string]any{"source": "device_asset_unbinding_api"})
 	dev.BoundAsset = nil
 	if err := h.enrichDeviceResponse(r.Context(), dev, scope); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
 		return
 	}
 	middleware.JSON(w, http.StatusOK, newDeviceResponse(dev))
+}
+
+func (h *DeviceHandler) auditAssetDeviceBinding(ctx context.Context, tenantID uuid.UUID, rawActorID string, action string, bindingID uuid.UUID, before map[string]any, after map[string]any, metadata map[string]any) {
+	if h.repos == nil || h.repos.Audits == nil {
+		return
+	}
+	actorID, _ := uuid.Parse(rawActorID)
+	_ = h.repos.Audits.Write(ctx, tenantID, actorID, action, "asset_device_binding", bindingID, before, after, metadata)
+}
+
+func bindingAuditMap(binding *repository.AssetDeviceBinding) map[string]any {
+	if binding == nil {
+		return nil
+	}
+	out := map[string]any{
+		"asset_id":     binding.AssetID.String(),
+		"device_id":    binding.DeviceID.String(),
+		"binding_role": binding.BindingRole,
+		"status":       binding.Status,
+	}
+	if !binding.EffectiveFrom.IsZero() {
+		out["effective_from"] = binding.EffectiveFrom
+	}
+	if binding.EffectiveTo != nil {
+		out["effective_to"] = *binding.EffectiveTo
+	}
+	if binding.Notes != "" {
+		out["notes"] = binding.Notes
+	}
+	return out
 }
 
 func (h *DeviceHandler) Delete(w http.ResponseWriter, r *http.Request) {
