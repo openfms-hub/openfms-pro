@@ -15,6 +15,22 @@ const defaultPageSize = 20
 const defaultSort = 'occurred_at:desc'
 const emptyPagination: Pagination = { page: 1, page_size: defaultPageSize, total: 0, total_pages: 0 }
 const formatDateTime = (value?: string | null) => value ? new Date(value).toLocaleString() : '-'
+const auditActionOptions = [
+  'asset.created', 'asset.updated', 'asset.archived',
+  'asset_device_binding.created', 'asset_device_binding.ended',
+  'device.created', 'device.updated', 'device_identity.created', 'device_component.created',
+  'unknown_device.ignored', 'unknown_device.blocked', 'unknown_device.claimed',
+  'organization.created', 'organization.updated', 'organization.archived',
+  'fleet.created', 'fleet.updated', 'fleet.archived',
+  'driver.created', 'driver.updated', 'driver.disabled', 'driver.enabled',
+  'assignment.created', 'assignment.ended',
+  'account.created', 'account.updated', 'account.disabled', 'account.enabled', 'account.password_reset', 'account.role_bindings_replaced',
+  'role.created', 'role.updated', 'role.archived', 'role.permissions_replaced',
+]
+const auditResourceTypeOptions = [
+  'asset', 'asset_device_binding', 'device', 'device_identity', 'device_component',
+  'unknown_device', 'organization', 'fleet', 'driver', 'driver_asset_assignment', 'account', 'role',
+]
 
 function jsonText(value: unknown) {
   if (value === undefined || value === null) return '-'
@@ -94,8 +110,8 @@ export default function AuditLogs() {
 
   const filters = <form className="resource-filter-form" onSubmit={event => { event.preventDefault(); submitFilters() }}>
     <label className="field-inline"><span>{t('common.search')}</span><input aria-label={t('common.search')} value={draftValue('keyword')} onChange={event => setDraftValue('keyword', event.target.value)} /></label>
-    <label className="field-inline"><span>{t('audit.action')}</span><input aria-label={t('audit.action')} value={draftValue('action')} onChange={event => setDraftValue('action', event.target.value)} /></label>
-    <label className="field-inline"><span>{t('audit.resource_type')}</span><input aria-label={t('audit.resource_type')} value={draftValue('resource_type')} onChange={event => setDraftValue('resource_type', event.target.value)} /></label>
+    <label className="field-inline"><span>{t('audit.action')}</span><select aria-label={t('audit.action')} value={draftValue('action')} onChange={event => setDraftValue('action', event.target.value)}><option value="">{t('audit.all_actions')}</option>{auditActionOptions.map(action => <option key={action} value={action}>{action}</option>)}</select></label>
+    <label className="field-inline"><span>{t('audit.resource_type')}</span><select aria-label={t('audit.resource_type')} value={draftValue('resource_type')} onChange={event => setDraftValue('resource_type', event.target.value)}><option value="">{t('audit.all_resource_types')}</option>{auditResourceTypeOptions.map(type => <option key={type} value={type}>{type}</option>)}</select></label>
     <label className="field-inline"><span>{t('audit.from')}</span><input aria-label={t('audit.from')} type="datetime-local" value={draftValue('from')} onChange={event => setDraftValue('from', event.target.value)} /></label>
     <label className="field-inline"><span>{t('audit.to')}</span><input aria-label={t('audit.to')} type="datetime-local" value={draftValue('to')} onChange={event => setDraftValue('to', event.target.value)} /></label>
     <button className="btn-primary" type="submit">{t('common.filter')}</button>

@@ -89,24 +89,34 @@ describe('AuditLogs', () => {
     renderWithProviders(<AuditLogs />)
     await screen.findByText('System Admin')
 
-    fireEvent.change(screen.getByLabelText('audit.action'), { target: { value: 'account' } })
+    fireEvent.change(screen.getByLabelText('audit.action'), { target: { value: 'account.created' } })
     await user.click(screen.getByRole('button', { name: 'common.filter' }))
 
     await waitFor(() => expect(getAuditLogsPage).toHaveBeenLastCalledWith(expect.objectContaining({
-      action: 'account',
+      action: 'account.created',
       page: 1,
     })))
   })
 
-  it('does not submit free-form audit filters while typing', async () => {
+  it('does not submit audit filters before applying them', async () => {
     renderWithProviders(<AuditLogs />)
     await screen.findByText('System Admin')
     const callsBeforeTyping = vi.mocked(getAuditLogsPage).mock.calls.length
 
-    fireEvent.change(screen.getByLabelText('audit.action'), { target: { value: 'account' } })
-    fireEvent.change(screen.getByLabelText('audit.resource_type'), { target: { value: 'vehicle' } })
+    fireEvent.change(screen.getByLabelText('audit.action'), { target: { value: 'device.created' } })
+    fireEvent.change(screen.getByLabelText('audit.resource_type'), { target: { value: 'device' } })
 
     expect(vi.mocked(getAuditLogsPage).mock.calls.length).toBe(callsBeforeTyping)
+  })
+
+  it('renders v1.37 audit action presets', async () => {
+    renderWithProviders(<AuditLogs />)
+    await screen.findByText('System Admin')
+
+    expect(screen.getByRole('option', { name: 'device.created' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'unknown_device.claimed' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'asset_device_binding.created' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'device_identity' })).toBeInTheDocument()
   })
 
   it('opens the audit detail drawer', async () => {
