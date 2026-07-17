@@ -377,8 +377,6 @@ export default function MapPage() {
     const matchesKeyword = !keyword || [
       row.asset?.name,
       row.asset?.code,
-      row.device.name,
-      row.device.device_id,
     ].some(value => value?.toLowerCase().includes(keyword))
     const status = row.position?.status || 'no_position'
     const matchesStatus = !assetStatusFilter || status === assetStatusFilter
@@ -441,8 +439,8 @@ export default function MapPage() {
                         disabled={!position}
                         onClick={() => position && focusPosition(position)}
                       >
-                        <strong>{row.asset?.name || row.asset?.code || row.device.name || row.device.device_id}</strong>
-                        <span>{row.device.name || row.device.device_id}</span>
+                        <strong>{row.asset?.name || row.asset?.code || '-'}</strong>
+                        <span>{row.asset?.code || '-'}</span>
                         <em className={`badge badge-${position?.status || 'offline'}`}>{position ? position.status : t('map.no_position')}</em>
                       </button>
                     )

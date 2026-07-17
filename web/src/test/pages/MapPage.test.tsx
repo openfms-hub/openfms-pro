@@ -227,7 +227,7 @@ describe('MapPage', () => {
     expect(await screen.findByLabelText('map.asset_list')).toBeInTheDocument()
     expect(screen.queryByLabelText('map.asset_panel')).not.toBeInTheDocument()
     expect(screen.getAllByText('沪A1002').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('MDVR-001').length).toBeGreaterThan(0)
+    expect(screen.queryByText('MDVR-001')).not.toBeInTheDocument()
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/assets/asset-1'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/tracks?asset_id=asset-1'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('map.asset_info'))
@@ -244,6 +244,8 @@ describe('MapPage', () => {
     expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalled()
 
     fireEvent.change(screen.getByLabelText('map.search_assets'), { target: { value: 'not-found' } })
+    expect(screen.getByText('map.no_assets')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('map.search_assets'), { target: { value: 'MDVR-001' } })
     expect(screen.getByText('map.no_assets')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('map.search_assets'), { target: { value: '沪A1002' } })
     expect(screen.getByRole('button', { name: /沪A1002/ })).toBeInTheDocument()
