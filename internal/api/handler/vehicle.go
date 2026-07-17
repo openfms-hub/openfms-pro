@@ -74,6 +74,9 @@ func (h *VehicleHandler) Create(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to create vehicle")
 		return
 	}
+	if tenantID, err := uuid.Parse(claims.TenantID); err == nil {
+		writeHandlerAudit(r.Context(), h.repos, tenantID, claims.UserID, "asset.created", "asset", veh.ID, nil, vehicleAuditMap(veh), map[string]any{"source": "vehicles_api"})
+	}
 	middleware.JSON(w, http.StatusCreated, newVehicleResponse(veh))
 }
 
@@ -124,6 +127,7 @@ func (h *VehicleHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before := vehicleAuditMap(veh)
 	var req struct {
 		DeviceID        *string `json:"device_id"`
 		Plate           *string `json:"plate"`
@@ -197,6 +201,9 @@ func (h *VehicleHandler) Update(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to update vehicle")
 		return
 	}
+	if tenantID, err := uuid.Parse(claims.TenantID); err == nil {
+		writeHandlerAudit(r.Context(), h.repos, tenantID, claims.UserID, "asset.updated", "asset", veh.ID, before, vehicleAuditMap(veh), map[string]any{"source": "vehicles_api"})
+	}
 	middleware.JSON(w, http.StatusOK, newVehicleResponse(veh))
 }
 
@@ -217,6 +224,13 @@ func (h *VehicleHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	if err := h.repos.Vehicles.Delete(r.Context(), id); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to delete vehicle")
 		return
+	}
+	if tenantID, err := uuid.Parse(claims.TenantID); err == nil {
+		after := vehicleAuditMap(veh)
+		if after != nil {
+			after["status"] = "archived"
+		}
+		writeHandlerAudit(r.Context(), h.repos, tenantID, claims.UserID, "asset.archived", "asset", veh.ID, vehicleAuditMap(veh), after, map[string]any{"source": "vehicles_api"})
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -251,6 +265,9 @@ func (h *FleetHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if err := h.repos.Fleets.Create(r.Context(), fleet); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to create fleet")
 		return
+	}
+	if tenantID, err := uuid.Parse(claims.TenantID); err == nil {
+		writeHandlerAudit(r.Context(), h.repos, tenantID, claims.UserID, "fleet.created", "fleet", fleet.ID, nil, fleetAuditMap(fleet), map[string]any{"source": "fleets_api"})
 	}
 	middleware.JSON(w, http.StatusCreated, newFleetResponse(fleet))
 }
@@ -296,6 +313,7 @@ func (h *FleetHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before := fleetAuditMap(fleet)
 	var req struct {
 		Name        *string `json:"name"`
 		Description *string `json:"description"`
@@ -315,6 +333,9 @@ func (h *FleetHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if err := h.repos.Fleets.Update(r.Context(), fleet); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to update fleet")
 		return
+	}
+	if tenantID, err := uuid.Parse(claims.TenantID); err == nil {
+		writeHandlerAudit(r.Context(), h.repos, tenantID, claims.UserID, "fleet.updated", "fleet", fleet.ID, before, fleetAuditMap(fleet), map[string]any{"source": "fleets_api"})
 	}
 	middleware.JSON(w, http.StatusOK, newFleetResponse(fleet))
 }
@@ -336,6 +357,13 @@ func (h *FleetHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	if err := h.repos.Fleets.Delete(r.Context(), id); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to delete fleet")
 		return
+	}
+	if tenantID, err := uuid.Parse(claims.TenantID); err == nil {
+		after := fleetAuditMap(fleet)
+		if after != nil {
+			after["status"] = "archived"
+		}
+		writeHandlerAudit(r.Context(), h.repos, tenantID, claims.UserID, "fleet.archived", "fleet", fleet.ID, fleetAuditMap(fleet), after, map[string]any{"source": "fleets_api"})
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

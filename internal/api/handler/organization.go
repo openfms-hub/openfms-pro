@@ -105,7 +105,7 @@ func (h *OrganizationHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *OrganizationHandler) Create(w http.ResponseWriter, r *http.Request) {
-	tenantID, _, scope, ok := h.resolveRequestScope(w, r)
+	tenantID, actorID, scope, ok := h.resolveRequestScope(w, r)
 	if !ok || !requireOrganizationTenantScope(w, scope) {
 		return
 	}
@@ -139,6 +139,7 @@ func (h *OrganizationHandler) Create(w http.ResponseWriter, r *http.Request) {
 		h.writeOrganizationError(w, err)
 		return
 	}
+	writeHandlerAudit(r.Context(), h.repos, tenantID, actorID.String(), "organization.created", "organization", org.ID, nil, organizationAuditMap(org), nil)
 	middleware.JSON(w, http.StatusCreated, newOrganizationListItemResponse(org))
 }
 
@@ -160,13 +161,17 @@ func (h *OrganizationHandler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *OrganizationHandler) Update(w http.ResponseWriter, r *http.Request) {
-	tenantID, _, scope, ok := h.resolveRequestScope(w, r)
+	tenantID, actorID, scope, ok := h.resolveRequestScope(w, r)
 	if !ok || !requireOrganizationTenantScope(w, scope) {
 		return
 	}
 	id, ok := organizationIDParam(w, r)
 	if !ok {
 		return
+	}
+	var before map[string]any
+	if detail, err := h.repos.Orgs.GetDetail(r.Context(), tenantID, id, scope); err == nil && detail != nil {
+		before = organizationAuditMap(&detail.Organization)
 	}
 	var req organizationUpdateRequest
 	if !decodeStrictJSON(w, r, &req) {
@@ -190,11 +195,12 @@ func (h *OrganizationHandler) Update(w http.ResponseWriter, r *http.Request) {
 		h.writeOrganizationError(w, err)
 		return
 	}
+	writeHandlerAudit(r.Context(), h.repos, tenantID, actorID.String(), "organization.updated", "organization", org.ID, before, organizationAuditMap(org), nil)
 	middleware.JSON(w, http.StatusOK, newOrganizationListItemResponse(org))
 }
 
 func (h *OrganizationHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	tenantID, _, scope, ok := h.resolveRequestScope(w, r)
+	tenantID, actorID, scope, ok := h.resolveRequestScope(w, r)
 	if !ok || !requireOrganizationTenantScope(w, scope) {
 		return
 	}
@@ -202,10 +208,16 @@ func (h *OrganizationHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var before map[string]any
+	if detail, err := h.repos.Orgs.GetDetail(r.Context(), tenantID, id, scope); err == nil && detail != nil {
+		before = organizationAuditMap(&detail.Organization)
+	}
 	if err := h.repos.Orgs.ArchiveOrganization(r.Context(), tenantID, id); err != nil {
 		h.writeOrganizationError(w, err)
 		return
 	}
+	after := map[string]any{"id": id.String(), "status": "archived"}
+	writeHandlerAudit(r.Context(), h.repos, tenantID, actorID.String(), "organization.archived", "organization", id, before, after, nil)
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -127,13 +127,14 @@ func (h *DeviceHandler) Create(w http.ResponseWriter, r *http.Request) {
 		h.writeDeviceMutationError(w, err)
 		return
 	}
+	writeHandlerAudit(r.Context(), h.repos, tenantID, claims.UserID, "device.created", "device", dev.ID, nil, deviceAuditMap(dev), nil)
 	if err := h.createRequestedDeviceIdentities(r.Context(), tenantID, dev.ID, protocol, req.PrimaryIdentityType, req.PrimaryIdentityValue, req.Identities); err != nil {
 		h.writeDeviceMutationError(w, err)
 		return
 	}
 	if boundAssetID != nil {
 		now := time.Now().UTC()
-		if err := h.repos.Bindings.Bind(r.Context(), &repository.AssetDeviceBinding{
+		binding := &repository.AssetDeviceBinding{
 			TenantID:      tenantID,
 			AssetID:       *boundAssetID,
 			DeviceID:      dev.ID,
@@ -142,10 +143,14 @@ func (h *DeviceHandler) Create(w http.ResponseWriter, r *http.Request) {
 			EffectiveFrom: now,
 			InstalledAt:   &now,
 			Notes:         "created from device profile",
-		}); err != nil {
+		}
+		if err := h.repos.Bindings.Bind(r.Context(), binding); err != nil {
 			h.writeDeviceMutationError(w, err)
 			return
 		}
+		writeHandlerAudit(r.Context(), h.repos, tenantID, claims.UserID, "asset_device_binding.created", "asset_device_binding", binding.ID, nil, map[string]any{
+			"asset_id": *boundAssetID, "device_id": dev.ID, "binding_role": "primary_tracker", "status": "active",
+		}, map[string]any{"source": "device_create"})
 	}
 	if err := h.enrichDeviceResponse(r.Context(), dev, nil); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
@@ -254,6 +259,7 @@ func (h *DeviceHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before := deviceAuditMap(dev)
 	var req struct {
 		Phone           *string `json:"phone"`
 		Protocol        *string `json:"protocol"`
@@ -308,6 +314,7 @@ func (h *DeviceHandler) Update(w http.ResponseWriter, r *http.Request) {
 		h.writeDeviceMutationError(w, err)
 		return
 	}
+	writeHandlerAudit(r.Context(), h.repos, tenantID, claims.UserID, "device.updated", "device", dev.ID, before, deviceAuditMap(dev), nil)
 	if err := h.enrichDeviceResponse(r.Context(), dev, scope); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
 		return
@@ -355,6 +362,8 @@ func (h *DeviceHandler) CreateIdentity(w http.ResponseWriter, r *http.Request) {
 		h.writeDeviceMutationError(w, err)
 		return
 	}
+	claims, _ := auth.ClaimsFromContext(r.Context())
+	writeHandlerAudit(r.Context(), h.repos, tenantID, claims.UserID, "device_identity.created", "device_identity", identity.ID, nil, deviceIdentityAuditMap(identity), nil)
 	middleware.JSON(w, http.StatusCreated, newDeviceIdentityResponses([]*repository.DeviceIdentity{identity})[0])
 }
 
@@ -406,6 +415,8 @@ func (h *DeviceHandler) CreateComponent(w http.ResponseWriter, r *http.Request) 
 		h.writeDeviceMutationError(w, err)
 		return
 	}
+	claims, _ := auth.ClaimsFromContext(r.Context())
+	writeHandlerAudit(r.Context(), h.repos, tenantID, claims.UserID, "device_component.created", "device_component", component.ID, nil, deviceComponentAuditMap(component), nil)
 	middleware.JSON(w, http.StatusCreated, newDeviceComponentResponses([]*repository.DeviceComponent{component})[0])
 }
 

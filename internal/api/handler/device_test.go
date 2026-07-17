@@ -124,6 +124,29 @@ func TestDeviceHandlerEnrichMediaChannelsKeepsEmptyArray(t *testing.T) {
 	}
 }
 
+func TestDeviceHandlerCreateWritesAudit(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	devices := &fakeDeviceRepository{}
+	audits := &fakeAuditRepository{}
+	scope := &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}
+	rec := serveDeviceRequestWithRepositories(t, &repository.Repositories{
+		Devices: devices,
+		Audits:  audits,
+		Orgs:    &fakeOrganizationScopeRepository{scope: scope},
+	}, tenantID, accountID, http.MethodPost, "/api/devices", `{"name":"Audit GPS","model_code":"demo-jtt808-tracker","protocol_hint":"jtt808"}`)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(audits.writes) != 1 || audits.writes[0].action != "device.created" || audits.writes[0].resourceType != "device" {
+		t.Fatalf("expected device.created audit, got %#v", audits.writes)
+	}
+	if audits.writes[0].after["name"] != "Audit GPS" {
+		t.Fatalf("expected device name in audit after data, got %#v", audits.writes[0].after)
+	}
+}
+
 func TestDeviceHandlerOrganizationUserCannotReadSiblingDeviceByID(t *testing.T) {
 	tenantID := uuid.New()
 	accountID := uuid.New()
@@ -971,6 +994,7 @@ func serveDeviceRequestWithRepositories(t *testing.T, repos *repository.Reposito
 	rec := httptest.NewRecorder()
 
 	router := chi.NewRouter()
+	router.Post("/api/devices", h.Create)
 	router.Post("/api/devices/{id}/asset-binding", h.BindAsset)
 	router.Delete("/api/devices/{id}/asset-binding", h.UnbindAsset)
 	router.Post("/api/devices/{id}/components", h.CreateComponent)
@@ -999,6 +1023,20 @@ type fakeDeviceRepository struct {
 }
 
 func (r *fakeDeviceRepository) Create(ctx context.Context, d *repository.Device) error {
+	if d.ID == uuid.Nil {
+		d.ID = uuid.New()
+	}
+	if d.TenantUUID == uuid.Nil {
+		if parsed, err := uuid.Parse(d.TenantID); err == nil {
+			d.TenantUUID = parsed
+		}
+	}
+	if d.Status == "" {
+		d.Status = "active"
+	}
+	if d.LifecycleStatus == "" {
+		d.LifecycleStatus = "installed"
+	}
 	return nil
 }
 

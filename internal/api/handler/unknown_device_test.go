@@ -261,14 +261,57 @@ func TestUnknownDeviceHandlerClaimNewDevicePassesAssetBindingRole(t *testing.T) 
 	}
 }
 
+func TestUnknownDeviceHandlerIgnoreWritesAudit(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	unknownID := uuid.New()
+	repo := &fakeUnknownDeviceRepository{
+		devices: []*repository.UnknownDevice{
+			{
+				ID:              unknownID,
+				TenantHint:      &tenantID,
+				Protocol:        "jtt808",
+				IdentityType:    "terminal_id",
+				RawValue:        "013812345678",
+				NormalizedValue: "013812345678",
+				Status:          "new",
+				FirstSeenAt:     time.Now().UTC(),
+				LastSeenAt:      time.Now().UTC(),
+			},
+		},
+	}
+	audits := &fakeAuditRepository{}
+	scope := &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}
+	rec := serveUnknownDeviceRequestWithRepos(t, &repository.Repositories{
+		Unknowns: repo,
+		Audits:   audits,
+		Orgs:     &fakeOrganizationScopeRepository{scope: scope},
+	}, tenantID, accountID, http.MethodPost, "/api/unknown-devices/"+unknownID.String()+"/ignore", nil)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(audits.writes) != 1 || audits.writes[0].action != "unknown_device.ignored" || audits.writes[0].resourceType != "unknown_device" {
+		t.Fatalf("expected unknown_device.ignored audit, got %#v", audits.writes)
+	}
+	if audits.writes[0].after["status"] != "ignored" {
+		t.Fatalf("expected ignored status in audit after data, got %#v", audits.writes[0].after)
+	}
+}
+
 func serveUnknownDeviceRequest(t *testing.T, unknowns repository.UnknownDeviceRepository, scope *repository.AccountScope, tenantID uuid.UUID, accountID uuid.UUID, method string, path string, body []byte) *httptest.ResponseRecorder {
+	t.Helper()
+	return serveUnknownDeviceRequestWithRepos(t, &repository.Repositories{Unknowns: unknowns, Orgs: &fakeOrganizationScopeRepository{scope: scope}}, tenantID, accountID, method, path, body)
+}
+
+func serveUnknownDeviceRequestWithRepos(t *testing.T, repos *repository.Repositories, tenantID uuid.UUID, accountID uuid.UUID, method string, path string, body []byte) *httptest.ResponseRecorder {
 	t.Helper()
 	jwtSvc := auth.NewJWTService("test-secret")
 	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "unknown-device-user", tenantID.String(), []string{"admin"})
 	if err != nil {
 		t.Fatalf("generate token: %v", err)
 	}
-	h := NewUnknownDeviceHandler(&repository.Repositories{Unknowns: unknowns, Orgs: &fakeOrganizationScopeRepository{scope: scope}}, nil)
+	h := NewUnknownDeviceHandler(repos, nil)
 	req := httptest.NewRequest(method, path, bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")

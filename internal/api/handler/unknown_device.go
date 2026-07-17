@@ -93,11 +93,11 @@ func (h *UnknownDeviceHandler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UnknownDeviceHandler) Ignore(w http.ResponseWriter, r *http.Request) {
-	h.updateStatus(w, r, h.repos.Unknowns.Ignore)
+	h.updateStatus(w, r, "unknown_device.ignored", h.repos.Unknowns.Ignore)
 }
 
 func (h *UnknownDeviceHandler) Block(w http.ResponseWriter, r *http.Request) {
-	h.updateStatus(w, r, h.repos.Unknowns.Block)
+	h.updateStatus(w, r, "unknown_device.blocked", h.repos.Unknowns.Block)
 }
 
 func (h *UnknownDeviceHandler) Claim(w http.ResponseWriter, r *http.Request) {
@@ -110,7 +110,8 @@ func (h *UnknownDeviceHandler) Claim(w http.ResponseWriter, r *http.Request) {
 	if !h.requireUnknownDeviceMutationScope(w, r) {
 		return
 	}
-	if _, ok := h.authorizeUnknownDevice(w, r, id); !ok {
+	before, ok := h.authorizeUnknownDevice(w, r, id)
+	if !ok {
 		return
 	}
 
@@ -146,6 +147,10 @@ func (h *UnknownDeviceHandler) Claim(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to claim unknown device")
 		return
 	}
+	tenantID, _, _ := h.parseTenantAndActor(w, claims)
+	writeHandlerAudit(r.Context(), h.repos, tenantID, claims.UserID, "unknown_device.claimed", "unknown_device", id, unknownDeviceAuditMap(before), map[string]any{
+		"status": "claimed", "device_id": deviceID.String(), "identity_id": identityID.String(),
+	}, map[string]any{"source": "legacy_claim"})
 	h.writeUnknownDevice(w, r, id)
 }
 
@@ -235,6 +240,11 @@ func (h *UnknownDeviceHandler) ClaimNewDevice(w http.ResponseWriter, r *http.Req
 		h.writeUnknownDeviceClaimError(w, err)
 		return
 	}
+	if claimed := result.UnknownDevice; claimed != nil {
+		writeHandlerAudit(r.Context(), h.repos, tenantID, actorID.String(), "unknown_device.claimed", "unknown_device", id, nil, unknownDeviceAuditMap(claimed), map[string]any{
+			"mode": "new_device", "device_id": result.DeviceID.String(), "identity_id": result.IdentityID.String(),
+		})
+	}
 	middleware.JSON(w, http.StatusOK, newUnknownDeviceResponse(result.UnknownDevice))
 }
 
@@ -283,6 +293,11 @@ func (h *UnknownDeviceHandler) ClaimExistingDevice(w http.ResponseWriter, r *htt
 		h.writeUnknownDeviceClaimError(w, err)
 		return
 	}
+	if claimed := result.UnknownDevice; claimed != nil {
+		writeHandlerAudit(r.Context(), h.repos, tenantID, actorID.String(), "unknown_device.claimed", "unknown_device", id, nil, unknownDeviceAuditMap(claimed), map[string]any{
+			"mode": "existing_device", "device_id": result.DeviceID.String(), "identity_id": result.IdentityID.String(),
+		})
+	}
 	middleware.JSON(w, http.StatusOK, newUnknownDeviceResponse(result.UnknownDevice))
 }
 
@@ -318,7 +333,7 @@ func (h *UnknownDeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request)
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid asset ID")
 		return
 	}
-	tenantID, _, ok := h.parseTenantAndActor(w, claims)
+	tenantID, actorID, ok := h.parseTenantAndActor(w, claims)
 	if !ok {
 		return
 	}
@@ -330,21 +345,26 @@ func (h *UnknownDeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request)
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Asset-device binding repository is unavailable")
 		return
 	}
-	if err := h.repos.Bindings.Bind(r.Context(), &repository.AssetDeviceBinding{
+	binding := &repository.AssetDeviceBinding{
 		TenantID:    tenantID,
 		AssetID:     assetID,
 		DeviceID:    *device.ClaimedDeviceID,
 		Status:      status,
 		InstalledAt: ptrTime(time.Now().UTC()),
 		Notes:       "Created from unknown-device guided claim",
-	}); err != nil {
+	}
+	if err := h.repos.Bindings.Bind(r.Context(), binding); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to bind claimed unknown device to asset")
 		return
 	}
+	writeHandlerAudit(r.Context(), h.repos, tenantID, actorID.String(), "asset_device_binding.created", "asset_device_binding", binding.ID, nil, map[string]any{
+		"asset_id": assetID.String(), "device_id": device.ClaimedDeviceID.String(), "status": status,
+	}, map[string]any{"source": "unknown_device_bind_asset"})
 	h.writeUnknownDevice(w, r, id)
 }
 
-func (h *UnknownDeviceHandler) updateStatus(w http.ResponseWriter, r *http.Request, update func(context.Context, uuid.UUID) error) {
+func (h *UnknownDeviceHandler) updateStatus(w http.ResponseWriter, r *http.Request, action string, update func(context.Context, uuid.UUID) error) {
+	claims, _ := auth.ClaimsFromContext(r.Context())
 	id, err := parseUnknownDeviceID(r)
 	if err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid unknown device ID")
@@ -353,7 +373,8 @@ func (h *UnknownDeviceHandler) updateStatus(w http.ResponseWriter, r *http.Reque
 	if !h.requireUnknownDeviceMutationScope(w, r) {
 		return
 	}
-	if _, ok := h.authorizeUnknownDevice(w, r, id); !ok {
+	before, ok := h.authorizeUnknownDevice(w, r, id)
+	if !ok {
 		return
 	}
 	if err := update(r.Context(), id); err != nil {
@@ -364,6 +385,16 @@ func (h *UnknownDeviceHandler) updateStatus(w http.ResponseWriter, r *http.Reque
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to update unknown device")
 		return
 	}
+	tenantID, _, _ := h.parseTenantAndActor(w, claims)
+	after := unknownDeviceAuditMap(before)
+	if after != nil {
+		if action == "unknown_device.ignored" {
+			after["status"] = "ignored"
+		} else if action == "unknown_device.blocked" {
+			after["status"] = "blocked"
+		}
+	}
+	writeHandlerAudit(r.Context(), h.repos, tenantID, claims.UserID, action, "unknown_device", id, unknownDeviceAuditMap(before), after, nil)
 	h.writeUnknownDevice(w, r, id)
 }
 
