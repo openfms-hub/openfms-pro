@@ -191,7 +191,7 @@ describe('MapPage', () => {
     }))
   })
 
-  it('adds asset detail and track links to marker popups and focuses requested asset bounds', async () => {
+  it('renders asset list, keeps marker popups, and focuses requested asset bounds', async () => {
     vi.mocked(getDevices).mockResolvedValue([
       {
         id: 'device-1',
@@ -227,11 +227,10 @@ describe('MapPage', () => {
     await waitFor(() => expect(maplibreMocks.Marker).toHaveBeenCalledTimes(2))
     fireEvent.click(maplibreMocks.markerElements[0])
 
-    expect(await screen.findByLabelText('map.asset_panel')).toBeInTheDocument()
+    expect(await screen.findByLabelText('map.asset_list')).toBeInTheDocument()
+    expect(screen.queryByLabelText('map.asset_panel')).not.toBeInTheDocument()
     expect(screen.getAllByText('沪A1002').length).toBeGreaterThan(0)
     expect(screen.getAllByText('MDVR-001').length).toBeGreaterThan(0)
-    expect(screen.getByRole('link', { name: 'map.asset_detail' })).toHaveAttribute('href', '/assets/asset-1')
-    expect(screen.getByRole('link', { name: 'map.view_track' })).toHaveAttribute('href', '/tracks?asset_id=asset-1')
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/assets/asset-1'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/tracks?asset_id=asset-1'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('map.asset_info'))
@@ -242,6 +241,34 @@ describe('MapPage', () => {
     expect(maplibreMocks.boundsMock.extend).toHaveBeenCalledTimes(1)
     expect(maplibreMocks.boundsMock.extend).toHaveBeenCalledWith([121.4737, 31.2304])
     expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalled()
+
+    maplibreMocks.mapMock.fitBounds.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: /沪A1002/ }))
+    expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalled()
+  })
+
+  it('filters map devices from the organization tree side panel', async () => {
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: true,
+      direct_scopes: [],
+      root_organization_ids: ['org-root'],
+      organization_ids: ['org-root', 'fleet-1'],
+      organizations: [
+        { id: 'org-root', parent_id: null, code: 'ROOT', name: 'Root Org', type: 'company', path: '/root', status: 'active' },
+        { id: 'fleet-1', parent_id: 'org-root', code: 'FLT-A', name: 'Fleet A', type: 'fleet', path: '/root/fleet-a', status: 'active' },
+      ],
+    })
+    vi.mocked(getDevices).mockResolvedValue([])
+
+    renderWithProviders(<MapPage />)
+
+    expect(await screen.findByLabelText('scope.dock_panel')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Fleet A'))
+
+    await waitFor(() => expect(getDevices).toHaveBeenLastCalledWith(expect.objectContaining({
+      organization_id: 'fleet-1',
+    })))
   })
 
   it('refits to the focused asset when it appears after a temporary fallback fit', async () => {

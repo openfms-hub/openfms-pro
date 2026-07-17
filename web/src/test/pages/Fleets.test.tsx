@@ -91,6 +91,14 @@ describe('Fleets', () => {
     })
   })
 
+  it('does not render organization filter when the page uses the docked organization tree', async () => {
+    localStorage.setItem(ORGANIZATION_TREE_DOCK_STORAGE_KEY, 'left')
+    renderWithProviders(<Fleets />)
+
+    expect(await screen.findByLabelText('scope.dock_panel')).toBeInTheDocument()
+    expect(screen.queryByLabelText('scope.organization_filter')).not.toBeInTheDocument()
+  })
+
   it('hides the docked organization tree panel by default', async () => {
     renderWithProviders(<Fleets />)
 

@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useWebSocket, useRealtimePositions } from '../hooks/useWebSocket'
 import { getDeviceLocation, getDevices, getMapSettings } from '../api/client'
+import { DockableOrganizationTreePanel } from '../components/organization'
+import { ResourceErrorState } from '../components/resource'
 import { NoScopeState } from '../components/ScopeState'
-import { useOrganizationScope } from '../hooks/useOrganizationScope'
+import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
+import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
 import { geoPositionToPoint, selectDisplayPoint } from '../utils/coordinates'
 import type { Device, DevicePosition, MapSettings, TelemetryRecord } from '../types'
 
@@ -65,19 +68,24 @@ function buildRasterStyle(settings: MapSettings): maplibregl.StyleSpecification 
 
 export default function MapPage() {
   const { t } = useTranslation()
-  const location = useLocation()
-  const { loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { scope, activeScope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
+  const { dockPosition } = useOrganizationTreeDockPreference()
   const mapContainer = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map())
   const [positions, setPositions] = useState<DevicePosition[]>([])
   const [devices, setDevices] = useState<Device[]>([])
-  const [selectedPosition, setSelectedPosition] = useState<DevicePosition | null>(null)
+  const [focusedAssetKey, setFocusedAssetKey] = useState<string | null>(null)
   const [mapSettings, setMapSettings] = useState<MapSettings>(FALLBACK_MAP_SETTINGS)
   const [mapReady, setMapReady] = useState(false)
   const hasFitBoundsRef = useRef(false)
   const fitFocusRef = useRef<string | null>(null)
-  const focusAssetId = new URLSearchParams(location.search).get('asset_id')
+  const focusAssetId = searchParams.get('asset_id')
+  const requestedOrganizationId = searchParams.get('organization_id') || undefined
+  const visibleOrganizations = organizationsWithinActiveScope(scope, activeScope)
+  const pageOrganizationScope = resolvePageOrganizationScope(activeScope, visibleOrganizations, requestedOrganizationId)
+  const mapDockPosition = dockPosition === 'right' ? 'right' : 'left'
 
   const findDeviceForPosition = useCallback((pos: DevicePosition) => {
     return devices.find(device => (
@@ -112,13 +120,57 @@ export default function MapPage() {
     setPositions(ps)
   }, [])
 
+  const positionKey = (pos: DevicePosition) => pos.asset_id ?? pos.device_id
+
+  const focusPosition = useCallback((pos: DevicePosition) => {
+    const map = mapRef.current
+    if (!map) return
+    const selectedPoint = selectDisplayPoint({
+      position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
+      display_position: pos.display_position,
+      displayCoordSystem: mapSettings.display_coord_system,
+    })
+    if (!selectedPoint) return
+    const bounds = new maplibregl.LngLatBounds()
+    bounds.extend(selectedPoint.point.coordinates)
+    map.fitBounds(bounds, { padding: 120, maxZoom: 15, duration: 300 })
+    setFocusedAssetKey(positionKey(pos))
+  }, [mapSettings.display_coord_system])
+
+  const updateOrganizationFilter = (organizationId: string) => {
+    const next = new URLSearchParams(searchParams)
+    next.set('organization_id', organizationId)
+    setSearchParams(next)
+    hasFitBoundsRef.current = false
+  }
+
+  const clearOrganizationFilter = () => {
+    const next = new URLSearchParams(searchParams)
+    next.delete('organization_id')
+    setSearchParams(next)
+    hasFitBoundsRef.current = false
+  }
+
   useEffect(() => {
     const map = mapRef.current
-    if (!mapReady || !map || positions.length === 0) return
+    if (!mapReady || !map) return
+    if (positions.length === 0) {
+      markersRef.current.forEach(marker => marker.remove())
+      markersRef.current.clear()
+      return
+    }
     if (fitFocusRef.current !== focusAssetId) {
       hasFitBoundsRef.current = false
       fitFocusRef.current = focusAssetId
     }
+
+    const activeMarkerKeys = new Set(positions.map(pos => positionKey(pos)))
+    markersRef.current.forEach((marker, key) => {
+      if (!activeMarkerKeys.has(key)) {
+        marker.remove()
+        markersRef.current.delete(key)
+      }
+    })
 
     positions.forEach(pos => {
       const selectedPoint = selectDisplayPoint({
@@ -137,7 +189,6 @@ export default function MapPage() {
         existing.setLngLat([longitude, latitude])
         element.style.backgroundColor = color
         element.title = `${markerKey} - ${pos.speed.toFixed(1)} km/h`
-        element.onclick = () => setSelectedPosition(pos)
         existing.setPopup(new maplibregl.Popup({ offset: 25 }).setHTML(popupHtml))
       } else {
         const el = document.createElement('div')
@@ -151,7 +202,6 @@ export default function MapPage() {
         el.style.boxShadow = '0 2px 6px rgba(0,0,0,0.3)'
         el.style.cursor = 'pointer'
         el.title = `${markerKey} - ${pos.speed.toFixed(1)} km/h`
-        el.addEventListener('click', () => setSelectedPosition(pos))
 
         const marker = new maplibregl.Marker({ element: el })
           .setLngLat([longitude, latitude])
@@ -182,13 +232,6 @@ export default function MapPage() {
   }, [buildPopupHtml, focusAssetId, mapReady, mapSettings.display_coord_system, positions])
 
   useEffect(() => {
-    setSelectedPosition(current => {
-      if (!current) return current
-      return positions.find(pos => (pos.asset_id ?? pos.device_id) === (current.asset_id ?? current.device_id)) || null
-    })
-  }, [positions])
-
-  useEffect(() => {
     let cancelled = false
     getMapSettings()
       .then(settings => {
@@ -207,10 +250,15 @@ export default function MapPage() {
       onPositions([])
       return
     }
+    if (pageOrganizationScope.outOfScope) {
+      setDevices([])
+      onPositions([])
+      return
+    }
     let cancelled = false
     async function loadInitialPositions() {
       try {
-        const list = await getDevices()
+        const list = await getDevices({ organization_id: pageOrganizationScope.organizationId })
         if (cancelled) return
         const validDevices = Array.isArray(list) ? list : []
         setDevices(validDevices)
@@ -261,7 +309,7 @@ export default function MapPage() {
     }
     loadInitialPositions()
     return () => { cancelled = true }
-  }, [scopeLoading, hasBusinessScope, mapSettings.display_coord_system, onPositions])
+  }, [scopeLoading, hasBusinessScope, pageOrganizationScope.organizationId, pageOrganizationScope.outOfScope, mapSettings.display_coord_system, onPositions])
 
   const handleMessage = useRealtimePositions(onPositions)
   const wsEnabled = !scopeLoading && hasBusinessScope
@@ -286,13 +334,14 @@ export default function MapPage() {
     return () => { map.remove(); mapRef.current = null; setMapReady(false) }
   }, [mapSettings])
 
-  const selectedDevice = selectedPosition ? findDeviceForPosition(selectedPosition) : undefined
-  const selectedAssetName = selectedPosition
-    ? selectedPosition.asset_name || selectedDevice?.bound_asset?.name || selectedDevice?.bound_asset?.code || selectedPosition.asset_id || '-'
-    : '-'
-  const selectedDeviceName = selectedPosition
-    ? selectedPosition.device_name || selectedDevice?.name || selectedDevice?.device_id || selectedPosition.device_id
-    : '-'
+  const positionByAssetOrDevice = new Map(positions.map(pos => [positionKey(pos), pos]))
+  const assetRows = devices
+    .filter(device => device.bound_asset)
+    .map(device => {
+      const asset = device.bound_asset
+      const position = positions.find(pos => pos.asset_id === asset?.id || pos.device_id === device.id || pos.device_id === device.device_id)
+      return { device, asset, position, key: asset?.id || device.id }
+    })
 
   return (
     <div className="map-page">
@@ -304,31 +353,48 @@ export default function MapPage() {
           <span className="position-count">{t('map.position_count', { count: positions.length })}</span>
         </div>
       </div>
-      {!scopeLoading && !hasBusinessScope ? <NoScopeState /> : (
-        <div className="map-workspace">
-          <div ref={mapContainer} className="map-container" />
-          {selectedPosition ? (
-            <aside className="map-asset-panel" aria-label={t('map.asset_panel')}>
-              <div className="map-asset-panel-header">
-                <div>
-                  <span>{t('map.asset_info')}</span>
-                  <strong>{selectedAssetName}</strong>
+      {!scopeLoading && !hasBusinessScope ? <NoScopeState /> : pageOrganizationScope.outOfScope ? <ResourceErrorState label={t('scope.out_of_scope')} /> : (
+        <div className={`map-workspace map-dock-${mapDockPosition}`}>
+          <aside className="map-side-panel" aria-label={t('map.asset_list')}>
+            {visibleOrganizations.length ? (
+              <DockableOrganizationTreePanel
+                position={mapDockPosition}
+                organizations={visibleOrganizations}
+                activeScope={activeScope}
+                selectedId={requestedOrganizationId}
+                onSelect={updateOrganizationFilter}
+                onClear={clearOrganizationFilter}
+              />
+            ) : null}
+            <section className="map-asset-list">
+              <div className="map-asset-list-header">
+                <strong>{t('map.asset_list')}</strong>
+                <span>{t('map.asset_count', { count: assetRows.length })}</span>
+              </div>
+              {!assetRows.length ? <p className="empty-block">{t('map.no_assets')}</p> : (
+                <div className="map-asset-list-items">
+                  {assetRows.map(row => {
+                    const position = row.position ? positionByAssetOrDevice.get(positionKey(row.position)) || row.position : null
+                    const focused = focusedAssetKey === row.key
+                    return (
+                      <button
+                        type="button"
+                        className={`map-asset-list-row${focused ? ' selected' : ''}`}
+                        key={row.key}
+                        disabled={!position}
+                        onClick={() => position && focusPosition(position)}
+                      >
+                        <strong>{row.asset?.name || row.asset?.code || row.device.name || row.device.device_id}</strong>
+                        <span>{row.device.name || row.device.device_id}</span>
+                        <em className={`badge badge-${position?.status || 'offline'}`}>{position ? position.status : t('map.no_position')}</em>
+                      </button>
+                    )
+                  })}
                 </div>
-                <button type="button" onClick={() => setSelectedPosition(null)} aria-label={t('common.close')}>×</button>
-              </div>
-              <div className="detail-grid">
-                <div><span>{t('map.asset')}</span><strong>{selectedAssetName}</strong></div>
-                <div><span>{t('map.device')}</span><strong>{selectedDeviceName}</strong></div>
-                <div><span>{t('map.speed')}</span><strong>{selectedPosition.speed.toFixed(1)} km/h</strong></div>
-                <div><span>{t('map.status')}</span><strong>{selectedPosition.status}</strong></div>
-                <div><span>{t('map.last_seen')}</span><strong>{formatDate(selectedPosition.ts)}</strong></div>
-              </div>
-              <div className="table-actions">
-                {selectedPosition.asset_id ? <Link className="text-link" to={`/assets/${selectedPosition.asset_id}`}>{t('map.asset_detail')}</Link> : null}
-                {selectedPosition.asset_id ? <Link className="text-link" to={`/tracks?asset_id=${selectedPosition.asset_id}`}>{t('map.view_track')}</Link> : null}
-              </div>
-            </aside>
-          ) : null}
+              )}
+            </section>
+          </aside>
+          <div ref={mapContainer} className="map-container" />
         </div>
       )}
     </div>
