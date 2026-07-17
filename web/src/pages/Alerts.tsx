@@ -394,8 +394,9 @@ export default function Alerts() {
             </div>
             <div className="alert-detail-links">
               {detail?.asset?.id ? <Link className="text-link" to={`/assets/${detail.asset.id}`}>{t('alert.view_asset')}</Link> : null}
+              {detail?.device?.id ? <Link className="text-link" to={`/devices/${detail.device.id}`}>{t('alert.view_device')}</Link> : null}
               {detail?.asset?.id ? <Link className="text-link" to={`/tracks?asset_id=${detail.asset.id}`}>{t('alert.view_track')}</Link> : null}
-              {detail?.asset?.id ? <Link className="text-link" to={`/?asset_id=${detail.asset.id}`}>{t('alert.view_map')}</Link> : null}
+              {detail?.asset?.id ? <Link className="text-link" to={`/map?asset_id=${detail.asset.id}`}>{t('alert.view_map')}</Link> : null}
               {detail?.rule?.id ? <Link className="text-link" to={`/alert-rules?rule_id=${detail.rule.id}`}>{t('alert.view_rule')}</Link> : null}
             </div>
             {hasRuntimeContext ? (
