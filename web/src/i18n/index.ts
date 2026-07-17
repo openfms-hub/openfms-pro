@@ -194,6 +194,7 @@ const resources = {
         claim_as_new_device: 'Claim as New Device', claim_existing_device: 'Claim Existing Device',
         device_name: 'Device Name', existing_device_id: 'Existing Device ID',
         optional_asset_id: 'Optional Asset ID', recent_observations: 'Recent Observations',
+        protocol_help: 'Default protocol comes from the selected model and can be adjusted when the gateway observation requires it.',
         no_data: 'No unknown devices',
       },
       track_history: {
@@ -430,6 +431,7 @@ const resources = {
         claim_as_new_device: '作为新设备认领', claim_existing_device: '认领到已有设备',
         device_name: '设备名称', existing_device_id: '已有设备ID',
         optional_asset_id: '可选资产ID', recent_observations: '最近观测',
+        protocol_help: '默认协议由所选型号带出；如果网关观测协议不同，可在此调整。',
         no_data: '暂无未知设备',
       },
       track_history: {

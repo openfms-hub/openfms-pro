@@ -22,6 +22,7 @@ import {
   useResourceFilterDraft,
   type ResourceColumn,
 } from '../components/resource'
+import { FieldHint } from '../components/FieldHint'
 import { PermissionDeniedState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
 import type { Pagination, ResourceListParams, UnknownDevice, UnknownDeviceDetail } from '../types'
@@ -41,6 +42,12 @@ type ClaimDraft = {
   assetId: string
 }
 
+const deviceModelOptions = [
+  { code: 'demo-jtt808-tracker', label: 'Demo JT/T 808 GPS Tracker', type: 'gps_tracker', protocol: 'jtt808' },
+  { code: 'demo-mdvr', label: 'Demo MDVR', type: 'mdvr', protocol: 'jtt808' },
+  { code: 'demo-teltonika-fmb', label: 'Demo Teltonika FMB', type: 'gps_tracker', protocol: 'teltonika_fmb' },
+]
+
 const defaultPageSize = 20
 const defaultSort = 'last_seen_at:desc'
 
@@ -58,6 +65,14 @@ function formatDate(value?: string | null) {
 
 function seenCount(device: UnknownDevice) {
   return device.seen_count ?? device.observation_count ?? 0
+}
+
+function defaultModelForProtocol(protocol?: string | null) {
+  return deviceModelOptions.find(model => model.protocol === protocol)?.code || 'demo-jtt808-tracker'
+}
+
+function requiredLabel(label: string) {
+  return <>{label}<span className="required-mark">*</span></>
 }
 
 export default function UnknownDevices() {
@@ -158,9 +173,9 @@ export default function UnknownDevices() {
       unknown: detail,
       mode: 'new_device',
       deviceName: '',
-      modelCode: 'demo-jtt808-tracker',
+      modelCode: defaultModelForProtocol(detail.protocol),
       serialNo: '',
-      protocolHint: detail.protocol || 'jtt808',
+      protocolHint: deviceModelOptions.find(model => model.code === defaultModelForProtocol(detail.protocol))?.protocol || detail.protocol || 'jtt808',
       status: 'active',
       lifecycleStatus: 'installed',
       existingDeviceId: '',
@@ -308,20 +323,31 @@ export default function UnknownDevices() {
             {claimDraft.mode === 'new_device' ? (
               <>
                 <label className="modal-field">
-                  <span>{t('unknown_device.device_name')}</span>
+                  <span>{requiredLabel(t('unknown_device.device_name'))}</span>
                   <input
                     aria-label={t('unknown_device.device_name')}
+                    required
                     value={claimDraft.deviceName}
                     onChange={event => setClaimDraft(prev => prev ? { ...prev, deviceName: event.target.value } : prev)}
                   />
                 </label>
                 <label className="modal-field">
-                  <span>{t('device.model')}</span>
-                  <input
+                  <span>{requiredLabel(t('device.model'))}<FieldHint text={t('device.model_help')} /></span>
+                  <select
                     aria-label={t('device.model')}
+                    required
                     value={claimDraft.modelCode}
-                    onChange={event => setClaimDraft(prev => prev ? { ...prev, modelCode: event.target.value } : prev)}
-                  />
+                    onChange={event => {
+                      const model = deviceModelOptions.find(item => item.code === event.target.value)
+                      setClaimDraft(prev => prev ? { ...prev, modelCode: event.target.value, protocolHint: model?.protocol || prev.protocolHint } : prev)
+                    }}
+                  >
+                    {deviceModelOptions.map(model => <option key={model.code} value={model.code}>{model.label}</option>)}
+                  </select>
+                </label>
+                <label className="modal-field">
+                  <span>{t('device.type')}<FieldHint text={t('device.type_help')} /></span>
+                  <input aria-label={t('device.type')} disabled value={deviceModelOptions.find(model => model.code === claimDraft.modelCode)?.type || '-'} />
                 </label>
                 <label className="modal-field">
                   <span>{t('device_detail.serial_no')}</span>
@@ -332,7 +358,7 @@ export default function UnknownDevices() {
                   />
                 </label>
                 <label className="modal-field">
-                  <span>{t('device.protocol')}</span>
+                  <span>{t('device.protocol')}<FieldHint text={t('unknown_device.protocol_help')} /></span>
                   <select
                     aria-label={t('device.protocol')}
                     value={claimDraft.protocolHint}
