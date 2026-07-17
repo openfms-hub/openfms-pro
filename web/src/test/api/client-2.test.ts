@@ -30,7 +30,7 @@ vi.mock('axios', () => ({
 // Import every helper AFTER the mock so they bind to the mocked instance.
 import {
   getDevices, getDevice, createDevice, updateDevice, deleteDevice,
-  getDeviceIdentities, createDeviceIdentity, getDeviceComponents, createDeviceComponent, createDeviceMediaChannel, bindDeviceAsset,
+  getDeviceIdentities, createDeviceIdentity, getDeviceComponents, createDeviceComponent, createDeviceMediaChannel, bindDeviceAsset, unbindDeviceAsset,
   searchGlobal,
   getDevicesPage,
   getDeviceLocation, getDeviceTrack, getDeviceStats,
@@ -208,9 +208,19 @@ describe('Devices API helpers', () => {
     const device = { id: 'd1', bound_asset: { id: 'a1', asset_type: 'vehicle', code: 'A1001', name: '沪A1001' } }
     api.post.mockResolvedValue(envelope(device))
 
-    const result = await bindDeviceAsset('d1', { asset_id: 'a1' })
+    const result = await bindDeviceAsset('d1', { asset_id: 'a1', binding_role: 'video_device' })
 
-    expect(api.post).toHaveBeenCalledWith('/devices/d1/asset-binding', { asset_id: 'a1' })
+    expect(api.post).toHaveBeenCalledWith('/devices/d1/asset-binding', { asset_id: 'a1', binding_role: 'video_device' })
+    expect(result).toEqual(device)
+  })
+
+  it('unbindDeviceAsset(id) calls DELETE /devices/:id/asset-binding', async () => {
+    const device = { id: 'd1', bound_asset: null }
+    api.delete.mockResolvedValue(envelope(device))
+
+    const result = await unbindDeviceAsset('d1')
+
+    expect(api.delete).toHaveBeenCalledWith('/devices/d1/asset-binding')
     expect(result).toEqual(device)
   })
 

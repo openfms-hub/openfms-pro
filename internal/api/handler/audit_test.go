@@ -133,6 +133,18 @@ type fakeAuditRepository struct {
 	getResult     *repository.AuditLog
 	getErr        error
 	gotListFilter repository.AuditLogListFilter
+	writes        []fakeAuditWrite
+}
+
+type fakeAuditWrite struct {
+	tenantID     uuid.UUID
+	actorID      uuid.UUID
+	action       string
+	resourceType string
+	resourceID   uuid.UUID
+	before       map[string]any
+	after        map[string]any
+	metadata     map[string]any
 }
 
 func (r *fakeAuditRepository) List(_ context.Context, tenantID uuid.UUID, filter repository.AuditLogListFilter) (*repository.PagedResult[*repository.AuditLog], error) {
@@ -154,4 +166,12 @@ func (r *fakeAuditRepository) GetByID(_ context.Context, tenantID uuid.UUID, id 
 		return r.getResult, nil
 	}
 	return newTestAuditLog(tenantID, uuid.New(), uuid.New()), nil
+}
+
+func (r *fakeAuditRepository) Write(_ context.Context, tenantID, actorID uuid.UUID, action, resourceType string, resourceID uuid.UUID, before, after, metadata map[string]any) error {
+	r.writes = append(r.writes, fakeAuditWrite{
+		tenantID: tenantID, actorID: actorID, action: action, resourceType: resourceType, resourceID: resourceID,
+		before: before, after: after, metadata: metadata,
+	})
+	return nil
 }

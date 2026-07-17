@@ -226,6 +226,41 @@ func TestUnknownDeviceHandlerGuidedClaimsRequireTenantScope(t *testing.T) {
 	}
 }
 
+func TestUnknownDeviceHandlerClaimNewDevicePassesAssetBindingRole(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	unknownID := uuid.New()
+	assetID := uuid.New()
+	repo := &fakeUnknownDeviceRepository{
+		devices: []*repository.UnknownDevice{
+			{
+				ID:              unknownID,
+				TenantHint:      &tenantID,
+				Protocol:        "jtt808",
+				IdentityType:    "terminal_id",
+				RawValue:        "013812345678",
+				NormalizedValue: "013812345678",
+				Status:          "new",
+				FirstSeenAt:     time.Now().UTC(),
+				LastSeenAt:      time.Now().UTC(),
+			},
+		},
+	}
+	scope := &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}
+	body := []byte(`{"device":{"name":"Claimed Auxiliary","model_code":"demo-jtt808-tracker","protocol_hint":"jtt808"},"identity":{"status":"verified"},"asset_binding":{"asset_id":"` + assetID.String() + `","binding_role":"auxiliary_tracker"}}`)
+
+	rec := serveUnknownDeviceRequest(t, repo, scope, tenantID, accountID, http.MethodPost, "/api/unknown-devices/"+unknownID.String()+"/claim-new-device", body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if repo.claimNewInput.AssetID == nil || *repo.claimNewInput.AssetID != assetID {
+		t.Fatalf("expected asset id %s, got %#v", assetID, repo.claimNewInput.AssetID)
+	}
+	if repo.claimNewInput.BindingRole != "auxiliary_tracker" {
+		t.Fatalf("expected auxiliary_tracker binding role, got %q", repo.claimNewInput.BindingRole)
+	}
+}
+
 func serveUnknownDeviceRequest(t *testing.T, unknowns repository.UnknownDeviceRepository, scope *repository.AccountScope, tenantID uuid.UUID, accountID uuid.UUID, method string, path string, body []byte) *httptest.ResponseRecorder {
 	t.Helper()
 	jwtSvc := auth.NewJWTService("test-secret")

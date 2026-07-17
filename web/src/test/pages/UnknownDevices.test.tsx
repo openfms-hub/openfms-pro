@@ -5,6 +5,7 @@ import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
   getOrganizationScope: vi.fn(),
+  getAssetsPage: vi.fn(),
   getUnknownDevices: vi.fn(),
   getUnknownDevicesPage: vi.fn(),
   getUnknownDevice: vi.fn(),
@@ -27,6 +28,7 @@ import UnknownDevices from '../../pages/UnknownDevices'
 import {
   blockUnknownDevice,
   claimUnknownDeviceAsNewDevice,
+  getAssetsPage,
   getOrganizationScope,
   getUnknownDevice,
   getUnknownDevices,
@@ -65,6 +67,17 @@ describe('UnknownDevices', () => {
       pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
     })
     vi.mocked(getUnknownDevice).mockResolvedValue({ ...unknownRows[0], observations: [] })
+    vi.mocked(getAssetsPage).mockResolvedValue({
+      items: [{
+        id: 'asset-1',
+        code: 'VH-001',
+        name: '沪A1002',
+        plate_no: '沪A1002',
+        status: 'active',
+        lifecycle_status: 'operating',
+      }],
+      pagination: { page: 1, page_size: 100, total: 1, total_pages: 1 },
+    })
     vi.mocked(claimUnknownDeviceAsNewDevice).mockResolvedValue({
       ...unknownRows[0],
       status: 'claimed',
@@ -239,12 +252,17 @@ describe('UnknownDevices', () => {
     await waitFor(() => expect(screen.getAllByText('013800009999').length).toBeGreaterThan(0))
     await user.click(screen.getByRole('button', { name: 'unknown_device.claim' }))
     await user.click(screen.getByLabelText('unknown_device.claim_as_new_device'))
+    expect(getAssetsPage).toHaveBeenCalledWith(expect.objectContaining({ page: 1, page_size: 100 }))
     expect(screen.getByText('device.model_help')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'device.raw_value_help' })).not.toBeInTheDocument()
+    expect(screen.getByText('device.serial_no_help')).toBeInTheDocument()
+    expect(screen.getByText('unknown_device.optional_asset_help')).toBeInTheDocument()
     expect(screen.getByLabelText('device.type')).toHaveValue('gps_tracker')
     await user.type(screen.getByLabelText('unknown_device.device_name'), 'Claimed MDVR')
     await user.selectOptions(screen.getByLabelText('device.model'), 'demo-mdvr')
     expect(screen.getByLabelText('device.type')).toHaveValue('mdvr')
-    await user.type(screen.getByLabelText('unknown_device.optional_asset_id'), 'asset-1')
+    await user.selectOptions(screen.getByLabelText('unknown_device.optional_asset'), 'asset-1')
+    expect(screen.getByLabelText('asset_detail.binding_role')).toHaveValue('auxiliary_tracker')
     await user.click(screen.getByRole('button', { name: 'common.save' }))
 
     expect(claimUnknownDeviceAsNewDevice).toHaveBeenCalledWith('unknown-1', {
@@ -260,8 +278,22 @@ describe('UnknownDevices', () => {
       },
       asset_binding: {
         asset_id: 'asset-1',
+        binding_role: 'auxiliary_tracker',
       },
     })
+  })
+
+  it('shows claim errors instead of failing silently', async () => {
+    const user = userEvent.setup()
+    vi.mocked(claimUnknownDeviceAsNewDevice).mockRejectedValueOnce(new Error('claim failed'))
+    renderWithProviders(<UnknownDevices />)
+
+    await waitFor(() => expect(screen.getAllByText('013800009999').length).toBeGreaterThan(0))
+    await user.click(screen.getByRole('button', { name: 'unknown_device.claim' }))
+    await user.type(screen.getByLabelText('unknown_device.device_name'), 'Broken Claim')
+    await user.click(screen.getByRole('button', { name: 'common.save' }))
+
+    expect(await screen.findByText('unknown_device.claim_failed')).toBeInTheDocument()
   })
 
   it('shows permission state for non-tenant scope accounts', async () => {

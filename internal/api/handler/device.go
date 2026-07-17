@@ -493,8 +493,9 @@ func (h *DeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		AssetID string `json:"asset_id"`
-		Notes   string `json:"notes"`
+		AssetID     string `json:"asset_id"`
+		BindingRole string `json:"binding_role"`
+		Notes       string `json:"notes"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid request body")
@@ -508,6 +509,10 @@ func (h *DeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request) {
 	if _, err := h.repos.Assets.GetDetailScoped(r.Context(), tenantID, assetID, scope); err != nil {
 		middleware.JSONError(w, http.StatusForbidden, "scope.out_of_scope", "Asset is outside the active scope")
 		return
+	}
+	bindingRole := strings.TrimSpace(req.BindingRole)
+	if bindingRole == "" {
+		bindingRole = "primary_tracker"
 	}
 	now := time.Now().UTC()
 	active, err := h.repos.Bindings.GetActiveByDevice(r.Context(), tenantID, dev.ID, now)
@@ -528,6 +533,9 @@ func (h *DeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request) {
 			middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to end active binding")
 			return
 		}
+		h.auditAssetDeviceBinding(r.Context(), tenantID, claims.UserID, "asset_device_binding.ended", active.ID, bindingAuditMap(active), map[string]any{
+			"asset_id": active.AssetID.String(), "device_id": active.DeviceID.String(), "binding_role": active.BindingRole, "status": "ended",
+		}, map[string]any{"reason": "device_rebound"})
 	}
 	targetBindings, err := h.repos.Bindings.GetActiveByAsset(r.Context(), tenantID, assetID)
 	if err != nil {
@@ -535,32 +543,120 @@ func (h *DeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, targetBinding := range targetBindings {
-		if targetBinding.DeviceID == dev.ID || targetBinding.BindingRole != "primary_tracker" {
+		if targetBinding.DeviceID == dev.ID || bindingRole != "primary_tracker" || targetBinding.BindingRole != "primary_tracker" {
 			continue
 		}
 		if err := h.repos.Bindings.End(r.Context(), tenantID, targetBinding.ID, now); err != nil {
 			middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to end asset binding")
 			return
 		}
+		h.auditAssetDeviceBinding(r.Context(), tenantID, claims.UserID, "asset_device_binding.ended", targetBinding.ID, bindingAuditMap(targetBinding), map[string]any{
+			"asset_id": targetBinding.AssetID.String(), "device_id": targetBinding.DeviceID.String(), "binding_role": targetBinding.BindingRole, "status": "ended",
+		}, map[string]any{"reason": "primary_tracker_replaced"})
 	}
-	if err := h.repos.Bindings.Bind(r.Context(), &repository.AssetDeviceBinding{
+	binding := &repository.AssetDeviceBinding{
 		TenantID:      tenantID,
 		AssetID:       assetID,
 		DeviceID:      dev.ID,
-		BindingRole:   "primary_tracker",
+		BindingRole:   bindingRole,
 		Status:        "active",
 		EffectiveFrom: now,
 		InstalledAt:   &now,
 		Notes:         firstNonEmpty(strings.TrimSpace(req.Notes), "updated from device profile"),
-	}); err != nil {
+	}
+	if err := h.repos.Bindings.Bind(r.Context(), binding); err != nil {
+		if errors.Is(err, repository.ErrInvalidArgument) {
+			middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid asset binding role")
+			return
+		}
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to bind device asset")
 		return
 	}
+	h.auditAssetDeviceBinding(r.Context(), tenantID, claims.UserID, "asset_device_binding.created", binding.ID, nil, bindingAuditMap(binding), map[string]any{"source": "device_asset_binding_api"})
 	if err := h.enrichDeviceResponse(r.Context(), dev, scope); err != nil {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
 		return
 	}
 	middleware.JSON(w, http.StatusOK, newDeviceResponse(dev))
+}
+
+func (h *DeviceHandler) UnbindAsset(w http.ResponseWriter, r *http.Request) {
+	dev, tenantID, ok := h.loadScopedDevice(w, r)
+	if !ok {
+		return
+	}
+	if h.repos.Bindings == nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Asset binding repository is unavailable")
+		return
+	}
+	claims, _ := auth.ClaimsFromContext(r.Context())
+	scope, ok := h.resolveAccountScope(w, r, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	now := time.Now().UTC()
+	active, err := h.repos.Bindings.GetActiveByDevice(r.Context(), tenantID, dev.ID, now)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			if err := h.enrichDeviceResponse(r.Context(), dev, scope); err != nil {
+				middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
+				return
+			}
+			middleware.JSON(w, http.StatusOK, newDeviceResponse(dev))
+			return
+		}
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load active binding")
+		return
+	}
+	if h.repos.Assets != nil {
+		if _, err := h.repos.Assets.GetDetailScoped(r.Context(), tenantID, active.AssetID, scope); err != nil {
+			middleware.JSONError(w, http.StatusForbidden, "scope.out_of_scope", "Asset is outside the active scope")
+			return
+		}
+	}
+	if err := h.repos.Bindings.End(r.Context(), tenantID, active.ID, now); err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to end active binding")
+		return
+	}
+	h.auditAssetDeviceBinding(r.Context(), tenantID, claims.UserID, "asset_device_binding.ended", active.ID, bindingAuditMap(active), map[string]any{
+		"asset_id": active.AssetID.String(), "device_id": active.DeviceID.String(), "binding_role": active.BindingRole, "status": "ended",
+	}, map[string]any{"source": "device_asset_unbinding_api"})
+	dev.BoundAsset = nil
+	if err := h.enrichDeviceResponse(r.Context(), dev, scope); err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load device details")
+		return
+	}
+	middleware.JSON(w, http.StatusOK, newDeviceResponse(dev))
+}
+
+func (h *DeviceHandler) auditAssetDeviceBinding(ctx context.Context, tenantID uuid.UUID, rawActorID string, action string, bindingID uuid.UUID, before map[string]any, after map[string]any, metadata map[string]any) {
+	if h.repos == nil || h.repos.Audits == nil {
+		return
+	}
+	actorID, _ := uuid.Parse(rawActorID)
+	_ = h.repos.Audits.Write(ctx, tenantID, actorID, action, "asset_device_binding", bindingID, before, after, metadata)
+}
+
+func bindingAuditMap(binding *repository.AssetDeviceBinding) map[string]any {
+	if binding == nil {
+		return nil
+	}
+	out := map[string]any{
+		"asset_id":     binding.AssetID.String(),
+		"device_id":    binding.DeviceID.String(),
+		"binding_role": binding.BindingRole,
+		"status":       binding.Status,
+	}
+	if !binding.EffectiveFrom.IsZero() {
+		out["effective_from"] = binding.EffectiveFrom
+	}
+	if binding.EffectiveTo != nil {
+		out["effective_to"] = *binding.EffectiveTo
+	}
+	if binding.Notes != "" {
+		out["notes"] = binding.Notes
+	}
+	return out
 }
 
 func (h *DeviceHandler) Delete(w http.ResponseWriter, r *http.Request) {

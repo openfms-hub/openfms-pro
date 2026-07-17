@@ -79,6 +79,7 @@ type UnknownDeviceClaimNewDevice struct {
 	LifecycleStatus string
 	IdentityStatus  string
 	AssetID         *uuid.UUID
+	BindingRole     string
 }
 
 type UnknownDeviceClaimExistingDevice struct {
@@ -457,16 +458,44 @@ func (r *pgUnknownDeviceRepository) ClaimNewDevice(ctx context.Context, input Un
 		if err := verifyClaimedAsset(ctx, tx, input.TenantID, *input.AssetID); err != nil {
 			return nil, err
 		}
+		bindingRole := strings.TrimSpace(input.BindingRole)
+		if bindingRole == "" {
+			bindingRole = "auxiliary_tracker"
+		}
+		if !isValidAssetDeviceBindingRole(bindingRole) {
+			return nil, ErrInvalidArgument
+		}
+		if bindingRole == "primary_tracker" {
+			if _, err := tx.ExecContext(ctx, `
+				UPDATE asset_device_bindings
+				SET status = 'ended',
+				    effective_to = NOW(),
+				    removed_at = NOW(),
+				    updated_at = NOW()
+				WHERE tenant_id = $1
+				  AND asset_id = $2
+				  AND binding_role = 'primary_tracker'
+				  AND status = 'active'
+				  AND effective_to IS NULL`,
+				input.TenantID, *input.AssetID,
+			); err != nil {
+				return nil, fmt.Errorf("end existing primary asset binding: %w", err)
+			}
+		}
+		bindingID := uuid.New()
 		_, err = tx.ExecContext(ctx, `
 			INSERT INTO asset_device_bindings (
-				tenant_id, asset_id, device_id, binding_role, status, effective_from, installed_at, installed_by, notes
+				id, tenant_id, asset_id, device_id, binding_role, status, effective_from, installed_at, installed_by, notes
 			)
-			VALUES ($1, $2, $3, 'primary_tracker', 'active', NOW(), NOW(), $4, 'Created from unknown-device guided claim')`,
-			input.TenantID, *input.AssetID, deviceID, input.ActorID,
+			VALUES ($1, $2, $3, $4, $5, 'active', NOW(), NOW(), $6, 'Created from unknown-device guided claim')`,
+			bindingID, input.TenantID, *input.AssetID, deviceID, bindingRole, input.ActorID,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("bind claimed device to asset: %w", err)
 		}
+		_ = writeAudit(ctx, tx, input.TenantID, input.ActorID, "asset_device_binding.created", "asset_device_binding", bindingID, nil, map[string]any{
+			"asset_id": *input.AssetID, "device_id": deviceID, "binding_role": bindingRole, "status": "active",
+		}, map[string]any{"source": "unknown_device_claim"})
 	}
 	if err := updateUnknownDeviceClaim(ctx, tx, input.UnknownDeviceID, deviceID, identityID, input.ActorID); err != nil {
 		return nil, err
@@ -479,6 +508,15 @@ func (r *pgUnknownDeviceRepository) ClaimNewDevice(ctx context.Context, input Un
 		return nil, err
 	}
 	return &UnknownDeviceClaimResult{UnknownDevice: claimed, DeviceID: deviceID, IdentityID: identityID}, nil
+}
+
+func isValidAssetDeviceBindingRole(role string) bool {
+	switch role {
+	case "primary_tracker", "video_device", "fuel_sensor", "temperature_sensor", "driver_terminal", "auxiliary_tracker":
+		return true
+	default:
+		return false
+	}
 }
 
 func (r *pgUnknownDeviceRepository) ClaimExistingDevice(ctx context.Context, input UnknownDeviceClaimExistingDevice) (*UnknownDeviceClaimResult, error) {

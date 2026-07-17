@@ -784,6 +784,7 @@ func TestDeviceHandlerBindAssetReplacesTargetPrimaryBinding(t *testing.T) {
 			},
 		},
 	}
+	audits := &fakeAuditRepository{}
 	assets := &fakeAssetRepository{
 		detail: &repository.AssetDetail{
 			Asset: repository.VehicleAsset{
@@ -801,6 +802,7 @@ func TestDeviceHandlerBindAssetReplacesTargetPrimaryBinding(t *testing.T) {
 		Devices:  devices,
 		Assets:   assets,
 		Bindings: bindings,
+		Audits:   audits,
 		Orgs:     &fakeOrganizationScopeRepository{scope: scope},
 	}, tenantID, accountID, http.MethodPost, "/api/devices/"+deviceID.String()+"/asset-binding", `{"asset_id":"`+assetID.String()+`"}`)
 
@@ -818,6 +820,107 @@ func TestDeviceHandlerBindAssetReplacesTargetPrimaryBinding(t *testing.T) {
 	}
 	if assets.gotScopedDetailScope != scope {
 		t.Fatal("expected asset lookup to use account scope")
+	}
+	if len(audits.writes) != 2 {
+		t.Fatalf("expected end and create audit writes, got %#v", audits.writes)
+	}
+	if audits.writes[0].action != "asset_device_binding.ended" || audits.writes[1].action != "asset_device_binding.created" {
+		t.Fatalf("unexpected audit actions: %#v", audits.writes)
+	}
+}
+
+func TestDeviceHandlerBindAssetUsesRequestedBindingRole(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	assetID := uuid.New()
+	now := time.Now().UTC()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Video Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       now,
+			UpdatedAt:       now,
+		},
+		boundAsset: &repository.BoundAssetSummary{ID: assetID, AssetType: "vehicle", Code: "A1002", Name: "沪A1002"},
+	}
+	bindings := &fakeAssetDeviceBindingRepository{}
+	audits := &fakeAuditRepository{}
+	assets := &fakeAssetRepository{
+		detail: &repository.AssetDetail{Asset: repository.VehicleAsset{ID: assetID, TenantID: tenantID, Code: "A1002", Name: "沪A1002", Status: "active"}},
+	}
+	scope := &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}
+
+	rec := serveDeviceRequestWithRepositories(t, &repository.Repositories{
+		Devices: devices, Assets: assets, Bindings: bindings, Audits: audits, Orgs: &fakeOrganizationScopeRepository{scope: scope},
+	}, tenantID, accountID, http.MethodPost, "/api/devices/"+deviceID.String()+"/asset-binding", `{"asset_id":"`+assetID.String()+`","binding_role":"video_device"}`)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if bindings.bound == nil || bindings.bound.BindingRole != "video_device" {
+		t.Fatalf("expected video_device binding, got %#v", bindings.bound)
+	}
+	if len(bindings.endedIDs) != 0 {
+		t.Fatalf("expected no target primary replacement for video role, got %#v", bindings.endedIDs)
+	}
+	if len(audits.writes) != 1 || audits.writes[0].action != "asset_device_binding.created" || audits.writes[0].after["binding_role"] != "video_device" {
+		t.Fatalf("expected created audit for video binding, got %#v", audits.writes)
+	}
+}
+
+func TestDeviceHandlerUnbindAssetEndsActiveBinding(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	deviceID := uuid.New()
+	assetID := uuid.New()
+	bindingID := uuid.New()
+	now := time.Now().UTC()
+	devices := &fakeDeviceRepository{
+		byID: &repository.Device{
+			ID:              deviceID,
+			TenantUUID:      tenantID,
+			TenantID:        tenantID.String(),
+			Name:            "Bound Device",
+			Status:          "active",
+			LifecycleStatus: "installed",
+			ProtocolHint:    "jtt808",
+			CreatedAt:       now,
+			UpdatedAt:       now,
+		},
+	}
+	bindings := &fakeAssetDeviceBindingRepository{activeByDevice: &repository.AssetDeviceBinding{
+		ID:            bindingID,
+		TenantID:      tenantID,
+		AssetID:       assetID,
+		DeviceID:      deviceID,
+		BindingRole:   "primary_tracker",
+		Status:        "active",
+		EffectiveFrom: now.Add(-time.Hour),
+	}}
+	audits := &fakeAuditRepository{}
+	assets := &fakeAssetRepository{
+		detail: &repository.AssetDetail{Asset: repository.VehicleAsset{ID: assetID, TenantID: tenantID, Code: "A1002", Name: "沪A1002", Status: "active"}},
+	}
+	scope := &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}
+
+	rec := serveDeviceRequestWithRepositories(t, &repository.Repositories{
+		Devices: devices, Assets: assets, Bindings: bindings, Audits: audits, Orgs: &fakeOrganizationScopeRepository{scope: scope},
+	}, tenantID, accountID, http.MethodDelete, "/api/devices/"+deviceID.String()+"/asset-binding", "")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(bindings.endedIDs) != 1 || bindings.endedIDs[0] != bindingID {
+		t.Fatalf("expected active binding to be ended, got %#v", bindings.endedIDs)
+	}
+	if len(audits.writes) != 1 || audits.writes[0].action != "asset_device_binding.ended" || audits.writes[0].resourceID != bindingID {
+		t.Fatalf("expected ended audit for binding, got %#v", audits.writes)
 	}
 }
 
@@ -869,6 +972,7 @@ func serveDeviceRequestWithRepositories(t *testing.T, repos *repository.Reposito
 
 	router := chi.NewRouter()
 	router.Post("/api/devices/{id}/asset-binding", h.BindAsset)
+	router.Delete("/api/devices/{id}/asset-binding", h.UnbindAsset)
 	router.Post("/api/devices/{id}/components", h.CreateComponent)
 	router.Post("/api/devices/{id}/media-channels", h.CreateMediaChannel)
 	handler := apimiddleware.RequestID(auth.AuthMiddleware(jwtSvc)(router))

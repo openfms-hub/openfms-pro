@@ -5,6 +5,7 @@ import {
   blockUnknownDevice,
   claimUnknownDeviceAsExistingDevice,
   claimUnknownDeviceAsNewDevice,
+  getAssetsPage,
   getUnknownDevice,
   getUnknownDevicesPage,
   ignoreUnknownDevice,
@@ -25,7 +26,7 @@ import {
 import { FieldHint } from '../components/FieldHint'
 import { PermissionDeniedState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
-import type { Pagination, ResourceListParams, UnknownDevice, UnknownDeviceDetail } from '../types'
+import type { Pagination, ResourceListParams, UnknownDevice, UnknownDeviceDetail, VehicleAsset } from '../types'
 
 type ClaimMode = 'new_device' | 'existing_device'
 
@@ -40,6 +41,7 @@ type ClaimDraft = {
   lifecycleStatus: string
   existingDeviceId: string
   assetId: string
+  assetBindingRole: string
 }
 
 const deviceModelOptions = [
@@ -47,6 +49,7 @@ const deviceModelOptions = [
   { code: 'demo-mdvr', label: 'Demo MDVR', type: 'mdvr', protocol: 'jtt808' },
   { code: 'demo-teltonika-fmb', label: 'Demo Teltonika FMB', type: 'gps_tracker', protocol: 'teltonika_fmb' },
 ]
+const assetBindingRoleOptions = ['auxiliary_tracker', 'video_device', 'fuel_sensor', 'temperature_sensor', 'driver_terminal', 'primary_tracker']
 
 const defaultPageSize = 20
 const defaultSort = 'last_seen_at:desc'
@@ -88,6 +91,8 @@ export default function UnknownDevices() {
   const [selectedKeys, setSelectedKeys] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [claimDraft, setClaimDraft] = useState<ClaimDraft | null>(null)
+  const [claimAssets, setClaimAssets] = useState<VehicleAsset[]>([])
+  const [claimError, setClaimError] = useState('')
   const [lastClaimedDeviceId, setLastClaimedDeviceId] = useState<string | null>(null)
 
   const stringParam = (key: string) => {
@@ -164,11 +169,20 @@ export default function UnknownDevices() {
 
   const openClaim = async (device: UnknownDevice) => {
     let detail: UnknownDeviceDetail = device
+    let assets: VehicleAsset[] = []
+    setClaimError('')
     try {
       detail = await getUnknownDevice(device.id)
     } catch {
       detail = device
     }
+    try {
+      const assetPage = await getAssetsPage({ page: 1, page_size: 100, sort: 'created_at:desc' })
+      assets = assetPage.items
+    } catch {
+      assets = []
+    }
+    setClaimAssets(assets)
     setClaimDraft({
       unknown: detail,
       mode: 'new_device',
@@ -180,45 +194,57 @@ export default function UnknownDevices() {
       lifecycleStatus: 'installed',
       existingDeviceId: '',
       assetId: '',
+      assetBindingRole: 'auxiliary_tracker',
     })
   }
 
   const handleClaim = async () => {
     if (!claimDraft) return
-    if (claimDraft.mode === 'new_device') {
-      const deviceName = claimDraft.deviceName.trim()
-      if (!deviceName) return
-      const updated = await claimUnknownDeviceAsNewDevice(claimDraft.unknown.id, {
-        device: {
-          name: deviceName,
-          model_code: claimDraft.modelCode.trim() || undefined,
-          serial_no: claimDraft.serialNo.trim() || undefined,
-          protocol_hint: claimDraft.protocolHint.trim() || undefined,
-          status: claimDraft.status || 'active',
-          lifecycle_status: claimDraft.lifecycleStatus || 'installed',
-        },
-        identity: {
-          status: 'verified',
-        },
-        ...(claimDraft.assetId.trim()
-          ? { asset_binding: { asset_id: claimDraft.assetId.trim() } }
-          : {}),
-      })
-      updateRow(updated)
-      setLastClaimedDeviceId(updated.claimed_device_id || null)
-    } else {
-      const deviceId = claimDraft.existingDeviceId.trim()
-      if (!deviceId) return
-      const updated = await claimUnknownDeviceAsExistingDevice(claimDraft.unknown.id, {
-        device_id: deviceId,
-        identity: {
-          status: 'verified',
-        },
-      })
-      updateRow(updated)
-      setLastClaimedDeviceId(updated.claimed_device_id || deviceId)
+    setClaimError('')
+    try {
+      if (claimDraft.mode === 'new_device') {
+        const deviceName = claimDraft.deviceName.trim()
+        if (!deviceName) {
+          setClaimError(t('unknown_device.claim_required'))
+          return
+        }
+        const updated = await claimUnknownDeviceAsNewDevice(claimDraft.unknown.id, {
+          device: {
+            name: deviceName,
+            model_code: claimDraft.modelCode.trim() || undefined,
+            serial_no: claimDraft.serialNo.trim() || undefined,
+            protocol_hint: claimDraft.protocolHint.trim() || undefined,
+            status: claimDraft.status || 'active',
+            lifecycle_status: claimDraft.lifecycleStatus || 'installed',
+          },
+          identity: {
+            status: 'verified',
+          },
+          ...(claimDraft.assetId.trim()
+            ? { asset_binding: { asset_id: claimDraft.assetId.trim(), binding_role: claimDraft.assetBindingRole || 'auxiliary_tracker' } }
+            : {}),
+        })
+        updateRow(updated)
+        setLastClaimedDeviceId(updated.claimed_device_id || null)
+      } else {
+        const deviceId = claimDraft.existingDeviceId.trim()
+        if (!deviceId) {
+          setClaimError(t('unknown_device.claim_required'))
+          return
+        }
+        const updated = await claimUnknownDeviceAsExistingDevice(claimDraft.unknown.id, {
+          device_id: deviceId,
+          identity: {
+            status: 'verified',
+          },
+        })
+        updateRow(updated)
+        setLastClaimedDeviceId(updated.claimed_device_id || deviceId)
+      }
+      setClaimDraft(null)
+    } catch {
+      setClaimError(t('unknown_device.claim_failed'))
     }
-    setClaimDraft(null)
   }
 
   const resetFilters = () => {
@@ -300,6 +326,12 @@ export default function UnknownDevices() {
           <div className="modal modal-large modal-scrollable" onClick={event => event.stopPropagation()}>
             <h3>{t('unknown_device.claim')}</h3>
             <p className="modal-context">{claimDraft.unknown.protocol} / {claimDraft.unknown.normalized_value || claimDraft.unknown.raw_value}</p>
+            <div className="detail-grid">
+              <div><span>{t('unknown_device.raw_value')}</span><strong>{claimDraft.unknown.raw_value}</strong></div>
+              <div><span>{t('unknown_device.normalized_value')}</span><strong>{claimDraft.unknown.normalized_value || '-'}</strong></div>
+              <div><span>{t('unknown_device.identity_type')}</span><strong>{claimDraft.unknown.identity_type}</strong></div>
+              <div><span>{t('unknown_device.count')}</span><strong>{seenCount(claimDraft.unknown)}</strong></div>
+            </div>
             <div className="modal-choice-group" role="group" aria-label={t('unknown_device.claim_mode')}>
               <label className="modal-radio">
                 <input
@@ -350,7 +382,7 @@ export default function UnknownDevices() {
                   <input aria-label={t('device.type')} disabled value={deviceModelOptions.find(model => model.code === claimDraft.modelCode)?.type || '-'} />
                 </label>
                 <label className="modal-field">
-                  <span>{t('device_detail.serial_no')}</span>
+                  <span>{t('device_detail.serial_no')}<FieldHint text={t('device.serial_no_help')} /></span>
                   <input
                     aria-label={t('device_detail.serial_no')}
                     value={claimDraft.serialNo}
@@ -389,13 +421,28 @@ export default function UnknownDevices() {
                   </select>
                 </label>
                 <label className="modal-field">
-                  <span>{t('unknown_device.optional_asset_id')}</span>
-                  <input
-                    aria-label={t('unknown_device.optional_asset_id')}
+                  <span>{t('unknown_device.optional_asset')}<FieldHint text={t('unknown_device.optional_asset_help')} /></span>
+                  <select
+                    aria-label={t('unknown_device.optional_asset')}
                     value={claimDraft.assetId}
                     onChange={event => setClaimDraft(prev => prev ? { ...prev, assetId: event.target.value } : prev)}
-                  />
+                  >
+                    <option value="">{t('common.select')}</option>
+                    {claimAssets.map(asset => <option key={asset.id} value={asset.id}>{asset.plate_no || asset.name || asset.code}</option>)}
+                  </select>
                 </label>
+                {claimDraft.assetId ? (
+                  <label className="modal-field">
+                    <span>{t('asset_detail.binding_role')}</span>
+                    <select
+                      aria-label={t('asset_detail.binding_role')}
+                      value={claimDraft.assetBindingRole}
+                      onChange={event => setClaimDraft(prev => prev ? { ...prev, assetBindingRole: event.target.value } : prev)}
+                    >
+                      {assetBindingRoleOptions.map(role => <option key={role} value={role}>{t(`asset_detail.binding_roles.${role}`)}</option>)}
+                    </select>
+                  </label>
+                ) : null}
               </>
             ) : (
               <label className="modal-field">
@@ -419,9 +466,10 @@ export default function UnknownDevices() {
                 </ul>
               </div>
             ) : null}
+            {claimError ? <p className="error-banner">{claimError}</p> : null}
             <div className="modal-actions">
               <button onClick={() => setClaimDraft(null)}>{t('common.cancel')}</button>
-              <button className="btn-primary" onClick={handleClaim}>{t('common.save')}</button>
+              <button type="button" className="btn-primary" onClick={handleClaim}>{t('common.save')}</button>
             </div>
           </div>
         </div>

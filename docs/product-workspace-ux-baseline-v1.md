@@ -141,6 +141,17 @@ Release gate:
 - Treat `no_scope` as a first-class state, not as a generic empty list.
 - Use existing visual patterns before introducing new layout systems.
 
+## 6.1 Form And Modal Help Rules
+
+OpenFMS forms use help hints only where they reduce real input ambiguity. Help hints should not become decoration or compensate for unclear labels.
+
+- Add help hints to editable fields only when the user must understand a business rule, industry term, allowed value, or example before entering or selecting data.
+- Do not add help hints to modal titles, top summaries, read-only context blocks, system-derived values, or simple display fields.
+- In Unknown Device Claim, `Raw Value`, normalized value, protocol, identity type, and observation count are review context. They should be displayed directly; help hints belong to editable claim fields such as model, type, serial number, protocol, and optional asset binding.
+- Avoid floating hints in modal header or summary areas because they can obscure the title, context, or primary flow.
+- Help hints must support click-to-open, click-to-close, outside-click close, and `Esc` close. Pure hover-only behavior is not acceptable for production forms.
+- Before accepting a new form or modal, manually check that help hints do not cover required labels, inputs, sticky action buttons, or key read-only context.
+
 ## 7. API Field Needs
 
 ### 7.1 Organization Scope

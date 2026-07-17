@@ -86,6 +86,9 @@ func (r *pgAssetDeviceBindingRepository) Bind(ctx context.Context, binding *Asse
 	if binding.BindingRole == "" {
 		binding.BindingRole = "primary_tracker"
 	}
+	if !isValidAssetDeviceBindingRole(binding.BindingRole) {
+		return ErrInvalidArgument
+	}
 	if binding.Status == "" {
 		binding.Status = "active"
 	}

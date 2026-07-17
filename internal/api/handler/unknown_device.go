@@ -177,7 +177,8 @@ func (h *UnknownDeviceHandler) ClaimNewDevice(w http.ResponseWriter, r *http.Req
 			Status string `json:"status"`
 		} `json:"identity"`
 		AssetBinding struct {
-			AssetID string `json:"asset_id"`
+			AssetID     string `json:"asset_id"`
+			BindingRole string `json:"binding_role"`
 		} `json:"asset_binding"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -228,6 +229,7 @@ func (h *UnknownDeviceHandler) ClaimNewDevice(w http.ResponseWriter, r *http.Req
 		LifecycleStatus: req.Device.LifecycleStatus,
 		IdentityStatus:  req.Identity.Status,
 		AssetID:         assetID,
+		BindingRole:     req.AssetBinding.BindingRole,
 	})
 	if err != nil {
 		h.writeUnknownDeviceClaimError(w, err)
@@ -382,6 +384,10 @@ func (h *UnknownDeviceHandler) parseTenantAndActor(w http.ResponseWriter, claims
 func (h *UnknownDeviceHandler) writeUnknownDeviceClaimError(w http.ResponseWriter, err error) {
 	if errors.Is(err, repository.ErrNotFound) {
 		middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Unknown device not found")
+		return
+	}
+	if errors.Is(err, repository.ErrInvalidArgument) {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid unknown device claim request")
 		return
 	}
 	middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to claim unknown device")
