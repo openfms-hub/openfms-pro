@@ -27,6 +27,9 @@ import type { Fleet, Pagination, ResourceListParams, VehicleAsset } from '../typ
 
 const defaultPageSize = 20
 const defaultSort = 'last_seen_at:desc'
+const VEHICLE_BRAND_OPTIONS = ['东风', '福田', '江铃', '依维柯', 'Toyota', 'Mercedes-Benz', 'Volvo']
+const VEHICLE_MODEL_OPTIONS = ['厢式货车', '冷链车', '牵引车', '4G MDVR 运营车', 'Dashcam 网约车', 'Camry', 'Hiace', 'Actros']
+const VEHICLE_COLOR_OPTIONS = ['白色', '银色', '蓝色', '黄色', '黑色', '红色']
 
 const emptyPagination: Pagination = {
   page: 1,
@@ -46,6 +49,10 @@ function valueOrDash(value?: string | number | null) {
 
 function requiredLabel(label: string) {
   return <>{label}<span className="required-mark">*</span></>
+}
+
+function withCurrentOption(options: string[], current?: string | null) {
+  return current && !options.includes(current) ? [current, ...options] : options
 }
 
 export default function Vehicles() {
@@ -391,15 +398,24 @@ export default function Vehicles() {
               </label>
               <label className="modal-field">
                 <span>{t('vehicle.brand')}</span>
-                <input aria-label={t('vehicle.brand')} value={editing?.brand || ''} onChange={event => setEditing(previous => ({ ...previous, brand: event.target.value }))} />
+                <select aria-label={t('vehicle.brand')} value={editing?.brand || ''} onChange={event => setEditing(previous => ({ ...previous, brand: event.target.value }))}>
+                  <option value="">{t('common.select')}</option>
+                  {withCurrentOption(VEHICLE_BRAND_OPTIONS, editing?.brand).map(option => <option key={option} value={option}>{option}</option>)}
+                </select>
               </label>
               <label className="modal-field">
                 <span>{t('vehicle.model')}</span>
-                <input aria-label={t('vehicle.model')} value={editing?.model || ''} onChange={event => setEditing(previous => ({ ...previous, model: event.target.value }))} />
+                <select aria-label={t('vehicle.model')} value={editing?.model || ''} onChange={event => setEditing(previous => ({ ...previous, model: event.target.value }))}>
+                  <option value="">{t('common.select')}</option>
+                  {withCurrentOption(VEHICLE_MODEL_OPTIONS, editing?.model).map(option => <option key={option} value={option}>{option}</option>)}
+                </select>
               </label>
               <label className="modal-field">
                 <span>{t('vehicle.color')}</span>
-                <input aria-label={t('vehicle.color')} value={editing?.color || ''} onChange={event => setEditing(previous => ({ ...previous, color: event.target.value }))} />
+                <select aria-label={t('vehicle.color')} value={editing?.color || ''} onChange={event => setEditing(previous => ({ ...previous, color: event.target.value }))}>
+                  <option value="">{t('common.select')}</option>
+                  {withCurrentOption(VEHICLE_COLOR_OPTIONS, editing?.color).map(option => <option key={option} value={option}>{option}</option>)}
+                </select>
               </label>
               <label className="modal-field">
                 <span>{t('vehicle.status')}</span>

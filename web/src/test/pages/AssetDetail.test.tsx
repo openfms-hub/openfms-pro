@@ -1,12 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
   getAssetDetail: vi.fn(),
+  getOrganizationScope: vi.fn(),
   getMapSettings: vi.fn(),
 	getDriverAssignmentsPage: vi.fn(),
+  updateVehicle: vi.fn(),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -17,7 +20,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import AssetDetail from '../../pages/AssetDetail'
-import { getAssetDetail, getDriverAssignmentsPage, getMapSettings } from '../../api/client'
+import { getAssetDetail, getDriverAssignmentsPage, getMapSettings, getOrganizationScope, updateVehicle } from '../../api/client'
 
 const assetDetail = {
   asset: {
@@ -25,6 +28,8 @@ const assetDetail = {
     code: 'VH-001',
     name: 'Shanghai Delivery Van',
     plate_no: '沪A12345',
+    org_id: 'org-east',
+    org_name: 'East Fleet',
     asset_type: 'vehicle',
     status: 'active',
     lifecycle_status: 'in_service',
@@ -91,6 +96,17 @@ const assetDetail = {
 describe('AssetDetail', () => {
   beforeEach(() => {
     vi.mocked(getAssetDetail).mockResolvedValue(assetDetail)
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: true,
+      direct_scopes: [],
+      root_organization_ids: ['org-root'],
+      organization_ids: ['org-root', 'org-east'],
+      organizations: [
+        { id: 'org-root', parent_id: null, code: 'ROOT', name: 'Root Org', type: 'company', path: '/root', status: 'active' },
+        { id: 'org-east', parent_id: 'org-root', code: 'EAST', name: 'East Fleet', type: 'fleet', path: '/root/east', status: 'active' },
+      ],
+    })
     vi.mocked(getMapSettings).mockResolvedValue({
       provider: 'amap',
       tile_url_template: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -99,6 +115,7 @@ describe('AssetDetail', () => {
       requires_coordinate_correction: true,
     })
 	vi.mocked(getDriverAssignmentsPage).mockResolvedValue({ items: [], pagination: { page: 1, page_size: 20, total: 0, total_pages: 0 } })
+    vi.mocked(updateVehicle).mockResolvedValue({ id: 'asset-1' })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -115,8 +132,9 @@ describe('AssetDetail', () => {
       { initialEntries: ['/assets/asset-1'] },
     )
 
-    expect(await screen.findByText('Shanghai Delivery Van')).toBeInTheDocument()
-    expect(screen.getByText('VH-001')).toBeInTheDocument()
+    expect((await screen.findAllByText('Shanghai Delivery Van')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('VH-001').length).toBeGreaterThan(0)
+    expect(screen.getByText('East Fleet')).toBeInTheDocument()
     expect(screen.getAllByText('沪A12345').length).toBeGreaterThan(0)
     expect(screen.getAllByText('online').length).toBeGreaterThan(0)
     expect(screen.getByText('48.5 km/h')).toBeInTheDocument()
@@ -130,9 +148,47 @@ describe('AssetDetail', () => {
     expect(screen.getByText('primary_tracker')).toBeInTheDocument()
     expect(screen.getByText(/bound_device_current/)).toBeInTheDocument()
     expect(screen.getByText('Speeding')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'asset_detail.view_map' })).toHaveAttribute('href', '/map?asset_id=asset-1')
+    expect(screen.getByRole('link', { name: 'asset_detail.view_map' })).toHaveAttribute('href', '/map?asset_id=asset-1&organization_id=org-east')
     expect(screen.getByRole('link', { name: 'asset_detail.view_alerts' })).toHaveAttribute('href', '/alerts?asset_id=asset-1')
     expect(screen.getByRole('link', { name: 'asset_detail.view_track' })).toHaveAttribute('href', '/tracks?asset_id=asset-1')
+  })
+
+  it('updates the asset profile from the detail workspace', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <Routes><Route path="/assets/:id" element={<AssetDetail />} /></Routes>,
+      { initialEntries: ['/assets/asset-1'] },
+    )
+
+    await screen.findAllByText('Shanghai Delivery Van')
+    await user.click(screen.getAllByRole('button', { name: 'asset_detail.edit_profile' })[0])
+
+    expect(screen.getByText('vehicle.plate_help')).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('vehicle.plate'))
+    await user.type(screen.getByLabelText('vehicle.plate'), '沪A9009')
+    await user.clear(screen.getByLabelText('vehicle.name'))
+    await user.type(screen.getByLabelText('vehicle.name'), 'Airport Van')
+    await user.selectOptions(screen.getByLabelText('vehicle.fleet'), 'org-east')
+    await user.clear(screen.getByLabelText('vehicle.vin'))
+    await user.type(screen.getByLabelText('vehicle.vin'), 'VIN9009')
+    await user.selectOptions(screen.getByLabelText('vehicle.brand'), '东风')
+    await user.selectOptions(screen.getByLabelText('vehicle.model'), '厢式货车')
+    await user.selectOptions(screen.getByLabelText('vehicle.color'), '白色')
+    await user.click(screen.getByRole('button', { name: 'common.save' }))
+
+    await waitFor(() => expect(updateVehicle).toHaveBeenCalledWith('asset-1', expect.objectContaining({
+      plate_no: '沪A9009',
+      plate: '沪A9009',
+      name: 'Airport Van',
+      org_id: 'org-east',
+      fleet_id: 'org-east',
+      vin: 'VIN9009',
+      brand: '东风',
+      model: '厢式货车',
+      color: '白色',
+      status: 'active',
+    })))
+    await waitFor(() => expect(getAssetDetail).toHaveBeenCalledTimes(2))
   })
 
 	it('shows current and historical driver context when permissions allow it', async () => {
@@ -152,7 +208,7 @@ describe('AssetDetail', () => {
 
 	it('does not request driver context without person read permission', async () => {
 		renderWithProviders(<Routes><Route path="/assets/:id" element={<AssetDetail />} /></Routes>, { initialEntries: ['/assets/asset-1'] })
-		await screen.findByText('Shanghai Delivery Van')
+		await screen.findAllByText('Shanghai Delivery Van')
 		expect(getDriverAssignmentsPage).not.toHaveBeenCalled()
 		expect(screen.queryByText('assignment.current_driver')).not.toBeInTheDocument()
 	})

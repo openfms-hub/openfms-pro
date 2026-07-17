@@ -268,6 +268,29 @@ describe('MapPage', () => {
     })))
   })
 
+  it('clears stale page organization filters after the global scope changes', async () => {
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: false,
+      direct_scopes: [{ scope_type: 'organization', scope_id: 'org-root' }],
+      root_organization_ids: ['org-root'],
+      organization_ids: ['org-root', 'fleet-1'],
+      organizations: [
+        { id: 'org-root', parent_id: null, code: 'ROOT', name: 'Root Org', type: 'company', path: '/root', status: 'active' },
+        { id: 'fleet-1', parent_id: 'org-root', code: 'FLT-A', name: 'Fleet A', type: 'fleet', path: '/root/fleet-a', status: 'active' },
+      ],
+    })
+    vi.mocked(getDevices).mockResolvedValue([])
+
+    const { container } = renderWithProviders(<MapPage />, { initialEntries: ['/map?organization_id=stale-org'] })
+
+    expect(container.querySelector('.map-container')).toBeInTheDocument()
+    await waitFor(() => expect(getDevices).toHaveBeenLastCalledWith(expect.objectContaining({
+      organization_id: 'org-root',
+    })))
+    expect(screen.queryByText('scope.out_of_scope')).not.toBeInTheDocument()
+  })
+
   it('refits to the focused asset when it appears after a temporary fallback fit', async () => {
     vi.mocked(getDevices).mockResolvedValue([
       { id: 'device-2', name: 'MDVR-002', device_id: '013800001002', status: 'online' },
