@@ -1,10 +1,24 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { getAssetDetail, getDriverAssignmentsPage, getMapSettings } from '../api/client'
+import { getAssetDetail, getDriverAssignmentsPage, getMapSettings, updateVehicle } from '../api/client'
+import { FieldHint } from '../components/FieldHint'
 import { useAuth } from '../hooks/useAuth'
+import { organizationsWithinActiveScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { selectDisplayPoint } from '../utils/coordinates'
-import type { Alert, AssetDetail as AssetDetailType, AssetState, DriverAssignmentRecord, GeoJSONPoint, RuntimeSummary } from '../types'
+import type { Alert, AssetDetail as AssetDetailType, AssetState, DriverAssignmentRecord, GeoJSONPoint, OrganizationScopeNode, RuntimeSummary, VehicleAsset } from '../types'
+
+type AssetProfileFormState = {
+  plate_no: string
+  name: string
+  org_id: string
+  vin: string
+  brand: string
+  model: string
+  color: string
+  status: string
+  lifecycle_status: string
+}
 
 function valueOrDash(value: unknown) {
   if (value === null || value === undefined || value === '') return '-'
@@ -33,6 +47,30 @@ function formatSeconds(value?: number | null) {
 
 function runtimeSourceDevice(runtime?: RuntimeSummary | null) {
   return runtime?.source_device_name || runtime?.source_device_id || '-'
+}
+
+function requiredLabel(label: string) {
+  return <>{label}<span className="required-mark">*</span></>
+}
+
+function assetProfileFormFromAsset(asset: VehicleAsset): AssetProfileFormState {
+  return {
+    plate_no: asset.plate_no || asset.plate || '',
+    name: asset.name || '',
+    org_id: asset.org_id || asset.fleet_id || '',
+    vin: asset.vin || '',
+    brand: asset.brand || '',
+    model: asset.model || '',
+    color: asset.color || '',
+    status: asset.status || 'active',
+    lifecycle_status: asset.lifecycle_status || 'operating',
+  }
+}
+
+function assetMapHref(asset: VehicleAsset) {
+  const params = new URLSearchParams({ asset_id: asset.id })
+  if (asset.org_id) params.set('organization_id', asset.org_id)
+  return `/map?${params.toString()}`
 }
 
 function RuntimeGrid({ runtime, t }: { runtime?: RuntimeSummary | null; t: (key: string) => string }) {
@@ -106,15 +144,23 @@ function AlertsList({ alerts, t }: { alerts: Alert[]; t: (key: string) => string
 export default function AssetDetail() {
   const { t } = useTranslation()
   const { user } = useAuth()
+  const { scope, activeScope } = useOrganizationScope()
   const { id } = useParams()
   const [detail, setDetail] = useState<AssetDetailType | null>(null)
   const [displayCoordSystem, setDisplayCoordSystem] = useState('wgs84')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [driverAssignments, setDriverAssignments] = useState<DriverAssignmentRecord[]>([])
+  const [profileForm, setProfileForm] = useState<AssetProfileFormState | null>(null)
+  const [profileError, setProfileError] = useState('')
+  const [savingProfile, setSavingProfile] = useState(false)
   const canReadAssignments = !!user?.permissions.includes('person:read') && !!user?.permissions.includes('vehicle:read')
+  const visibleOrganizations = useMemo(
+    () => organizationsWithinActiveScope(scope, activeScope),
+    [scope, activeScope],
+  )
 
-  useEffect(() => {
+  const loadDetail = useCallback(() => {
     if (!id) return
     setLoading(true)
     setError(false)
@@ -123,6 +169,45 @@ export default function AssetDetail() {
       .catch(() => setError(true))
       .finally(() => setLoading(false))
   }, [id])
+
+  useEffect(() => {
+    loadDetail()
+  }, [loadDetail])
+
+  const openProfileEditor = () => {
+    if (!detail) return
+    setProfileError('')
+    setProfileForm(assetProfileFormFromAsset(detail.asset))
+  }
+
+  const saveProfile = async () => {
+    if (!id || !profileForm) return
+    setSavingProfile(true)
+    setProfileError('')
+    const plateNo = profileForm.plate_no.trim()
+    const payload = {
+      plate_no: plateNo,
+      plate: plateNo,
+      name: profileForm.name.trim() || plateNo,
+      org_id: profileForm.org_id || '',
+      fleet_id: profileForm.org_id || '',
+      vin: profileForm.vin.trim(),
+      brand: profileForm.brand.trim(),
+      model: profileForm.model.trim(),
+      color: profileForm.color.trim(),
+      status: profileForm.status || 'active',
+      lifecycle_status: profileForm.lifecycle_status || 'operating',
+    }
+    try {
+      await updateVehicle(id, payload)
+      setProfileForm(null)
+      loadDetail()
+    } catch {
+      setProfileError(t('vehicle.operation_failed'))
+    } finally {
+      setSavingProfile(false)
+    }
+  }
 
   useEffect(() => {
     if (!id || !canReadAssignments) {
@@ -153,9 +238,22 @@ export default function AssetDetail() {
 
   const asset = detail.asset
   const assetTitle = asset.name || asset.plate_no || asset.code || asset.id
+  const assetOrganizationName = asset.org_name || visibleOrganizations.find(organization => organization.id === asset.org_id)?.name || ''
 
   return (
     <div className="page detail-page">
+      {profileForm ? (
+        <AssetProfileModal
+          form={profileForm}
+          organizations={visibleOrganizations}
+          busy={savingProfile}
+          error={profileError}
+          onChange={setProfileForm}
+          onClose={() => setProfileForm(null)}
+          onSubmit={saveProfile}
+          t={t}
+        />
+      ) : null}
       <div className="page-header">
         <div>
           <Link className="text-link" to="/vehicles">{t('common.back')}</Link>
@@ -164,19 +262,28 @@ export default function AssetDetail() {
             <span>{asset.code || '-'}</span>
             <span>{asset.plate_no || asset.plate || '-'}</span>
             <span className={`badge badge-${asset.status || 'offline'}`}>{asset.status || '-'}</span>
+            <span>{asset.lifecycle_status || '-'}</span>
           </div>
         </div>
         <div>
-          <Link className="btn-secondary" to={`/map?asset_id=${asset.id}`}>{t('asset_detail.view_map')}</Link>
+          <button className="btn-secondary" type="button" onClick={openProfileEditor}>{t('asset_detail.edit_profile')}</button>
+          <Link className="btn-secondary" to={assetMapHref(asset)}>{t('asset_detail.view_map')}</Link>
           <Link className="btn-secondary" to={`/alerts?asset_id=${asset.id}`}>{t('asset_detail.view_alerts')}</Link>
           <Link className="btn-primary" to={`/tracks?asset_id=${asset.id}`}>{t('asset_detail.view_track')}</Link>
         </div>
       </div>
 
       <section className="detail-section">
-        <h3>{t('asset_detail.profile')}</h3>
+        <div className="section-header-inline">
+          <h3>{t('asset_detail.profile')}</h3>
+          <button className="btn-secondary" type="button" onClick={openProfileEditor}>{t('asset_detail.edit_profile')}</button>
+        </div>
         <div className="detail-grid">
+          <div><span>{t('vehicle.code')}</span><strong>{asset.code || '-'}</strong></div>
           <div><span>{t('vehicle.plate')}</span><strong>{asset.plate_no || asset.plate || '-'}</strong></div>
+          <div><span>{t('vehicle.name')}</span><strong>{asset.name || '-'}</strong></div>
+          <div><span>{t('vehicle.fleet')}</span><strong>{assetOrganizationName || asset.org_id || '-'}</strong></div>
+          <div><span>{t('vehicle.vin')}</span><strong>{asset.vin || '-'}</strong></div>
           <div><span>{t('vehicle.brand')}</span><strong>{asset.brand || '-'}</strong></div>
           <div><span>{t('vehicle.model')}</span><strong>{asset.model || '-'}</strong></div>
           <div><span>{t('vehicle.color')}</span><strong>{asset.color || '-'}</strong></div>
@@ -233,6 +340,91 @@ export default function AssetDetail() {
         <h3>{t('asset_detail.open_alerts')}</h3>
         <AlertsList alerts={detail.open_alerts || []} t={t} />
       </section>
+    </div>
+  )
+}
+
+function AssetProfileModal({
+  form,
+  organizations,
+  busy,
+  error,
+  onChange,
+  onClose,
+  onSubmit,
+  t,
+}: {
+  form: AssetProfileFormState
+  organizations: OrganizationScopeNode[]
+  busy: boolean
+  error: string
+  onChange: (next: AssetProfileFormState) => void
+  onClose: () => void
+  onSubmit: () => void
+  t: (key: string) => string
+}) {
+  const setField = (key: keyof AssetProfileFormState, value: string) => onChange({ ...form, [key]: value })
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <form className="modal modal-large modal-scrollable" onClick={event => event.stopPropagation()} onSubmit={event => { event.preventDefault(); onSubmit() }}>
+        <h3>{t('asset_detail.edit_profile')}</h3>
+        <div className="driver-form-grid">
+          <label className="modal-field">
+            <span>{requiredLabel(t('vehicle.plate'))}<FieldHint text={t('vehicle.plate_help')} /></span>
+            <input aria-label={t('vehicle.plate')} required value={form.plate_no} onChange={event => setField('plate_no', event.target.value)} />
+          </label>
+          <label className="modal-field">
+            <span>{t('vehicle.name')}<FieldHint text={t('vehicle.name_help')} /></span>
+            <input aria-label={t('vehicle.name')} value={form.name} onChange={event => setField('name', event.target.value)} />
+          </label>
+          <label className="modal-field">
+            <span>{t('vehicle.fleet')}<FieldHint text={t('vehicle.fleet_help')} /></span>
+            <select aria-label={t('vehicle.fleet')} value={form.org_id} onChange={event => setField('org_id', event.target.value)}>
+              <option value="">{t('common.select')}</option>
+              {organizations.map(organization => <option key={organization.id} value={organization.id}>{organization.name}</option>)}
+            </select>
+          </label>
+          <label className="modal-field">
+            <span>{t('vehicle.vin')}<FieldHint text={t('vehicle.vin_help')} /></span>
+            <input aria-label={t('vehicle.vin')} value={form.vin} onChange={event => setField('vin', event.target.value)} />
+          </label>
+          <label className="modal-field">
+            <span>{t('vehicle.brand')}</span>
+            <input aria-label={t('vehicle.brand')} value={form.brand} onChange={event => setField('brand', event.target.value)} />
+          </label>
+          <label className="modal-field">
+            <span>{t('vehicle.model')}</span>
+            <input aria-label={t('vehicle.model')} value={form.model} onChange={event => setField('model', event.target.value)} />
+          </label>
+          <label className="modal-field">
+            <span>{t('vehicle.color')}</span>
+            <input aria-label={t('vehicle.color')} value={form.color} onChange={event => setField('color', event.target.value)} />
+          </label>
+          <label className="modal-field">
+            <span>{t('vehicle.status')}</span>
+            <select aria-label={t('vehicle.status')} value={form.status} onChange={event => setField('status', event.target.value)}>
+              <option value="active">active</option>
+              <option value="inactive">inactive</option>
+              <option value="archived">archived</option>
+            </select>
+          </label>
+          <label className="modal-field">
+            <span>{t('vehicle.lifecycle')}</span>
+            <select aria-label={t('vehicle.lifecycle')} value={form.lifecycle_status} onChange={event => setField('lifecycle_status', event.target.value)}>
+              <option value="pending">pending</option>
+              <option value="operating">operating</option>
+              <option value="maintenance">maintenance</option>
+              <option value="retired">retired</option>
+            </select>
+          </label>
+        </div>
+        {error ? <p className="error-banner">{error}</p> : null}
+        <div className="modal-actions">
+          <button type="button" onClick={onClose}>{t('common.cancel')}</button>
+          <button type="submit" className="btn-primary" disabled={busy}>{t('common.save')}</button>
+        </div>
+      </form>
     </div>
   )
 }

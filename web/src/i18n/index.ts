@@ -52,6 +52,7 @@ const resources = {
       },
       asset_detail: {
         profile: 'Profile', current_state: 'Current State', bound_devices: 'Bound Devices', open_alerts: 'Open Alerts',
+        edit_profile: 'Edit Profile',
         view_map: 'View Map', view_alerts: 'View Alerts', view_track: 'View Track', online_status: 'Online', motion_status: 'Motion', last_seen: 'Last Seen',
         speed: 'Speed', heading: 'Heading', display_position: 'Display Position', ignition: 'Ignition',
         fuel: 'Fuel', odometer: 'Odometer', binding_role: 'Binding Role', no_state: 'No current state',
@@ -285,6 +286,7 @@ const resources = {
       },
       asset_detail: {
         profile: '资产档案', current_state: '实时状态', bound_devices: '绑定设备', open_alerts: '未关闭告警',
+        edit_profile: '编辑档案',
         view_map: '查看地图', view_alerts: '查看告警', view_track: '查看轨迹', online_status: '在线状态', motion_status: '运动状态', last_seen: '最后上报',
         speed: '速度', heading: '方向', display_position: '显示坐标', ignition: '点火', fuel: '油量',
         odometer: '里程', binding_role: '绑定角色', no_state: '暂无实时状态', no_bound_devices: '暂无绑定设备',
