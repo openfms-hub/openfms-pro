@@ -92,18 +92,11 @@ describe('Drivers', () => {
     expect(getDriversPage).toHaveBeenLastCalledWith(expect.objectContaining({ organization_id: 'org-east' }))
   })
 
-  it('filters drivers from the page organization tree filter', async () => {
-    const user = userEvent.setup()
+  it('does not render organization filter in the filter bar', async () => {
     renderWithProviders(<Drivers />)
 
     await screen.findByText('Zhang Ming')
-    await user.click(screen.getByRole('button', { name: 'scope.organization_filter' }))
-    await user.click(within(screen.getByRole('dialog', { name: 'scope.organization_filter' })).getByText('East Fleet'))
-
-    await waitFor(() => expect(getDriversPage).toHaveBeenLastCalledWith(expect.objectContaining({
-      page: 1,
-      organization_id: 'org-east',
-    })))
+    expect(screen.queryByLabelText('scope.organization_filter')).not.toBeInTheDocument()
   })
 
   it('filters drivers from the docked organization tree panel', async () => {

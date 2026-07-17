@@ -873,16 +873,27 @@ func buildDeviceListWhere(tenantID uuid.UUID, filter DeviceListFilter, scope *Ac
 
 	if filter.OrganizationID != nil {
 		args = append(args, *filter.OrganizationID)
-		conditions = append(conditions, fmt.Sprintf(`(d.org_id = $%d OR EXISTS (
+		conditions = append(conditions, fmt.Sprintf(`(EXISTS (
+			SELECT 1
+			FROM organizations selected_org
+			JOIN organizations device_org
+			  ON device_org.tenant_id = selected_org.tenant_id
+			 AND (device_org.path = selected_org.path OR device_org.path LIKE selected_org.path || '/%%')
+			WHERE selected_org.tenant_id = d.tenant_id
+			  AND selected_org.id = $%d
+			  AND device_org.id = d.org_id
+		) OR EXISTS (
 			SELECT 1
 			FROM asset_device_bindings binding
 			JOIN assets asset ON asset.id = binding.asset_id AND asset.tenant_id = binding.tenant_id
+			JOIN organizations selected_org ON selected_org.tenant_id = asset.tenant_id AND selected_org.id = $%d
+			JOIN organizations asset_org ON asset_org.id = asset.org_id AND asset_org.tenant_id = asset.tenant_id
 			WHERE binding.tenant_id = d.tenant_id
 			  AND binding.device_id = d.id
 			  AND binding.status = 'active'
 			  AND binding.effective_from <= NOW()
 			  AND (binding.effective_to IS NULL OR binding.effective_to > NOW())
-			  AND asset.org_id = $%d
+			  AND (asset_org.path = selected_org.path OR asset_org.path LIKE selected_org.path || '/%%')
 		))`, len(args), len(args)))
 	}
 	if strings.TrimSpace(filter.Keyword) != "" {

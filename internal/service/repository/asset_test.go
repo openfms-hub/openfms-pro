@@ -143,6 +143,63 @@ func TestVehicleRepositoryListUsesAssets(t *testing.T) {
 	}
 }
 
+func TestAssetRepositoryListWorkspaceOrganizationFilterIncludesDescendants(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	rootOrgID := uuid.New()
+	childOrgID := uuid.New()
+	siblingOrgID := uuid.New()
+	childAssetID := uuid.New()
+	siblingAssetID := uuid.New()
+	slug := "asset-workspace-descendants-" + tenantID.String()
+
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Asset Descendant Test Tenant', 'active')`,
+		tenantID, slug,
+	)
+	if err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO organizations (id, tenant_id, name, code, type, status, path, depth)
+		VALUES
+			($1, $2, 'Root Fleet', 'root-fleet', 'fleet', 'active', '/root-fleet', 0),
+			($3, $2, 'Child Team', 'child-team', 'team', 'active', '/root-fleet/child-team', 1),
+			($4, $2, 'Sibling Fleet', 'sibling-fleet', 'fleet', 'active', '/sibling-fleet', 0)`,
+		rootOrgID, tenantID, childOrgID, siblingOrgID,
+	)
+	if err != nil {
+		t.Fatalf("seed organizations: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO assets (id, tenant_id, org_id, asset_type_id, name, code, status, lifecycle_status)
+		SELECT $1, $2, $3, id, 'Child Vehicle', 'child-vehicle', 'active', 'operating'
+		FROM asset_types WHERE code = 'vehicle'
+		UNION ALL
+		SELECT $4, $2, $5, id, 'Sibling Vehicle', 'sibling-vehicle', 'active', 'operating'
+		FROM asset_types WHERE code = 'vehicle'`,
+		childAssetID, tenantID, childOrgID, siblingAssetID, siblingOrgID,
+	)
+	if err != nil {
+		t.Fatalf("seed assets: %v", err)
+	}
+
+	repo := NewAssetRepository(db)
+	result, err := repo.ListVehiclesWorkspace(ctx, tenantID, AssetListFilter{
+		OrganizationID: &rootOrgID,
+		Page:           PageRequest{Page: 1, PageSize: 20},
+	}, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListVehiclesWorkspace returned error: %v", err)
+	}
+	if result.Pagination.Total != 1 || len(result.Items) != 1 || result.Items[0].ID != childAssetID {
+		t.Fatalf("expected only descendant child asset, pagination=%#v items=%#v", result.Pagination, result.Items)
+	}
+}
+
 func TestVehicleRepositoryCreateWritesAssetsAndVehicleProfile(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()

@@ -242,20 +242,11 @@ describe('Devices', () => {
     })
   })
 
-  it('filters devices from the page organization tree filter', async () => {
-    const user = userEvent.setup()
+  it('does not render organization filter in the filter bar', async () => {
     renderWithProviders(<Devices />)
 
     await screen.findByText('MDVR-001')
-    await user.click(screen.getByRole('button', { name: 'scope.organization_filter' }))
-    await user.click(screen.getByText('浦东运营部'))
-
-    await waitFor(() => {
-      expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
-        page: 1,
-        organization_id: 'org-child',
-      }))
-    })
+    expect(screen.queryByLabelText('scope.organization_filter')).not.toBeInTheDocument()
   })
 
   it('filters devices from the docked organization tree panel', async () => {

@@ -12,6 +12,8 @@ Product Runtime v1.26 聚焦人工验收后的体验纠偏和规则固化。
 - 地图页移除重复的右侧资产上下文面板。
 - 地图页改为组织树 + 当前范围资产列表 + 地图聚焦。
 - Fleets 页面已有组织树时，Filter 区域不再显示 Organization。
+- Vehicles、Devices、Drivers、Alerts 页面已有组织树时，Filter 区域同样不再显示 Organization。
+- 资产、设备列表的 `organization_id` 查询按所选组织子树过滤，选择 Root 组织可看到其下级组织资源。
 - 在 Web 蓝图中固化“页面组织树与 Filter Organization 互斥”规则。
 
 ## 2. 边界
@@ -35,6 +37,7 @@ v1.26 不做：
 | Web Fleets tests | 通过 |
 | Web version tests | 通过 |
 | Web build | 通过 |
+| Backend repository tests | 通过 |
 | Docker backend/frontend smoke | 通过 |
 
 补充验证：
@@ -50,3 +53,5 @@ v1.26 不做：
 5. 点击资产列表中的资产，地图聚焦到该资产最后位置。
 6. Fleets 页面组织树正常。
 7. Fleets Filter 区域不再显示 Organization。
+8. Vehicles、Devices、Drivers、Alerts 页面 Filter 区域不再显示 Organization。
+9. 地图页组织树选择 Root 组织时，可显示下级组织资产。

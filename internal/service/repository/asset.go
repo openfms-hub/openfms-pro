@@ -456,7 +456,16 @@ func buildAssetListWhere(tenantID uuid.UUID, filter AssetListFilter, scope *Acco
 
 	if filter.OrganizationID != nil {
 		args = append(args, *filter.OrganizationID)
-		where += fmt.Sprintf(` AND a.org_id = $%d`, len(args))
+		where += fmt.Sprintf(` AND EXISTS (
+			SELECT 1
+			FROM organizations selected_org
+			JOIN organizations asset_org
+			  ON asset_org.tenant_id = selected_org.tenant_id
+			 AND (asset_org.path = selected_org.path OR asset_org.path LIKE selected_org.path || '/%%')
+			WHERE selected_org.tenant_id = a.tenant_id
+			  AND selected_org.id = $%d
+			  AND asset_org.id = a.org_id
+		)`, len(args))
 	}
 	if filter.Keyword != "" {
 		args = append(args, "%"+filter.Keyword+"%")

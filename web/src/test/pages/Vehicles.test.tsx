@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
@@ -151,16 +151,11 @@ describe('Vehicles', () => {
     expect(assetLinks[0]).toHaveAttribute('href', '/assets/1')
   })
 
-  it('filters vehicles by selected organization', async () => {
-    const user = userEvent.setup()
+  it('does not render organization filter in the filter bar', async () => {
     renderWithProviders(<Vehicles />)
 
-    await user.click(await screen.findByRole('button', { name: 'scope.organization_filter' }))
-    await user.click(screen.getByText('East Org'))
-
-    expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
-      organization_id: 'org-east',
-    }))
+    await screen.findAllByText('沪A12345')
+    expect(screen.queryByLabelText('scope.organization_filter')).not.toBeInTheDocument()
   })
 
   it('filters vehicles from the docked organization tree panel', async () => {
@@ -196,15 +191,16 @@ describe('Vehicles', () => {
       ],
     })
 
+    localStorage.setItem(ORGANIZATION_TREE_DOCK_STORAGE_KEY, 'left')
     renderWithProviders(<Vehicles />)
 
     await screen.findAllByText('沪A12345')
     expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
       organization_id: 'org-root',
     }))
-    await userEvent.click(screen.getByRole('button', { name: 'scope.organization_filter' }))
+    const panel = await screen.findByLabelText('scope.dock_panel')
     expect(screen.getByText('Root Org')).toBeInTheDocument()
-    expect(screen.getByText('Child Fleet')).toBeInTheDocument()
+    expect(within(panel).getByText('Child Fleet')).toBeInTheDocument()
   })
 
   it('shows an explicit error for an out-of-scope organization in the URL', async () => {
