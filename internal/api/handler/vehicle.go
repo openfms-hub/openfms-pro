@@ -25,10 +25,19 @@ func (h *VehicleHandler) Create(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFromContext(r.Context())
 
 	var req struct {
-		DeviceID string `json:"device_id"`
-		Plate    string `json:"plate"`
-		Model    string `json:"model"`
-		FleetID  string `json:"fleet_id"`
+		DeviceID        string `json:"device_id"`
+		Plate           string `json:"plate"`
+		PlateNo         string `json:"plate_no"`
+		Code            string `json:"code"`
+		Name            string `json:"name"`
+		Model           string `json:"model"`
+		VIN             string `json:"vin"`
+		Brand           string `json:"brand"`
+		Color           string `json:"color"`
+		Status          string `json:"status"`
+		LifecycleStatus string `json:"lifecycle_status"`
+		FleetID         string `json:"fleet_id"`
+		OrgID           string `json:"org_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid request body")
@@ -36,9 +45,16 @@ func (h *VehicleHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	veh := &repository.Vehicle{
-		Plate:    req.Plate,
-		Model:    req.Model,
-		TenantID: claims.TenantID,
+		Plate:           firstNonEmpty(req.PlateNo, req.Plate),
+		Code:            req.Code,
+		Name:            req.Name,
+		Model:           req.Model,
+		VIN:             req.VIN,
+		Brand:           req.Brand,
+		Color:           req.Color,
+		Status:          req.Status,
+		LifecycleStatus: req.LifecycleStatus,
+		TenantID:        claims.TenantID,
 	}
 	if req.DeviceID != "" {
 		devID, err := uuid.Parse(req.DeviceID)
@@ -46,8 +62,9 @@ func (h *VehicleHandler) Create(w http.ResponseWriter, r *http.Request) {
 			veh.DeviceID = &devID
 		}
 	}
-	if req.FleetID != "" {
-		fleetID, err := uuid.Parse(req.FleetID)
+	orgRaw := firstNonEmpty(req.OrgID, req.FleetID)
+	if orgRaw != "" {
+		fleetID, err := uuid.Parse(orgRaw)
 		if err == nil {
 			veh.FleetID = &fleetID
 		}
@@ -108,10 +125,19 @@ func (h *VehicleHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		DeviceID *string `json:"device_id"`
-		Plate    *string `json:"plate"`
-		Model    *string `json:"model"`
-		FleetID  *string `json:"fleet_id"`
+		DeviceID        *string `json:"device_id"`
+		Plate           *string `json:"plate"`
+		PlateNo         *string `json:"plate_no"`
+		Code            *string `json:"code"`
+		Name            *string `json:"name"`
+		Model           *string `json:"model"`
+		VIN             *string `json:"vin"`
+		Brand           *string `json:"brand"`
+		Color           *string `json:"color"`
+		Status          *string `json:"status"`
+		LifecycleStatus *string `json:"lifecycle_status"`
+		FleetID         *string `json:"fleet_id"`
+		OrgID           *string `json:"org_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid request body")
@@ -128,13 +154,41 @@ func (h *VehicleHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if req.Plate != nil {
 		veh.Plate = *req.Plate
 	}
+	if req.PlateNo != nil {
+		veh.Plate = *req.PlateNo
+	}
+	if req.Code != nil {
+		veh.Code = *req.Code
+	}
+	if req.Name != nil {
+		veh.Name = *req.Name
+	}
 	if req.Model != nil {
 		veh.Model = *req.Model
 	}
-	if req.FleetID != nil {
-		if *req.FleetID == "" {
+	if req.VIN != nil {
+		veh.VIN = *req.VIN
+	}
+	if req.Brand != nil {
+		veh.Brand = *req.Brand
+	}
+	if req.Color != nil {
+		veh.Color = *req.Color
+	}
+	if req.Status != nil {
+		veh.Status = *req.Status
+	}
+	if req.LifecycleStatus != nil {
+		veh.LifecycleStatus = *req.LifecycleStatus
+	}
+	orgRaw := req.FleetID
+	if req.OrgID != nil {
+		orgRaw = req.OrgID
+	}
+	if orgRaw != nil {
+		if *orgRaw == "" {
 			veh.FleetID = nil
-		} else if fid, err := uuid.Parse(*req.FleetID); err == nil {
+		} else if fid, err := uuid.Parse(*orgRaw); err == nil {
 			veh.FleetID = &fid
 		}
 	}

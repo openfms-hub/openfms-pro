@@ -109,6 +109,39 @@ func TestDeviceRepositoryListComponents(t *testing.T) {
 	}
 }
 
+func TestDeviceRepositoryCreateComponent(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	deviceID := uuid.New()
+	slug := "device-component-create-test-" + tenantID.String()
+
+	seedTargetDevice(t, db, tenantID, deviceID, slug, "MDVR Device", "demo-mdvr", "jtt808")
+	repo := NewDeviceRepository(db)
+	component := &DeviceComponent{
+		TenantID:      tenantID,
+		DeviceID:      deviceID,
+		ComponentType: "sensor_channel",
+		ChannelNo:     "IO1",
+		Name:          "Door Sensor",
+		SemanticType:  "door_sensor",
+		BusType:       "io",
+		Direction:     "input",
+		Status:        "active",
+	}
+	if err := repo.CreateComponent(ctx, component); err != nil {
+		t.Fatalf("CreateComponent returned error: %v", err)
+	}
+	components, err := repo.ListComponents(ctx, tenantID, deviceID)
+	if err != nil {
+		t.Fatalf("ListComponents returned error: %v", err)
+	}
+	if len(components) != 1 || components[0].ID != component.ID || components[0].ChannelNo != "IO1" {
+		t.Fatalf("unexpected created components: %#v", components)
+	}
+}
+
 func TestDeviceRepositoryGetBoundAsset(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
@@ -443,6 +476,59 @@ func TestDeviceRepositoryListWorkspaceHidesRetiredByDefault(t *testing.T) {
 	}
 	if retiredResult.Pagination.Total != 1 || len(retiredResult.Items) != 1 || retiredResult.Items[0].ID != retiredDeviceID {
 		t.Fatalf("expected retired device when explicitly filtered, pagination=%#v items=%#v", retiredResult.Pagination, retiredResult.Items)
+	}
+}
+
+func TestDeviceRepositoryListWorkspaceOrganizationFilterIncludesDescendantAssetBindings(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	rootOrgID := uuid.New()
+	childOrgID := uuid.New()
+	siblingOrgID := uuid.New()
+	childAssetID := uuid.New()
+	siblingAssetID := uuid.New()
+	childDeviceID := uuid.New()
+	siblingDeviceID := uuid.New()
+	slug := "device-workspace-descendants-" + tenantID.String()
+
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Device Descendant Test Tenant', 'active')`,
+		tenantID, slug,
+	)
+	if err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO organizations (id, tenant_id, name, code, type, status, path, depth)
+		VALUES
+			($1, $2, 'Root Fleet', 'device-root-fleet', 'fleet', 'active', '/device-root-fleet', 0),
+			($3, $2, 'Child Team', 'device-child-team', 'team', 'active', '/device-root-fleet/child-team', 1),
+			($4, $2, 'Sibling Fleet', 'device-sibling-fleet', 'fleet', 'active', '/device-sibling-fleet', 0)`,
+		rootOrgID, tenantID, childOrgID, siblingOrgID,
+	)
+	if err != nil {
+		t.Fatalf("seed organizations: %v", err)
+	}
+	seedDeviceScopeDevice(t, db, tenantID, childDeviceID, "Child Bound Device")
+	seedDeviceScopeDevice(t, db, tenantID, siblingDeviceID, "Sibling Bound Device")
+	seedDeviceScopeVehicleAsset(t, db, tenantID, childAssetID, &childOrgID, "device-child-asset")
+	seedDeviceScopeVehicleAsset(t, db, tenantID, siblingAssetID, &siblingOrgID, "device-sibling-asset")
+	seedDeviceScopeBinding(t, db, tenantID, childAssetID, childDeviceID)
+	seedDeviceScopeBinding(t, db, tenantID, siblingAssetID, siblingDeviceID)
+
+	repo := NewDeviceRepository(db)
+	result, err := repo.ListDevicesWorkspace(ctx, tenantID.String(), DeviceListFilter{
+		OrganizationID: &rootOrgID,
+		Page:           PageRequest{Page: 1, PageSize: 20},
+	}, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListDevicesWorkspace returned error: %v", err)
+	}
+	if result.Pagination.Total != 1 || len(result.Items) != 1 || result.Items[0].ID != childDeviceID {
+		t.Fatalf("expected only descendant child-bound device, pagination=%#v items=%#v", result.Pagination, result.Items)
 	}
 }
 

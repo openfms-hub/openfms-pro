@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
@@ -25,7 +25,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Vehicles from '../../pages/Vehicles'
-import { deleteVehicle, getAssetsPage, getFleets, getOrganizationScope } from '../../api/client'
+import { createVehicle, deleteVehicle, getAssetsPage, getFleets, getOrganizationScope } from '../../api/client'
 import { ORGANIZATION_TREE_DOCK_STORAGE_KEY } from '../../hooks/useOrganizationTreeDockPreference'
 
 const vehicleRows = [
@@ -88,6 +88,42 @@ describe('Vehicles', () => {
     expect(await screen.findByText('vehicle.create')).toBeInTheDocument()
   })
 
+  it('creates vehicles with the standardized asset form', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Vehicles />)
+
+    await user.click(await screen.findByRole('button', { name: 'vehicle.create' }))
+
+    expect(screen.getByText('vehicle.plate_help')).toBeInTheDocument()
+    expect(screen.getAllByText('*').length).toBeGreaterThan(0)
+    await user.type(screen.getByLabelText('vehicle.plate'), '沪A9009')
+    await user.type(screen.getByLabelText('vehicle.name'), '机场保障车')
+    await user.type(screen.getByLabelText('vehicle.code'), 'VEH-A9009')
+    await user.selectOptions(screen.getByLabelText('vehicle.fleet'), 'org-east')
+    await user.type(screen.getByLabelText('vehicle.vin'), 'LDC613P23A1300001')
+    await user.type(screen.getByLabelText('vehicle.brand'), '东风')
+    await user.type(screen.getByLabelText('vehicle.model'), '厢式货车')
+    await user.type(screen.getByLabelText('vehicle.color'), '白色')
+    await user.click(screen.getByRole('button', { name: 'common.save' }))
+
+    await waitFor(() => {
+      expect(createVehicle).toHaveBeenCalledWith(expect.objectContaining({
+        plate_no: '沪A9009',
+        plate: '沪A9009',
+        name: '机场保障车',
+        code: 'VEH-A9009',
+        org_id: 'org-east',
+        fleet_id: 'org-east',
+        vin: 'LDC613P23A1300001',
+        brand: '东风',
+        model: '厢式货车',
+        color: '白色',
+        status: 'active',
+        lifecycle_status: 'operating',
+      }))
+    })
+  })
+
   it('renders vehicle table headers', async () => {
     renderWithProviders(<Vehicles />)
     expect(await screen.findByText('vehicle.name')).toBeInTheDocument()
@@ -115,16 +151,11 @@ describe('Vehicles', () => {
     expect(assetLinks[0]).toHaveAttribute('href', '/assets/1')
   })
 
-  it('filters vehicles by selected organization', async () => {
-    const user = userEvent.setup()
+  it('does not render organization filter in the filter bar', async () => {
     renderWithProviders(<Vehicles />)
 
-    await user.click(await screen.findByRole('button', { name: 'scope.organization_filter' }))
-    await user.click(screen.getByText('East Org'))
-
-    expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
-      organization_id: 'org-east',
-    }))
+    await screen.findAllByText('沪A12345')
+    expect(screen.queryByLabelText('scope.organization_filter')).not.toBeInTheDocument()
   })
 
   it('filters vehicles from the docked organization tree panel', async () => {
@@ -160,15 +191,16 @@ describe('Vehicles', () => {
       ],
     })
 
+    localStorage.setItem(ORGANIZATION_TREE_DOCK_STORAGE_KEY, 'left')
     renderWithProviders(<Vehicles />)
 
     await screen.findAllByText('沪A12345')
     expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
       organization_id: 'org-root',
     }))
-    await userEvent.click(screen.getByRole('button', { name: 'scope.organization_filter' }))
+    const panel = await screen.findByLabelText('scope.dock_panel')
     expect(screen.getByText('Root Org')).toBeInTheDocument()
-    expect(screen.getByText('Child Fleet')).toBeInTheDocument()
+    expect(within(panel).getByText('Child Fleet')).toBeInTheDocument()
   })
 
   it('shows an explicit error for an out-of-scope organization in the URL', async () => {

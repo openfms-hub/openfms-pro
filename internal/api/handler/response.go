@@ -184,17 +184,24 @@ func newFleetResponses(fleets []*repository.Fleet) []fleetResponse {
 }
 
 type vehicleResponse struct {
-	ID        string    `json:"id"`
-	DeviceID  *string   `json:"device_id"`
-	Plate     string    `json:"plate"`
-	Model     string    `json:"model"`
-	Brand     string    `json:"brand"`
-	Color     string    `json:"color"`
-	Year      int       `json:"year"`
-	FleetID   *string   `json:"fleet_id"`
-	TenantID  string    `json:"tenant_id"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID              string    `json:"id"`
+	DeviceID        *string   `json:"device_id"`
+	Plate           string    `json:"plate"`
+	PlateNo         string    `json:"plate_no"`
+	Code            string    `json:"code"`
+	Name            string    `json:"name"`
+	Model           string    `json:"model"`
+	VIN             string    `json:"vin"`
+	Brand           string    `json:"brand"`
+	Color           string    `json:"color"`
+	Year            int       `json:"year"`
+	FleetID         *string   `json:"fleet_id"`
+	OrgID           *string   `json:"org_id"`
+	TenantID        string    `json:"tenant_id"`
+	Status          string    `json:"status"`
+	LifecycleStatus string    `json:"lifecycle_status"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 func newVehicleResponse(v *repository.Vehicle) vehicleResponse {
@@ -209,17 +216,24 @@ func newVehicleResponse(v *repository.Vehicle) vehicleResponse {
 		fleetID = &s
 	}
 	return vehicleResponse{
-		ID:        v.ID.String(),
-		DeviceID:  deviceID,
-		Plate:     v.Plate,
-		Model:     v.Model,
-		Brand:     "",
-		Color:     "",
-		Year:      0,
-		FleetID:   fleetID,
-		TenantID:  v.TenantID,
-		CreatedAt: v.CreatedAt,
-		UpdatedAt: v.UpdatedAt,
+		ID:              v.ID.String(),
+		DeviceID:        deviceID,
+		Plate:           v.Plate,
+		PlateNo:         v.Plate,
+		Code:            v.Code,
+		Name:            v.Name,
+		Model:           v.Model,
+		VIN:             v.VIN,
+		Brand:           v.Brand,
+		Color:           v.Color,
+		Year:            0,
+		FleetID:         fleetID,
+		OrgID:           fleetID,
+		TenantID:        v.TenantID,
+		Status:          v.Status,
+		LifecycleStatus: v.LifecycleStatus,
+		CreatedAt:       v.CreatedAt,
+		UpdatedAt:       v.UpdatedAt,
 	}
 }
 

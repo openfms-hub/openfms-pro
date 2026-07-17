@@ -125,7 +125,7 @@ describe('Alerts', () => {
 
     expect(await screen.findByText('alert.workspace_title')).toBeInTheDocument()
     expect(screen.getByLabelText('common.search')).toBeInTheDocument()
-    expect(screen.getByLabelText('scope.organization_filter')).toBeInTheDocument()
+    expect(screen.queryByLabelText('scope.organization_filter')).not.toBeInTheDocument()
     expect(screen.getByLabelText('alert.status_filter')).toBeInTheDocument()
     expect(screen.getByLabelText('alert.severity_filter')).toBeInTheDocument()
     expect(screen.getByLabelText('alert.type_filter')).toBeInTheDocument()
@@ -146,18 +146,11 @@ describe('Alerts', () => {
     })))
   })
 
-  it('filters alerts from the page organization tree filter', async () => {
-    const user = userEvent.setup()
+  it('does not render organization filter in the filter bar', async () => {
     renderWithProviders(<Alerts />)
 
     await screen.findByText('Overspeed')
-    await user.click(screen.getByRole('button', { name: 'scope.organization_filter' }))
-    await user.click(screen.getByText('Pudong Team'))
-
-    await waitFor(() => expect(getAlertsPage).toHaveBeenLastCalledWith(expect.objectContaining({
-      page: 1,
-      organization_id: 'org-2',
-    })))
+    expect(screen.queryByLabelText('scope.organization_filter')).not.toBeInTheDocument()
   })
 
   it('filters alerts from the docked organization tree panel', async () => {

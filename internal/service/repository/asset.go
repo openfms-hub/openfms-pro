@@ -437,8 +437,7 @@ func buildAssetListWhere(tenantID uuid.UUID, filter AssetListFilter, scope *Acco
 	args := []any{tenantID}
 	where := `
 		WHERE a.tenant_id = $1
-		  AND at.code = 'vehicle'
-		  AND a.status <> 'archived'`
+		  AND at.code = 'vehicle'`
 
 	scopeConditions := make([]string, 0, 2)
 	if scope != nil && !scope.HasTenantScope {
@@ -457,7 +456,16 @@ func buildAssetListWhere(tenantID uuid.UUID, filter AssetListFilter, scope *Acco
 
 	if filter.OrganizationID != nil {
 		args = append(args, *filter.OrganizationID)
-		where += fmt.Sprintf(` AND a.org_id = $%d`, len(args))
+		where += fmt.Sprintf(` AND EXISTS (
+			SELECT 1
+			FROM organizations selected_org
+			JOIN organizations asset_org
+			  ON asset_org.tenant_id = selected_org.tenant_id
+			 AND (asset_org.path = selected_org.path OR asset_org.path LIKE selected_org.path || '/%%')
+			WHERE selected_org.tenant_id = a.tenant_id
+			  AND selected_org.id = $%d
+			  AND asset_org.id = a.org_id
+		)`, len(args))
 	}
 	if filter.Keyword != "" {
 		args = append(args, "%"+filter.Keyword+"%")
@@ -466,6 +474,8 @@ func buildAssetListWhere(tenantID uuid.UUID, filter AssetListFilter, scope *Acco
 	if filter.Status != "" {
 		args = append(args, filter.Status)
 		where += fmt.Sprintf(` AND a.status = $%d`, len(args))
+	} else {
+		where += ` AND a.status <> 'archived'`
 	}
 	if filter.OnlineStatus != "" {
 		args = append(args, filter.OnlineStatus)
@@ -770,11 +780,15 @@ func (r *pgAssetRepository) UpdateVehicle(ctx context.Context, vehicle *VehicleA
 		UPDATE assets
 		SET org_id = $1,
 		    name = $2,
-		    updated_at = $3
-		WHERE id = $4
-		  AND tenant_id = $5`,
+		    status = COALESCE(NULLIF($3, ''), status),
+		    lifecycle_status = COALESCE(NULLIF($4, ''), lifecycle_status),
+		    updated_at = $5
+		WHERE id = $6
+		  AND tenant_id = $7`,
 		vehicle.OrgID,
 		vehicle.Name,
+		vehicle.Status,
+		vehicle.LifecycleStatus,
 		time.Now().UTC(),
 		vehicle.ID,
 		vehicle.TenantID,

@@ -13,11 +13,14 @@ import {
   ResourcePagination,
   ResourceTable,
   ResourceWorkspace,
+  ResourceWorkspaceDockLayout,
   useResourceFilterDraft,
   type ResourceColumn,
 } from '../components/resource'
+import { DockableOrganizationTreePanel } from '../components/organization'
 import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
+import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
 import type { OrganizationListItem, Pagination, ResourceListParams } from '../types'
 
 const defaultPageSize = 20
@@ -37,6 +40,7 @@ function formatDate(value?: string) {
 export default function Fleets() {
   const { t } = useTranslation()
   const { scope, activeScope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
+  const { dockPosition } = useOrganizationTreeDockPreference()
   const [searchParams, setSearchParams] = useSearchParams()
   const query = useMemo(
     () => parseResourceQuery(searchParams, { defaultSort, defaultPageSize }),
@@ -160,21 +164,6 @@ export default function Fleets() {
           placeholder={t('fleet.name')}
         />
       </label>
-      {visibleOrganizations.length ? (
-        <label className="field-inline">
-          <span>{t('scope.organization_filter')}</span>
-          <select
-            aria-label={t('scope.organization_filter')}
-            value={stringParam('organization_id') || ''}
-            onChange={event => updateFilter('organization_id', event.target.value)}
-          >
-            <option value="">{activeScope.kind === 'tenant' ? t('scope.all_organizations') : t('scope.current_scope')}</option>
-            {visibleOrganizations.map(organization => (
-              <option key={organization.id} value={organization.id}>{organization.name}</option>
-            ))}
-          </select>
-        </label>
-      ) : null}
       <label className="field-inline">
         <span>{t('fleet.status')}</span>
         <select
@@ -220,9 +209,19 @@ export default function Fleets() {
     </ResourceDrawer>
   ) : undefined
 
-  return (
-    <div className="page">
-      <ResourceWorkspace
+  const dockPanel = dockPosition !== 'hidden' && visibleOrganizations.length ? (
+    <DockableOrganizationTreePanel
+      position={dockPosition}
+      organizations={visibleOrganizations}
+      activeScope={activeScope}
+      selectedId={stringParam('organization_id')}
+      onSelect={organizationId => updateFilter('organization_id', organizationId)}
+      onClear={() => updateFilter('organization_id', '')}
+    />
+  ) : null
+
+  const workspace = (
+    <ResourceWorkspace
         title={t('fleet.title')}
         countLabel={`${t('common.total')} ${pagination.total}`}
         filters={filters}
@@ -245,6 +244,13 @@ export default function Fleets() {
         )}
         drawer={drawer}
       />
+  )
+
+  return (
+    <div className="page">
+      <ResourceWorkspaceDockLayout dockPosition={dockPosition} dockPanel={dockPanel}>
+        {workspace}
+      </ResourceWorkspaceDockLayout>
     </div>
   )
 }

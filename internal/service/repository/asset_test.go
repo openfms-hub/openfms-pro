@@ -143,6 +143,63 @@ func TestVehicleRepositoryListUsesAssets(t *testing.T) {
 	}
 }
 
+func TestAssetRepositoryListWorkspaceOrganizationFilterIncludesDescendants(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	rootOrgID := uuid.New()
+	childOrgID := uuid.New()
+	siblingOrgID := uuid.New()
+	childAssetID := uuid.New()
+	siblingAssetID := uuid.New()
+	slug := "asset-workspace-descendants-" + tenantID.String()
+
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Asset Descendant Test Tenant', 'active')`,
+		tenantID, slug,
+	)
+	if err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO organizations (id, tenant_id, name, code, type, status, path, depth)
+		VALUES
+			($1, $2, 'Root Fleet', 'root-fleet', 'fleet', 'active', '/root-fleet', 0),
+			($3, $2, 'Child Team', 'child-team', 'team', 'active', '/root-fleet/child-team', 1),
+			($4, $2, 'Sibling Fleet', 'sibling-fleet', 'fleet', 'active', '/sibling-fleet', 0)`,
+		rootOrgID, tenantID, childOrgID, siblingOrgID,
+	)
+	if err != nil {
+		t.Fatalf("seed organizations: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO assets (id, tenant_id, org_id, asset_type_id, name, code, status, lifecycle_status)
+		SELECT $1, $2, $3, id, 'Child Vehicle', 'child-vehicle', 'active', 'operating'
+		FROM asset_types WHERE code = 'vehicle'
+		UNION ALL
+		SELECT $4, $2, $5, id, 'Sibling Vehicle', 'sibling-vehicle', 'active', 'operating'
+		FROM asset_types WHERE code = 'vehicle'`,
+		childAssetID, tenantID, childOrgID, siblingAssetID, siblingOrgID,
+	)
+	if err != nil {
+		t.Fatalf("seed assets: %v", err)
+	}
+
+	repo := NewAssetRepository(db)
+	result, err := repo.ListVehiclesWorkspace(ctx, tenantID, AssetListFilter{
+		OrganizationID: &rootOrgID,
+		Page:           PageRequest{Page: 1, PageSize: 20},
+	}, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListVehiclesWorkspace returned error: %v", err)
+	}
+	if result.Pagination.Total != 1 || len(result.Items) != 1 || result.Items[0].ID != childAssetID {
+		t.Fatalf("expected only descendant child asset, pagination=%#v items=%#v", result.Pagination, result.Items)
+	}
+}
+
 func TestVehicleRepositoryCreateWritesAssetsAndVehicleProfile(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
@@ -170,10 +227,17 @@ func TestVehicleRepositoryCreateWritesAssetsAndVehicleProfile(t *testing.T) {
 
 	repo := NewVehicleRepository(db)
 	vehicle := &Vehicle{
-		Plate:    "粤C9001",
-		Model:    "厢式货车",
-		FleetID:  &fleetID,
-		TenantID: tenantID.String(),
+		Plate:           "粤C9001",
+		Code:            "VEH-C9001",
+		Name:            "粤C9001 冷链车",
+		Model:           "厢式货车",
+		VIN:             "LDC613P23A1300001",
+		Brand:           "东风",
+		Color:           "白色",
+		Status:          "active",
+		LifecycleStatus: "operating",
+		FleetID:         &fleetID,
+		TenantID:        tenantID.String(),
 	}
 	if err := repo.Create(ctx, vehicle); err != nil {
 		t.Fatalf("Create returned error: %v", err)
@@ -198,18 +262,21 @@ func TestVehicleRepositoryCreateWritesAssetsAndVehicleProfile(t *testing.T) {
 		t.Fatalf("expected created vehicle asset, got count %d", assetCount)
 	}
 
-	var plateNo, model string
+	var code, name, status, lifecycleStatus, plateNo, vin, brand, model, color string
 	err = db.QueryRowContext(ctx, `
-		SELECT plate_no, model
-		FROM vehicle_profiles
-		WHERE asset_id = $1 AND tenant_id = $2`,
+		SELECT a.code, a.name, a.status, a.lifecycle_status, vp.plate_no, vp.vin, vp.brand, vp.model, vp.color
+		FROM assets a
+		JOIN vehicle_profiles vp ON vp.asset_id = a.id AND vp.tenant_id = a.tenant_id
+		WHERE a.id = $1 AND a.tenant_id = $2`,
 		vehicle.ID, tenantID,
-	).Scan(&plateNo, &model)
+	).Scan(&code, &name, &status, &lifecycleStatus, &plateNo, &vin, &brand, &model, &color)
 	if err != nil {
 		t.Fatalf("query vehicle profile: %v", err)
 	}
-	if plateNo != "粤C9001" || model != "厢式货车" {
-		t.Fatalf("unexpected profile: plate=%q model=%q", plateNo, model)
+	if code != "VEH-C9001" || name != "粤C9001 冷链车" || status != "active" || lifecycleStatus != "operating" ||
+		plateNo != "粤C9001" || vin != "LDC613P23A1300001" || brand != "东风" || model != "厢式货车" || color != "白色" {
+		t.Fatalf("unexpected asset/profile: code=%q name=%q status=%q lifecycle=%q plate=%q vin=%q brand=%q model=%q color=%q",
+			code, name, status, lifecycleStatus, plateNo, vin, brand, model, color)
 	}
 }
 
@@ -498,6 +565,11 @@ func TestAssetRepositoryListVehiclesWorkspacePaginatesAndFilters(t *testing.T) {
 	seedVehicleAsset(t, db, tenantID, uuid.New(), &orgID, "VH-001", "沪A1001")
 	seedVehicleAsset(t, db, tenantID, uuid.New(), &orgID, "VH-002", "沪A1002")
 	seedVehicleAsset(t, db, tenantID, uuid.New(), &otherOrgID, "VH-003", "沪B1003")
+	archivedID := uuid.New()
+	seedVehicleAsset(t, db, tenantID, archivedID, &orgID, "VH-004", "沪A1004")
+	if err := NewAssetRepository(db).ArchiveVehicle(ctx, archivedID); err != nil {
+		t.Fatalf("archive workspace vehicle: %v", err)
+	}
 
 	repo := NewAssetRepository(db)
 	result, err := repo.ListVehiclesWorkspace(ctx, tenantID, AssetListFilter{
@@ -515,6 +587,15 @@ func TestAssetRepositoryListVehiclesWorkspacePaginatesAndFilters(t *testing.T) {
 	if len(result.Items) != 1 || result.Items[0].PlateNo != "沪A1001" {
 		t.Fatalf("unexpected first page items: %#v", result.Items)
 	}
+
+	archived, err := repo.ListVehiclesWorkspace(ctx, tenantID, AssetListFilter{
+		Status: "archived",
+		Page:   PageRequest{Page: 1, PageSize: 20},
+	}, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListVehiclesWorkspace archived returned error: %v", err)
+	}
+	assertAssetListItemIDs(t, archived.Items, archivedID)
 }
 
 func TestAssetRepositoryOpenAlertAggregationCountsAcknowledgedAndRanksSeverity(t *testing.T) {

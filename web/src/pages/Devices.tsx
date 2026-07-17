@@ -17,7 +17,7 @@ import {
   useResourceFilterDraft,
   type ResourceColumn,
 } from '../components/resource'
-import { DockableOrganizationTreePanel, PageOrganizationTreeFilter } from '../components/organization'
+import { DockableOrganizationTreePanel } from '../components/organization'
 import { FieldHint } from '../components/FieldHint'
 import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
@@ -242,15 +242,6 @@ export default function Devices() {
           onChange={event => setDraftValue('keyword', event.target.value)}
         />
       </label>
-      {visibleOrganizations.length ? (
-        <PageOrganizationTreeFilter
-          organizations={visibleOrganizations}
-          activeScope={activeScope}
-          selectedId={stringParam('organization_id')}
-          onChange={organizationId => updateFilter('organization_id', organizationId)}
-          onClear={() => updateFilter('organization_id', '')}
-        />
-      ) : null}
       <label className="field-inline">
         <span>{t('device.status')}</span>
         <select aria-label={t('device.status')} value={stringParam('status') || ''} onChange={event => updateFilter('status', event.target.value)}>

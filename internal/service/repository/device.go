@@ -97,6 +97,7 @@ type DeviceRepository interface {
 	ListIdentities(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*DeviceIdentity, error)
 	CreateIdentity(ctx context.Context, identity *DeviceIdentity) error
 	ListComponents(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID) ([]*DeviceComponent, error)
+	CreateComponent(ctx context.Context, component *DeviceComponent) error
 	GetBoundAsset(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID, ts time.Time) (*BoundAssetSummary, error)
 	LoadRuntime(ctx context.Context, tenantID uuid.UUID, device *Device) error
 	List(ctx context.Context, tenantID string) ([]*Device, error)
@@ -405,6 +406,51 @@ func (r *pgDeviceRepository) ListComponents(ctx context.Context, tenantID uuid.U
 		components = append(components, &component)
 	}
 	return components, rows.Err()
+}
+
+func (r *pgDeviceRepository) CreateComponent(ctx context.Context, component *DeviceComponent) error {
+	if component == nil || component.TenantID == uuid.Nil || component.DeviceID == uuid.Nil {
+		return ErrInvalidArgument
+	}
+	component.ComponentType = strings.TrimSpace(component.ComponentType)
+	component.ChannelNo = strings.TrimSpace(component.ChannelNo)
+	component.SemanticType = strings.TrimSpace(component.SemanticType)
+	component.Name = strings.TrimSpace(component.Name)
+	component.BusType = strings.TrimSpace(component.BusType)
+	component.Direction = strings.TrimSpace(component.Direction)
+	component.Unit = strings.TrimSpace(component.Unit)
+	component.Status = strings.TrimSpace(component.Status)
+	if component.ComponentType == "" || component.ChannelNo == "" || component.SemanticType == "" {
+		return ErrInvalidArgument
+	}
+	if component.Status == "" {
+		component.Status = "active"
+	}
+	if component.ID == uuid.Nil {
+		component.ID = uuid.New()
+	}
+	_, err := r.db.ExecContext(ctx, `
+		INSERT INTO device_components (
+			id, tenant_id, device_id, component_type, channel_no, name,
+			semantic_type, bus_type, direction, unit, status
+		)
+		VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), $7, NULLIF($8, ''), NULLIF($9, ''), NULLIF($10, ''), $11)`,
+		component.ID,
+		component.TenantID,
+		component.DeviceID,
+		component.ComponentType,
+		component.ChannelNo,
+		component.Name,
+		component.SemanticType,
+		component.BusType,
+		component.Direction,
+		component.Unit,
+		component.Status,
+	)
+	if err != nil {
+		return fmt.Errorf("create device component: %w", err)
+	}
+	return nil
 }
 
 func (r *pgDeviceRepository) CreateIdentity(ctx context.Context, identity *DeviceIdentity) error {
@@ -827,16 +873,27 @@ func buildDeviceListWhere(tenantID uuid.UUID, filter DeviceListFilter, scope *Ac
 
 	if filter.OrganizationID != nil {
 		args = append(args, *filter.OrganizationID)
-		conditions = append(conditions, fmt.Sprintf(`(d.org_id = $%d OR EXISTS (
+		conditions = append(conditions, fmt.Sprintf(`(EXISTS (
+			SELECT 1
+			FROM organizations selected_org
+			JOIN organizations device_org
+			  ON device_org.tenant_id = selected_org.tenant_id
+			 AND (device_org.path = selected_org.path OR device_org.path LIKE selected_org.path || '/%%')
+			WHERE selected_org.tenant_id = d.tenant_id
+			  AND selected_org.id = $%d
+			  AND device_org.id = d.org_id
+		) OR EXISTS (
 			SELECT 1
 			FROM asset_device_bindings binding
 			JOIN assets asset ON asset.id = binding.asset_id AND asset.tenant_id = binding.tenant_id
+			JOIN organizations selected_org ON selected_org.tenant_id = asset.tenant_id AND selected_org.id = $%d
+			JOIN organizations asset_org ON asset_org.id = asset.org_id AND asset_org.tenant_id = asset.tenant_id
 			WHERE binding.tenant_id = d.tenant_id
 			  AND binding.device_id = d.id
 			  AND binding.status = 'active'
 			  AND binding.effective_from <= NOW()
 			  AND (binding.effective_to IS NULL OR binding.effective_to > NOW())
-			  AND asset.org_id = $%d
+			  AND (asset_org.path = selected_org.path OR asset_org.path LIKE selected_org.path || '/%%')
 		))`, len(args), len(args)))
 	}
 	if strings.TrimSpace(filter.Keyword) != "" {

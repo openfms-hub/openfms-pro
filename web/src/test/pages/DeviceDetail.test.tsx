@@ -1,11 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
   bindDeviceAsset: vi.fn(),
+  createDeviceComponent: vi.fn(),
   createDeviceIdentity: vi.fn(),
+  createDeviceMediaChannel: vi.fn(),
   getDevice: vi.fn(),
   getAssetsPage: vi.fn(),
   getDeviceLocation: vi.fn(),
@@ -20,7 +23,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import DeviceDetail from '../../pages/DeviceDetail'
-import { getAssetsPage, getDevice, getDeviceLocation } from '../../api/client'
+import { createDeviceComponent, createDeviceMediaChannel, getAssetsPage, getDevice, getDeviceLocation } from '../../api/client'
 
 const device = {
   id: 'device-1',
@@ -128,6 +131,21 @@ describe('DeviceDetail', () => {
       items: [],
       pagination: { page: 1, page_size: 100, total: 0, total_pages: 0 },
     })
+    vi.mocked(createDeviceComponent).mockResolvedValue({
+      id: 'component-new',
+      component_type: 'media_channel',
+      channel_no: 'CH3',
+      name: 'Rear Camera',
+      semantic_type: 'rear_camera',
+      status: 'active',
+    })
+    vi.mocked(createDeviceMediaChannel).mockResolvedValue({
+      id: 'channel-new',
+      channel_no: 'CH3',
+      name: 'Rear Camera',
+      channel_type: 'rear_camera',
+      status: 'active',
+    })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -210,5 +228,54 @@ describe('DeviceDetail', () => {
 
     expect(await screen.findByRole('heading', { name: 'device_detail.media_channels' })).toBeInTheDocument()
     expect(screen.getByText('device_detail.no_media_channels')).toBeInTheDocument()
+  })
+
+  it('creates a device component from the detail page', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <Routes><Route path="/devices/:id" element={<DeviceDetail />} /></Routes>,
+      { initialEntries: ['/devices/device-1'] },
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'device_detail.add_component' }))
+    await user.clear(screen.getByLabelText('device_detail.channel'))
+    await user.type(screen.getByLabelText('device_detail.channel'), 'CH3')
+    await user.clear(screen.getByLabelText('device_detail.component_name'))
+    await user.type(screen.getByLabelText('device_detail.component_name'), 'Rear Camera')
+    await user.clear(screen.getByLabelText('device_detail.semantic_type'))
+    await user.type(screen.getByLabelText('device_detail.semantic_type'), 'rear_camera')
+    await user.click(screen.getByRole('button', { name: 'common.save' }))
+
+    await waitFor(() => expect(createDeviceComponent).toHaveBeenCalledWith('device-1', expect.objectContaining({
+      component_type: 'media_channel',
+      channel_no: 'CH3',
+      name: 'Rear Camera',
+      semantic_type: 'rear_camera',
+    })))
+    expect(getDevice).toHaveBeenCalledTimes(2)
+  })
+
+  it('creates a media channel from the detail page', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <Routes><Route path="/devices/:id" element={<DeviceDetail />} /></Routes>,
+      { initialEntries: ['/devices/device-1'] },
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'device_detail.add_media_channel' }))
+    await user.clear(screen.getByLabelText('device_detail.channel'))
+    await user.type(screen.getByLabelText('device_detail.channel'), 'CH3')
+    await user.clear(screen.getByLabelText('device_detail.channel_name'))
+    await user.type(screen.getByLabelText('device_detail.channel_name'), 'Rear Camera')
+    await user.selectOptions(screen.getByLabelText('device_detail.channel_type'), 'rear_camera')
+    await user.click(screen.getByRole('button', { name: 'common.save' }))
+
+    await waitFor(() => expect(createDeviceMediaChannel).toHaveBeenCalledWith('device-1', expect.objectContaining({
+      channel_no: 'CH3',
+      name: 'Rear Camera',
+      channel_type: 'rear_camera',
+      status: 'active',
+    })))
+    expect(getDevice).toHaveBeenCalledTimes(2)
   })
 })

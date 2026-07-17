@@ -10,7 +10,7 @@ import {
   ResourceDrawer, ResourceEmptyState, ResourceErrorState, ResourcePagination, ResourceTable,
   ResourceWorkspace, ResourceWorkspaceDockLayout, useResourceFilterDraft, type ResourceColumn,
 } from '../components/resource'
-import { DockableOrganizationTreePanel, PageOrganizationTreeFilter } from '../components/organization'
+import { DockableOrganizationTreePanel } from '../components/organization'
 import { NoScopeState } from '../components/ScopeState'
 import { useAuth } from '../hooks/useAuth'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
@@ -212,7 +212,6 @@ export default function Drivers() {
 
   const filters = <form className="resource-filter-form" onSubmit={event => { event.preventDefault(); submitFilters() }}>
     <label className="field-inline"><span>{t('common.search')}</span><input aria-label={t('common.search')} value={draftValue('keyword')} onChange={event => setDraftValue('keyword', event.target.value)} /></label>
-    {visibleOrganizations.length ? <PageOrganizationTreeFilter organizations={visibleOrganizations} activeScope={activeScope} selectedId={stringParam('organization_id')} onChange={organizationId => updateFilter('organization_id', organizationId)} onClear={() => updateFilter('organization_id', '')} /> : null}
     <label className="field-inline"><span>{t('driver.status')}</span><select aria-label={t('driver.status')} value={stringParam('status') || ''} onChange={event => updateFilter('status', event.target.value)}><option value="">{t('driver.all_statuses')}</option><option value="active">{t('driver.statuses.active')}</option><option value="suspended">{t('driver.statuses.suspended')}</option><option value="inactive">{t('driver.statuses.inactive')}</option></select></label>
     <label className="field-inline"><span>{t('driver.license_status')}</span><select aria-label={t('driver.license_status')} value={stringParam('license_status') || ''} onChange={event => updateFilter('license_status', event.target.value)}><option value="">{t('driver.all_license_statuses')}</option><option value="valid">{t('driver.license_statuses.valid')}</option><option value="expiring">{t('driver.license_statuses.expiring')}</option><option value="expired">{t('driver.license_statuses.expired')}</option><option value="missing">{t('driver.license_statuses.missing')}</option></select></label>
     <button className="btn-primary" type="submit">{t('common.filter')}</button>

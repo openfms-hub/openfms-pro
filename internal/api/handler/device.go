@@ -371,6 +371,113 @@ func (h *DeviceHandler) ListComponents(w http.ResponseWriter, r *http.Request) {
 	middleware.JSON(w, http.StatusOK, newDeviceComponentResponses(components))
 }
 
+func (h *DeviceHandler) CreateComponent(w http.ResponseWriter, r *http.Request) {
+	dev, tenantID, ok := h.loadScopedDevice(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		ComponentType string `json:"component_type"`
+		ChannelNo     string `json:"channel_no"`
+		Name          string `json:"name"`
+		SemanticType  string `json:"semantic_type"`
+		BusType       string `json:"bus_type"`
+		Direction     string `json:"direction"`
+		Unit          string `json:"unit"`
+		Status        string `json:"status"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid request body")
+		return
+	}
+	component := &repository.DeviceComponent{
+		TenantID:      tenantID,
+		DeviceID:      dev.ID,
+		ComponentType: strings.TrimSpace(req.ComponentType),
+		ChannelNo:     strings.TrimSpace(req.ChannelNo),
+		Name:          strings.TrimSpace(req.Name),
+		SemanticType:  strings.TrimSpace(req.SemanticType),
+		BusType:       strings.TrimSpace(req.BusType),
+		Direction:     strings.TrimSpace(req.Direction),
+		Unit:          strings.TrimSpace(req.Unit),
+		Status:        strings.TrimSpace(req.Status),
+	}
+	if err := h.repos.Devices.CreateComponent(r.Context(), component); err != nil {
+		h.writeDeviceMutationError(w, err)
+		return
+	}
+	middleware.JSON(w, http.StatusCreated, newDeviceComponentResponses([]*repository.DeviceComponent{component})[0])
+}
+
+func (h *DeviceHandler) CreateMediaChannel(w http.ResponseWriter, r *http.Request) {
+	dev, tenantID, ok := h.loadScopedDevice(w, r)
+	if !ok {
+		return
+	}
+	if h.repos.Media == nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Media repository is unavailable")
+		return
+	}
+	var req struct {
+		ComponentID string `json:"component_id"`
+		ChannelNo   string `json:"channel_no"`
+		Name        string `json:"name"`
+		ChannelType string `json:"channel_type"`
+		Status      string `json:"status"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid request body")
+		return
+	}
+	var componentID *uuid.UUID
+	var linkedComponent *repository.DeviceComponent
+	if strings.TrimSpace(req.ComponentID) != "" {
+		parsed, err := uuid.Parse(strings.TrimSpace(req.ComponentID))
+		if err != nil {
+			middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid component ID")
+			return
+		}
+		componentID = &parsed
+		components, err := h.repos.Devices.ListComponents(r.Context(), tenantID, dev.ID)
+		if err != nil {
+			middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to validate media channel component")
+			return
+		}
+		for _, component := range components {
+			if component.ID == parsed {
+				linkedComponent = component
+				break
+			}
+		}
+		if linkedComponent == nil {
+			middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Component does not belong to this device")
+			return
+		}
+	}
+	channel := &repository.MediaChannel{
+		TenantID:    tenantID,
+		DeviceID:    dev.ID,
+		ComponentID: componentID,
+		ChannelNo:   strings.TrimSpace(req.ChannelNo),
+		Name:        strings.TrimSpace(req.Name),
+		ChannelType: strings.TrimSpace(req.ChannelType),
+		Status:      strings.TrimSpace(req.Status),
+	}
+	if err := h.repos.Media.CreateChannel(r.Context(), channel); err != nil {
+		h.writeDeviceMutationError(w, err)
+		return
+	}
+	if linkedComponent != nil {
+		channel.ComponentName = linkedComponent.Name
+		channel.ComponentType = linkedComponent.ComponentType
+	}
+	if response := newMediaChannelResponse(channel); response != nil {
+		middleware.JSON(w, http.StatusCreated, response)
+		return
+	}
+	middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to create media channel")
+}
+
 func (h *DeviceHandler) BindAsset(w http.ResponseWriter, r *http.Request) {
 	dev, tenantID, ok := h.loadScopedDevice(w, r)
 	if !ok {

@@ -18,7 +18,8 @@ import {
   useResourceFilterDraft,
   type ResourceColumn,
 } from '../components/resource'
-import { DockableOrganizationTreePanel, PageOrganizationTreeFilter } from '../components/organization'
+import { DockableOrganizationTreePanel } from '../components/organization'
+import { FieldHint } from '../components/FieldHint'
 import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
@@ -43,6 +44,10 @@ function valueOrDash(value?: string | number | null) {
   return value === undefined || value === null || value === '' ? '-' : value
 }
 
+function requiredLabel(label: string) {
+  return <>{label}<span className="required-mark">*</span></>
+}
+
 export default function Vehicles() {
   const { t } = useTranslation()
   const { scope, activeScope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
@@ -60,6 +65,8 @@ export default function Vehicles() {
   const [drawerAsset, setDrawerAsset] = useState<VehicleAsset | null>(null)
   const [editing, setEditing] = useState<Partial<VehicleAsset> | null>(null)
   const [showForm, setShowForm] = useState(false)
+  const [formError, setFormError] = useState('')
+  const [saving, setSaving] = useState(false)
 
   const stringParam = (key: string) => {
     const value = query[key]
@@ -148,14 +155,36 @@ export default function Vehicles() {
 
   const handleSave = async () => {
     if (!editing) return
-    if (editing.id) {
-      await updateVehicle(editing.id, editing)
-    } else {
-      await createVehicle(editing)
+    setSaving(true)
+    setFormError('')
+    const payload = {
+      plate_no: (editing.plate_no || editing.plate || '').trim(),
+      plate: (editing.plate_no || editing.plate || '').trim(),
+      code: editing.id ? undefined : editing.code?.trim() || undefined,
+      name: editing.name?.trim() || (editing.plate_no || editing.plate || '').trim(),
+      org_id: editing.org_id || undefined,
+      fleet_id: editing.org_id || editing.fleet_id || undefined,
+      vin: editing.vin?.trim() || undefined,
+      brand: editing.brand?.trim() || undefined,
+      model: editing.model?.trim() || undefined,
+      color: editing.color?.trim() || undefined,
+      status: editing.status || 'active',
+      lifecycle_status: editing.lifecycle_status || 'operating',
     }
-    setShowForm(false)
-    setEditing(null)
-    load()
+    try {
+      if (editing.id) {
+        await updateVehicle(editing.id, payload)
+      } else {
+        await createVehicle(payload)
+      }
+      setShowForm(false)
+      setEditing(null)
+      load()
+    } catch {
+      setFormError(t('vehicle.operation_failed'))
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleDelete = useCallback(async (id: string) => {
@@ -202,7 +231,7 @@ export default function Vehicles() {
           <button className="btn-secondary" type="button" onClick={() => setDrawerAsset(asset)}>{t('asset_workspace.inspect')}</button>
           <Link className="text-link" to={`/assets/${asset.id}`}>{t('asset_detail.profile')}</Link>
           <Link className="text-link" to={`/tracks?asset_id=${asset.id}`}>{t('asset_detail.view_track')}</Link>
-          <button className="btn-secondary" type="button" onClick={() => { setEditing(asset); setShowForm(true) }}>{t('vehicle.edit')}</button>
+          <button className="btn-secondary" type="button" onClick={() => { setFormError(''); setEditing(asset); setShowForm(true) }}>{t('vehicle.edit')}</button>
           <button className="btn-danger" type="button" onClick={() => handleDelete(asset.id)}>{t('vehicle.delete')}</button>
         </div>
       ),
@@ -220,15 +249,19 @@ export default function Vehicles() {
           placeholder={t('vehicle.name')}
         />
       </label>
-      {visibleOrganizations.length ? (
-        <PageOrganizationTreeFilter
-          organizations={visibleOrganizations}
-          activeScope={activeScope}
-          selectedId={stringParam('organization_id')}
-          onChange={organizationId => updateFilter('organization_id', organizationId)}
-          onClear={() => updateFilter('organization_id', '')}
-        />
-      ) : null}
+      <label className="field-inline">
+        <span>{t('vehicle.status')}</span>
+        <select
+          aria-label={t('vehicle.status')}
+          value={stringParam('status') || ''}
+          onChange={event => updateFilter('status', event.target.value)}
+        >
+          <option value="">{t('common.all')}</option>
+          <option value="active">active</option>
+          <option value="inactive">inactive</option>
+          <option value="archived">archived</option>
+        </select>
+      </label>
       <label className="field-inline">
         <span>{t('asset_workspace.online_status')}</span>
         <select
@@ -301,7 +334,7 @@ export default function Vehicles() {
     <ResourceWorkspace
       title={t('vehicle.title')}
       countLabel={`${t('common.total')} ${pagination.total}`}
-      actions={<button className="btn-primary" type="button" onClick={() => { setEditing({}); setShowForm(true) }}>{t('vehicle.create')}</button>}
+      actions={<button className="btn-primary" type="button" onClick={() => { setFormError(''); setEditing({ status: 'active', lifecycle_status: 'operating' }); setShowForm(true) }}>{t('vehicle.create')}</button>}
       filters={filters}
       bulkBar={<ResourceBulkBar selectedCount={selectedKeys.length} onClear={() => setSelectedKeys([])} />}
       table={
@@ -330,35 +363,68 @@ export default function Vehicles() {
     <div className="page">
       {showForm && (
         <div className="modal-overlay" onClick={() => setShowForm(false)}>
-          <div className="modal" onClick={event => event.stopPropagation()}>
+          <form className="modal modal-large modal-scrollable" onClick={event => event.stopPropagation()} onSubmit={event => { event.preventDefault(); void handleSave() }}>
             <h3>{editing?.id ? t('vehicle.edit') : t('vehicle.create')}</h3>
-            <input
-              placeholder={t('vehicle.plate')}
-              value={editing?.plate_no || editing?.plate || ''}
-              onChange={event => setEditing(previous => ({ ...previous, plate_no: event.target.value, plate: event.target.value }))}
-            />
-            <input
-              placeholder={t('vehicle.name')}
-              value={editing?.name || ''}
-              onChange={event => setEditing(previous => ({ ...previous, name: event.target.value }))}
-            />
-            <input
-              placeholder={t('vehicle.model')}
-              value={editing?.model || ''}
-              onChange={event => setEditing(previous => ({ ...previous, model: event.target.value }))}
-            />
-            <select
-              value={editing?.org_id || ''}
-              onChange={event => setEditing(previous => ({ ...previous, org_id: event.target.value || null, fleet_id: event.target.value || null }))}
-            >
-              <option value="">{t('fleet.title')} - {t('common.select')}</option>
-              {fleets.map(fleet => <option key={fleet.id} value={fleet.id}>{fleet.name}</option>)}
-            </select>
+            <div className="driver-form-grid">
+              <label className="modal-field">
+                <span>{requiredLabel(t('vehicle.plate'))}<FieldHint text={t('vehicle.plate_help')} /></span>
+                <input aria-label={t('vehicle.plate')} required value={editing?.plate_no || editing?.plate || ''} onChange={event => setEditing(previous => ({ ...previous, plate_no: event.target.value, plate: event.target.value }))} />
+              </label>
+              <label className="modal-field">
+                <span>{t('vehicle.name')}<FieldHint text={t('vehicle.name_help')} /></span>
+                <input aria-label={t('vehicle.name')} value={editing?.name || ''} onChange={event => setEditing(previous => ({ ...previous, name: event.target.value }))} />
+              </label>
+              <label className="modal-field">
+                <span>{t('vehicle.code')}<FieldHint text={t('vehicle.code_help')} /></span>
+                <input aria-label={t('vehicle.code')} disabled={!!editing?.id} value={editing?.code || ''} onChange={event => setEditing(previous => ({ ...previous, code: event.target.value }))} />
+              </label>
+              <label className="modal-field">
+                <span>{t('vehicle.fleet')}<FieldHint text={t('vehicle.fleet_help')} /></span>
+                <select aria-label={t('vehicle.fleet')} value={editing?.org_id || editing?.fleet_id || ''} onChange={event => setEditing(previous => ({ ...previous, org_id: event.target.value || null, fleet_id: event.target.value || null }))}>
+                  <option value="">{t('common.select')}</option>
+                  {visibleOrganizations.map(organization => <option key={organization.id} value={organization.id}>{organization.name}</option>)}
+                </select>
+              </label>
+              <label className="modal-field">
+                <span>{t('vehicle.vin')}<FieldHint text={t('vehicle.vin_help')} /></span>
+                <input aria-label={t('vehicle.vin')} value={editing?.vin || ''} onChange={event => setEditing(previous => ({ ...previous, vin: event.target.value }))} />
+              </label>
+              <label className="modal-field">
+                <span>{t('vehicle.brand')}</span>
+                <input aria-label={t('vehicle.brand')} value={editing?.brand || ''} onChange={event => setEditing(previous => ({ ...previous, brand: event.target.value }))} />
+              </label>
+              <label className="modal-field">
+                <span>{t('vehicle.model')}</span>
+                <input aria-label={t('vehicle.model')} value={editing?.model || ''} onChange={event => setEditing(previous => ({ ...previous, model: event.target.value }))} />
+              </label>
+              <label className="modal-field">
+                <span>{t('vehicle.color')}</span>
+                <input aria-label={t('vehicle.color')} value={editing?.color || ''} onChange={event => setEditing(previous => ({ ...previous, color: event.target.value }))} />
+              </label>
+              <label className="modal-field">
+                <span>{t('vehicle.status')}</span>
+                <select aria-label={t('vehicle.status')} value={editing?.status || 'active'} onChange={event => setEditing(previous => ({ ...previous, status: event.target.value }))}>
+                  <option value="active">active</option>
+                  <option value="inactive">inactive</option>
+                  <option value="archived">archived</option>
+                </select>
+              </label>
+              <label className="modal-field">
+                <span>{t('vehicle.lifecycle')}</span>
+                <select aria-label={t('vehicle.lifecycle')} value={editing?.lifecycle_status || 'operating'} onChange={event => setEditing(previous => ({ ...previous, lifecycle_status: event.target.value }))}>
+                  <option value="pending">pending</option>
+                  <option value="operating">operating</option>
+                  <option value="maintenance">maintenance</option>
+                  <option value="retired">retired</option>
+                </select>
+              </label>
+            </div>
+            {formError ? <p className="error-banner">{formError}</p> : null}
             <div className="modal-actions">
               <button type="button" onClick={() => setShowForm(false)}>{t('common.cancel')}</button>
-              <button type="button" className="btn-primary" onClick={handleSave}>{t('common.save')}</button>
+              <button type="submit" className="btn-primary" disabled={saving}>{t('common.save')}</button>
             </div>
-          </div>
+          </form>
         </div>
       )}
 

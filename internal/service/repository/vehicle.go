@@ -11,14 +11,21 @@ import (
 )
 
 type Vehicle struct {
-	ID        uuid.UUID
-	DeviceID  *uuid.UUID
-	Plate     string
-	Model     string
-	FleetID   *uuid.UUID
-	TenantID  string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID              uuid.UUID
+	DeviceID        *uuid.UUID
+	Plate           string
+	Code            string
+	Name            string
+	Model           string
+	VIN             string
+	Brand           string
+	Color           string
+	Status          string
+	LifecycleStatus string
+	FleetID         *uuid.UUID
+	TenantID        string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 type VehicleRepository interface {
@@ -48,12 +55,18 @@ func (r *pgVehicleRepository) Create(ctx context.Context, v *Vehicle) error {
 	}
 
 	asset := &VehicleAsset{
-		ID:       v.ID,
-		TenantID: tenantID,
-		OrgID:    v.FleetID,
-		Name:     v.Plate,
-		PlateNo:  v.Plate,
-		Model:    v.Model,
+		ID:              v.ID,
+		TenantID:        tenantID,
+		OrgID:           v.FleetID,
+		Code:            v.Code,
+		Name:            firstNonEmptyString(v.Name, v.Plate, v.Code),
+		Status:          v.Status,
+		LifecycleStatus: v.LifecycleStatus,
+		PlateNo:         v.Plate,
+		VIN:             v.VIN,
+		Brand:           v.Brand,
+		Model:           v.Model,
+		Color:           v.Color,
 	}
 	if err := r.assets.CreateVehicle(ctx, asset); err != nil {
 		return err
@@ -64,6 +77,10 @@ func (r *pgVehicleRepository) Create(ctx context.Context, v *Vehicle) error {
 		}
 	}
 	v.TenantID = tenantID.String()
+	v.Code = asset.Code
+	v.Name = asset.Name
+	v.Status = asset.Status
+	v.LifecycleStatus = asset.LifecycleStatus
 	v.CreatedAt = asset.CreatedAt
 	v.UpdatedAt = asset.UpdatedAt
 	return nil
@@ -104,12 +121,18 @@ func (r *pgVehicleRepository) Update(ctx context.Context, v *Vehicle) error {
 		return err
 	}
 	asset := &VehicleAsset{
-		ID:       v.ID,
-		TenantID: tenantID,
-		OrgID:    v.FleetID,
-		Name:     v.Plate,
-		PlateNo:  v.Plate,
-		Model:    v.Model,
+		ID:              v.ID,
+		TenantID:        tenantID,
+		OrgID:           v.FleetID,
+		Code:            v.Code,
+		Name:            firstNonEmptyString(v.Name, v.Plate, v.Code),
+		Status:          v.Status,
+		LifecycleStatus: v.LifecycleStatus,
+		PlateNo:         v.Plate,
+		VIN:             v.VIN,
+		Brand:           v.Brand,
+		Model:           v.Model,
+		Color:           v.Color,
 	}
 	return r.assets.UpdateVehicle(ctx, asset)
 }
@@ -156,14 +179,21 @@ func vehicleFromAsset(asset *VehicleAsset) *Vehicle {
 		return nil
 	}
 	return &Vehicle{
-		ID:        asset.ID,
-		DeviceID:  asset.CurrentDeviceID,
-		Plate:     asset.PlateNo,
-		Model:     asset.Model,
-		FleetID:   asset.OrgID,
-		TenantID:  asset.TenantID.String(),
-		CreatedAt: asset.CreatedAt,
-		UpdatedAt: asset.UpdatedAt,
+		ID:              asset.ID,
+		DeviceID:        asset.CurrentDeviceID,
+		Plate:           asset.PlateNo,
+		Code:            asset.Code,
+		Name:            asset.Name,
+		Model:           asset.Model,
+		VIN:             asset.VIN,
+		Brand:           asset.Brand,
+		Color:           asset.Color,
+		Status:          asset.Status,
+		LifecycleStatus: asset.LifecycleStatus,
+		FleetID:         asset.OrgID,
+		TenantID:        asset.TenantID.String(),
+		CreatedAt:       asset.CreatedAt,
+		UpdatedAt:       asset.UpdatedAt,
 	}
 }
 
@@ -178,4 +208,13 @@ func (r *pgVehicleRepository) createPrimaryBinding(ctx context.Context, tenantID
 		return fmt.Errorf("create vehicle device binding: %w", err)
 	}
 	return nil
+}
+
+func firstNonEmptyString(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
 }

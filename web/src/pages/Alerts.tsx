@@ -27,7 +27,7 @@ import {
 } from '../components/resource'
 import { NoScopeState } from '../components/ScopeState'
 import AlertMediaEvidence from '../components/alert/AlertMediaEvidence'
-import { DockableOrganizationTreePanel, PageOrganizationTreeFilter } from '../components/organization'
+import { DockableOrganizationTreePanel } from '../components/organization'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
 import type { AlertDetail, AlertListItem, AlertTimelineEvent, Pagination, ResourceListParams, RuntimeSummary } from '../types'
@@ -296,15 +296,6 @@ export default function Alerts() {
           placeholder={t('alert.title_text')}
         />
       </label>
-      {visibleOrganizations.length ? (
-        <PageOrganizationTreeFilter
-          organizations={visibleOrganizations}
-          activeScope={activeScope}
-          selectedId={stringParam('organization_id')}
-          onChange={organizationId => updateFilter('organization_id', organizationId)}
-          onClear={() => updateFilter('organization_id', '')}
-        />
-      ) : null}
       <label className="field-inline">
         <span>{t('alert.status_filter')}</span>
         <select
