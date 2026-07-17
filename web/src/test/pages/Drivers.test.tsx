@@ -130,6 +130,9 @@ describe('Drivers', () => {
     const user = userEvent.setup()
     renderWithProviders(<Drivers />)
     await user.click(await screen.findByRole('button', { name: 'driver.create' }))
+    expect(screen.getByText('driver.employee_no_help')).toBeInTheDocument()
+    expect(screen.getByText('driver.organization_help')).toBeInTheDocument()
+    expect(screen.getByText('driver.license_expiry_help')).toBeInTheDocument()
     await user.type(screen.getByLabelText('driver.name'), 'New Driver')
     await user.type(screen.getByLabelText('driver.employee_no'), 'DRV-002')
     await user.selectOptions(screen.getByLabelText('driver.organization'), 'org-east')
@@ -150,6 +153,7 @@ describe('Drivers', () => {
 
 	it('opens an exact driver URL context automatically', async () => {
 		renderWithProviders(<Drivers />, { initialEntries: ['/drivers?driver_id=driver-1'] })
+		expect(await screen.findByText('driver.profile')).toBeInTheDocument()
 		expect(await screen.findByText('assignment.history')).toBeInTheDocument()
 		expect(getDriversPage).toHaveBeenCalledWith(expect.objectContaining({ driver_id: 'driver-1' }))
 		expect(getDriver).toHaveBeenCalledWith('driver-1')

@@ -10,6 +10,7 @@ import {
   ResourceDrawer, ResourceEmptyState, ResourceErrorState, ResourcePagination, ResourceTable,
   ResourceWorkspace, ResourceWorkspaceDockLayout, useResourceFilterDraft, type ResourceColumn,
 } from '../components/resource'
+import { FieldHint } from '../components/FieldHint'
 import { DockableOrganizationTreePanel } from '../components/organization'
 import { NoScopeState } from '../components/ScopeState'
 import { useAuth } from '../hooks/useAuth'
@@ -26,6 +27,7 @@ const emptyPagination: Pagination = { page: 1, page_size: defaultPageSize, total
 const emptyCreate: DriverCreateInput = { org_id: null, name: '', phone: '', email: '', employee_no: '', license_no: '', license_class: '', license_expiry: null }
 const formatDateTime = (value?: string | null) => value ? new Date(value).toLocaleString() : '-'
 const toLocalDateTime = (value: Date) => new Date(value.getTime() - value.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+const requiredLabel = (label: string) => <>{label}<span className="required-mark">*</span></>
 
 type AssignmentForm = {
   asset_id: string
@@ -221,6 +223,7 @@ export default function Drivers() {
 
   const shown = detail || selected
   const drawer = shown ? <ResourceDrawer title={shown.name} onClose={closeDrawer}>
+    <section className="driver-assignment-summary"><h4>{t('driver.profile')}</h4>
     <div className="detail-grid">
       <div><span>{t('driver.employee_no')}</span><strong>{shown.employee_no || '-'}</strong></div><div><span>{t('driver.organization')}</span><strong>{shown.org_name || t('driver.unassigned')}</strong></div>
       <div><span>{t('driver.status')}</span><strong>{t(`driver.statuses.${shown.driver_status}`)}</strong></div><div><span>{t('driver.phone')}</span><strong>{shown.phone || '-'}</strong></div>
@@ -228,6 +231,7 @@ export default function Drivers() {
       <div><span>{t('driver.license_class')}</span><strong>{shown.license_class?.toUpperCase() || '-'}</strong></div><div><span>{t('driver.license_expiry')}</span><strong>{shown.license_expiry || '-'}</strong></div>
       <div><span>{t('driver.license_status')}</span><strong>{t(`driver.license_statuses.${shown.license_status}`)}</strong></div>
     </div>
+    </section>
     <section className="driver-assignment-summary"><h4>{t('driver.current_assets')}</h4>{shown.current_assets?.length ? shown.current_assets.map(assignment => <div className="driver-assignment-row" key={assignment.assignment_id}><strong><Link className="text-link" to={`/assets/${assignment.asset_id}`}>{assignment.asset_name || assignment.asset_code}</Link></strong><span>{t(`assignment.types.${assignment.assignment_type}`)} · {formatDateTime(assignment.effective_from)}</span></div>) : <p>{t('driver.no_assignments')}</p>}</section>
     <section className="driver-assignment-summary"><h4>{t('assignment.history')}</h4>{assignments.length ? assignments.map(assignment => <div className="driver-assignment-history-row" key={assignment.id}><div><strong><Link className="text-link" to={`/assets/${assignment.asset_id}`}>{assignment.asset_name || assignment.asset_code}</Link></strong><span>{t(`assignment.types.${assignment.assignment_type}`)} · {formatDateTime(assignment.effective_from)} - {assignment.effective_to ? formatDateTime(assignment.effective_to) : t('assignment.open_ended')}</span></div><span className={`badge assignment-status-${assignment.status}`}>{t(`assignment.statuses.${assignment.status}`)}</span>{canAssign && assignment.status === 'current' ? <button className="btn-secondary" type="button" disabled={busy} onClick={() => { if (window.confirm(t('assignment.confirm_end'))) void mutate(() => endDriverAssignment(assignment.id), 'assignment.operation_failed') }}>{t('assignment.end')}</button> : null}</div>) : <p>{t('assignment.no_history')}</p>}</section>
     {actionError ? <p className="context-error">{actionError}</p> : null}
@@ -257,14 +261,14 @@ function DriverModal({ title, form, employeeNo, organizations, allowUnassigned, 
 }) {
   const { t } = useTranslation()
   return <div className="modal-overlay" onClick={onClose}><form className="modal modal-large modal-scrollable driver-modal" role="dialog" aria-label={title} onClick={event => event.stopPropagation()} onSubmit={onSubmit}><h3>{title}</h3><div className="driver-form-grid">
-    <label className="modal-field"><span>{t('driver.name')}</span><input required maxLength={128} value={form.name} onChange={event => onChange({ ...form, name: event.target.value })} /></label>
-    {onEmployeeNoChange ? <label className="modal-field"><span>{t('driver.employee_no')}</span><input maxLength={64} value={employeeNo || ''} onChange={event => onEmployeeNoChange(event.target.value)} /></label> : null}
-    <label className="modal-field"><span>{t('driver.organization')}</span><select required={!allowUnassigned} value={form.org_id || ''} onChange={event => onChange({ ...form, org_id: event.target.value || null })}>{allowUnassigned ? <option value="">{t('driver.unassigned')}</option> : <option value="">{t('common.select')}</option>}{organizations.map(organization => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></label>
+    <label className="modal-field"><span>{requiredLabel(t('driver.name'))}</span><input aria-label={t('driver.name')} required maxLength={128} value={form.name} onChange={event => onChange({ ...form, name: event.target.value })} /></label>
+    {onEmployeeNoChange ? <label className="modal-field"><span>{t('driver.employee_no')}<FieldHint text={t('driver.employee_no_help')} /></span><input aria-label={t('driver.employee_no')} maxLength={64} value={employeeNo || ''} onChange={event => onEmployeeNoChange(event.target.value)} /></label> : null}
+    <label className="modal-field"><span>{allowUnassigned ? t('driver.organization') : requiredLabel(t('driver.organization'))}<FieldHint text={t('driver.organization_help')} /></span><select aria-label={t('driver.organization')} required={!allowUnassigned} value={form.org_id || ''} onChange={event => onChange({ ...form, org_id: event.target.value || null })}>{allowUnassigned ? <option value="">{t('driver.unassigned')}</option> : <option value="">{t('common.select')}</option>}{organizations.map(organization => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></label>
     <label className="modal-field"><span>{t('driver.phone')}</span><input maxLength={32} value={form.phone} onChange={event => onChange({ ...form, phone: event.target.value })} /></label>
     <label className="modal-field"><span>{t('driver.email')}</span><input type="email" value={form.email} onChange={event => onChange({ ...form, email: event.target.value })} /></label>
     <label className="modal-field"><span>{t('driver.license_no')}</span><input maxLength={64} value={form.license_no} onChange={event => onChange({ ...form, license_no: event.target.value })} /></label>
     <label className="modal-field"><span>{t('driver.license_class')}</span><input maxLength={32} value={form.license_class} onChange={event => onChange({ ...form, license_class: event.target.value })} /></label>
-    <label className="modal-field"><span>{t('driver.license_expiry')}</span><input type="date" value={form.license_expiry || ''} onChange={event => onChange({ ...form, license_expiry: event.target.value || null })} /></label>
+    <label className="modal-field"><span>{t('driver.license_expiry')}<FieldHint text={t('driver.license_expiry_help')} /></span><input aria-label={t('driver.license_expiry')} type="date" value={form.license_expiry || ''} onChange={event => onChange({ ...form, license_expiry: event.target.value || null })} /></label>
   </div>{error ? <p className="context-error">{error}</p> : null}<div className="modal-actions"><button type="button" onClick={onClose}>{t('common.cancel')}</button><button className="btn-primary" disabled={busy} type="submit">{t('common.save')}</button></div></form></div>
 }
 
@@ -279,9 +283,9 @@ function AssignmentModal({ form, assets, busy, error, onChange, onClose, onSubmi
 }) {
   const { t } = useTranslation()
   return <div className="modal-overlay" onClick={onClose}><form className="modal modal-large modal-scrollable assignment-modal" role="dialog" aria-label={t('assignment.create')} onClick={event => event.stopPropagation()} onSubmit={onSubmit}><h3>{t('assignment.create')}</h3><div className="driver-form-grid">
-    <label className="modal-field"><span>{t('assignment.asset')}</span><select required value={form.asset_id} onChange={event => onChange({ ...form, asset_id: event.target.value })}><option value="">{t('common.select')}</option>{assets.map(asset => <option key={asset.id} value={asset.id}>{asset.plate_no || asset.name || asset.code}</option>)}</select></label>
+    <label className="modal-field"><span>{requiredLabel(t('assignment.asset'))}</span><select aria-label={t('assignment.asset')} required value={form.asset_id} onChange={event => onChange({ ...form, asset_id: event.target.value })}><option value="">{t('common.select')}</option>{assets.map(asset => <option key={asset.id} value={asset.id}>{asset.plate_no || asset.name || asset.code}</option>)}</select></label>
     <label className="modal-field"><span>{t('assignment.type')}</span><select value={form.assignment_type} onChange={event => onChange({ ...form, assignment_type: event.target.value as DriverAssignmentType })}><option value="primary">{t('assignment.types.primary')}</option><option value="temporary">{t('assignment.types.temporary')}</option><option value="shift">{t('assignment.types.shift')}</option></select></label>
-    <label className="modal-field"><span>{t('assignment.effective_from')}</span><input required type="datetime-local" value={form.effective_from} onChange={event => onChange({ ...form, effective_from: event.target.value })} /></label>
+    <label className="modal-field"><span>{requiredLabel(t('assignment.effective_from'))}</span><input aria-label={t('assignment.effective_from')} required type="datetime-local" value={form.effective_from} onChange={event => onChange({ ...form, effective_from: event.target.value })} /></label>
     <label className="modal-field"><span>{t('assignment.effective_to')}</span><input type="datetime-local" min={form.effective_from} value={form.effective_to} onChange={event => onChange({ ...form, effective_to: event.target.value })} /></label>
   </div>{error ? <p className="context-error">{error}</p> : null}<div className="modal-actions"><button type="button" onClick={onClose}>{t('common.cancel')}</button><button className="btn-primary" disabled={busy || !form.asset_id} type="submit">{t('common.save')}</button></div></form></div>
 }

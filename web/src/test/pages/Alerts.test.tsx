@@ -195,7 +195,10 @@ describe('Alerts', () => {
     expect(getAlertDetail).toHaveBeenCalledWith('1')
     expect(getAlertEvents).toHaveBeenCalledWith('1')
     expect(screen.getByText('alert.timeline')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'alert.view_map' })).toHaveAttribute('href', '/?asset_id=asset-1')
+    expect(screen.getByRole('link', { name: 'alert.view_asset' })).toHaveAttribute('href', '/assets/asset-1')
+    expect(screen.getByRole('link', { name: 'alert.view_device' })).toHaveAttribute('href', '/devices/device-1')
+    expect(screen.getByRole('link', { name: 'alert.view_track' })).toHaveAttribute('href', '/tracks?asset_id=asset-1')
+    expect(screen.getByRole('link', { name: 'alert.view_map' })).toHaveAttribute('href', '/map?asset_id=asset-1')
     expect(screen.getByText('CH1 · Front Camera')).toBeInTheDocument()
   })
 

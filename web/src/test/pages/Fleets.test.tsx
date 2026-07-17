@@ -149,8 +149,10 @@ describe('Fleets', () => {
     await user.click(screen.getByRole('button', { name: 'fleet.inspect' }))
 
     expect(screen.getByText('fleet.drawer_title')).toBeInTheDocument()
-    const links = screen.getAllByRole('link', { name: 'fleet.view_assets' })
-    expect(links[links.length - 1]).toHaveAttribute('href', '/vehicles?organization_id=fleet-1')
+    expect(screen.getAllByRole('link', { name: 'fleet.view_assets' }).at(-1)).toHaveAttribute('href', '/vehicles?organization_id=fleet-1')
+    expect(screen.getByRole('link', { name: 'fleet.view_devices' })).toHaveAttribute('href', '/devices?organization_id=fleet-1')
+    expect(screen.getByRole('link', { name: 'fleet.view_drivers' })).toHaveAttribute('href', '/drivers?organization_id=fleet-1')
+    expect(screen.getByRole('link', { name: 'fleet.view_map' })).toHaveAttribute('href', '/map?organization_id=fleet-1')
   })
 
   it('defaults organization-only accounts to their organization subtree', async () => {

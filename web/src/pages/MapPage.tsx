@@ -76,6 +76,8 @@ export default function MapPage() {
   const [positions, setPositions] = useState<DevicePosition[]>([])
   const [devices, setDevices] = useState<Device[]>([])
   const [focusedAssetKey, setFocusedAssetKey] = useState<string | null>(null)
+  const [assetKeyword, setAssetKeyword] = useState('')
+  const [assetStatusFilter, setAssetStatusFilter] = useState('')
   const [mapSettings, setMapSettings] = useState<MapSettings>(FALLBACK_MAP_SETTINGS)
   const [mapReady, setMapReady] = useState(false)
   const hasFitBoundsRef = useRef(false)
@@ -123,6 +125,11 @@ export default function MapPage() {
   }, [])
 
   const positionKey = (pos: DevicePosition) => pos.asset_id ?? pos.device_id
+  const uniquePositionsByKey = (values: DevicePosition[]) => Array.from(values.reduce((items, pos) => {
+    const key = positionKey(pos)
+    if (!items.has(key)) items.set(key, pos)
+    return items
+  }, new Map<string, DevicePosition>()).values())
 
   const focusPosition = useCallback((pos: DevicePosition) => {
     const map = mapRef.current
@@ -138,6 +145,24 @@ export default function MapPage() {
     map.fitBounds(bounds, { padding: 120, maxZoom: 15, duration: 300 })
     setFocusedAssetKey(positionKey(pos))
   }, [mapSettings.display_coord_system])
+
+  const fitAllPositions = useCallback(() => {
+    const map = mapRef.current
+    if (!map || !positions.length) return
+    const bounds = new maplibregl.LngLatBounds()
+    uniquePositionsByKey(positions).forEach(pos => {
+      const selectedPoint = selectDisplayPoint({
+        position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
+        display_position: pos.display_position,
+        displayCoordSystem: mapSettings.display_coord_system,
+      })
+      if (selectedPoint) bounds.extend(selectedPoint.point.coordinates)
+    })
+    if (!bounds.isEmpty()) {
+      map.fitBounds(bounds, { padding: 80, maxZoom: 12, duration: 300 })
+      setFocusedAssetKey(null)
+    }
+  }, [mapSettings.display_coord_system, positions])
 
   const updateOrganizationFilter = (organizationId: string) => {
     const next = new URLSearchParams(searchParams)
@@ -225,7 +250,7 @@ export default function MapPage() {
       const bounds = new maplibregl.LngLatBounds()
       const focusPositions = focusAssetId ? positions.filter(pos => pos.asset_id === focusAssetId) : []
       const matchedFocus = focusPositions.length > 0
-      const boundsPositions = focusPositions.length > 0 ? focusPositions : positions
+      const boundsPositions = focusPositions.length > 0 ? uniquePositionsByKey(focusPositions) : uniquePositionsByKey(positions)
       boundsPositions.forEach(pos => {
         const selectedPoint = selectDisplayPoint({
           position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
@@ -345,13 +370,26 @@ export default function MapPage() {
   }, [mapSettings])
 
   const positionByAssetOrDevice = new Map(positions.map(pos => [positionKey(pos), pos]))
-  const assetRows = devices
-    .filter(device => device.bound_asset)
-    .map(device => {
-      const asset = device.bound_asset
-      const position = positions.find(pos => pos.asset_id === asset?.id || pos.device_id === device.id || pos.device_id === device.device_id)
-      return { device, asset, position, key: asset?.id || device.id }
-    })
+  const assetRows = Array.from(devices.reduce((rows, device) => {
+    const asset = device.bound_asset
+    if (!asset?.id) return rows
+    const position = positions.find(pos => pos.asset_id === asset.id || pos.device_id === device.id || pos.device_id === device.device_id)
+    const existing = rows.get(asset.id)
+    if (!existing || (!existing.position && position)) {
+      rows.set(asset.id, { device, asset, position, key: asset.id })
+    }
+    return rows
+  }, new Map<string, { device: Device; asset: NonNullable<Device['bound_asset']>; position?: DevicePosition; key: string }>()).values())
+  const filteredAssetRows = assetRows.filter(row => {
+    const keyword = assetKeyword.trim().toLowerCase()
+    const matchesKeyword = !keyword || [
+      row.asset?.name,
+      row.asset?.code,
+    ].some(value => value?.toLowerCase().includes(keyword))
+    const status = row.position?.status || 'no_position'
+    const matchesStatus = !assetStatusFilter || status === assetStatusFilter
+    return matchesKeyword && matchesStatus
+  })
 
   return (
     <div className="map-page">
@@ -374,11 +412,31 @@ export default function MapPage() {
             <section className="map-asset-list">
               <div className="map-asset-list-header">
                 <strong>{t('map.asset_list')}</strong>
-                <span>{t('map.asset_count', { count: assetRows.length })}</span>
+                <span>{t('map.asset_count', { count: filteredAssetRows.length })}</span>
               </div>
-              {!assetRows.length ? <p className="empty-block">{t('map.no_assets')}</p> : (
+              <div className="map-asset-list-filters">
+                <input
+                  aria-label={t('map.search_assets')}
+                  value={assetKeyword}
+                  onChange={event => setAssetKeyword(event.target.value)}
+                  placeholder={t('map.search_assets')}
+                />
+                <select
+                  aria-label={t('map.status_filter')}
+                  value={assetStatusFilter}
+                  onChange={event => setAssetStatusFilter(event.target.value)}
+                >
+                  <option value="">{t('map.all_statuses')}</option>
+                  <option value="online">{t('status.online')}</option>
+                  <option value="offline">{t('status.offline')}</option>
+                  <option value="alert">{t('status.alert')}</option>
+                  <option value="no_position">{t('map.no_position')}</option>
+                </select>
+                <button className="btn-secondary" type="button" disabled={!focusedAssetKey && !focusAssetId} onClick={fitAllPositions}>{t('map.clear_focus')}</button>
+              </div>
+              {!filteredAssetRows.length ? <p className="empty-block">{t('map.no_assets')}</p> : (
                 <div className="map-asset-list-items">
-                  {assetRows.map(row => {
+                  {filteredAssetRows.map(row => {
                     const position = row.position ? positionByAssetOrDevice.get(positionKey(row.position)) || row.position : null
                     const focused = focusedAssetKey === row.key
                     return (
@@ -389,8 +447,8 @@ export default function MapPage() {
                         disabled={!position}
                         onClick={() => position && focusPosition(position)}
                       >
-                        <strong>{row.asset?.name || row.asset?.code || row.device.name || row.device.device_id}</strong>
-                        <span>{row.device.name || row.device.device_id}</span>
+                        <strong>{row.asset?.name || row.asset?.code || '-'}</strong>
+                        <span>{row.asset?.code || '-'}</span>
                         <em className={`badge badge-${position?.status || 'offline'}`}>{position ? position.status : t('map.no_position')}</em>
                       </button>
                     )

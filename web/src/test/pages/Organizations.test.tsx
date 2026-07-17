@@ -94,6 +94,9 @@ describe('Organizations', () => {
     expect(screen.getByText('organization.direct_children')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /Shanghai Fleet/ }).length).toBeGreaterThan(0)
     expect(screen.getByRole('link', { name: 'organization.view_assets' })).toHaveAttribute('href', '/vehicles?organization_id=org-root')
+    expect(screen.getByRole('link', { name: 'organization.view_devices' })).toHaveAttribute('href', '/devices?organization_id=org-root')
+    expect(screen.getByRole('link', { name: 'organization.view_drivers' })).toHaveAttribute('href', '/drivers?organization_id=org-root')
+    expect(screen.getByRole('link', { name: 'organization.view_map' })).toHaveAttribute('href', '/map?organization_id=org-root')
   })
 
   it('selects a child in the URL and exposes fleet shortcuts', async () => {

@@ -65,6 +65,11 @@ describe('UnknownDevices', () => {
       pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
     })
     vi.mocked(getUnknownDevice).mockResolvedValue({ ...unknownRows[0], observations: [] })
+    vi.mocked(claimUnknownDeviceAsNewDevice).mockResolvedValue({
+      ...unknownRows[0],
+      status: 'claimed',
+      claimed_device_id: 'device-claimed-1',
+    })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -234,13 +239,21 @@ describe('UnknownDevices', () => {
     await waitFor(() => expect(screen.getAllByText('013800009999').length).toBeGreaterThan(0))
     await user.click(screen.getByRole('button', { name: 'unknown_device.claim' }))
     await user.click(screen.getByLabelText('unknown_device.claim_as_new_device'))
+    expect(screen.getByText('device.model_help')).toBeInTheDocument()
+    expect(screen.getByLabelText('device.type')).toHaveValue('gps_tracker')
     await user.type(screen.getByLabelText('unknown_device.device_name'), 'Claimed MDVR')
+    await user.selectOptions(screen.getByLabelText('device.model'), 'demo-mdvr')
+    expect(screen.getByLabelText('device.type')).toHaveValue('mdvr')
     await user.type(screen.getByLabelText('unknown_device.optional_asset_id'), 'asset-1')
     await user.click(screen.getByRole('button', { name: 'common.save' }))
 
     expect(claimUnknownDeviceAsNewDevice).toHaveBeenCalledWith('unknown-1', {
       device: {
         name: 'Claimed MDVR',
+        model_code: 'demo-mdvr',
+        protocol_hint: 'jtt808',
+        status: 'active',
+        lifecycle_status: 'installed',
       },
       identity: {
         status: 'verified',

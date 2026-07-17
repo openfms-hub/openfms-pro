@@ -198,6 +198,13 @@ describe('MapPage', () => {
         bound_asset: { id: 'asset-1', asset_type: 'vehicle', code: '沪A1002', name: '沪A1002' },
       },
       { id: 'device-2', name: 'MDVR-002', device_id: '013800001002', status: 'online' },
+      {
+        id: 'device-3',
+        name: 'Wireless GPS Backup',
+        device_id: '013800001003',
+        status: 'online',
+        bound_asset: { id: 'asset-1', asset_type: 'vehicle', code: '沪A1002', name: '沪A1002' },
+      },
     ])
     vi.mocked(getDeviceLocation)
       .mockResolvedValueOnce({
@@ -218,6 +225,15 @@ describe('MapPage', () => {
         speed: 32,
         heading: 90,
       })
+      .mockResolvedValueOnce({
+        device_id: 'device-3',
+        asset_id: 'asset-1',
+        ts: '2026-07-07T08:32:00Z',
+        latitude: 31.2305,
+        longitude: 121.4738,
+        speed: 47,
+        heading: 181,
+      })
 
     renderWithProviders(<MapPage />, { initialEntries: ['/map?asset_id=asset-1'] })
 
@@ -227,7 +243,9 @@ describe('MapPage', () => {
     expect(await screen.findByLabelText('map.asset_list')).toBeInTheDocument()
     expect(screen.queryByLabelText('map.asset_panel')).not.toBeInTheDocument()
     expect(screen.getAllByText('沪A1002').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('MDVR-001').length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('button', { name: /沪A1002/ })).toHaveLength(1)
+    expect(screen.queryByText('MDVR-001')).not.toBeInTheDocument()
+    expect(screen.queryByText('Wireless GPS Backup')).not.toBeInTheDocument()
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/assets/asset-1'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/tracks?asset_id=asset-1'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('map.asset_info'))
@@ -241,6 +259,20 @@ describe('MapPage', () => {
 
     maplibreMocks.mapMock.fitBounds.mockClear()
     fireEvent.click(screen.getByRole('button', { name: /沪A1002/ }))
+    expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('map.search_assets'), { target: { value: 'not-found' } })
+    expect(screen.getByText('map.no_assets')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('map.search_assets'), { target: { value: 'MDVR-001' } })
+    expect(screen.getByText('map.no_assets')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('map.search_assets'), { target: { value: '沪A1002' } })
+    expect(screen.getByRole('button', { name: /沪A1002/ })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('map.status_filter'), { target: { value: 'offline' } })
+    expect(screen.getByText('map.no_assets')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('map.status_filter'), { target: { value: 'online' } })
+    expect(screen.getByRole('button', { name: /沪A1002/ })).toBeInTheDocument()
+    maplibreMocks.mapMock.fitBounds.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'map.clear_focus' }))
     expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalled()
   })
 
