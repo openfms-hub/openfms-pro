@@ -194,6 +194,13 @@ describe('Alerts', () => {
     expect(await screen.findByText('alert.drawer_title')).toBeInTheDocument()
     expect(getAlertDetail).toHaveBeenCalledWith('1')
     expect(getAlertEvents).toHaveBeenCalledWith('1')
+    expect(screen.getByText('alert.disposition_workbench')).toBeInTheDocument()
+    expect(screen.getByLabelText('alert.disposition_summary')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'alert.view_audit_logs' })).toHaveAttribute('href', '/audit-logs?resource_type=alert&resource_id=1')
+    expect(screen.getByText('alert.recommend_acknowledge')).toBeInTheDocument()
+    expect(screen.getByText('alert.recommend_runtime_check')).toBeInTheDocument()
+    expect(screen.getByText('alert.recommend_review_media')).toBeInTheDocument()
+    expect(screen.getByText('alert.recommend_review_track')).toBeInTheDocument()
     expect(screen.getByText('alert.timeline')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'alert.view_asset' })).toHaveAttribute('href', '/assets/asset-1')
     expect(screen.getByRole('link', { name: 'alert.view_device' })).toHaveAttribute('href', '/devices/device-1')
@@ -237,5 +244,15 @@ describe('Alerts', () => {
     await user.type(await screen.findByLabelText('alert.comment'), 'close note')
     await user.click(screen.getByRole('button', { name: 'alert.close' }))
     expect(closeAlert).toHaveBeenCalledWith('1', { comment: 'close note' })
+  })
+
+  it('can run acknowledge from the disposition recommendation', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Alerts />)
+
+    await user.click(await screen.findByRole('button', { name: 'alert.detail' }))
+    await user.click((await screen.findAllByRole('button', { name: 'alert.handle_now' }))[0])
+
+    expect(acknowledgeAlert).toHaveBeenCalledWith('1', {})
   })
 })

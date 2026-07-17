@@ -55,6 +55,13 @@ const SEVERITY_CLASS: Record<string, string> = {
   critical: 'badge-critical',
 }
 
+type AlertDispositionRecommendation = {
+  key: string
+  labelKey: string
+  action?: 'comment' | 'acknowledge' | 'close'
+  href?: string
+}
+
 function formatDate(value?: string | null) {
   if (!value) return '-'
   return new Date(value).toLocaleString()
@@ -77,6 +84,111 @@ function runtimeStatusLabel(runtime?: RuntimeSummary | null) {
 function runtimeSourceDevice(runtime?: RuntimeSummary | null) {
   if (!runtime) return '-'
   return runtime.source_device_name || runtime.source_device_id || '-'
+}
+
+function isRuntimeFresh(runtime?: RuntimeSummary | null) {
+  return !runtime || runtime.freshness_status === 'fresh'
+}
+
+function mediaEvidenceStatus(detail?: AlertDetail | null) {
+  if (!detail) return 'missing'
+  if (detail.media_evidence?.length) return 'available'
+  if (detail.media_hints?.length) return 'hinted'
+  return 'missing'
+}
+
+function buildDispositionRecommendations(detail: AlertDetail | null, selectedAlert: AlertListItem | null): AlertDispositionRecommendation[] {
+  if (!selectedAlert) return []
+  const items: AlertDispositionRecommendation[] = []
+  const status = selectedAlert.status || 'active'
+
+  if (status === 'active') {
+    items.push({ key: 'acknowledge', labelKey: 'alert.recommend_acknowledge', action: 'acknowledge' })
+  }
+  if (status === 'acknowledged') {
+    items.push({ key: 'close', labelKey: 'alert.recommend_close', action: 'close' })
+  }
+  if (selectedAlert.severity === 'critical') {
+    items.push({ key: 'critical', labelKey: 'alert.recommend_critical_review' })
+  }
+  if (!detail?.asset && !selectedAlert.asset_id) {
+    items.push({ key: 'asset_context', labelKey: 'alert.recommend_missing_asset_context' })
+  }
+  if (!detail?.device && !selectedAlert.device_id) {
+    items.push({ key: 'device_context', labelKey: 'alert.recommend_missing_device_context' })
+  }
+  if (!isRuntimeFresh(detail?.asset_runtime) || !isRuntimeFresh(detail?.device_runtime)) {
+    items.push({ key: 'runtime', labelKey: 'alert.recommend_runtime_check' })
+  }
+  if (mediaEvidenceStatus(detail) === 'available') {
+    items.push({ key: 'media', labelKey: 'alert.recommend_review_media' })
+  }
+  if (detail?.asset?.id) {
+    items.push({ key: 'track', labelKey: 'alert.recommend_review_track', href: `/tracks?asset_id=${detail.asset.id}` })
+  }
+
+  return items
+}
+
+function AlertDispositionWorkbench({
+  detail,
+  selectedAlert,
+  timeline,
+  onAcknowledge,
+  onComment,
+  onClose,
+  t,
+}: {
+  detail: AlertDetail | null
+  selectedAlert: AlertListItem
+  timeline: AlertTimelineEvent[]
+  onAcknowledge: () => void
+  onComment: () => void
+  onClose: () => void
+  t: (key: string) => string
+}) {
+  const recommendations = buildDispositionRecommendations(detail, selectedAlert)
+  const mediaStatus = mediaEvidenceStatus(detail)
+  const assetRuntime = detail?.asset_runtime?.freshness_status || '-'
+  const deviceRuntime = detail?.device_runtime?.freshness_status || '-'
+
+  const runAction = (action?: AlertDispositionRecommendation['action']) => {
+    if (action === 'acknowledge') onAcknowledge()
+    if (action === 'comment') onComment()
+    if (action === 'close') onClose()
+  }
+
+  return (
+    <section className="alert-detail-section">
+      <div className="section-header-inline">
+        <h4>{t('alert.disposition_workbench')}</h4>
+        <Link className="btn-secondary" to={`/audit-logs?resource_type=alert&resource_id=${selectedAlert.id}`}>{t('alert.view_audit_logs')}</Link>
+      </div>
+      <div className="operations-summary-grid" aria-label={t('alert.disposition_summary')}>
+        <div><span>{t('alert.status')}</span><strong>{selectedAlert.status || '-'}</strong></div>
+        <div><span>{t('alert.severity')}</span><strong>{t(`alert.severities.${selectedAlert.severity}`)}</strong></div>
+        <div><span>{t('alert.asset_runtime')}</span><strong>{assetRuntime}</strong></div>
+        <div><span>{t('alert.device_runtime')}</span><strong>{deviceRuntime}</strong></div>
+        <div><span>{t('alert.media_status')}</span><strong>{t(`alert.media_statuses.${mediaStatus}`)}</strong></div>
+        <div><span>{t('alert.timeline_count')}</span><strong>{timeline.length}</strong></div>
+      </div>
+      <div className="operations-checklist">
+        {recommendations.length ? recommendations.map(item => (
+          <div className="operations-checklist-item" key={item.key}>
+            <span className="badge badge-warning">{t('alert.needs_action')}</span>
+            <strong>{t(item.labelKey)}</strong>
+            {item.action ? <button className="btn-secondary" type="button" onClick={() => runAction(item.action)}>{t('alert.handle_now')}</button> : null}
+            {item.href ? <Link className="text-link" to={item.href}>{t('alert.view_related')}</Link> : null}
+          </div>
+        )) : (
+          <div className="operations-checklist-item operations-checklist-ready">
+            <span className="badge badge-online">{t('alert.ready')}</span>
+            <strong>{t('alert.recommend_ready')}</strong>
+          </div>
+        )}
+      </div>
+    </section>
+  )
 }
 
 export default function Alerts() {
@@ -373,6 +485,16 @@ export default function Alerts() {
       {detailLoading && !detail ? <ResourceLoadingState label={t('common.loading')} /> : null}
       {selectedAlert ? (
         <div className="alert-detail-body">
+          <AlertDispositionWorkbench
+            detail={detail}
+            selectedAlert={selectedAlert}
+            timeline={timeline}
+            onAcknowledge={handleAcknowledge}
+            onComment={handleComment}
+            onClose={handleClose}
+            t={t}
+          />
+
           <section className="alert-detail-section">
             <h4>{t('alert.summary')}</h4>
             <div className="detail-grid">
