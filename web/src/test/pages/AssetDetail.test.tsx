@@ -186,10 +186,38 @@ describe('AssetDetail', () => {
     expect(screen.getAllByText('Dashcam-002').length).toBeGreaterThan(0)
     expect(screen.getByText(/bound_device_current/)).toBeInTheDocument()
     expect(screen.getByText(/bound_device_video_context/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'asset_detail.operations' })).toBeInTheDocument()
+    expect(screen.getByLabelText('asset_detail.operations_summary')).toBeInTheDocument()
+    expect(screen.getByText('asset_detail.multi_device_fusion_principle')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'asset_detail.view_audit_logs' })).toHaveAttribute('href', '/audit-logs?resource_type=asset&resource_id=asset-1')
+    expect(screen.getByText('asset_detail.recommend_review_alerts')).toBeInTheDocument()
     expect(screen.getByText('Speeding')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'asset_detail.view_map' })).toHaveAttribute('href', '/map?asset_id=asset-1&organization_id=org-east')
     expect(screen.getByRole('link', { name: 'asset_detail.view_alerts' })).toHaveAttribute('href', '/alerts?asset_id=asset-1')
     expect(screen.getByRole('link', { name: 'asset_detail.view_track' })).toHaveAttribute('href', '/tracks?asset_id=asset-1')
+  })
+
+  it('shows asset operations recommendations and opens quick actions for incomplete assets', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getAssetDetail).mockResolvedValue({
+      ...assetDetail,
+      asset: { ...assetDetail.asset, name: '', plate_no: '' },
+      current_state: null,
+      bound_devices: [],
+      open_alerts: [],
+    })
+
+    renderWithProviders(
+      <Routes><Route path="/assets/:id" element={<AssetDetail />} /></Routes>,
+      { initialEntries: ['/assets/asset-1'] },
+    )
+
+    expect(await screen.findByText('asset_detail.recommend_complete_profile')).toBeInTheDocument()
+    expect(screen.getByText('asset_detail.recommend_bind_device')).toBeInTheDocument()
+    expect(screen.getByText('asset_detail.recommend_check_telemetry')).toBeInTheDocument()
+
+    await user.click(screen.getAllByRole('button', { name: 'asset_detail.fix_now' })[0])
+    expect(screen.getByRole('heading', { name: 'asset_detail.edit_profile' })).toBeInTheDocument()
   })
 
   it('updates the asset profile from the detail workspace', async () => {
@@ -284,6 +312,7 @@ describe('AssetDetail', () => {
 
 		expect(await screen.findByText('assignment.current_driver')).toBeInTheDocument()
 		expect(screen.getAllByRole('link', { name: 'Zhang Ming' })[0]).toHaveAttribute('href', '/drivers?driver_id=driver-1')
+		expect(screen.getAllByText('Zhang Ming').length).toBeGreaterThan(0)
 		expect(getDriverAssignmentsPage).toHaveBeenCalledWith(expect.objectContaining({ asset_id: 'asset-1' }))
 	})
 

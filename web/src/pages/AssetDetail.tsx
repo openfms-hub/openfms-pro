@@ -26,6 +26,13 @@ type AssetDeviceBindingFormState = {
   notes: string
 }
 
+type AssetOperationRecommendation = {
+  key: string
+  labelKey: string
+  action?: 'edit_profile' | 'bind_device'
+  href?: string
+}
+
 const VEHICLE_BRAND_OPTIONS = ['东风', '福田', '江铃', '依维柯', 'Toyota', 'Mercedes-Benz', 'Volvo']
 const VEHICLE_MODEL_OPTIONS = ['厢式货车', '冷链车', '牵引车', '4G MDVR 运营车', 'Dashcam 网约车', 'Hiace', 'Actros']
 const VEHICLE_COLOR_OPTIONS = ['白色', '银色', '蓝色', '黄色', '黑色', '红色']
@@ -82,6 +89,41 @@ function assetMapHref(asset: VehicleAsset) {
   const params = new URLSearchParams({ asset_id: asset.id })
   if (asset.org_id) params.set('organization_id', asset.org_id)
   return `/map?${params.toString()}`
+}
+
+function isDeviceOperational(device: Device) {
+  return device.status !== 'offline' && device.status !== 'inactive' && device.status !== 'retired'
+}
+
+function buildAssetOperationRecommendations(
+  detail: AssetDetailType,
+  currentDriver: DriverAssignmentRecord | undefined,
+  canReadAssignments: boolean,
+): AssetOperationRecommendation[] {
+  const items: AssetOperationRecommendation[] = []
+  const asset = detail.asset
+  const runtime = detail.current_state?.runtime
+
+  if (!asset.plate_no && !asset.plate && !asset.name) {
+    items.push({ key: 'complete_profile', labelKey: 'asset_detail.recommend_complete_profile', action: 'edit_profile' })
+  }
+  if (!detail.bound_devices.length) {
+    items.push({ key: 'bind_device', labelKey: 'asset_detail.recommend_bind_device', action: 'bind_device' })
+  }
+  if (!detail.current_state) {
+    items.push({ key: 'check_telemetry', labelKey: 'asset_detail.recommend_check_telemetry' })
+  }
+  if (runtime && runtime.freshness_status !== 'fresh') {
+    items.push({ key: 'check_freshness', labelKey: 'asset_detail.recommend_check_freshness' })
+  }
+  if (detail.open_alerts?.length) {
+    items.push({ key: 'review_alerts', labelKey: 'asset_detail.recommend_review_alerts', href: `/alerts?asset_id=${asset.id}` })
+  }
+  if (canReadAssignments && !currentDriver) {
+    items.push({ key: 'assign_driver', labelKey: 'asset_detail.recommend_assign_driver', href: `/drivers?asset_id=${asset.id}` })
+  }
+
+  return items
 }
 
 function RuntimeGrid({ runtime, t }: { runtime?: RuntimeSummary | null; t: (key: string) => string }) {
@@ -149,6 +191,68 @@ function AlertsList({ alerts, t }: { alerts: Alert[]; t: (key: string) => string
         ))}
       </tbody>
     </table>
+  )
+}
+
+function AssetOperationsWorkbench({
+  detail,
+  currentDriver,
+  canReadAssignments,
+  onEditProfile,
+  onBindDevice,
+  t,
+}: {
+  detail: AssetDetailType
+  currentDriver?: DriverAssignmentRecord
+  canReadAssignments: boolean
+  onEditProfile: () => void
+  onBindDevice: () => void
+  t: (key: string) => string
+}) {
+  const asset = detail.asset
+  const operationalDevices = detail.bound_devices.filter(item => isDeviceOperational(item.device)).length
+  const runtimeStatus = detail.current_state?.runtime?.freshness_status || detail.current_state?.online_status || 'missing'
+  const recommendations = buildAssetOperationRecommendations(detail, currentDriver, canReadAssignments)
+
+  const runAction = (action?: AssetOperationRecommendation['action']) => {
+    if (action === 'edit_profile') onEditProfile()
+    if (action === 'bind_device') onBindDevice()
+  }
+
+  return (
+    <section className="detail-section">
+      <div className="section-header-inline">
+        <h3>{t('asset_detail.operations')}</h3>
+        <Link className="btn-secondary" to={`/audit-logs?resource_type=asset&resource_id=${asset.id}`}>{t('asset_detail.view_audit_logs')}</Link>
+      </div>
+      <div className="operations-summary-grid" aria-label={t('asset_detail.operations_summary')}>
+        <div><span>{t('asset_detail.summary_runtime')}</span><strong>{runtimeStatus}</strong></div>
+        <div><span>{t('asset_detail.summary_bound_devices')}</span><strong>{detail.bound_devices.length}</strong></div>
+        <div><span>{t('asset_detail.summary_operational_devices')}</span><strong>{operationalDevices}</strong></div>
+        <div><span>{t('asset_detail.summary_open_alerts')}</span><strong>{detail.open_alerts?.length || 0}</strong></div>
+        <div><span>{t('asset_detail.summary_driver')}</span><strong>{currentDriver?.driver_name || t('asset_detail.no_current_driver_short')}</strong></div>
+      </div>
+      <div className="operations-workbench">
+        {detail.bound_devices.length > 1 ? (
+          <p className="section-helper">{t('asset_detail.multi_device_fusion_principle')}</p>
+        ) : null}
+        <div className="operations-checklist">
+          {recommendations.length ? recommendations.map(item => (
+            <div className="operations-checklist-item" key={item.key}>
+              <span className="badge badge-warning">{t('asset_detail.needs_action')}</span>
+              <strong>{t(item.labelKey)}</strong>
+              {item.action ? <button className="btn-secondary" type="button" onClick={() => runAction(item.action)}>{t('asset_detail.fix_now')}</button> : null}
+              {item.href ? <Link className="text-link" to={item.href}>{t('asset_detail.view_related')}</Link> : null}
+            </div>
+          )) : (
+            <div className="operations-checklist-item operations-checklist-ready">
+              <span className="badge badge-online">{t('asset_detail.ready')}</span>
+              <strong>{t('asset_detail.recommend_ready')}</strong>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
   )
 }
 
@@ -304,6 +408,7 @@ export default function AssetDetail() {
   const asset = detail.asset
   const assetTitle = asset.name || asset.plate_no || asset.code || asset.id
   const assetOrganizationName = asset.org_name || visibleOrganizations.find(organization => organization.id === asset.org_id)?.name || ''
+  const currentDriver = driverAssignments.find(assignment => assignment.status === 'current')
 
   return (
     <div className="page detail-page">
@@ -350,6 +455,15 @@ export default function AssetDetail() {
           <Link className="btn-primary" to={`/tracks?asset_id=${asset.id}`}>{t('asset_detail.view_track')}</Link>
         </div>
       </div>
+
+      <AssetOperationsWorkbench
+        detail={detail}
+        currentDriver={currentDriver}
+        canReadAssignments={canReadAssignments}
+        onEditProfile={openProfileEditor}
+        onBindDevice={openDeviceBinding}
+        t={t}
+      />
 
       <section className="detail-section">
         <div className="section-header-inline">
