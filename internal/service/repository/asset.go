@@ -405,7 +405,7 @@ func assetWorkspaceSelect() string {
 			s.fuel_level,
 			s.battery_level,
 			s.odometer,
-			s.updated_at,
+			COALESCE(s.updated_at, a.updated_at),
 			COALESCE(bound.bound_device_count, 0),
 			COALESCE(open_alerts.open_alert_count, 0),
 			COALESCE(open_alerts.highest_alert_severity, '')`

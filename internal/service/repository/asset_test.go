@@ -563,7 +563,8 @@ func TestAssetRepositoryListVehiclesWorkspacePaginatesAndFilters(t *testing.T) {
 		t.Fatalf("seed organizations: %v", err)
 	}
 	seedVehicleAsset(t, db, tenantID, uuid.New(), &orgID, "VH-001", "沪A1001")
-	seedVehicleAsset(t, db, tenantID, uuid.New(), &orgID, "VH-002", "沪A1002")
+	stateAssetID := uuid.New()
+	seedVehicleAsset(t, db, tenantID, stateAssetID, &orgID, "VH-002", "沪A1002")
 	seedVehicleAsset(t, db, tenantID, uuid.New(), &otherOrgID, "VH-003", "沪B1003")
 	archivedID := uuid.New()
 	seedVehicleAsset(t, db, tenantID, archivedID, &orgID, "VH-004", "沪A1004")
@@ -586,6 +587,37 @@ func TestAssetRepositoryListVehiclesWorkspacePaginatesAndFilters(t *testing.T) {
 	}
 	if len(result.Items) != 1 || result.Items[0].PlateNo != "沪A1001" {
 		t.Fatalf("unexpected first page items: %#v", result.Items)
+	}
+	if result.Items[0].CurrentState != nil {
+		t.Fatalf("expected asset without state snapshot to return no current state, got %#v", result.Items[0].CurrentState)
+	}
+
+	stateAt := time.Date(2026, 7, 18, 13, 23, 43, 0, time.UTC)
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO asset_state_snapshots (
+			asset_id, tenant_id, last_telemetry_at, last_position, coord_system,
+			speed, heading, online_status, motion_status, ignition
+		)
+		VALUES ($1, $2, $3, ST_SetSRID(ST_MakePoint(121.415, 31.2005), 4326), 'wgs84',
+			28, 90, 'online', 'moving', true)`,
+		stateAssetID, tenantID, stateAt,
+	); err != nil {
+		t.Fatalf("seed asset state snapshot: %v", err)
+	}
+
+	stateResult, err := repo.ListVehiclesWorkspace(ctx, tenantID, AssetListFilter{
+		Keyword: "沪A1002",
+		Page:    PageRequest{Page: 1, PageSize: 20},
+	}, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListVehiclesWorkspace with current state returned error: %v", err)
+	}
+	if len(stateResult.Items) != 1 || stateResult.Items[0].CurrentState == nil {
+		t.Fatalf("expected one item with current state, got %#v", stateResult.Items)
+	}
+	state := stateResult.Items[0].CurrentState
+	if state.Lat == nil || state.Lng == nil || *state.Lat != 31.2005 || *state.Lng != 121.415 {
+		t.Fatalf("expected current state position, got %#v", state)
 	}
 
 	archived, err := repo.ListVehiclesWorkspace(ctx, tenantID, AssetListFilter{
