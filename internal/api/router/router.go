@@ -65,6 +65,9 @@ func New(deps *Deps) http.Handler {
 			r.Get("/organization-scope", scopeH.Get)
 			dashboardH := handler.NewDashboardHandler(deps.Repos)
 			r.Get("/dashboard/overview", dashboardH.Overview)
+			reportH := handler.NewReportHandler(deps.Repos)
+			r.With(auth.RequirePermission("vehicle:read"), auth.RequirePermission("alert:read"), auth.RequirePermission("telemetry:read")).
+				Get("/reports/operations-summary", reportH.OperationsSummary)
 			searchH := handler.NewSearchHandler(deps.Repos)
 			r.Get("/search", searchH.Search)
 			organizationH := handler.NewOrganizationHandler(deps.Repos, deps.Msgs)

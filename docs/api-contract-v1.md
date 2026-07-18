@@ -626,6 +626,7 @@ audit:read
 | Telemetry | `/telemetry-observations`、`/assets/{id}/track`、`/devices/{id}/track` |
 | 通知 | `/notifications`、`/notifications/unread-count` |
 | 事件告警 | `/events`、`/alerts`、`/alert-rules` |
+| 运营报表 | `/reports/operations-summary` |
 | 空间 | `/geofences`、`/places` |
 | 人员 | `/persons`、`/drivers` |
 | 媒体指令 | `/media-objects`、`/media-streams`、`/commands` |
@@ -3576,9 +3577,70 @@ Query：
 
 ---
 
-## 26. 关键业务流程
+## 26. 运营报表
 
-### 26.1 创建设备并绑定车辆
+### 26.1 GET /reports/operations-summary
+
+运营报表 MVP 聚合当前租户和组织范围内的资产、告警和上报活跃度。该接口面向 Web 报表页，不做里程、油耗、成本或驾驶行为评分。
+
+权限：
+
+- `vehicle:read`
+- `alert:read`
+- `telemetry:read`
+
+Query:
+
+| 参数 | 说明 |
+|---|---|
+| `organization_id` | 可选。页面内组织树筛选，必须是当前全局组织范围的子集 |
+| `from` | 统计起始时间，RFC3339 |
+| `to` | 统计结束时间，RFC3339 |
+| `asset_type` | 可选。P0 固定为 `vehicle`；传入其它值返回 `400 report.invalid_asset_type` |
+
+Response:
+
+```json
+{
+  "generated_at": "2026-07-18T08:30:00Z",
+  "from": "2026-07-18T00:00:00Z",
+  "to": "2026-07-18T08:30:00Z",
+  "assets": {
+    "visible": true,
+    "total": 8,
+    "online": 5,
+    "offline": 2,
+    "alerting": 1
+  },
+  "open_alerts": 4,
+  "new_alerts": 3,
+  "closed_alerts": 2,
+  "reporting_assets": 6,
+  "alert_types": [
+    { "type": "overspeed", "count": 2 }
+  ],
+  "top_alert_assets": [
+    { "asset_id": "asset-uuid", "asset_name": "沪A1002", "asset_code": "A1002", "count": 3 }
+  ],
+  "recent_asset_reports": [
+    { "asset_id": "asset-uuid", "asset_name": "沪A1001", "asset_code": "A1001", "last_telemetry_at": "2026-07-18T08:20:00Z" }
+  ]
+}
+```
+
+口径：
+
+- 资产统计按资产唯一计数，不因一个资产绑定多个设备重复。
+- `reporting_assets` 表示统计窗口内有 telemetry 上报的资产数量。
+- 告警类型分布和 Top 告警资产按 `triggered_at` 落入统计窗口的告警计算。
+- `open_alerts` 表示当前仍未关闭的告警数量，不受 `from/to` 限制。
+- 里程统计暂不在 P0 中计算；后续应通过后台作业或统计任务体系沉淀。
+
+---
+
+## 27. 关键业务流程
+
+### 27.1 创建设备并绑定车辆
 
 1. `POST /vehicles` 创建车辆资产。
 2. `POST /devices` 创建设备和初始身份。
@@ -3587,7 +3649,7 @@ Query：
 5. ingest 根据 binding 写入 `telemetry_observations.asset_id`。
 6. 状态快照更新，WebSocket 推送 `asset_state`。
 
-### 26.2 MDVR 加装摄像头和传感器
+### 27.2 MDVR 加装摄像头和传感器
 
 1. `POST /devices` 创建 MDVR 主设备。
 2. `POST /device-components` 创建 CH1/CH2/DI1/RS232-1/ADAS/DMS。
@@ -3596,7 +3658,7 @@ Query：
 5. ADAS/DMS 事件进入 `events`，需要处理的进入 `alerts`。
 6. 事件视频进入 `media_objects`。
 
-### 26.3 未知设备认领
+### 27.3 未知设备认领
 
 1. gateway 无法匹配 identity，写 `unknown_devices`。
 2. web 显示未知设备列表。
@@ -3606,7 +3668,7 @@ Query：
 
 ---
 
-## 27. 与 MVP API 的差异
+## 28. 与 MVP API 的差异
 
 P0 runtime 采用“目标数据模型内核 + demo 友好 API 路径”的过渡策略。也就是说，部分路径名称仍保留 MVP/demo 的用户语言，但内部 repository 已切到目标表。
 
@@ -3624,7 +3686,7 @@ P0 不再追求旧 MVP 数据无损迁移；后续 cleanup 以“空库 + 目标
 
 ---
 
-## 28. 实施建议
+## 29. 实施建议
 
 建议实现顺序：
 
@@ -3639,6 +3701,6 @@ P0 不再追求旧 MVP 数据无损迁移；后续 cleanup 以“空库 + 目标
 
 ---
 
-## 29. 结论
+## 30. 结论
 
 API Contract v1 将 OpenFMS 的外部接口与目标数据模型对齐。业务上仍可保留“车辆”“车队”等用户熟悉的概念，但系统边界必须以 `assets`、`organizations`、`devices`、`device_identities`、`asset_device_bindings` 和 `telemetry_observations` 为核心。

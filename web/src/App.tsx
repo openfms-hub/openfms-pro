@@ -22,6 +22,7 @@ import MapSettings from './pages/MapSettings'
 import Notifications from './pages/Notifications'
 import Drivers from './pages/Drivers'
 import AuditLogs from './pages/AuditLogs'
+import Reports from './pages/Reports'
 import './App.css'
 
 const queryClient = new QueryClient()
@@ -65,6 +66,7 @@ export default function App() {
               <Route path="/map-settings" element={<MapSettings />} />
               <Route path="/notifications" element={<Notifications />} />
               <Route path="/audit-logs" element={<AuditLogs />} />
+              <Route path="/reports" element={<Reports />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

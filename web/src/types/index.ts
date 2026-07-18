@@ -88,6 +88,20 @@ export interface DashboardMetric {
   link?: DashboardDeepLink
 }
 
+export interface OperationsReportSummary {
+  generated_at: string
+  from: string
+  to: string
+  assets: DashboardAssetSection
+  open_alerts: number
+  new_alerts: number
+  closed_alerts: number
+  reporting_assets: number
+  alert_types: Array<{ type: string; count: number }>
+  top_alert_assets: Array<{ asset_id: string; asset_name?: string; asset_code?: string; count: number }>
+  recent_asset_reports: Array<{ asset_id: string; asset_name?: string; asset_code?: string; last_telemetry_at: string }>
+}
+
 export interface DashboardWorkItem {
   id: string
   key: string

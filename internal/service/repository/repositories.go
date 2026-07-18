@@ -25,6 +25,7 @@ type Repositories struct {
 	Assignments   DriverAssignmentRepository
 	Audits        AuditRepository
 	Dashboard     DashboardRepository
+	Reports       ReportRepository
 	Search        SearchRepository
 }
 
@@ -52,6 +53,7 @@ func NewRepositories(db *sql.DB) *Repositories {
 		Assignments:   NewDriverAssignmentRepository(db),
 		Audits:        NewAuditRepository(db),
 		Dashboard:     NewDashboardRepository(db),
+		Reports:       NewReportRepository(db),
 		Search:        NewSearchRepository(db),
 	}
 }

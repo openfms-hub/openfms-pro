@@ -49,6 +49,7 @@ import type {
   OrganizationDetail,
   OrganizationInput,
   OrganizationListItem,
+  OperationsReportSummary,
 	PermissionRecord,
 	RoleRecord,
   PaginatedResponse,
@@ -143,6 +144,10 @@ export function getOrganizationScope() {
 // Dashboard
 export function getDashboardOverview(params?: { organization_id?: string; recent_limit?: number }) {
   return api.get<any, { data: { data: DashboardOverview } }>('/dashboard/overview', { params }).then(r => r.data.data)
+}
+
+export function getOperationsReportSummary(params?: { organization_id?: string; from?: string; to?: string; asset_type?: string }) {
+  return api.get<any, { data: { data: OperationsReportSummary } }>('/reports/operations-summary', { params }).then(r => r.data.data)
 }
 
 // Global search
