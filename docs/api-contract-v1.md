@@ -1470,6 +1470,15 @@ Query:
 | `from` | 起始时间，RFC3339；默认最近 24 小时 |
 | `to` | 结束时间，RFC3339；默认当前时间 |
 
+Web 复盘入口可以通过 `/tracks` 路由携带告警上下文参数，但后端 `GET /assets/{id}/track` 仍只接收轨迹查询所需的 `from` 和 `to`：
+
+| Web 路由参数 | 说明 |
+|---|---|
+| `asset_id` | 需要复盘的资产 |
+| `alert_id` | 来源告警，用于返回告警详情 |
+| `alert_time` | 告警发生时间；Web 默认取前后 10 分钟作为轨迹查询窗口 |
+| `alert_type` | 来源告警类型，仅用于复盘上下文展示 |
+
 P0 runtime response item:
 
 ```json

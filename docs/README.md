@@ -85,6 +85,7 @@ This index separates active project documents from historical AI-generated miles
 - [Product Runtime v1.47 告警复盘体验增强计划](product-runtime-v1.47-plan.md)
 - [Product Runtime v1.47 状态](product-runtime-v1.47-status.md)
 - [Product Runtime v1.48-v1.50 版本规划](product-runtime-v1.48-v1.50-roadmap.md)
+- [Product Runtime v1.48 状态](product-runtime-v1.48-status.md)
 
 These documents supersede the old MVP table model.
 

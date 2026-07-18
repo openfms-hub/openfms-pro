@@ -76,6 +76,17 @@ function alertTime(alert: AlertListItem) {
   return alert.triggered_at || alert.ts || alert.created_at
 }
 
+function buildAlertTrackHref(alert: AlertListItem, assetID?: string | null) {
+  if (!assetID) return ''
+  const params = new URLSearchParams({
+    asset_id: assetID,
+    alert_id: alert.id,
+    alert_time: alertTime(alert),
+    alert_type: alert.type,
+  })
+  return `/tracks?${params.toString()}`
+}
+
 function timelineComment(event: AlertTimelineEvent) {
   const value = event.payload?.comment
   return typeof value === 'string' ? value : ''
@@ -133,8 +144,9 @@ function buildDispositionRecommendations(detail: AlertDetail | null, selectedAle
   if (mediaEvidenceStatus(detail) === 'available') {
     items.push({ key: 'media', labelKey: 'alert.recommend_review_media' })
   }
-  if (detail?.asset?.id) {
-    items.push({ key: 'track', labelKey: 'alert.recommend_review_track', href: `/tracks?asset_id=${detail.asset.id}` })
+  const trackHref = buildAlertTrackHref(selectedAlert, detail?.asset?.id || selectedAlert.asset_id)
+  if (trackHref) {
+    items.push({ key: 'track', labelKey: 'alert.recommend_review_track', href: trackHref })
   }
 
   return items
@@ -537,7 +549,7 @@ export default function Alerts() {
             <div className="alert-detail-links">
               {detail?.asset?.id ? <Link className="text-link" to={`/assets/${detail.asset.id}`}>{t('alert.view_asset')}</Link> : null}
               {detail?.device?.id ? <Link className="text-link" to={`/devices/${detail.device.id}`}>{t('alert.view_device')}</Link> : null}
-              {detail?.asset?.id ? <Link className="text-link" to={`/tracks?asset_id=${detail.asset.id}`}>{t('alert.view_track')}</Link> : null}
+              {detail?.asset?.id ? <Link className="text-link" to={buildAlertTrackHref(selectedAlert, detail.asset.id)}>{t('alert.view_track')}</Link> : null}
               {detail?.asset?.id ? <Link className="text-link" to={`/map?asset_id=${detail.asset.id}`}>{t('alert.view_map')}</Link> : null}
               {detail?.rule?.id ? <Link className="text-link" to={`/alert-rules?rule_id=${detail.rule.id}`}>{t('alert.view_rule')}</Link> : null}
             </div>

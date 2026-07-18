@@ -30,6 +30,7 @@ const FALLBACK_MAP_SETTINGS: MapSettings = {
 
 const ROUTE_SOURCE_ID = 'track-route'
 const ROUTE_LAYER_ID = 'track-route-line'
+const ALERT_REVIEW_WINDOW_MS = 10 * 60 * 1000
 
 function buildRasterStyle(settings: MapSettings): maplibregl.StyleSpecification {
   return {
@@ -58,6 +59,12 @@ function buildRasterStyle(settings: MapSettings): maplibregl.StyleSpecification 
 function toDatetimeLocal(value: Date) {
   const offsetMs = value.getTimezoneOffset() * 60 * 1000
   return new Date(value.getTime() - offsetMs).toISOString().slice(0, 16)
+}
+
+function parseDateParam(value: string | null) {
+  if (!value) return null
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
 }
 
 function toIso(value: string) {
@@ -92,10 +99,16 @@ export default function TrackHistory() {
   const { t } = useTranslation()
   const { loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
   const [searchParams] = useSearchParams()
+  const reviewAlertID = searchParams.get('alert_id')
+  const reviewAlertTime = parseDateParam(searchParams.get('alert_time'))
+  const reviewAlertType = searchParams.get('alert_type') || ''
+  const reviewFrom = parseDateParam(searchParams.get('from')) || (reviewAlertTime ? new Date(reviewAlertTime.getTime() - ALERT_REVIEW_WINDOW_MS) : null)
+  const reviewTo = parseDateParam(searchParams.get('to')) || (reviewAlertTime ? new Date(reviewAlertTime.getTime() + ALERT_REVIEW_WINDOW_MS) : null)
+  const isReviewMode = Boolean(reviewAlertID && reviewAlertTime)
   const [assets, setAssets] = useState<VehicleAsset[]>([])
   const [selectedAssetID, setSelectedAssetID] = useState(searchParams.get('asset_id') || '')
-  const [from, setFrom] = useState(() => toDatetimeLocal(new Date(Date.now() - 60 * 60 * 1000)))
-  const [to, setTo] = useState(() => toDatetimeLocal(new Date()))
+  const [from, setFrom] = useState(() => toDatetimeLocal(reviewFrom || new Date(Date.now() - 60 * 60 * 1000)))
+  const [to, setTo] = useState(() => toDatetimeLocal(reviewTo || new Date()))
   const [points, setPoints] = useState<AssetTrackPoint[]>([])
   const [loadingAssets, setLoadingAssets] = useState(true)
   const [loadingTrack, setLoadingTrack] = useState(false)
@@ -108,6 +121,8 @@ export default function TrackHistory() {
   const movingMarkerRef = useRef<maplibregl.Marker | null>(null)
   const startMarkerRef = useRef<maplibregl.Marker | null>(null)
   const endMarkerRef = useRef<maplibregl.Marker | null>(null)
+  const alertMarkerRef = useRef<maplibregl.Marker | null>(null)
+  const didAutoQueryRef = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -179,11 +194,13 @@ export default function TrackHistory() {
       movingMarkerRef.current?.remove()
       startMarkerRef.current?.remove()
       endMarkerRef.current?.remove()
+      alertMarkerRef.current?.remove()
       map.remove()
       mapRef.current = null
       movingMarkerRef.current = null
       startMarkerRef.current = null
       endMarkerRef.current = null
+      alertMarkerRef.current = null
       setMapReady(false)
     }
   }, [hasBusinessScope, loadingAssets, mapSettings, scopeLoading])
@@ -196,9 +213,11 @@ export default function TrackHistory() {
       movingMarkerRef.current?.remove()
       startMarkerRef.current?.remove()
       endMarkerRef.current?.remove()
+      alertMarkerRef.current?.remove()
       movingMarkerRef.current = null
       startMarkerRef.current = null
       endMarkerRef.current = null
+      alertMarkerRef.current = null
       clearRouteLayer(map)
       return
     }
@@ -251,7 +270,21 @@ export default function TrackHistory() {
     endMarkerRef.current = new maplibregl.Marker({ element: createTrackMarker('track-marker-end') })
       .setLngLat(lastPoint.coordinates)
       .addTo(map)
-  }, [mapReady, playbackPoints])
+
+    alertMarkerRef.current?.remove()
+    alertMarkerRef.current = null
+    if (isReviewMode && reviewAlertTime) {
+      const alertEpoch = reviewAlertTime.getTime()
+      const closestPoint = playbackPoints.reduce((closest, point) => {
+        const currentDelta = Math.abs(new Date(point.ts).getTime() - alertEpoch)
+        const closestDelta = Math.abs(new Date(closest.ts).getTime() - alertEpoch)
+        return currentDelta < closestDelta ? point : closest
+      }, playbackPoints[0])
+      alertMarkerRef.current = new maplibregl.Marker({ element: createTrackMarker('track-marker-alert') })
+        .setLngLat(closestPoint.coordinates)
+        .addTo(map)
+    }
+  }, [isReviewMode, mapReady, playbackPoints, reviewAlertTime])
 
   useEffect(() => {
     const map = mapRef.current
@@ -280,6 +313,13 @@ export default function TrackHistory() {
     }
   }
 
+  useEffect(() => {
+    if (!isReviewMode || didAutoQueryRef.current) return
+    if (scopeLoading || loadingAssets || !hasBusinessScope || !selectedAssetID) return
+    didAutoQueryRef.current = true
+    queryTrack()
+  }, [hasBusinessScope, isReviewMode, loadingAssets, scopeLoading, selectedAssetID])
+
   return (
     <div className="page detail-page">
       <div className="page-header">
@@ -296,6 +336,17 @@ export default function TrackHistory() {
 
       {scopeLoading || loadingAssets ? <p>{t('common.loading')}</p> : !hasBusinessScope ? <NoScopeState /> : (
       <>
+      {isReviewMode ? (
+        <section className="detail-section review-context-banner">
+          <div>
+            <strong>{t('track_history.alert_review')}</strong>
+            <p>
+              {t('track_history.alert_review_context')}: {reviewAlertType ? t(`alert.types.${reviewAlertType}`) : '-'} · {reviewAlertTime ? formatDate(reviewAlertTime.toISOString()) : '-'}
+            </p>
+          </div>
+          {reviewAlertID ? <Link className="btn-secondary" to={`/alerts?alert_id=${encodeURIComponent(reviewAlertID)}`}>{t('track_history.back_to_alert')}</Link> : null}
+        </section>
+      ) : null}
       <section className="detail-section">
         <div className="track-filters">
           <label className="field-inline">

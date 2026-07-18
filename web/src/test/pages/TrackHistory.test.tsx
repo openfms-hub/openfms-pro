@@ -306,4 +306,20 @@ describe('TrackHistory', () => {
       }))
     })
   })
+
+  it('auto queries alert review window from query string and links back to alert', async () => {
+    renderWithProviders(<TrackHistory />, {
+      initialEntries: ['/tracks?asset_id=asset-1&alert_id=alert-1&alert_time=2026-07-07T08:20:00Z&alert_type=overspeed'],
+    })
+
+    await waitFor(() => expect(getAssetTrack).toHaveBeenCalledWith('asset-1', {
+      from: '2026-07-07T08:10:00.000Z',
+      to: '2026-07-07T08:30:00.000Z',
+    }))
+    expect(screen.getByText('track_history.alert_review')).toBeInTheDocument()
+    expect(screen.getByText(/alert.types.overspeed/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'track_history.back_to_alert' })).toHaveAttribute('href', '/alerts?alert_id=alert-1')
+    expect(screen.getByLabelText('track_history.from')).toHaveValue('2026-07-07T16:10')
+    expect(screen.getByLabelText('track_history.to')).toHaveValue('2026-07-07T16:30')
+  })
 })

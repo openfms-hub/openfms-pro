@@ -284,6 +284,7 @@ const resources = {
         playback_speed: 'Playback speed', current_point: 'Current Point', point_index: 'Point',
         source_device: 'Source Device', coordinate_source: 'Coordinate Source', ignition: 'Ignition',
         quality: 'Quality', route_map: 'Route Map', no_playback_points: 'No drawable playback points',
+        alert_review: 'Alert review context', alert_review_context: 'Alert', back_to_alert: 'Back to Alert',
       },
       map_settings: {
         title: 'Map Settings', current_provider: 'Current Provider', providers: 'Providers',
@@ -599,6 +600,7 @@ const resources = {
         playback_speed: '播放速度', current_point: '当前点', point_index: '点位',
         source_device: '来源设备', coordinate_source: '坐标来源', ignition: '点火',
         quality: '质量', route_map: '轨迹地图', no_playback_points: '暂无可绘制轨迹点',
+        alert_review: '告警复盘上下文', alert_review_context: '告警', back_to_alert: '返回告警',
       },
       map_settings: {
         title: '地图设置', current_provider: '当前地图供应商', providers: '地图供应商',
