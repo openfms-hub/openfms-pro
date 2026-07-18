@@ -20,6 +20,7 @@ const maplibreMocks = vi.hoisted(() => {
         return markerMock
       }),
       setPopup: vi.fn(() => markerMock),
+      togglePopup: vi.fn(() => markerMock),
       remove: vi.fn(),
       getElement: vi.fn(() => element),
     }
@@ -281,6 +282,8 @@ describe('MapPage', () => {
     maplibreMocks.mapMock.fitBounds.mockClear()
     fireEvent.click(screen.getByRole('button', { name: /沪A1002/ }))
     expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalled()
+    expect(maplibreMocks.Marker.mock.results[0].value.togglePopup).toHaveBeenCalled()
+    expect(screen.getAllByText(/map.last_seen/).length).toBeGreaterThan(0)
 
     fireEvent.change(screen.getByLabelText('map.search_assets'), { target: { value: 'not-found' } })
     expect(screen.getByText('map.no_assets')).toBeInTheDocument()
@@ -322,6 +325,62 @@ describe('MapPage', () => {
     await waitFor(() => expect(getDevices).toHaveBeenLastCalledWith(expect.objectContaining({
       organization_id: 'fleet-1',
     })))
+  })
+
+  it('requests parent organization scope and keeps child assets unique in the map list', async () => {
+    vi.mocked(getOrganizationScope).mockResolvedValue({
+      tenant_id: 'tenant-1',
+      has_tenant_scope: true,
+      direct_scopes: [],
+      root_organization_ids: ['org-root'],
+      organization_ids: ['org-root', 'fleet-1'],
+      organizations: [
+        { id: 'org-root', parent_id: null, code: 'ROOT', name: 'Root Org', type: 'company', path: '/root', status: 'active' },
+        { id: 'fleet-1', parent_id: 'org-root', code: 'FLT-A', name: 'Fleet A', type: 'fleet', path: '/root/fleet-a', status: 'active' },
+      ],
+    })
+    vi.mocked(getAssetsPage).mockResolvedValue({
+      items: [
+        { id: 'asset-child', asset_type: 'vehicle', code: '沪A1002', name: '沪A1002', organization_id: 'fleet-1' },
+      ],
+      pagination: { page: 1, page_size: 200, total_items: 1, total_pages: 1 },
+    })
+    vi.mocked(getDevices).mockResolvedValue([
+      {
+        id: 'device-child',
+        name: 'Primary Tracker',
+        device_id: '013800001002',
+        status: 'online',
+        bound_asset: { id: 'asset-child', asset_type: 'vehicle', code: '沪A1002', name: '沪A1002' },
+      },
+      {
+        id: 'device-child-backup',
+        name: 'Backup Tracker',
+        device_id: '013800001003',
+        status: 'online',
+        bound_asset: { id: 'asset-child', asset_type: 'vehicle', code: '沪A1002', name: '沪A1002' },
+      },
+    ])
+    vi.mocked(getDeviceLocation).mockResolvedValue({
+      device_id: 'device-child',
+      asset_id: 'asset-child',
+      ts: '2026-07-07T08:31:00Z',
+      latitude: 31.2304,
+      longitude: 121.4737,
+      speed: 32,
+      heading: 90,
+    })
+
+    renderWithProviders(<MapPage />, { initialEntries: ['/map?organization_id=org-root'] })
+
+    await waitFor(() => expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      organization_id: 'org-root',
+    })))
+    expect(getDevices).toHaveBeenLastCalledWith(expect.objectContaining({
+      organization_id: 'org-root',
+    }))
+    expect(await screen.findAllByRole('button', { name: /沪A1002/ })).toHaveLength(1)
+    await waitFor(() => expect(maplibreMocks.Marker).toHaveBeenCalledTimes(1))
   })
 
   it('uses asset current state as map marker fallback when device location is unavailable', async () => {

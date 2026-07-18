@@ -131,7 +131,7 @@ export default function MapPage() {
   const focusAssetId = searchParams.get('asset_id')
   const requestedOrganizationId = searchParams.get('organization_id') || undefined
   const visibleOrganizations = organizationsWithinActiveScope(scope, activeScope)
-  const requestedOrganizationIsVisible = !requestedOrganizationId
+  const requestedOrganizationIsVisible = scopeLoading || !requestedOrganizationId
     || visibleOrganizations.some(organization => organization.id === requestedOrganizationId)
   const effectiveRequestedOrganizationId = requestedOrganizationIsVisible ? requestedOrganizationId : undefined
   const pageOrganizationScope = resolvePageOrganizationScope(activeScope, visibleOrganizations, effectiveRequestedOrganizationId)
@@ -196,6 +196,7 @@ export default function MapPage() {
     bounds.extend(selectedPoint.point.coordinates)
     map.fitBounds(bounds, { padding: 120, maxZoom: 15, duration: 300 })
     setFocusedAssetKey(positionKey(pos))
+    markersRef.current.get(positionKey(pos))?.togglePopup()
   }, [mapSettings.display_coord_system])
 
   const fitAllPositions = useCallback(() => {
@@ -558,6 +559,7 @@ export default function MapPage() {
                     const status = mapAssetStatus(row)
                     const assetTitle = row.asset?.name || row.asset?.code || row.key
                     const assetCode = row.asset?.code || row.key
+                    const lastSeen = position?.ts || ('last_telemetry_at' in row.asset ? row.asset.last_telemetry_at : undefined)
                     return (
                       <button
                         type="button"
@@ -568,6 +570,7 @@ export default function MapPage() {
                       >
                         <strong>{assetTitle}</strong>
                         <span>{assetCode}</span>
+                        <span className="map-asset-list-meta">{t('map.last_seen')}: {formatDate(lastSeen)}</span>
                         <em className={`badge badge-${status === 'no_position' ? 'offline' : status}`}>
                           {status === 'no_position' ? t('map.no_position') : t(`status.${status}`)}
                         </em>
