@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -53,21 +53,12 @@ function isNewerPosition(next: DevicePosition, current?: DevicePosition) {
   return new Date(next.ts).getTime() >= new Date(current.ts).getTime()
 }
 
-function buildAssetLink(assetId: string, path: string) {
-  return `${path}${path.includes('?') ? '&' : '?'}asset_id=${encodeURIComponent(assetId)}`
-}
-
 function mapAssetStatus(row: MapAssetRow): DevicePosition['status'] | 'no_position' {
   const asset = row.asset as VehicleAsset
   if (asset.open_alert_count && asset.open_alert_count > 0) return 'alert'
   if (row.position?.status) return row.position.status
   if (asset.online_status === 'online' || asset.online_status === 'offline' || asset.online_status === 'alert') return asset.online_status
   return 'no_position'
-}
-
-function primaryDeviceName(devices: Device[]) {
-  const device = devices[0]
-  return device ? (device.name || device.device_id) : '-'
 }
 
 function buildRasterStyle(settings: MapSettings): maplibregl.StyleSpecification {
@@ -540,40 +531,20 @@ export default function MapPage() {
                     const status = mapAssetStatus(row)
                     const assetTitle = row.asset?.name || row.asset?.code || row.key
                     const assetCode = row.asset?.code || row.key
-                    const deviceLabel = row.devices.length > 1
-                      ? t('map.device_summary', { name: primaryDeviceName(row.devices), count: row.devices.length })
-                      : primaryDeviceName(row.devices)
                     return (
-                      <article className={`map-asset-list-card${focused ? ' selected' : ''}`} key={row.key}>
-                        <button
-                          type="button"
-                          className="map-asset-list-row"
-                          disabled={!position}
-                          onClick={() => position && focusPosition(position)}
-                        >
-                          <strong>{assetTitle}</strong>
-                          <span>{assetCode}</span>
-                          <em className={`badge badge-${status === 'no_position' ? 'offline' : status}`}>
-                            {status === 'no_position' ? t('map.no_position') : t(`status.${status}`)}
-                          </em>
-                        </button>
-                        <dl className="map-asset-summary">
-                          <div>
-                            <dt>{t('map.devices')}</dt>
-                            <dd>{deviceLabel}</dd>
-                          </div>
-                          <div>
-                            <dt>{t('map.last_seen')}</dt>
-                            <dd>{formatDate(position?.ts)}</dd>
-                          </div>
-                        </dl>
-                        <nav className="map-asset-actions" aria-label={t('map.context_actions', { asset: assetTitle })}>
-                          <Link to={`/assets/${encodeURIComponent(row.key)}`}>{t('map.asset_detail')}</Link>
-                          <Link to={buildAssetLink(row.key, '/tracks')}>{t('map.view_track')}</Link>
-                          <Link to={buildAssetLink(row.key, '/alerts')}>{t('nav.alerts')}</Link>
-                          <Link to={`/assets/${encodeURIComponent(row.key)}?section=devices`}>{t('nav.devices')}</Link>
-                        </nav>
-                      </article>
+                      <button
+                        type="button"
+                        className={`map-asset-list-row${focused ? ' selected' : ''}`}
+                        key={row.key}
+                        disabled={!position}
+                        onClick={() => position && focusPosition(position)}
+                      >
+                        <strong>{assetTitle}</strong>
+                        <span>{assetCode}</span>
+                        <em className={`badge badge-${status === 'no_position' ? 'offline' : status}`}>
+                          {status === 'no_position' ? t('map.no_position') : t(`status.${status}`)}
+                        </em>
+                      </button>
                     )
                   })}
                 </div>
