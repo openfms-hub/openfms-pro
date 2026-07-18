@@ -208,7 +208,31 @@ UI 升级的目标应是提高真实业务效率，而不是追求视觉重构�
 
 主线会话确认后，再合并回本地 `main`。远程推送由用户或主线会话按当时约定执行。
 
-## 9. 当前约定
+## 9. Docker 执行与权限约定
+
+OpenFMS 的本地开发和验收以 Docker / OrbStack 环境为准。Codex 在执行项目任务时，涉及本地 Docker 的常规构建、启动、测试、日志查看和 smoke 验证，默认可以直接执行，不需要每次向用户再次确认。
+
+默认可直接执行的范围包括：
+
+- `docker compose -f deploy/docker-compose.yml up -d --build ...`
+- `docker compose -f deploy/docker-compose.yml build ...`
+- `docker compose -f deploy/docker-compose.yml logs ...`
+- `docker run --rm ...`
+- `docker exec ...`
+- 项目内非破坏性 smoke 脚本，例如 `./scripts/smoke-*.sh`
+- Web / API / gateway / simulator 的 Docker 化测试命令
+
+仍必须先确认的操作：
+
+- 删除数据库、删除 Docker volume、清空持久化数据。
+- `docker compose down -v` 或任何会删除数据卷的命令。
+- `rm`、`git reset --hard`、强制覆盖用户改动等破坏性操作。
+- 向公网发布服务、开放公网端口或修改宿主机安全配置。
+- 修改 Codex 全局配置、系统级 Docker 配置或用户凭据。
+
+如果 Codex Desktop 因命令前缀、网络访问、写出工作区或系统策略弹出审批，用户可按当次场景选择允许。若命令属于上述默认可执行范围，后续可选择记住该命令前缀；若命令属于破坏性或安全敏感范围，不应配置为长期免确认。
+
+## 10. 当前约定
 
 截至 Product Runtime v1.42：
 
