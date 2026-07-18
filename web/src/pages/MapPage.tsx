@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useWebSocket, useRealtimePositions } from '../hooks/useWebSocket'
-import { getDeviceLocation, getDevices, getMapSettings } from '../api/client'
+import { getAssetsPage, getDeviceLocation, getDevices, getMapSettings } from '../api/client'
 import { DockableOrganizationTreePanel } from '../components/organization'
 import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
 import { geoPositionToPoint, selectDisplayPoint } from '../utils/coordinates'
-import type { Device, DevicePosition, MapSettings, TelemetryRecord } from '../types'
+import type { BoundAsset, Device, DevicePosition, MapSettings, TelemetryRecord, VehicleAsset } from '../types'
 
 const STATUS_COLORS: Record<string, string> = {
   online: '#22c55e',
@@ -26,6 +26,13 @@ const FALLBACK_MAP_SETTINGS: MapSettings = {
   requires_coordinate_correction: false,
 }
 
+type MapAssetRow = {
+  asset: VehicleAsset | BoundAsset
+  devices: Device[]
+  position?: DevicePosition
+  key: string
+}
+
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, char => ({
     '&': '&amp;',
@@ -39,6 +46,28 @@ function escapeHtml(value: string) {
 function formatDate(value?: string | null) {
   if (!value) return '-'
   return new Date(value).toLocaleString()
+}
+
+function isNewerPosition(next: DevicePosition, current?: DevicePosition) {
+  if (!current) return true
+  return new Date(next.ts).getTime() >= new Date(current.ts).getTime()
+}
+
+function buildAssetLink(assetId: string, path: string) {
+  return `${path}${path.includes('?') ? '&' : '?'}asset_id=${encodeURIComponent(assetId)}`
+}
+
+function mapAssetStatus(row: MapAssetRow): DevicePosition['status'] | 'no_position' {
+  const asset = row.asset as VehicleAsset
+  if (asset.open_alert_count && asset.open_alert_count > 0) return 'alert'
+  if (row.position?.status) return row.position.status
+  if (asset.online_status === 'online' || asset.online_status === 'offline' || asset.online_status === 'alert') return asset.online_status
+  return 'no_position'
+}
+
+function primaryDeviceName(devices: Device[]) {
+  const device = devices[0]
+  return device ? (device.name || device.device_id) : '-'
 }
 
 function buildRasterStyle(settings: MapSettings): maplibregl.StyleSpecification {
@@ -75,6 +104,7 @@ export default function MapPage() {
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map())
   const [positions, setPositions] = useState<DevicePosition[]>([])
   const [devices, setDevices] = useState<Device[]>([])
+  const [assets, setAssets] = useState<VehicleAsset[]>([])
   const [focusedAssetKey, setFocusedAssetKey] = useState<string | null>(null)
   const [assetKeyword, setAssetKeyword] = useState('')
   const [assetStatusFilter, setAssetStatusFilter] = useState('')
@@ -105,7 +135,7 @@ export default function MapPage() {
     const assetName = pos.asset_name || device?.bound_asset?.name || device?.bound_asset?.code || pos.asset_id || '-'
     const deviceName = pos.device_name || device?.name || device?.device_id || pos.device_id
     const assetLinks = pos.asset_id
-      ? `<div class="map-popup-actions"><a href="/assets/${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('map.asset_detail'))}</a><a href="/tracks?asset_id=${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('map.view_track'))}</a></div>`
+      ? `<div class="map-popup-actions"><a href="/assets/${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('map.asset_detail'))}</a><a href="/tracks?asset_id=${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('map.view_track'))}</a><a href="/alerts?asset_id=${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('nav.alerts'))}</a></div>`
       : ''
     return [
       `<div class="map-popup">`,
@@ -121,10 +151,16 @@ export default function MapPage() {
   }, [findDeviceForPosition, t])
 
   const onPositions = useCallback((ps: DevicePosition[]) => {
-    setPositions(ps)
+    const positionsByAsset = ps.reduce((items, pos) => {
+      const key = assetPositionKey(pos)
+      if (key && isNewerPosition(pos, items.get(key))) items.set(key, pos)
+      return items
+    }, new Map<string, DevicePosition>())
+    setPositions(Array.from(positionsByAsset.values()))
   }, [])
 
   const positionKey = (pos: DevicePosition) => pos.asset_id ?? pos.device_id
+  const assetPositionKey = (pos: DevicePosition) => pos.asset_id || ''
   const uniquePositionsByKey = (values: DevicePosition[]) => Array.from(values.reduce((items, pos) => {
     const key = positionKey(pos)
     if (!items.has(key)) items.set(key, pos)
@@ -148,9 +184,14 @@ export default function MapPage() {
 
   const fitAllPositions = useCallback(() => {
     const map = mapRef.current
-    if (!map || !positions.length) return
+    const visibleAssetIds = new Set([
+      ...assets.map(asset => asset.id),
+      ...devices.map(device => device.bound_asset?.id).filter((id): id is string => Boolean(id)),
+    ])
+    const visiblePositions = positions.filter(pos => pos.asset_id && visibleAssetIds.has(pos.asset_id))
+    if (!map || !visiblePositions.length) return
     const bounds = new maplibregl.LngLatBounds()
-    uniquePositionsByKey(positions).forEach(pos => {
+    uniquePositionsByKey(visiblePositions).forEach(pos => {
       const selectedPoint = selectDisplayPoint({
         position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
         display_position: pos.display_position,
@@ -162,7 +203,7 @@ export default function MapPage() {
       map.fitBounds(bounds, { padding: 80, maxZoom: 12, duration: 300 })
       setFocusedAssetKey(null)
     }
-  }, [mapSettings.display_coord_system, positions])
+  }, [assets, devices, mapSettings.display_coord_system, positions])
 
   const updateOrganizationFilter = (organizationId: string) => {
     const next = new URLSearchParams(searchParams)
@@ -189,7 +230,12 @@ export default function MapPage() {
   useEffect(() => {
     const map = mapRef.current
     if (!mapReady || !map) return
-    if (positions.length === 0) {
+    const visibleAssetIds = new Set([
+      ...assets.map(asset => asset.id),
+      ...devices.map(device => device.bound_asset?.id).filter((id): id is string => Boolean(id)),
+    ])
+    const visiblePositions = positions.filter(pos => pos.asset_id && visibleAssetIds.has(pos.asset_id))
+    if (visiblePositions.length === 0) {
       markersRef.current.forEach(marker => marker.remove())
       markersRef.current.clear()
       return
@@ -199,7 +245,7 @@ export default function MapPage() {
       fitFocusRef.current = focusAssetId
     }
 
-    const activeMarkerKeys = new Set(positions.map(pos => positionKey(pos)))
+    const activeMarkerKeys = new Set(visiblePositions.map(pos => positionKey(pos)))
     markersRef.current.forEach((marker, key) => {
       if (!activeMarkerKeys.has(key)) {
         marker.remove()
@@ -207,7 +253,7 @@ export default function MapPage() {
       }
     })
 
-    positions.forEach(pos => {
+    visiblePositions.forEach(pos => {
       const selectedPoint = selectDisplayPoint({
         position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
         display_position: pos.display_position,
@@ -248,9 +294,9 @@ export default function MapPage() {
 
     if (!hasFitBoundsRef.current) {
       const bounds = new maplibregl.LngLatBounds()
-      const focusPositions = focusAssetId ? positions.filter(pos => pos.asset_id === focusAssetId) : []
+      const focusPositions = focusAssetId ? visiblePositions.filter(pos => pos.asset_id === focusAssetId) : []
       const matchedFocus = focusPositions.length > 0
-      const boundsPositions = focusPositions.length > 0 ? uniquePositionsByKey(focusPositions) : uniquePositionsByKey(positions)
+      const boundsPositions = focusPositions.length > 0 ? uniquePositionsByKey(focusPositions) : uniquePositionsByKey(visiblePositions)
       boundsPositions.forEach(pos => {
         const selectedPoint = selectDisplayPoint({
           position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
@@ -264,7 +310,7 @@ export default function MapPage() {
         hasFitBoundsRef.current = !focusAssetId || matchedFocus
       }
     }
-  }, [buildPopupHtml, focusAssetId, mapReady, mapSettings.display_coord_system, positions])
+  }, [assets, buildPopupHtml, devices, focusAssetId, mapReady, mapSettings.display_coord_system, positions])
 
   useEffect(() => {
     let cancelled = false
@@ -282,21 +328,37 @@ export default function MapPage() {
     if (scopeLoading) return
     if (!hasBusinessScope) {
       setDevices([])
+      setAssets([])
       onPositions([])
       return
     }
     if (pageOrganizationScope.outOfScope) {
       setDevices([])
+      setAssets([])
       onPositions([])
       return
     }
     let cancelled = false
     async function loadInitialPositions() {
       try {
-        const list = await getDevices({ organization_id: pageOrganizationScope.organizationId })
+        const [assetPage, list] = await Promise.all([
+          getAssetsPage({
+            page: 1,
+            page_size: 200,
+            organization_id: pageOrganizationScope.organizationId,
+            sort: 'last_seen_at:desc',
+          }),
+          getDevices({ organization_id: pageOrganizationScope.organizationId }),
+        ])
         if (cancelled) return
         const validDevices = Array.isArray(list) ? list : []
         setDevices(validDevices)
+        setAssets(assetPage.items)
+
+        const visibleAssetIds = new Set([
+          ...assetPage.items.map(asset => asset.id),
+          ...validDevices.map(device => device.bound_asset?.id).filter((id): id is string => Boolean(id)),
+        ])
 
         const loaded: Array<DevicePosition | null> = await Promise.all(
           validDevices.map(async device => {
@@ -316,9 +378,11 @@ export default function MapPage() {
               if (!selectedPoint) return null
               const status: DevicePosition['status'] = device.status === 'offline' ? 'offline' : 'online'
               const [longitude, latitude] = selectedPoint.point.coordinates
+              const assetId = loc.asset_id || device.bound_asset?.id
+              if (!assetId || !visibleAssetIds.has(assetId)) return null
               return {
                 device_id: loc.device_id,
-                asset_id: loc.asset_id,
+                asset_id: assetId,
                 latitude,
                 longitude,
                 position: rawPoint,
@@ -336,10 +400,18 @@ export default function MapPage() {
           }),
         )
         if (!cancelled) {
-          onPositions(loaded.filter((pos): pos is DevicePosition => pos !== null))
+          const positionsByAsset = loaded.filter((pos): pos is DevicePosition => pos !== null).reduce((items, pos) => {
+            const key = assetPositionKey(pos)
+            if (key && isNewerPosition(pos, items.get(key))) items.set(key, pos)
+            return items
+          }, new Map<string, DevicePosition>())
+          onPositions(Array.from(positionsByAsset.values()))
         }
       } catch {
-        if (!cancelled) setDevices([])
+        if (!cancelled) {
+          setDevices([])
+          setAssets([])
+        }
       }
     }
     loadInitialPositions()
@@ -369,24 +441,50 @@ export default function MapPage() {
     return () => { map.remove(); mapRef.current = null; setMapReady(false) }
   }, [mapSettings])
 
-  const positionByAssetOrDevice = new Map(positions.map(pos => [positionKey(pos), pos]))
-  const assetRows = Array.from(devices.reduce((rows, device) => {
-    const asset = device.bound_asset
-    if (!asset?.id) return rows
-    const position = positions.find(pos => pos.asset_id === asset.id || pos.device_id === device.id || pos.device_id === device.device_id)
-    const existing = rows.get(asset.id)
-    if (!existing || (!existing.position && position)) {
-      rows.set(asset.id, { device, asset, position, key: asset.id })
+  const positionByAsset = new Map(positions.filter(pos => pos.asset_id).map(pos => [pos.asset_id as string, pos]))
+  const assetRows = Array.from([
+    ...assets.reduce((rows, asset) => {
+      rows.set(asset.id, { asset, devices: [], position: positionByAsset.get(asset.id), key: asset.id })
+      return rows
+    }, new Map<string, MapAssetRow>()),
+    ...devices.reduce((rows, device) => {
+      const asset = device.bound_asset
+      if (!asset?.id) return rows
+      const current = rows.get(asset.id)
+      const mergedAsset = current?.asset || asset
+      const position = positionByAsset.get(asset.id) || current?.position
+      rows.set(asset.id, {
+        asset: mergedAsset,
+        devices: [...(current?.devices || []), device],
+        position,
+        key: asset.id,
+      })
+      return rows
+    }, new Map<string, MapAssetRow>()),
+  ].reduce((rows, [, row]) => {
+    const current = rows.get(row.key)
+    if (!current) {
+      rows.set(row.key, row)
+      return rows
     }
+    rows.set(row.key, {
+      ...current,
+      asset: current.asset || row.asset,
+      devices: [...current.devices, ...row.devices],
+      position: current.position || row.position,
+    })
     return rows
-  }, new Map<string, { device: Device; asset: NonNullable<Device['bound_asset']>; position?: DevicePosition; key: string }>()).values())
+  }, new Map<string, MapAssetRow>()).values())
   const filteredAssetRows = assetRows.filter(row => {
     const keyword = assetKeyword.trim().toLowerCase()
     const matchesKeyword = !keyword || [
       row.asset?.name,
       row.asset?.code,
+      'plate_no' in row.asset ? row.asset.plate_no : undefined,
+      ...row.devices.map(device => device.name),
+      ...row.devices.map(device => device.device_id),
     ].some(value => value?.toLowerCase().includes(keyword))
-    const status = row.position?.status || 'no_position'
+    const status = mapAssetStatus(row)
     const matchesStatus = !assetStatusFilter || status === assetStatusFilter
     return matchesKeyword && matchesStatus
   })
@@ -437,20 +535,45 @@ export default function MapPage() {
               {!filteredAssetRows.length ? <p className="empty-block">{t('map.no_assets')}</p> : (
                 <div className="map-asset-list-items">
                   {filteredAssetRows.map(row => {
-                    const position = row.position ? positionByAssetOrDevice.get(positionKey(row.position)) || row.position : null
+                    const position = row.position || null
                     const focused = focusedAssetKey === row.key
+                    const status = mapAssetStatus(row)
+                    const assetTitle = row.asset?.name || row.asset?.code || row.key
+                    const assetCode = row.asset?.code || row.key
+                    const deviceLabel = row.devices.length > 1
+                      ? t('map.device_summary', { name: primaryDeviceName(row.devices), count: row.devices.length })
+                      : primaryDeviceName(row.devices)
                     return (
-                      <button
-                        type="button"
-                        className={`map-asset-list-row${focused ? ' selected' : ''}`}
-                        key={row.key}
-                        disabled={!position}
-                        onClick={() => position && focusPosition(position)}
-                      >
-                        <strong>{row.asset?.name || row.asset?.code || '-'}</strong>
-                        <span>{row.asset?.code || '-'}</span>
-                        <em className={`badge badge-${position?.status || 'offline'}`}>{position ? position.status : t('map.no_position')}</em>
-                      </button>
+                      <article className={`map-asset-list-card${focused ? ' selected' : ''}`} key={row.key}>
+                        <button
+                          type="button"
+                          className="map-asset-list-row"
+                          disabled={!position}
+                          onClick={() => position && focusPosition(position)}
+                        >
+                          <strong>{assetTitle}</strong>
+                          <span>{assetCode}</span>
+                          <em className={`badge badge-${status === 'no_position' ? 'offline' : status}`}>
+                            {status === 'no_position' ? t('map.no_position') : t(`status.${status}`)}
+                          </em>
+                        </button>
+                        <dl className="map-asset-summary">
+                          <div>
+                            <dt>{t('map.devices')}</dt>
+                            <dd>{deviceLabel}</dd>
+                          </div>
+                          <div>
+                            <dt>{t('map.last_seen')}</dt>
+                            <dd>{formatDate(position?.ts)}</dd>
+                          </div>
+                        </dl>
+                        <nav className="map-asset-actions" aria-label={t('map.context_actions', { asset: assetTitle })}>
+                          <Link to={`/assets/${encodeURIComponent(row.key)}`}>{t('map.asset_detail')}</Link>
+                          <Link to={buildAssetLink(row.key, '/tracks')}>{t('map.view_track')}</Link>
+                          <Link to={buildAssetLink(row.key, '/alerts')}>{t('nav.alerts')}</Link>
+                          <Link to={`/assets/${encodeURIComponent(row.key)}?section=devices`}>{t('nav.devices')}</Link>
+                        </nav>
+                      </article>
                     )
                   })}
                 </div>

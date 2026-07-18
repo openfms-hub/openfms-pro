@@ -91,6 +91,10 @@ vi.mock('../../api/client', () => ({
     organization_ids: [],
     organizations: [],
   }),
+  getAssetsPage: vi.fn().mockResolvedValue({
+    items: [],
+    pagination: { page: 1, page_size: 200, total_items: 0, total_pages: 0 },
+  }),
   getDevices: vi.fn().mockResolvedValue([]),
   getDeviceLocation: vi.fn(),
   getMapSettings: vi.fn().mockResolvedValue({
@@ -105,7 +109,7 @@ vi.mock('../../api/client', () => ({
 vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}))
 
 import MapPage from '../../pages/MapPage'
-import { getDeviceLocation, getDevices, getMapSettings, getOrganizationScope } from '../../api/client'
+import { getAssetsPage, getDeviceLocation, getDevices, getMapSettings, getOrganizationScope } from '../../api/client'
 import { useWebSocket } from '../../hooks/useWebSocket'
 
 describe('MapPage', () => {
@@ -130,6 +134,10 @@ describe('MapPage', () => {
       display_coord_system: 'wgs84',
       attribution: 'OpenStreetMap contributors',
       requires_coordinate_correction: false,
+    })
+    vi.mocked(getAssetsPage).mockResolvedValue({
+      items: [],
+      pagination: { page: 1, page_size: 200, total_items: 0, total_pages: 0 },
     })
     vi.mocked(getDevices).mockResolvedValue([])
     vi.mocked(getDeviceLocation).mockResolvedValue({
@@ -189,6 +197,13 @@ describe('MapPage', () => {
   })
 
   it('renders asset list, keeps marker popups, and focuses requested asset bounds', async () => {
+    vi.mocked(getAssetsPage).mockResolvedValue({
+      items: [
+        { id: 'asset-1', asset_type: 'vehicle', code: '沪A1002', name: '沪A1002', open_alert_count: 1 },
+        { id: 'asset-4', asset_type: 'vehicle', code: '沪A1004', name: '沪A1004' },
+      ],
+      pagination: { page: 1, page_size: 200, total_items: 2, total_pages: 1 },
+    })
     vi.mocked(getDevices).mockResolvedValue([
       {
         id: 'device-1',
@@ -237,7 +252,7 @@ describe('MapPage', () => {
 
     renderWithProviders(<MapPage />, { initialEntries: ['/map?asset_id=asset-1'] })
 
-    await waitFor(() => expect(maplibreMocks.Marker).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(maplibreMocks.Marker).toHaveBeenCalledTimes(1))
     fireEvent.click(maplibreMocks.markerElements[0])
 
     expect(await screen.findByLabelText('map.asset_list')).toBeInTheDocument()
@@ -246,15 +261,22 @@ describe('MapPage', () => {
     expect(screen.getAllByRole('button', { name: /沪A1002/ })).toHaveLength(1)
     expect(screen.queryByText('MDVR-001')).not.toBeInTheDocument()
     expect(screen.queryByText('Wireless GPS Backup')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /沪A1004/ })).toBeInTheDocument()
+    expect(screen.getAllByText('map.no_position').length).toBeGreaterThan(1)
+    expect(screen.getByText('map.device_summary')).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: 'nav.alerts' }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('link', { name: 'nav.devices' }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('link', { name: 'nav.devices' })[0]).toHaveAttribute('href', '/assets/asset-1?section=devices')
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/assets/asset-1'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/tracks?asset_id=asset-1'))
+    expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('/alerts?asset_id=asset-1'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('map.asset_info'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('沪A1002'))
-    expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('MDVR-001'))
+    expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('Wireless GPS Backup'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('map.speed'))
     expect(maplibreMocks.popupMock.setHTML).toHaveBeenCalledWith(expect.stringContaining('map.status'))
     expect(maplibreMocks.boundsMock.extend).toHaveBeenCalledTimes(1)
-    expect(maplibreMocks.boundsMock.extend).toHaveBeenCalledWith([121.4737, 31.2304])
+    expect(maplibreMocks.boundsMock.extend).toHaveBeenCalledWith([121.4738, 31.2305])
     expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalled()
 
     maplibreMocks.mapMock.fitBounds.mockClear()
@@ -264,13 +286,16 @@ describe('MapPage', () => {
     fireEvent.change(screen.getByLabelText('map.search_assets'), { target: { value: 'not-found' } })
     expect(screen.getByText('map.no_assets')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('map.search_assets'), { target: { value: 'MDVR-001' } })
-    expect(screen.getByText('map.no_assets')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /沪A1002/ })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('map.search_assets'), { target: { value: '沪A1002' } })
     expect(screen.getByRole('button', { name: /沪A1002/ })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('map.status_filter'), { target: { value: 'offline' } })
     expect(screen.getByText('map.no_assets')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('map.status_filter'), { target: { value: 'online' } })
+    fireEvent.change(screen.getByLabelText('map.status_filter'), { target: { value: 'alert' } })
     expect(screen.getByRole('button', { name: /沪A1002/ })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('map.search_assets'), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText('map.status_filter'), { target: { value: 'no_position' } })
+    expect(screen.getByRole('button', { name: /沪A1004/ })).toBeInTheDocument()
     maplibreMocks.mapMock.fitBounds.mockClear()
     fireEvent.click(screen.getByRole('button', { name: 'map.clear_focus' }))
     expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalled()
@@ -324,8 +349,21 @@ describe('MapPage', () => {
   })
 
   it('refits to the focused asset when it appears after a temporary fallback fit', async () => {
+    vi.mocked(getAssetsPage).mockResolvedValue({
+      items: [
+        { id: 'asset-1', asset_type: 'vehicle', code: '沪A1001', name: '沪A1001' },
+        { id: 'asset-2', asset_type: 'vehicle', code: '沪A1002', name: '沪A1002' },
+      ],
+      pagination: { page: 1, page_size: 200, total_items: 2, total_pages: 1 },
+    })
     vi.mocked(getDevices).mockResolvedValue([
-      { id: 'device-2', name: 'MDVR-002', device_id: '013800001002', status: 'online' },
+      {
+        id: 'device-2',
+        name: 'MDVR-002',
+        device_id: '013800001002',
+        status: 'online',
+        bound_asset: { id: 'asset-2', asset_type: 'vehicle', code: '沪A1002', name: '沪A1002' },
+      },
     ])
     vi.mocked(getDeviceLocation).mockResolvedValue({
       device_id: 'device-2',

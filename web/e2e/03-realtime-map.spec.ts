@@ -21,16 +21,19 @@ test.describe('Real-time Map Flow', () => {
     expect(canvasCount).toBeGreaterThanOrEqual(0)
   })
 
-  test('websocket connection indicator is visible', async ({ page }) => {
+  test('asset list and filters are visible', async ({ page }) => {
     await page.goto('/map')
 
-    await expect(page.locator('.ws-indicator')).toBeVisible()
+    await expect(page.locator('.map-asset-list')).toBeVisible()
+    await expect(page.getByLabel(/Search map assets|搜索地图资产/)).toBeVisible()
+    await expect(page.getByLabel(/Status filter|状态筛选/)).toBeVisible()
   })
 
-  test('position count display is present', async ({ page }) => {
+  test('map page no longer renders the legacy position summary', async ({ page }) => {
     await page.goto('/map')
 
-    await expect(page.locator('.position-count')).toBeVisible()
+    await expect(page.locator('.ws-indicator')).toHaveCount(0)
+    await expect(page.locator('.position-count')).toHaveCount(0)
   })
 
   test('map settings API exposes display coordinate runtime', async ({ page }) => {
@@ -47,27 +50,29 @@ test.describe('Real-time Map Flow', () => {
     expect(devicesResponse.ok()).toBeTruthy()
     const devicesBody = await devicesResponse.json()
     const devices = listItems(devicesBody.data)
-    const mdvr = devices.find((device: any) => device.model_code === 'demo-mdvr')
-    expect(mdvr).toBeTruthy()
-
-    const locationResponse = await apiGet(page, `/api/devices/${mdvr.id}/location`)
-    expect(locationResponse.ok()).toBeTruthy()
-    const locationBody = await locationResponse.json()
+    let locationBody: any = null
+    for (const device of devices) {
+      const locationResponse = await apiGet(page, `/api/devices/${device.id}/location`)
+      if (!locationResponse.ok()) continue
+      const body = await locationResponse.json()
+      if (body.data?.asset_id) {
+        locationBody = body
+        break
+      }
+    }
+    expect(locationBody).toBeTruthy()
     expect(locationBody.data.asset_id).toBeTruthy()
     expect(locationBody.data.latitude).toBeGreaterThan(0)
     expect(locationBody.data.longitude).toBeGreaterThan(0)
   })
 
-  test('simulator vehicles appear on map within 60s', async ({ page }) => {
+  test('assets appear on map within 60s', async ({ page }) => {
     test.setTimeout(90_000)
 
     await page.goto('/map')
     await expect(page.locator('.map-container')).toBeVisible()
 
-    await page.waitForTimeout(5000)
-
-    const positionCount = await page.locator('.position-count').textContent()
-    expect(positionCount).toContain('devices')
+    await expect(page.locator('.map-asset-list-card').first()).toBeVisible({ timeout: 60_000 })
   })
 
   test('map navigation control is present', async ({ page }) => {

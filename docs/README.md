@@ -21,6 +21,9 @@ This index separates active project documents from historical AI-generated miles
 - [Engineering Collaboration Guidelines v1](engineering-collaboration-guidelines.md)
   Codex 主线产品会话、专项 worktree 会话、业务闭环优先级和 UI 设计系统演进规则。
 
+- [Commercial Fleet Operations Loop v1 Plan](commercial-fleet-operations-loop-v1-plan.md)
+  v1.42 之后商用车队真实业务闭环、版本节奏、主线会话与专项 worktree 分工规划。
+
 ---
 
 ## Current Data Model And Runtime
@@ -71,6 +74,8 @@ This index separates active project documents from historical AI-generated miles
 - [Product Runtime v1.21 设备管理闭环设计](superpowers/specs/2026-07-16-product-runtime-v1.21-device-management-design.md)
 - [Product Runtime v1.21 设备管理闭环实施计划](superpowers/plans/2026-07-16-product-runtime-v1.21-device-management.md)
 - [Product Runtime v1.21 状态](product-runtime-v1.21-status.md)
+- [Product Runtime v1.43 实时运营地图闭环计划](product-runtime-v1.43-plan.md)
+- [Product Runtime v1.43 状态](product-runtime-v1.43-status.md)
 
 These documents supersede the old MVP table model.
 

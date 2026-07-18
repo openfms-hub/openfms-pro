@@ -261,6 +261,7 @@ export default function Alerts() {
         status: stringParam('status'),
         severity: stringParam('severity'),
         type: stringParam('type'),
+        asset_id: stringParam('asset_id'),
         organization_id: pageOrganizationScope.organizationId,
         sort: stringParam('sort') || defaultSort,
       })
