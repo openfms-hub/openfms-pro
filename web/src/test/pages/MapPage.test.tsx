@@ -324,6 +324,46 @@ describe('MapPage', () => {
     })))
   })
 
+  it('uses asset current state as map marker fallback when device location is unavailable', async () => {
+    vi.mocked(getAssetsPage).mockResolvedValue({
+      items: [
+        {
+          id: 'asset-e2e',
+          asset_type: 'vehicle',
+          code: 'VEH-0CDA81D19F4C',
+          name: 'E2E-ASG-811459-2',
+          online_status: 'online',
+          motion_status: 'moving',
+          last_telemetry_at: '2026-07-18T13:23:43Z',
+          current_state: {
+            asset_id: 'asset-e2e',
+            last_telemetry_at: '2026-07-18T13:23:43Z',
+            position: { type: 'Point', coordinates: [121.415, 31.2005], coord_system: 'wgs84' },
+            display_position: null,
+            speed: 28,
+            heading: 90,
+            online_status: 'online',
+            motion_status: 'moving',
+            current_device_id: null,
+            updated_at: '2026-07-18T13:23:43Z',
+          },
+        },
+      ],
+      pagination: { page: 1, page_size: 200, total_items: 1, total_pages: 1 },
+    })
+    vi.mocked(getDevices).mockResolvedValue([])
+
+    renderWithProviders(<MapPage />)
+
+    await waitFor(() => expect(maplibreMocks.Marker).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole('button', { name: /E2E-ASG-811459-2/ })).toBeInTheDocument()
+    expect(maplibreMocks.boundsMock.extend).toHaveBeenCalledWith([121.415, 31.2005])
+
+    maplibreMocks.mapMock.fitBounds.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: /E2E-ASG-811459-2/ }))
+    expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalled()
+  })
+
   it('clears stale page organization filters after the global scope changes', async () => {
     vi.mocked(getOrganizationScope).mockResolvedValue({
       tenant_id: 'tenant-1',

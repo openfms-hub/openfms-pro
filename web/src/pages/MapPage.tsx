@@ -65,6 +65,27 @@ function assetHasOpenAlert(asset?: VehicleAsset | BoundAsset) {
   return Boolean((asset as VehicleAsset | undefined)?.open_alert_count && (asset as VehicleAsset).open_alert_count! > 0)
 }
 
+function assetStateToPosition(asset: VehicleAsset): DevicePosition | null {
+  const state = asset.current_state
+  const point = state?.position
+  if (!state || !point || point.type !== 'Point') return null
+  const [longitude, latitude] = point.coordinates
+  if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null
+  return {
+    device_id: state.current_device_id || asset.current_device_id || asset.id,
+    asset_id: asset.id,
+    latitude,
+    longitude,
+    position: point,
+    display_position: state.display_position,
+    speed: state.speed ?? 0,
+    heading: state.heading ?? 0,
+    ts: state.last_telemetry_at || state.updated_at || asset.last_telemetry_at || asset.updated_at || new Date().toISOString(),
+    status: assetHasOpenAlert(asset) ? 'alert' : state.online_status === 'offline' ? 'offline' : 'online',
+    asset_name: asset.name || asset.code,
+  }
+}
+
 function buildRasterStyle(settings: MapSettings): maplibregl.StyleSpecification {
   return {
     version: 8,
@@ -396,7 +417,8 @@ export default function MapPage() {
           }),
         )
         if (!cancelled) {
-          const positionsByAsset = loaded.filter((pos): pos is DevicePosition => pos !== null).reduce((items, pos) => {
+          const assetStatePositions = assetPage.items.map(assetStateToPosition).filter((pos): pos is DevicePosition => pos !== null)
+          const positionsByAsset = [...assetStatePositions, ...loaded.filter((pos): pos is DevicePosition => pos !== null)].reduce((items, pos) => {
             const key = assetPositionKey(pos)
             if (key && isNewerPosition(pos, items.get(key))) items.set(key, pos)
             return items

@@ -84,6 +84,7 @@ type AssetListItem struct {
 	OnlineStatus         string
 	MotionStatus         string
 	LastTelemetryAt      *time.Time
+	CurrentState         *AssetStateSnapshot
 	BoundDeviceCount     int
 	OpenAlertCount       int
 	HighestAlertSeverity string
@@ -391,6 +392,20 @@ func assetWorkspaceSelect() string {
 			COALESCE(s.online_status, 'unknown'),
 			COALESCE(s.motion_status, 'unknown'),
 			s.last_telemetry_at,
+			ST_Y(s.last_position),
+			ST_X(s.last_position),
+			COALESCE(s.coord_system, ''),
+			ST_Y(s.display_position),
+			ST_X(s.display_position),
+			COALESCE(s.display_coord_system, ''),
+			s.speed,
+			s.heading,
+			s.altitude,
+			s.ignition,
+			s.fuel_level,
+			s.battery_level,
+			s.odometer,
+			s.updated_at,
 			COALESCE(bound.bound_device_count, 0),
 			COALESCE(open_alerts.open_alert_count, 0),
 			COALESCE(open_alerts.highest_alert_severity, '')`
@@ -518,6 +533,7 @@ func scanAssetListItem(scanner interface {
 	Scan(dest ...any) error
 }) (AssetListItem, error) {
 	var item AssetListItem
+	var state AssetStateSnapshot
 	if err := scanner.Scan(
 		&item.ID,
 		&item.TenantID,
@@ -538,11 +554,40 @@ func scanAssetListItem(scanner interface {
 		&item.OnlineStatus,
 		&item.MotionStatus,
 		&item.LastTelemetryAt,
+		&state.Lat,
+		&state.Lng,
+		&state.CoordSystem,
+		&state.DisplayLat,
+		&state.DisplayLng,
+		&state.DisplayCoordSystem,
+		&state.Speed,
+		&state.Heading,
+		&state.Altitude,
+		&state.Ignition,
+		&state.FuelLevel,
+		&state.BatteryLevel,
+		&state.Odometer,
+		&state.UpdatedAt,
 		&item.BoundDeviceCount,
 		&item.OpenAlertCount,
 		&item.HighestAlertSeverity,
 	); err != nil {
 		return AssetListItem{}, err
+	}
+	if item.LastTelemetryAt != nil {
+		state.AssetID = item.ID
+		state.TenantID = item.TenantID
+		state.LastTelemetryAt = item.LastTelemetryAt
+		state.CurrentDeviceID = item.CurrentDeviceID
+		state.OnlineStatus = item.OnlineStatus
+		state.MotionStatus = item.MotionStatus
+		state.Runtime = BuildRuntimeSummary(RuntimeSummaryInput{
+			LatestTelemetryAt: state.LastTelemetryAt,
+			RequiresPosition:  true,
+			HasPosition:       state.Lat != nil && state.Lng != nil,
+			SourceDeviceID:    state.CurrentDeviceID,
+		})
+		item.CurrentState = &state
 	}
 	return item, nil
 }

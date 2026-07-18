@@ -491,6 +491,7 @@ export interface VehicleAsset {
   online_status?: string
   motion_status?: string
   last_telemetry_at?: string | null
+  current_state?: AssetState | null
   bound_device_count?: number
   open_alert_count?: number
   highest_alert_severity?: string

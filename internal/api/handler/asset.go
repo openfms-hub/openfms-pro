@@ -187,13 +187,14 @@ type assetSummaryResponse struct {
 
 type assetListItemResponse struct {
 	assetSummaryResponse
-	OrgName              string     `json:"org_name"`
-	OnlineStatus         string     `json:"online_status"`
-	MotionStatus         string     `json:"motion_status"`
-	LastTelemetryAt      *time.Time `json:"last_telemetry_at"`
-	BoundDeviceCount     int        `json:"bound_device_count"`
-	OpenAlertCount       int        `json:"open_alert_count"`
-	HighestAlertSeverity string     `json:"highest_alert_severity"`
+	OrgName              string              `json:"org_name"`
+	OnlineStatus         string              `json:"online_status"`
+	MotionStatus         string              `json:"motion_status"`
+	LastTelemetryAt      *time.Time          `json:"last_telemetry_at"`
+	CurrentState         *assetStateResponse `json:"current_state"`
+	BoundDeviceCount     int                 `json:"bound_device_count"`
+	OpenAlertCount       int                 `json:"open_alert_count"`
+	HighestAlertSeverity string              `json:"highest_alert_severity"`
 }
 
 type assetDetailResponse struct {
@@ -332,6 +333,7 @@ func newAssetListItemResponse(asset repository.AssetListItem) assetListItemRespo
 		OnlineStatus:         asset.OnlineStatus,
 		MotionStatus:         asset.MotionStatus,
 		LastTelemetryAt:      asset.LastTelemetryAt,
+		CurrentState:         newAssetStateResponse(asset.CurrentState),
 		BoundDeviceCount:     asset.BoundDeviceCount,
 		OpenAlertCount:       asset.OpenAlertCount,
 		HighestAlertSeverity: asset.HighestAlertSeverity,
