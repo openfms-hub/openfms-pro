@@ -18,6 +18,9 @@ This index separates active project documents from historical AI-generated miles
 - [Testing Guide](testing.md)
   Unit, build, and E2E verification commands.
 
+- [Engineering Collaboration Guidelines v1](engineering-collaboration-guidelines.md)
+  Codex 主线产品会话、专项 worktree 会话、业务闭环优先级和 UI 设计系统演进规则。
+
 ---
 
 ## Current Data Model And Runtime
