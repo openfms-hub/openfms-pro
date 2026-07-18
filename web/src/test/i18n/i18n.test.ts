@@ -32,8 +32,12 @@ describe('i18n configuration', () => {
     const i18n = (await import('../../i18n')).default
     expect(i18n.getResource('en', 'translation', 'alert.types.overspeed')).toBe('Overspeed')
     expect(i18n.getResource('zh', 'translation', 'alert.types.overspeed')).toBe('超速')
+    expect(i18n.getResource('en', 'translation', 'alert.types.power_off')).toBe('Power Off')
+    expect(i18n.getResource('zh', 'translation', 'alert.types.vibration')).toBe('震动/异动')
     expect(i18n.getResource('en', 'translation', 'alert.types.geofence_enter')).toBe('Geofence Enter')
     expect(i18n.getResource('zh', 'translation', 'alert.types.geofence_exit')).toBe('驶出围栏')
+    expect(i18n.getResource('en', 'translation', 'alert.timeline_latest_first')).toBe('Latest First')
+    expect(i18n.getResource('zh', 'translation', 'alert.timeline_earliest_first')).toBe('最早优先')
   })
 
   it('has auth translations for both languages', async () => {

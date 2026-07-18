@@ -43,10 +43,15 @@ const emptyPagination: Pagination = {
 }
 
 const TYPE_LABELS: Record<string, string> = {
+  sos: 'alert.types.sos',
   overspeed: 'alert.types.overspeed',
+  power_off: 'alert.types.power_off',
+  vibration: 'alert.types.vibration',
   geofence_enter: 'alert.types.geofence_enter',
   geofence_exit: 'alert.types.geofence_exit',
   offline: 'alert.types.offline',
+  adas_warning: 'alert.types.adas_warning',
+  dms_warning: 'alert.types.dms_warning',
 }
 
 const SEVERITY_CLASS: Record<string, string> = {
@@ -74,6 +79,11 @@ function alertTime(alert: AlertListItem) {
 function timelineComment(event: AlertTimelineEvent) {
   const value = event.payload?.comment
   return typeof value === 'string' ? value : ''
+}
+
+function timelineTime(event: AlertTimelineEvent) {
+  const time = new Date(event.occurred_at).getTime()
+  return Number.isFinite(time) ? time : 0
 }
 
 function runtimeStatusLabel(runtime?: RuntimeSummary | null) {
@@ -206,6 +216,7 @@ export default function Alerts() {
   const [drawerAlertID, setDrawerAlertID] = useState<string | null>(null)
   const [detail, setDetail] = useState<AlertDetail | null>(null)
   const [timeline, setTimeline] = useState<AlertTimelineEvent[]>([])
+  const [timelineOrder, setTimelineOrder] = useState<'desc' | 'asc'>('desc')
   const [detailLoading, setDetailLoading] = useState(false)
   const [comment, setComment] = useState('')
   const [actionError, setActionError] = useState('')
@@ -224,6 +235,10 @@ export default function Alerts() {
   const pageOrganizationScope = useMemo(
     () => resolvePageOrganizationScope(activeScope, visibleOrganizations, stringParam('organization_id')),
     [activeScope, visibleOrganizations, query],
+  )
+  const sortedTimeline = useMemo(
+    () => [...timeline].sort((a, b) => timelineOrder === 'desc' ? timelineTime(b) - timelineTime(a) : timelineTime(a) - timelineTime(b)),
+    [timeline, timelineOrder],
   )
 
   const updateQuery = useCallback((nextQuery: ResourceListParams) => {
@@ -322,6 +337,7 @@ export default function Alerts() {
     setDrawerAlertID(null)
     setDetail(null)
     setTimeline([])
+    setTimelineOrder('desc')
     setComment('')
     setActionError('')
     updateQuery(nextQuery)
@@ -564,9 +580,27 @@ export default function Alerts() {
           </section>
 
           <section className="alert-detail-section">
-            <h4>{t('alert.timeline')}</h4>
+            <div className="section-header-inline">
+              <h4>{t('alert.timeline')}</h4>
+              <div className="segmented-control" role="group" aria-label={t('alert.timeline_order')}>
+                <button
+                  className={timelineOrder === 'desc' ? 'active' : ''}
+                  type="button"
+                  onClick={() => setTimelineOrder('desc')}
+                >
+                  {t('alert.timeline_latest_first')}
+                </button>
+                <button
+                  className={timelineOrder === 'asc' ? 'active' : ''}
+                  type="button"
+                  onClick={() => setTimelineOrder('asc')}
+                >
+                  {t('alert.timeline_earliest_first')}
+                </button>
+              </div>
+            </div>
             <div className="alert-timeline">
-              {timeline.length ? timeline.map(event => (
+              {sortedTimeline.length ? sortedTimeline.map(event => (
                 <div key={event.id} className="alert-timeline-item">
                   <strong>{event.event_type}</strong>
                   <span>{formatDate(event.occurred_at)}{event.actor_display_name ? ` · ${event.actor_display_name}` : ''}</span>

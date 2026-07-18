@@ -106,6 +106,8 @@ describe('Alerts', () => {
     vi.mocked(getAlertDetail).mockResolvedValue(alertDetail)
     vi.mocked(getAlertEvents).mockResolvedValue([
       { id: 'event-1', alert_id: '1', event_type: 'triggered', occurred_at: '2026-01-01T00:00:00Z', payload: {} },
+      { id: 'event-2', alert_id: '1', event_type: 'acknowledged', occurred_at: '2026-01-01T00:03:00Z', payload: { comment: 'reviewed' }, actor_display_name: 'Admin' },
+      { id: 'event-3', alert_id: '1', event_type: 'commented', occurred_at: '2026-01-01T00:02:00Z', payload: { comment: 'checking track' }, actor_display_name: 'Dispatcher' },
     ])
     vi.mocked(acknowledgeAlert).mockResolvedValue(alertDetail)
     vi.mocked(commentAlert).mockResolvedValue({ id: 'event-2', alert_id: '1', event_type: 'commented', occurred_at: '2026-01-01T00:01:00Z', payload: {} })
@@ -207,6 +209,29 @@ describe('Alerts', () => {
     expect(screen.getByRole('link', { name: 'alert.view_track' })).toHaveAttribute('href', '/tracks?asset_id=asset-1')
     expect(screen.getByRole('link', { name: 'alert.view_map' })).toHaveAttribute('href', '/map?asset_id=asset-1')
     expect(screen.getByText('CH1 · Front Camera')).toBeInTheDocument()
+  })
+
+  it('shows alert timeline newest first by default and can switch to earliest first', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Alerts />)
+
+    await user.click(await screen.findByRole('button', { name: 'alert.detail' }))
+
+    const timeline = await screen.findByText('alert.timeline')
+    const timelineSection = timeline.closest('section')
+    expect(timelineSection).not.toBeNull()
+
+    const items = within(timelineSection as HTMLElement).getAllByText(/triggered|acknowledged|commented/)
+    expect(items.map(item => item.textContent)).toEqual(['acknowledged', 'commented', 'triggered'])
+
+    expect(screen.getByRole('group', { name: 'alert.timeline_order' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'alert.timeline_latest_first' })).toHaveClass('active')
+
+    await user.click(screen.getByRole('button', { name: 'alert.timeline_earliest_first' }))
+
+    const ascendingItems = within(timelineSection as HTMLElement).getAllByText(/triggered|acknowledged|commented/)
+    expect(ascendingItems.map(item => item.textContent)).toEqual(['triggered', 'commented', 'acknowledged'])
+    expect(screen.getByRole('button', { name: 'alert.timeline_earliest_first' })).toHaveClass('active')
   })
 
   it('shows runtime context in the alert detail drawer', async () => {

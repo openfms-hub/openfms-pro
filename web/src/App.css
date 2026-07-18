@@ -147,7 +147,12 @@
 .detail-section { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 1rem; }
 .detail-section h3 { margin: 0 0 0.75rem; color: #1f2937; font-size: 1rem; }
 .section-header-inline { align-items: center; display: flex; gap: 0.75rem; justify-content: space-between; margin-bottom: 0.75rem; }
-.section-header-inline h3 { margin: 0; }
+.section-header-inline h3,
+.section-header-inline h4 { margin: 0; }
+.segmented-control { background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 0.5rem; display: inline-flex; flex: 0 0 auto; gap: 0.15rem; padding: 0.15rem; }
+.segmented-control button { background: transparent; border: 0; border-radius: 0.35rem; color: #4b5563; cursor: pointer; font-size: 0.78rem; font-weight: 700; min-height: 1.9rem; padding: 0 0.65rem; white-space: nowrap; }
+.segmented-control button.active { background: #ffffff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12); color: #111827; }
+.segmented-control button:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 .section-heading-row { align-items: center; display: flex; gap: 0.75rem; justify-content: space-between; margin-bottom: 0.75rem; }
 .section-heading-row h3 { margin: 0; }
 .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; }
