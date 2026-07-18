@@ -152,6 +152,18 @@ OpenFMS forms use help hints only where they reduce real input ambiguity. Help h
 - Help hints must support click-to-open, click-to-close, outside-click close, and `Esc` close. Pure hover-only behavior is not acceptable for production forms.
 - Before accepting a new form or modal, manually check that help hints do not cover required labels, inputs, sticky action buttons, or key read-only context.
 
+## 6.2 Timeline And Log Ordering Rules
+
+OpenFMS 中所有时间线、日志、事件流和处置记录都应遵循统一排序语义，避免不同模块给用户造成相反的阅读习惯。
+
+- 默认按时间倒序展示，即最新记录在最前。
+- 当页面存在调查、复盘、审计或流程阅读需求时，应提供正序 / 倒序切换。
+- 切换文案应表达为“最新优先 / 最早优先”或同等清晰语义，不使用只面向技术人员的裸 `asc` / `desc`。
+- P0 阶段如果接口一次返回完整时间线，可先在前端本地排序。
+- 当数据量进入分页或长列表场景时，API 应显式支持排序参数，例如 `sort=occurred_at:desc|asc` 或领域化的 `timeline_sort=desc|asc`。
+- 此规则适用于告警详情时间线、审计日志、通知、设备事件、遥测事件、资产 / 司机 / 设备操作历史，以及未来工单流转记录。
+- 例外情况必须在对应版本设计文档中说明原因，例如自然播放时间轴、轨迹回放进度条等需要按时间正序驱动的交互。
+
 ## 7. API Field Needs
 
 ### 7.1 Organization Scope
