@@ -113,6 +113,79 @@ func fenceName(fences []Geofence, id string) string {
 	return id
 }
 
+type TerminalAlarmRule struct{}
+
+func NewTerminalAlarmRule() *TerminalAlarmRule {
+	return &TerminalAlarmRule{}
+}
+
+func (r *TerminalAlarmRule) Evaluate(ctx context.Context, tel *protocol.NormalizedTelemetry) (*Alert, bool) {
+	alerts := r.EvaluateMany(ctx, tel)
+	if len(alerts) == 0 {
+		return nil, false
+	}
+	return alerts[0], true
+}
+
+func (r *TerminalAlarmRule) EvaluateMany(_ context.Context, tel *protocol.NormalizedTelemetry) []*Alert {
+	if tel == nil || len(tel.Alarms) == 0 {
+		return nil
+	}
+	alerts := make([]*Alert, 0, len(tel.Alarms))
+	for _, alarm := range tel.Alarms {
+		alertType, ok := terminalAlarmType(alarm.Type)
+		if !ok {
+			continue
+		}
+		severity := terminalAlarmSeverity(alarm.Severity)
+		detail := alarm.Detail
+		if detail == "" {
+			detail = fmt.Sprintf("Terminal alarm %s reported by device %s", alertType, firstNonEmptyString(tel.ObservedDeviceID, tel.DeviceID))
+		}
+		alerts = append(alerts, &Alert{
+			Type:             alertType,
+			Severity:         severity,
+			Detail:           detail,
+			Timestamp:        tel.Timestamp,
+			DeviceID:         firstNonEmptyString(tel.ObservedDeviceID, tel.DeviceID),
+			Protocol:         firstNonEmptyString(tel.Protocol, tel.RawProtocol),
+			ObservedDeviceID: firstNonEmptyString(tel.ObservedDeviceID, tel.DeviceID),
+			Speed:            tel.Speed,
+			Lat:              &tel.Latitude,
+			Lng:              &tel.Longitude,
+			Source:           "telemetry",
+			Raw:              alarm,
+		})
+	}
+	return alerts
+}
+
+func terminalAlarmType(alarmType protocol.AlarmType) (string, bool) {
+	switch alarmType {
+	case protocol.AlarmSOS:
+		return AlertSOS, true
+	case protocol.AlarmOverspeed:
+		return AlertOverspeed, true
+	case protocol.AlarmPowerOff:
+		return AlertPowerOff, true
+	case protocol.AlarmVibration:
+		return AlertVibration, true
+	default:
+		return "", false
+	}
+}
+
+func terminalAlarmSeverity(severity protocol.AlarmSeverity) string {
+	switch severity {
+	case protocol.SeverityInfo:
+		return SeverityInfo
+	case protocol.SeverityCritical:
+		return SeverityCritical
+	default:
+		return SeverityWarning
+	}
+}
+
 type OfflineRule struct {
 	logger *slog.Logger
 }
@@ -128,10 +201,10 @@ func (r *OfflineRule) EvaluateOffline(_ context.Context, deviceID string, online
 		return nil, false
 	}
 	return &Alert{
-		DeviceID: deviceID,
-		Type:     AlertOffline,
-		Severity: SeverityCritical,
-		Detail:   fmt.Sprintf("Device %s went offline", deviceID),
+		DeviceID:  deviceID,
+		Type:      AlertOffline,
+		Severity:  SeverityCritical,
+		Detail:    fmt.Sprintf("Device %s went offline", deviceID),
 		Timestamp: time.Now().UTC(),
 	}, true
 }

@@ -3,6 +3,7 @@ package alert
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -23,10 +24,16 @@ type Rule interface {
 	Evaluate(ctx context.Context, telemetry *protocol.NormalizedTelemetry) (*Alert, bool)
 }
 
+type MultiRule interface {
+	EvaluateMany(ctx context.Context, telemetry *protocol.NormalizedTelemetry) []*Alert
+}
+
 type Engine struct {
 	rules     []Rule
 	alertRepo repository.AlertRepository
 	eventRepo repository.EventRepository
+	tenants   repository.TenantRepository
+	devices   repository.DeviceRepository
 	rdb       pubSubClient
 	logger    *slog.Logger
 }
@@ -36,12 +43,18 @@ func NewEngine(alertRepo repository.AlertRepository, rdb pubSubClient, logger *s
 }
 
 func NewEngineWithEvents(alertRepo repository.AlertRepository, eventRepo repository.EventRepository, rdb pubSubClient, logger *slog.Logger) *Engine {
+	return NewEngineWithContext(alertRepo, eventRepo, nil, nil, rdb, logger)
+}
+
+func NewEngineWithContext(alertRepo repository.AlertRepository, eventRepo repository.EventRepository, tenantRepo repository.TenantRepository, deviceRepo repository.DeviceRepository, rdb pubSubClient, logger *slog.Logger) *Engine {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	return &Engine{
 		alertRepo: alertRepo,
 		eventRepo: eventRepo,
+		tenants:   tenantRepo,
+		devices:   deviceRepo,
 		rdb:       rdb,
 		logger:    logger,
 	}
@@ -94,15 +107,78 @@ func (e *Engine) handleTelemetry(ctx context.Context, channel string, payload []
 	}
 
 	for _, rule := range e.rules {
+		if multi, ok := rule.(MultiRule); ok {
+			for _, alert := range multi.EvaluateMany(ctx, &tel) {
+				if alert == nil {
+					continue
+				}
+				e.prepareAlertContext(ctx, alert, &tel)
+				e.persistAndPublish(ctx, alert)
+			}
+			continue
+		}
 		alert, ok := rule.Evaluate(ctx, &tel)
 		if !ok {
 			continue
 		}
-		alert.DeviceID = tel.DeviceID
-		if alert.Timestamp.IsZero() {
-			alert.Timestamp = time.Now().UTC()
-		}
+		e.prepareAlertContext(ctx, alert, &tel)
 		e.persistAndPublish(ctx, alert)
+	}
+}
+
+func (e *Engine) prepareAlertContext(ctx context.Context, alert *Alert, tel *protocol.NormalizedTelemetry) {
+	if alert.DeviceID == "" {
+		alert.DeviceID = firstNonEmptyString(tel.ObservedDeviceID, tel.DeviceID)
+	}
+	if alert.Timestamp.IsZero() {
+		alert.Timestamp = tel.Timestamp
+	}
+	if alert.Timestamp.IsZero() {
+		alert.Timestamp = time.Now().UTC()
+	}
+	if alert.TenantID == "" {
+		alert.TenantID = "default"
+	}
+	alert.Protocol = firstNonEmptyString(alert.Protocol, tel.Protocol, tel.RawProtocol)
+	alert.ObservedDeviceID = firstNonEmptyString(alert.ObservedDeviceID, tel.ObservedDeviceID, tel.DeviceID)
+	alert.Speed = tel.Speed
+	alert.Lat = &tel.Latitude
+	alert.Lng = &tel.Longitude
+	e.resolveBusinessContext(ctx, alert, tel)
+}
+
+func (e *Engine) resolveBusinessContext(ctx context.Context, alert *Alert, tel *protocol.NormalizedTelemetry) {
+	if e.tenants == nil || e.devices == nil {
+		return
+	}
+	tenant, err := e.tenants.GetBySlug(ctx, firstNonEmptyString(alert.TenantID, "default"))
+	if err != nil {
+		e.logger.Warn("failed to resolve alert tenant", "tenant", alert.TenantID, "err", err)
+		return
+	}
+	alert.TenantID = tenant.ID.String()
+	protocolName := firstNonEmptyString(tel.Protocol, tel.RawProtocol, "jtt808")
+	for _, rawValue := range []string{tel.ObservedDeviceID, tel.DeviceID, alert.DeviceID} {
+		if rawValue == "" {
+			continue
+		}
+		for _, identityType := range []string{"terminal_id", "phone", "imei"} {
+			resolved, err := e.devices.ResolveIdentity(ctx, tenant.ID, protocolName, identityType, rawValue)
+			if err != nil {
+				if !errors.Is(err, repository.ErrNotFound) {
+					e.logger.Warn("failed to resolve alert device identity", "identity", rawValue, "identity_type", identityType, "err", err)
+				}
+				continue
+			}
+			alert.DeviceID = resolved.Device.ID.String()
+			bound, err := e.devices.GetBoundAsset(ctx, tenant.ID, resolved.Device.ID, alert.Timestamp)
+			if err == nil && bound != nil {
+				alert.AssetID = bound.ID.String()
+			} else if err != nil && !errors.Is(err, repository.ErrNotFound) {
+				e.logger.Warn("failed to resolve alert asset binding", "device", resolved.Device.ID, "err", err)
+			}
+			return
+		}
 	}
 }
 
@@ -149,23 +225,35 @@ func targetAlertFromRuleAlert(alert *Alert) (*repository.Event, *repository.Aler
 	if parsed, err := uuid.Parse(alert.DeviceID); err == nil {
 		deviceID = &parsed
 	}
+	var assetID *uuid.UUID
+	if parsed, err := uuid.Parse(alert.AssetID); err == nil {
+		assetID = &parsed
+	}
 	event := &repository.Event{
-		ID:        uuid.New(),
-		TenantID:  tenantID,
-		DeviceID:  deviceID,
-		EventType: eventType,
-		Severity:  severity,
-		Ts:        ts,
-		Source:    "rule",
+		ID:          uuid.New(),
+		TenantID:    tenantID,
+		AssetID:     assetID,
+		DeviceID:    deviceID,
+		EventType:   eventType,
+		Severity:    severity,
+		Ts:          ts,
+		Source:      firstNonEmptyString(alert.Source, "rule"),
+		Lat:         alert.Lat,
+		Lng:         alert.Lng,
+		CoordSystem: "wgs84",
 		Payload: map[string]any{
 			"detail":             alert.Detail,
-			"observed_device_id": alert.DeviceID,
+			"observed_device_id": firstNonEmptyString(alert.ObservedDeviceID, alert.DeviceID),
+			"protocol":           alert.Protocol,
+			"speed":              alert.Speed,
+			"raw":                alert.Raw,
 		},
 	}
 	targetAlert := &repository.Alert{
 		ID:          uuid.New(),
 		TenantUUID:  tenantID,
 		TenantID:    alert.TenantID,
+		AssetID:     assetID,
 		DeviceUUID:  deviceID,
 		DeviceID:    alert.DeviceID,
 		Type:        eventType,
@@ -174,7 +262,7 @@ func targetAlertFromRuleAlert(alert *Alert) (*repository.Event, *repository.Aler
 		Title:       alertTitle(eventType),
 		Detail:      alert.Detail,
 		Ts:          ts,
-		Fingerprint: fmt.Sprintf("%s:%s:%s", firstNonEmptyString(alert.TenantID, tenantID.String()), alert.DeviceID, eventType),
+		Fingerprint: fmt.Sprintf("%s:%s:%s", firstNonEmptyString(alert.TenantID, tenantID.String()), firstNonEmptyString(alert.AssetID, alert.DeviceID), eventType),
 	}
 	return event, targetAlert
 }
@@ -189,6 +277,12 @@ func eventTypeFromAlert(alertType string) string {
 		return repository.EventTypeGeofenceExit
 	case AlertOffline:
 		return repository.EventTypeOffline
+	case AlertSOS:
+		return repository.EventTypeSOS
+	case AlertPowerOff:
+		return repository.EventTypePowerOff
+	case AlertVibration:
+		return repository.EventTypeVibration
 	default:
 		return repository.EventTypeDeviceFault
 	}
@@ -215,6 +309,12 @@ func alertTitle(alertType string) string {
 		return "Geofence Enter"
 	case repository.EventTypeGeofenceExit:
 		return "Geofence Exit"
+	case repository.EventTypeSOS:
+		return "SOS"
+	case repository.EventTypePowerOff:
+		return "Power Off"
+	case repository.EventTypeVibration:
+		return "Vibration"
 	default:
 		return alertType
 	}

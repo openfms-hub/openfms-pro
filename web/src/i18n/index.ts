@@ -223,7 +223,7 @@ const resources = {
         recommend_review_track: 'Review the related track around the alert time.',
         recommend_ready: 'Alert context and disposition state are ready.',
         media_statuses: { available: 'Available', hinted: 'Hinted', missing: 'Missing' },
-        types: { overspeed: 'Overspeed', geofence_enter: 'Geofence Enter', geofence_exit: 'Geofence Exit', offline: 'Offline' },
+        types: { sos: 'SOS', overspeed: 'Overspeed', power_off: 'Power Off', vibration: 'Vibration', geofence_enter: 'Geofence Enter', geofence_exit: 'Geofence Exit', offline: 'Offline' },
         severities: { info: 'Info', warning: 'Warning', critical: 'Critical' },
       },
       media: {
@@ -535,7 +535,7 @@ const resources = {
         recommend_review_track: '查看告警发生时间附近的相关轨迹。',
         recommend_ready: '告警上下文和处置状态已具备基础处理条件。',
         media_statuses: { available: '可用', hinted: '有线索', missing: '缺失' },
-        types: { overspeed: '超速', geofence_enter: '驶入围栏', geofence_exit: '驶出围栏', offline: '离线' },
+        types: { sos: '紧急报警', overspeed: '超速', power_off: '主电源断电', vibration: '震动/异动', geofence_enter: '驶入围栏', geofence_exit: '驶出围栏', offline: '离线' },
         severities: { info: '信息', warning: '警告', critical: '严重' },
       },
       media: {

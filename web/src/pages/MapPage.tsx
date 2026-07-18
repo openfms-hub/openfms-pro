@@ -61,6 +61,10 @@ function mapAssetStatus(row: MapAssetRow): DevicePosition['status'] | 'no_positi
   return 'no_position'
 }
 
+function assetHasOpenAlert(asset?: VehicleAsset | BoundAsset) {
+  return Boolean((asset as VehicleAsset | undefined)?.open_alert_count && (asset as VehicleAsset).open_alert_count! > 0)
+}
+
 function buildRasterStyle(settings: MapSettings): maplibregl.StyleSpecification {
   return {
     version: 8,
@@ -254,7 +258,8 @@ export default function MapPage() {
       const [longitude, latitude] = selectedPoint.point.coordinates
       const markerKey = pos.asset_id ?? pos.device_id
       const existing = markersRef.current.get(markerKey)
-      const color = STATUS_COLORS[pos.status] || STATUS_COLORS.online
+      const relatedAsset = assets.find(asset => asset.id === pos.asset_id)
+      const color = assetHasOpenAlert(relatedAsset) ? STATUS_COLORS.alert : (STATUS_COLORS[pos.status] || STATUS_COLORS.online)
       const popupHtml = buildPopupHtml(pos)
       if (existing) {
         const element = existing.getElement()

@@ -201,6 +201,13 @@ func (r *pgAlertRepository) Create(ctx context.Context, a *Alert) error {
 	if a.Ts.IsZero() {
 		a.Ts = time.Now().UTC()
 	}
+	if a.AssetID == nil && deviceID != nil {
+		if bound, err := NewDeviceRepository(r.db).GetBoundAsset(ctx, tenantID, *deviceID, a.Ts); err == nil && bound != nil {
+			a.AssetID = &bound.ID
+		} else if err != nil && !errors.Is(err, ErrNotFound) {
+			return fmt.Errorf("resolve alert asset binding: %w", err)
+		}
+	}
 	if a.Title == "" {
 		a.Title = alertTitle(a.Type)
 	}
@@ -209,6 +216,55 @@ func (r *pgAlertRepository) Create(ctx context.Context, a *Alert) error {
 	}
 	a.CreatedAt = time.Now().UTC()
 	a.UpdatedAt = a.CreatedAt
+
+	var existingID uuid.UUID
+	err = r.db.QueryRowContext(ctx, `
+		SELECT id
+		FROM alerts
+		WHERE tenant_id = $1
+		  AND fingerprint = $2
+		  AND status IN ('active', 'acknowledged')
+		ORDER BY last_seen_at DESC
+		LIMIT 1`, tenantID, a.Fingerprint).Scan(&existingID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("find existing alert fingerprint: %w", err)
+	}
+	if existingID != uuid.Nil {
+		_, err = r.db.ExecContext(ctx, `
+			UPDATE alerts
+			SET asset_id = COALESCE($2, asset_id),
+			    device_id = COALESCE($3, device_id),
+			    event_id = COALESCE($4, event_id),
+			    severity = $5,
+			    title = $6,
+			    description = NULLIF($7, ''),
+			    last_seen_at = $8,
+			    updated_at = $9
+			WHERE tenant_id = $1 AND id = $10`,
+			tenantID,
+			a.AssetID,
+			deviceID,
+			a.EventID,
+			a.Severity,
+			a.Title,
+			a.Detail,
+			a.Ts,
+			a.UpdatedAt,
+			existingID,
+		)
+		if err != nil {
+			return fmt.Errorf("update existing alert fingerprint: %w", err)
+		}
+		a.ID = existingID
+		a.TenantUUID = tenantID
+		a.TenantID = tenantID.String()
+		a.DeviceUUID = deviceID
+		if deviceID != nil {
+			a.DeviceID = deviceID.String()
+		}
+		a.Acknowledged = a.Status == "acknowledged"
+		return r.materializeAlertNotifications(ctx, a)
+	}
 
 	_, err = r.db.ExecContext(ctx, `
 		INSERT INTO alerts (
@@ -1637,6 +1693,12 @@ func alertTitle(alertType string) string {
 		return "Geofence Enter"
 	case "geofence_exit":
 		return "Geofence Exit"
+	case "sos":
+		return "SOS"
+	case "power_off":
+		return "Power Off"
+	case "vibration":
+		return "Vibration"
 	default:
 		return alertType
 	}

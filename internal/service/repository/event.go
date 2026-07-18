@@ -34,6 +34,9 @@ const (
 	EventTypeGeofenceEnter = "geofence_enter"
 	EventTypeGeofenceExit  = "geofence_exit"
 	EventTypeDeviceFault   = "device_fault"
+	EventTypeSOS           = "sos"
+	EventTypePowerOff      = "power_off"
+	EventTypeVibration     = "vibration"
 )
 
 const (

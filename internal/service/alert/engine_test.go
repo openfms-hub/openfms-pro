@@ -2,11 +2,13 @@ package alert
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openfms-hub/open-fms/internal/core/protocol"
 	"github.com/openfms-hub/open-fms/internal/service/repository"
 	goredis "github.com/redis/go-redis/v9"
 )
@@ -172,5 +174,63 @@ func TestEnginePersistsAlertWithoutInventingRuleID(t *testing.T) {
 	}
 	if alerts.created[0].RuleID != nil {
 		t.Fatalf("static engine rules should not invent rule id, got %s", *alerts.created[0].RuleID)
+	}
+}
+
+func TestEnginePersistsTerminalAlarmHints(t *testing.T) {
+	alerts := &mockTargetAlertRepository{}
+	events := &mockTargetEventRepository{}
+	engine := NewEngineWithEvents(alerts, events, nil, nil)
+	engine.AddRule(NewTerminalAlarmRule())
+
+	ts := time.Date(2026, 7, 18, 10, 0, 0, 0, time.UTC)
+	payload, err := json.Marshal(protocol.NormalizedTelemetry{
+		DeviceID:         "013800001002",
+		ObservedDeviceID: "13800001002",
+		Protocol:         "jtt808",
+		Timestamp:        ts,
+		Latitude:         31.22,
+		Longitude:        121.45,
+		Speed:            64,
+		Alarms: []protocol.AlarmEvent{
+			{Type: protocol.AlarmSOS, Severity: protocol.SeverityCritical},
+			{Type: protocol.AlarmOverspeed, Severity: protocol.SeverityWarning},
+			{Type: protocol.AlarmPowerOff, Severity: protocol.SeverityCritical},
+			{Type: protocol.AlarmVibration, Severity: protocol.SeverityWarning},
+		},
+	})
+	if err != nil {
+		t.Fatalf("marshal telemetry: %v", err)
+	}
+
+	engine.handleTelemetry(context.Background(), "telemetry:013800001002", payload)
+
+	if len(events.created) != 4 {
+		t.Fatalf("expected 4 events, got %d", len(events.created))
+	}
+	if len(alerts.created) != 4 {
+		t.Fatalf("expected 4 alerts, got %d", len(alerts.created))
+	}
+	wantTypes := map[string]string{
+		repository.EventTypeSOS:       repository.SeverityCritical,
+		repository.EventTypeOverspeed: repository.SeverityWarning,
+		repository.EventTypePowerOff:  repository.SeverityCritical,
+		repository.EventTypeVibration: repository.SeverityWarning,
+	}
+	for _, event := range events.created {
+		wantSeverity, ok := wantTypes[event.EventType]
+		if !ok {
+			t.Fatalf("unexpected event type %s", event.EventType)
+		}
+		if event.Severity != wantSeverity || event.Source != "telemetry" {
+			t.Fatalf("unexpected event severity/source: %#v", event)
+		}
+		if event.Lat == nil || event.Lng == nil || *event.Lat != 31.22 || *event.Lng != 121.45 {
+			t.Fatalf("expected event position, got %#v", event)
+		}
+		delete(wantTypes, event.EventType)
+	}
+	if len(wantTypes) != 0 {
+		t.Fatalf("missing event types: %#v", wantTypes)
 	}
 }

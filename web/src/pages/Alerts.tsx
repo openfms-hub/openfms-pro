@@ -445,7 +445,10 @@ export default function Alerts() {
           onChange={event => updateFilter('type', event.target.value)}
         >
           <option value="">{t('alert.all_types')}</option>
+          <option value="sos">{t('alert.types.sos')}</option>
           <option value="overspeed">{t('alert.types.overspeed')}</option>
+          <option value="power_off">{t('alert.types.power_off')}</option>
+          <option value="vibration">{t('alert.types.vibration')}</option>
           <option value="geofence_enter">{t('alert.types.geofence_enter')}</option>
           <option value="geofence_exit">{t('alert.types.geofence_exit')}</option>
           <option value="offline">{t('alert.types.offline')}</option>
