@@ -23,6 +23,7 @@ import Notifications from './pages/Notifications'
 import Drivers from './pages/Drivers'
 import AuditLogs from './pages/AuditLogs'
 import Reports from './pages/Reports'
+import Commands from './pages/Commands'
 import './App.css'
 
 const queryClient = new QueryClient()
@@ -67,6 +68,7 @@ export default function App() {
               <Route path="/notifications" element={<Notifications />} />
               <Route path="/audit-logs" element={<AuditLogs />} />
               <Route path="/reports" element={<Reports />} />
+              <Route path="/commands" element={<Commands />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

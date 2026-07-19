@@ -263,7 +263,24 @@ func parseCommandListFilter(w http.ResponseWriter, r *http.Request, page reposit
 	filter := repository.CommandListFilter{
 		Status:      values.Get("status"),
 		CommandType: values.Get("command_type"),
+		Keyword:     values.Get("keyword"),
 		Page:        page,
+	}
+	if raw := values.Get("from"); raw != "" {
+		from, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			middleware.JSONError(w, http.StatusBadRequest, "list.invalid_filter", "Invalid from time")
+			return repository.CommandListFilter{}, false
+		}
+		filter.From = &from
+	}
+	if raw := values.Get("to"); raw != "" {
+		to, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			middleware.JSONError(w, http.StatusBadRequest, "list.invalid_filter", "Invalid to time")
+			return repository.CommandListFilter{}, false
+		}
+		filter.To = &to
 	}
 	if raw := values.Get("asset_id"); raw != "" {
 		id, err := uuid.Parse(raw)

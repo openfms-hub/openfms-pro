@@ -67,6 +67,7 @@ function LayoutContent() {
     { to: '/unknown-devices', label: t('nav.unknown_devices'), icon: '❓' },
     { to: '/tracks', label: t('nav.tracks'), icon: '↗' },
     { to: '/reports', label: t('nav.reports'), icon: '▤' },
+    { to: '/commands', label: t('nav.commands'), icon: '⌁', permission: 'command:read' },
     { to: '/map-settings', label: t('nav.map_settings'), icon: '▣' },
     { to: '/notifications', label: t('nav.notifications'), icon: '◉', badge: unreadNotifications },
     { to: '/audit-logs', label: t('nav.audit_logs'), icon: '◇', permission: 'audit:read' },

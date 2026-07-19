@@ -103,6 +103,9 @@ type CommandListFilter struct {
 	DeviceID    *uuid.UUID
 	Status      string
 	CommandType string
+	Keyword     string
+	From        *time.Time
+	To          *time.Time
 	Page        PageRequest
 }
 
@@ -307,7 +310,7 @@ func (r *pgCommandRepository) Create(ctx context.Context, input CommandCreateInp
 func (r *pgCommandRepository) List(ctx context.Context, tenantID uuid.UUID, filter CommandListFilter, scope *AccountScope) (*PagedResult[AssetCommand], error) {
 	page := filter.Page.Normalize()
 	where, args := buildCommandWhere(tenantID, filter, scope)
-	countQuery := `SELECT COUNT(*) FROM asset_commands c JOIN assets a ON a.id = c.asset_id AND a.tenant_id = c.tenant_id ` + where
+	countQuery := `SELECT COUNT(*) ` + commandFrom() + where
 	var total int
 	if err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
 		return nil, fmt.Errorf("count asset commands: %w", err)
@@ -575,6 +578,27 @@ func buildCommandWhere(tenantID uuid.UUID, filter CommandListFilter, scope *Acco
 		args = append(args, filter.CommandType)
 		where += fmt.Sprintf(` AND c.command_type = $%d`, len(args))
 	}
+	if strings.TrimSpace(filter.Keyword) != "" {
+		args = append(args, "%"+strings.ToLower(strings.TrimSpace(filter.Keyword))+"%")
+		where += fmt.Sprintf(` AND (
+			LOWER(COALESCE(a.name, '')) LIKE $%d
+			OR LOWER(COALESCE(a.code, '')) LIKE $%d
+			OR LOWER(COALESCE(d.name, '')) LIKE $%d
+			OR LOWER(COALESCE(identity.raw_value, '')) LIKE $%d
+			OR LOWER(c.command_type) LIKE $%d
+			OR c.id::text LIKE $%d
+			OR c.asset_id::text LIKE $%d
+			OR c.device_id::text LIKE $%d
+		)`, len(args), len(args), len(args), len(args), len(args), len(args), len(args), len(args))
+	}
+	if filter.From != nil {
+		args = append(args, *filter.From)
+		where += fmt.Sprintf(` AND c.created_at >= $%d`, len(args))
+	}
+	if filter.To != nil {
+		args = append(args, *filter.To)
+		where += fmt.Sprintf(` AND c.created_at <= $%d`, len(args))
+	}
 	return where, args
 }
 
@@ -584,7 +608,11 @@ func commandSelect() string {
 		       c.device_id, COALESCE(d.name, ''), COALESCE(identity.raw_value, ''), c.command_type, c.status, c.params, c.result,
 		       COALESCE(c.failure_reason, ''), COALESCE(c.protocol, ''), COALESCE(c.protocol_command, ''),
 		       COALESCE(c.correlation_id, ''), COALESCE(c.client_request_id, ''), c.created_by,
-		       c.queued_at, c.sent_at, c.acknowledged_at, c.completed_at, c.expires_at, c.created_at, c.updated_at
+		       c.queued_at, c.sent_at, c.acknowledged_at, c.completed_at, c.expires_at, c.created_at, c.updated_at` + commandFrom()
+}
+
+func commandFrom() string {
+	return `
 		FROM asset_commands c
 		JOIN assets a ON a.id = c.asset_id AND a.tenant_id = c.tenant_id
 		JOIN devices d ON d.id = c.device_id AND d.tenant_id = c.tenant_id
