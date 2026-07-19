@@ -37,6 +37,7 @@ const VEHICLE_BRAND_OPTIONS = ['东风', '福田', '江铃', '依维柯', 'Toyot
 const VEHICLE_MODEL_OPTIONS = ['厢式货车', '冷链车', '牵引车', '4G MDVR 运营车', 'Dashcam 网约车', 'Hiace', 'Actros']
 const VEHICLE_COLOR_OPTIONS = ['白色', '银色', '蓝色', '黄色', '黑色', '红色']
 const DEVICE_BINDING_ROLE_OPTIONS = ['primary_tracker', 'auxiliary_tracker', 'video_device', 'fuel_sensor', 'temperature_sensor', 'driver_terminal']
+const POSITION_REPORT_INTERVAL_OPTIONS = [5, 10, 30, 60, 300]
 
 function valueOrDash(value: unknown) {
   if (value === null || value === undefined || value === '') return '-'
@@ -61,6 +62,14 @@ function formatSpeed(value?: number | null) {
 
 function formatSeconds(value?: number | null) {
   return typeof value === 'number' ? `${Math.round(value)}s` : '-'
+}
+
+function formatCommandParams(command: AssetCommandRecord) {
+  if (command.command_type === 'set_position_report_interval') {
+    const interval = command.params?.interval_seconds
+    return typeof interval === 'number' ? `${interval}s` : '-'
+  }
+  return '-'
 }
 
 function waitMs(ms: number) {
@@ -206,7 +215,10 @@ function AssetCommandPanel({
   loading,
   error,
   onDeviceChange,
-  onSubmit,
+  intervalSeconds,
+  onIntervalChange,
+  onRequestLocation,
+  onSetInterval,
   t,
 }: {
   available: AvailableAssetCommand[]
@@ -216,30 +228,49 @@ function AssetCommandPanel({
   loading: boolean
   error: string
   onDeviceChange: (deviceID: string) => void
-  onSubmit: () => void
+  intervalSeconds: number
+  onIntervalChange: (seconds: number) => void
+  onRequestLocation: () => void
+  onSetInterval: () => void
   t: (key: string, params?: Record<string, any>) => string
 }) {
-  const canRun = available.length > 0 && selectedDeviceId && !busy
+  const availableDevices = Array.from(new Map(available.map(item => [item.device_id, item])).values())
+  const selectedCommands = available.filter(item => item.device_id === selectedDeviceId)
+  const canRequestLocation = selectedCommands.some(item => item.command_type === 'request_location_once') && !busy
+  const canSetInterval = selectedCommands.some(item => item.command_type === 'set_position_report_interval') && !busy
   return (
     <section className="detail-section">
       <div className="section-header-inline">
         <h3>{t('asset_detail.commands')}</h3>
-        <button className="btn-primary" type="button" disabled={!canRun} onClick={onSubmit}>
-          {busy ? t('asset_detail.command_sending') : t('asset_detail.request_location_once')}
-        </button>
+        <div className="command-actions">
+          <button className="btn-secondary" type="button" disabled={!canRequestLocation} onClick={onRequestLocation}>
+            {busy ? t('asset_detail.command_sending') : t('asset_detail.request_location_once')}
+          </button>
+          <label className="command-inline-field">
+            <span>{t('asset_detail.position_report_interval')}</span>
+            <select value={intervalSeconds} onChange={event => onIntervalChange(Number(event.target.value))} disabled={busy || !canSetInterval}>
+              {POSITION_REPORT_INTERVAL_OPTIONS.map(seconds => (
+                <option key={seconds} value={seconds}>{seconds < 60 ? `${seconds}s` : `${seconds / 60}min`}</option>
+              ))}
+            </select>
+          </label>
+          <button className="btn-primary" type="button" disabled={!canSetInterval} onClick={onSetInterval}>
+            {busy ? t('asset_detail.command_sending') : t('asset_detail.set_position_report_interval')}
+          </button>
+        </div>
       </div>
       <p className="section-helper">{t('asset_detail.commands_help')}</p>
-      {available.length > 1 ? (
+      {availableDevices.length > 1 ? (
         <label className="modal-field command-device-select">
           <span>{t('asset_detail.command_device')}</span>
           <select value={selectedDeviceId} onChange={event => onDeviceChange(event.target.value)}>
-            {available.map(item => (
+            {availableDevices.map(item => (
               <option key={item.device_id} value={item.device_id}>{item.device_name || item.device_id} · {item.device_protocol || '-'}</option>
             ))}
           </select>
         </label>
-      ) : available[0] ? (
-        <p className="section-helper">{t('asset_detail.command_device')}: {available[0].device_name || available[0].device_id} · {available[0].device_protocol || '-'}</p>
+      ) : availableDevices[0] ? (
+        <p className="section-helper">{t('asset_detail.command_device')}: {availableDevices[0].device_name || availableDevices[0].device_id} · {availableDevices[0].device_protocol || '-'}</p>
       ) : (
         <p className="empty-block">{loading ? t('common.loading') : t('asset_detail.no_available_commands')}</p>
       )}
@@ -249,6 +280,7 @@ function AssetCommandPanel({
           <thead>
             <tr>
               <th>{t('asset_detail.command_type')}</th>
+              <th>{t('asset_detail.command_params')}</th>
               <th>{t('asset_detail.command_device')}</th>
               <th>{t('asset_detail.command_status')}</th>
               <th>{t('asset_detail.command_time')}</th>
@@ -258,6 +290,7 @@ function AssetCommandPanel({
             {history.slice(0, 5).map(command => (
               <tr key={command.id}>
                 <td>{t(`asset_detail.command_types.${command.command_type}`)}</td>
+                <td>{formatCommandParams(command)}</td>
                 <td>{command.device_name || command.device_id}</td>
                 <td><span className={`badge badge-${command.status}`}>{command.status}</span></td>
                 <td>{formatDate(command.completed_at || command.sent_at || command.created_at)}</td>
@@ -355,6 +388,7 @@ export default function AssetDetail() {
   const [availableCommands, setAvailableCommands] = useState<AvailableAssetCommand[]>([])
   const [commandHistory, setCommandHistory] = useState<AssetCommandRecord[]>([])
   const [selectedCommandDeviceID, setSelectedCommandDeviceID] = useState('')
+  const [positionReportIntervalSeconds, setPositionReportIntervalSeconds] = useState(10)
   const [commandsLoading, setCommandsLoading] = useState(false)
   const [commandError, setCommandError] = useState('')
   const [sendingCommand, setSendingCommand] = useState(false)
@@ -505,6 +539,28 @@ export default function AssetDetail() {
     }
   }
 
+  const sendSetPositionReportInterval = async () => {
+    if (!id || !selectedCommandDeviceID) return
+    setSendingCommand(true)
+    setCommandError('')
+    try {
+      await createAssetCommand(id, {
+        command_type: 'set_position_report_interval',
+        device_id: selectedCommandDeviceID,
+        params: { interval_seconds: positionReportIntervalSeconds },
+      })
+      await waitMs(700)
+      loadCommands()
+      loadDetail()
+      window.setTimeout(loadCommands, 5000)
+      window.setTimeout(loadCommands, 21000)
+    } catch {
+      setCommandError(t('asset_detail.command_send_failed'))
+    } finally {
+      setSendingCommand(false)
+    }
+  }
+
   useEffect(() => {
     if (!id || !canReadAssignments) {
       setDriverAssignments([])
@@ -624,7 +680,10 @@ export default function AssetDetail() {
         loading={commandsLoading}
         error={commandError}
         onDeviceChange={setSelectedCommandDeviceID}
-        onSubmit={sendRequestLocationOnce}
+        intervalSeconds={positionReportIntervalSeconds}
+        onIntervalChange={setPositionReportIntervalSeconds}
+        onRequestLocation={sendRequestLocationOnce}
+        onSetInterval={sendSetPositionReportInterval}
         t={t}
       />
 

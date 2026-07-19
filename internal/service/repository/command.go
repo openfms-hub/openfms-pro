@@ -12,7 +12,10 @@ import (
 	"github.com/google/uuid"
 )
 
-const CommandTypeRequestLocationOnce = "request_location_once"
+const (
+	CommandTypeRequestLocationOnce       = "request_location_once"
+	CommandTypeSetPositionReportInterval = "set_position_report_interval"
+)
 
 type AvailableAssetCommand struct {
 	CommandType       string
@@ -206,9 +209,19 @@ func (r *pgCommandRepository) AvailableForAsset(ctx context.Context, tenantID uu
 			return nil, err
 		}
 		if supportsRequestLocationOnce(protocol, deviceType) && strings.TrimSpace(protocolDeviceID) != "" {
-			items = append(items, AvailableAssetCommand{
+			base := AvailableAssetCommand{
 				CommandType:      CommandTypeRequestLocationOnce,
 				Label:            "Request location once",
+				DeviceID:         deviceID,
+				DeviceName:       deviceName,
+				DeviceProtocol:   protocol,
+				ProtocolDeviceID: protocolDeviceID,
+				BindingRole:      role,
+			}
+			items = append(items, base)
+			items = append(items, AvailableAssetCommand{
+				CommandType:      CommandTypeSetPositionReportInterval,
+				Label:            "Set position report interval",
 				DeviceID:         deviceID,
 				DeviceName:       deviceName,
 				DeviceProtocol:   protocol,
@@ -224,7 +237,7 @@ func (r *pgCommandRepository) AvailableForAsset(ctx context.Context, tenantID uu
 }
 
 func (r *pgCommandRepository) Create(ctx context.Context, input CommandCreateInput, scope *AccountScope) (*AssetCommand, error) {
-	if input.CommandType != CommandTypeRequestLocationOnce {
+	if !isSupportedAssetCommand(input.CommandType) {
 		return nil, ErrInvalidArgument
 	}
 	available, err := r.AvailableForAsset(ctx, input.TenantID, input.AssetID, scope)
@@ -234,10 +247,19 @@ func (r *pgCommandRepository) Create(ctx context.Context, input CommandCreateInp
 	if len(available) == 0 {
 		return nil, ErrCommandUnavailable
 	}
-	selected := available[0]
+	matching := make([]AvailableAssetCommand, 0, len(available))
+	for _, item := range available {
+		if item.CommandType == input.CommandType {
+			matching = append(matching, item)
+		}
+	}
+	if len(matching) == 0 {
+		return nil, ErrCommandUnavailable
+	}
+	selected := matching[0]
 	if input.DeviceID != nil {
 		found := false
-		for _, item := range available {
+		for _, item := range matching {
 			if item.DeviceID == *input.DeviceID {
 				selected = item
 				found = true
@@ -254,7 +276,11 @@ func (r *pgCommandRepository) Create(ctx context.Context, input CommandCreateInp
 	if params == nil {
 		params = map[string]any{}
 	}
-	paramsJSON, err := json.Marshal(params)
+	normalizedParams, err := normalizeCommandParams(input.CommandType, params)
+	if err != nil {
+		return nil, err
+	}
+	paramsJSON, err := json.Marshal(normalizedParams)
 	if err != nil {
 		return nil, ErrInvalidArgument
 	}
@@ -269,7 +295,7 @@ func (r *pgCommandRepository) Create(ctx context.Context, input CommandCreateInp
 		VALUES ($1, $2, $3, $4, $5, 'queued', $6, '{}'::jsonb,
 			$7, $8, $9, NULLIF($10, ''), $11, $12, $13, $12, $12)`,
 		id, input.TenantID, input.AssetID, selected.DeviceID, input.CommandType, paramsJSON,
-		selected.DeviceProtocol, "jtt808.position_query", correlationID, input.ClientRequestID, input.CreatedBy,
+		selected.DeviceProtocol, protocolCommandName(input.CommandType, selected.DeviceProtocol), correlationID, input.ClientRequestID, input.CreatedBy,
 		now, now.Add(2*time.Minute),
 	)
 	if err != nil {
@@ -635,4 +661,61 @@ func supportsRequestLocationOnce(protocol, deviceType string) bool {
 	}
 	_ = deviceType
 	return false
+}
+
+func isSupportedAssetCommand(commandType string) bool {
+	switch commandType {
+	case CommandTypeRequestLocationOnce, CommandTypeSetPositionReportInterval:
+		return true
+	default:
+		return false
+	}
+}
+
+func protocolCommandName(commandType, protocol string) string {
+	if protocol == "jtt808" {
+		switch commandType {
+		case CommandTypeRequestLocationOnce:
+			return "jtt808.position_query"
+		case CommandTypeSetPositionReportInterval:
+			return "jtt808.set_position_report_interval"
+		}
+	}
+	return protocol + "." + commandType
+}
+
+func normalizeCommandParams(commandType string, params map[string]any) (map[string]any, error) {
+	switch commandType {
+	case CommandTypeRequestLocationOnce:
+		return map[string]any{}, nil
+	case CommandTypeSetPositionReportInterval:
+		seconds, ok := numericParamAsInt(params["interval_seconds"])
+		if !ok || seconds < 5 || seconds > 3600 {
+			return nil, ErrInvalidArgument
+		}
+		return map[string]any{"interval_seconds": seconds}, nil
+	default:
+		return nil, ErrInvalidArgument
+	}
+}
+
+func numericParamAsInt(value any) (int, bool) {
+	switch v := value.(type) {
+	case int:
+		return v, true
+	case int32:
+		return int(v), true
+	case int64:
+		return int(v), true
+	case float64:
+		if v != float64(int(v)) {
+			return 0, false
+		}
+		return int(v), true
+	case json.Number:
+		i, err := v.Int64()
+		return int(i), err == nil
+	default:
+		return 0, false
+	}
 }

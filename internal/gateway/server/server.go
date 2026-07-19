@@ -126,11 +126,14 @@ func (s *Server) handleConnection(conn net.Conn) {
 		}
 
 		if ack, _ := s.Codec.EncodeAck(frame); ack != nil {
+			sess.WriteMu.Lock()
 			if _, err := conn.Write(ack); err != nil {
+				sess.WriteMu.Unlock()
 				slog.Error("write ack failed", "device", sess.DeviceID, "codec", s.Codec.Name(),
 					"msg_id", fmt.Sprintf("0x%04x", frame.MessageID), "err", err)
 				return
 			}
+			sess.WriteMu.Unlock()
 		}
 
 		normalized, err := s.Codec.Normalize(frame)
@@ -224,7 +227,10 @@ func (s *Server) SendCommand(cmd protocol.Command) error {
 	if err != nil {
 		return fmt.Errorf("encode command: %w", err)
 	}
+	sess.WriteMu.Lock()
+	defer sess.WriteMu.Unlock()
 	_ = connSetWriteTimeout(sess.Conn, 5*time.Second)
+	defer sess.Conn.SetWriteDeadline(time.Time{})
 	_, err = sess.Conn.Write(data)
 	return err
 }

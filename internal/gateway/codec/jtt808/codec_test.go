@@ -2,6 +2,7 @@ package jtt808
 
 import (
 	"bytes"
+	"encoding/binary"
 	"net"
 	"testing"
 	"time"
@@ -250,6 +251,65 @@ func TestEncodeCommandPositionQuery(t *testing.T) {
 	}
 	if frame.MessageID != 0x8201 {
 		t.Fatalf("message ID: got 0x%04X, want 0x8201", frame.MessageID)
+	}
+}
+
+func TestEncodeCommandSetPositionReportInterval(t *testing.T) {
+	c := &Codec{}
+	data, err := c.Encode(protocol.Command{
+		DeviceID: "012345678901",
+		Type:     protocol.CmdSetParams,
+		Params:   map[string]any{"interval_seconds": 10},
+	})
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+
+	frame, err := c.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if frame.MessageID != 0x8103 {
+		t.Fatalf("message ID: got 0x%04X, want 0x8103", frame.MessageID)
+	}
+	if len(frame.Raw) != 10 {
+		t.Fatalf("body length: got %d, want 10", len(frame.Raw))
+	}
+	if frame.Raw[0] != 1 {
+		t.Fatalf("param count: got %d, want 1", frame.Raw[0])
+	}
+	if got := binary.BigEndian.Uint32(frame.Raw[1:5]); got != 0x0029 {
+		t.Fatalf("param id: got 0x%08X, want 0x00000029", got)
+	}
+	if frame.Raw[5] != 4 {
+		t.Fatalf("param length: got %d, want 4", frame.Raw[5])
+	}
+	if got := binary.BigEndian.Uint32(frame.Raw[6:10]); got != 10 {
+		t.Fatalf("interval: got %d, want 10", got)
+	}
+}
+
+func TestEncodeTerminalUniversalResponse(t *testing.T) {
+	c := &Codec{}
+	data, err := EncodeTerminalUniversalResponse("012345678901", 7, 0x8103, 0)
+	if err != nil {
+		t.Fatalf("EncodeTerminalUniversalResponse: %v", err)
+	}
+
+	frame, err := c.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if frame.MessageID != 0x0001 {
+		t.Fatalf("message ID: got 0x%04X, want 0x0001", frame.MessageID)
+	}
+	ack, err := c.Normalize(frame)
+	if err != nil {
+		t.Fatalf("Normalize: %v", err)
+	}
+	normalized := ack.(*protocol.Ack)
+	if !normalized.Success || normalized.SeqNum != 7 {
+		t.Fatalf("ack: got %#v", normalized)
 	}
 }
 

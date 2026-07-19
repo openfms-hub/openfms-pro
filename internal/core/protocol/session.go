@@ -2,17 +2,19 @@ package protocol
 
 import (
 	"net"
+	"sync"
 	"time"
 )
 
 // DeviceSession represents an authenticated device connection.
 type DeviceSession struct {
-	DeviceID     string
-	IMEI         string
-	Protocol     string
-	Conn         net.Conn
-	ConnectedAt  time.Time
-	LastSeen     time.Time
+	DeviceID      string
+	IMEI          string
+	Protocol      string
+	Conn          net.Conn
+	WriteMu       sync.Mutex
+	ConnectedAt   time.Time
+	LastSeen      time.Time
 	Authenticated bool
 }
 

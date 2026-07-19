@@ -43,6 +43,7 @@ DDL Phase A 覆盖 `000008` 到 `000017`：
 | `000017` | `demo_seed_v2` | implemented | 基于目标 schema 的 demo 数据 |
 | `000018` | `mvp_backfill_optional` | skipped | 回填已分散到 `000008` 到 `000014` |
 | `000019` | `drop_legacy_mvp_tables` | implemented | 删除旧 MVP 表、`legacy_*` 表和 `roles.tenant_id` |
+| `000034` | `v156_command_types` | implemented | 扩展 `asset_commands.command_type`，允许 `set_position_report_interval` |
 
 ---
 

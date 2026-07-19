@@ -154,6 +154,8 @@ func toProtocolCommandType(commandType string) (protocol.CommandType, error) {
 	switch commandType {
 	case "request_location_once":
 		return protocol.CmdPositionQuery, nil
+	case "set_position_report_interval":
+		return protocol.CmdSetParams, nil
 	default:
 		return 0, fmt.Errorf("unsupported command type: %s", commandType)
 	}

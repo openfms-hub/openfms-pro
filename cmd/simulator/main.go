@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/openfms-hub/open-fms/internal/core/protocol"
 	"github.com/openfms-hub/open-fms/internal/gateway/codec/jtt1078"
 	"github.com/openfms-hub/open-fms/internal/gateway/codec/jtt808"
 	simulatorconfig "github.com/openfms-hub/open-fms/internal/simulator/config"
@@ -100,7 +101,7 @@ func (e *deviceExecutor) Execute(ctx context.Context, gateway simulatorconfig.Ga
 		}
 		switch device.Protocol {
 		case "jtt808":
-			if err := sendJTT808Location(conn, identity, point, gateway.AckTimeout.Duration); err != nil {
+			if err := sendJTT808Location(conn, identity, point, gateway.AckTimeout.Duration, nil); err != nil {
 				return fmt.Errorf("route point %d: %w", index, err)
 			}
 		case "teltonika_fmb":
@@ -271,6 +272,7 @@ func (e *deviceExecutor) executeJTT808(ctx context.Context, gateway simulatorcon
 		}
 	}()
 
+	reportInterval := device.Interval.Duration
 	if err := sendJTT808Heartbeat(conn, identity, gateway.AckTimeout.Duration); err != nil {
 		return fmt.Errorf("initial heartbeat: %w", err)
 	}
@@ -283,11 +285,11 @@ func (e *deviceExecutor) executeJTT808(ctx context.Context, gateway simulatorcon
 
 	for index, point := range device.Route {
 		if index > 0 {
-			if err := wait(ctx, scaled(device.Interval.Duration, e.timeScale)); err != nil {
+			if err := wait(ctx, scaled(reportInterval, e.timeScale)); err != nil {
 				return err
 			}
 		}
-		if err := sendJTT808Location(conn, identity, point, gateway.AckTimeout.Duration); err != nil {
+		if err := sendJTT808Location(conn, identity, point, gateway.AckTimeout.Duration, &reportInterval); err != nil {
 			return fmt.Errorf("route point %d: %w", index, err)
 		}
 		log.Printf("scenario=%s device=%s cycle=%d point=%d lat=%.6f lng=%.6f speed=%.1f alarms=%v", scenario.Name, device.Name, cycle, index+1, point.Latitude, point.Longitude, point.Speed, point.Alarms)
@@ -336,7 +338,7 @@ func jtt808Handshake(conn net.Conn, phone string, ackTimeout time.Duration) erro
 	if err := writeAll(conn, registration); err != nil {
 		return fmt.Errorf("write registration: %w", err)
 	}
-	if err := readJTT808Ack(conn, phone, nil, ackTimeout, 0x8100); err != nil {
+	if err := readJTT808Ack(conn, phone, nil, nil, ackTimeout, 0x8100); err != nil {
 		return fmt.Errorf("registration ack: %w", err)
 	}
 
@@ -347,13 +349,13 @@ func jtt808Handshake(conn net.Conn, phone string, ackTimeout time.Duration) erro
 	if err := writeAll(conn, auth); err != nil {
 		return fmt.Errorf("write auth: %w", err)
 	}
-	if err := readJTT808Ack(conn, phone, nil, ackTimeout, 0x8001); err != nil {
+	if err := readJTT808Ack(conn, phone, nil, nil, ackTimeout, 0x8001); err != nil {
 		return fmt.Errorf("auth ack: %w", err)
 	}
 	return nil
 }
 
-func sendJTT808Location(conn net.Conn, phone string, point simulatorconfig.Point, ackTimeout time.Duration) error {
+func sendJTT808Location(conn net.Conn, phone string, point simulatorconfig.Point, ackTimeout time.Duration, reportInterval *time.Duration) error {
 	frame, err := jtt808.EncodeLocationReportWithOptions(phone, point.Latitude, point.Longitude, point.Speed, point.Heading, point.Altitude, time.Now().UTC(), jtt808LocationOptions(point))
 	if err != nil {
 		return err
@@ -361,7 +363,7 @@ func sendJTT808Location(conn net.Conn, phone string, point simulatorconfig.Point
 	if err := writeAll(conn, frame); err != nil {
 		return err
 	}
-	return readJTT808Ack(conn, phone, &point, ackTimeout, 0x8001)
+	return readJTT808Ack(conn, phone, &point, reportInterval, ackTimeout, 0x8001)
 }
 
 func sendJTT808Heartbeat(conn net.Conn, phone string, ackTimeout time.Duration) error {
@@ -372,10 +374,10 @@ func sendJTT808Heartbeat(conn net.Conn, phone string, ackTimeout time.Duration) 
 	if err := writeAll(conn, frame); err != nil {
 		return err
 	}
-	return readJTT808Ack(conn, phone, nil, ackTimeout, 0x8001)
+	return readJTT808Ack(conn, phone, nil, nil, ackTimeout, 0x8001)
 }
 
-func readJTT808Ack(conn net.Conn, phone string, currentPoint *simulatorconfig.Point, timeout time.Duration, expectedIDs ...uint16) error {
+func readJTT808Ack(conn net.Conn, phone string, currentPoint *simulatorconfig.Point, reportInterval *time.Duration, timeout time.Duration, expectedIDs ...uint16) error {
 	deadline := time.Now().Add(timeout)
 	for {
 		if err := conn.SetReadDeadline(deadline); err != nil {
@@ -387,6 +389,12 @@ func readJTT808Ack(conn net.Conn, phone string, currentPoint *simulatorconfig.Po
 		}
 		if frame.MessageID == 0x8201 {
 			if err := respondJTT808PositionQuery(conn, phone, currentPoint); err != nil {
+				return err
+			}
+			continue
+		}
+		if frame.MessageID == 0x8103 {
+			if err := respondJTT808SetParams(conn, phone, frame, reportInterval); err != nil {
 				return err
 			}
 			continue
@@ -428,6 +436,45 @@ func respondJTT808PositionQuery(conn net.Conn, phone string, currentPoint *simul
 	}
 	log.Printf("jtt808 command received: identity=%s command=0x8201 response=0x0201 lat=%.6f lng=%.6f", maskIdentity(phone), point.Latitude, point.Longitude)
 	return nil
+}
+
+func respondJTT808SetParams(conn net.Conn, phone string, frame *protocol.Frame, reportInterval *time.Duration) error {
+	intervalSeconds, ok := parseJTT808ReportInterval(frame.Raw)
+	if ok && reportInterval != nil {
+		oldInterval := *reportInterval
+		*reportInterval = time.Duration(intervalSeconds) * time.Second
+		log.Printf("jtt808 command received: identity=%s command=0x8103 param=interval_seconds old=%s new=%s", maskIdentity(phone), oldInterval, *reportInterval)
+	} else {
+		log.Printf("jtt808 command received: identity=%s command=0x8103 param=interval_seconds unavailable", maskIdentity(phone))
+	}
+	ack, err := jtt808.EncodeTerminalUniversalResponse(phone, frame.SeqNum, 0x8103, 0)
+	if err != nil {
+		return err
+	}
+	return writeAll(conn, ack)
+}
+
+func parseJTT808ReportInterval(raw []byte) (int, bool) {
+	if len(raw) < 1 {
+		return 0, false
+	}
+	count := int(raw[0])
+	offset := 1
+	for i := 0; i < count && offset+5 <= len(raw); i++ {
+		paramID := binary.BigEndian.Uint32(raw[offset : offset+4])
+		offset += 4
+		itemLen := int(raw[offset])
+		offset++
+		if offset+itemLen > len(raw) {
+			return 0, false
+		}
+		value := raw[offset : offset+itemLen]
+		offset += itemLen
+		if paramID == 0x0029 && itemLen == 4 {
+			return int(binary.BigEndian.Uint32(value)), true
+		}
+	}
+	return 0, false
 }
 
 func defaultJTT808CommandPoint() simulatorconfig.Point {

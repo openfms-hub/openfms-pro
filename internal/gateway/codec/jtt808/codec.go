@@ -527,37 +527,66 @@ func encodeCommandBody(cmd protocol.Command) ([]byte, error) {
 }
 
 func encodeSetParams(params map[string]any) ([]byte, error) {
-	var body []byte
+	var items [][]byte
 	for key, val := range params {
 		id, ok := paramIDFromName(key)
 		if !ok {
 			continue
 		}
-		body = append(body, id)
+		var item []byte
+		item = binary.BigEndian.AppendUint32(item, id)
 		switch v := val.(type) {
 		case string:
 			b := []byte(v)
-			body = append(body, byte(len(b)))
-			body = append(body, b...)
+			item = append(item, byte(len(b)))
+			item = append(item, b...)
 		case int:
 			buf := make([]byte, 4)
 			binary.BigEndian.PutUint32(buf, uint32(v))
-			body = append(body, byte(4))
-			body = append(body, buf...)
+			item = append(item, byte(4))
+			item = append(item, buf...)
+		case int32:
+			buf := make([]byte, 4)
+			binary.BigEndian.PutUint32(buf, uint32(v))
+			item = append(item, byte(4))
+			item = append(item, buf...)
+		case int64:
+			buf := make([]byte, 4)
+			binary.BigEndian.PutUint32(buf, uint32(v))
+			item = append(item, byte(4))
+			item = append(item, buf...)
+		case float64:
+			if v != float64(uint32(v)) {
+				return nil, fmt.Errorf("unsupported non-integer param value for %s", key)
+			}
+			buf := make([]byte, 4)
+			binary.BigEndian.PutUint32(buf, uint32(v))
+			item = append(item, byte(4))
+			item = append(item, buf...)
 		case uint32:
 			buf := make([]byte, 4)
 			binary.BigEndian.PutUint32(buf, v)
-			body = append(body, byte(4))
-			body = append(body, buf...)
+			item = append(item, byte(4))
+			item = append(item, buf...)
 		default:
 			return nil, fmt.Errorf("unsupported param value type for %s", key)
 		}
+		items = append(items, item)
+	}
+	if len(items) == 0 {
+		return nil, fmt.Errorf("no supported params")
+	}
+	body := []byte{byte(len(items))}
+	for _, item := range items {
+		body = append(body, item...)
 	}
 	return body, nil
 }
 
-func paramIDFromName(name string) (byte, bool) {
+func paramIDFromName(name string) (uint32, bool) {
 	switch name {
+	case "interval_seconds":
+		return 0x0029, true
 	case "heartbeat_interval":
 		return 0x01, true
 	case "tcp_timeout":
@@ -578,6 +607,23 @@ var seqCounter uint16
 func nextSeqNum() uint16 {
 	seqCounter++
 	return seqCounter
+}
+
+func EncodeTerminalUniversalResponse(phone string, seqNum uint16, ackMsgID uint16, result uint16) ([]byte, error) {
+	bcd, err := stringToBCDPhone(phone)
+	if err != nil {
+		return nil, err
+	}
+	body := make([]byte, 6)
+	binary.BigEndian.PutUint16(body[0:2], ackMsgID)
+	binary.BigEndian.PutUint16(body[2:4], seqNum)
+	binary.BigEndian.PutUint16(body[4:6], result)
+	header := buildHeader(0x0001, bcd, body, nextSeqNum())
+	frame := append(header, body...)
+	cs := xorChecksum(frame)
+	frame = append(frame, cs)
+	escaped := escape(frame)
+	return append([]byte{flagByte}, append(escaped, flagByte)...), nil
 }
 
 func EncodeRegistration(phone string) ([]byte, error) {

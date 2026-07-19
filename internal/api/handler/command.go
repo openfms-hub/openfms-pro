@@ -113,6 +113,7 @@ func (h *CommandHandler) CreateForAsset(w http.ResponseWriter, r *http.Request) 
 		"asset_id":     command.AssetID.String(),
 		"device_id":    command.DeviceID.String(),
 		"command_type": command.CommandType,
+		"params":       command.Params,
 		"status":       command.Status,
 	})
 	middleware.JSON(w, http.StatusCreated, newAssetCommandResponse(command))
@@ -186,6 +187,7 @@ func (h *CommandHandler) dispatchCommand(ctx context.Context, tenantID uuid.UUID
 			"asset_id":           command.AssetID.String(),
 			"device_id":          command.DeviceID.String(),
 			"protocol_device_id": command.ProtocolDeviceID,
+			"params":             command.Params,
 		},
 	})
 	if err != nil {

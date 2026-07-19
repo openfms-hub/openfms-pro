@@ -805,7 +805,7 @@ export interface BoundDeviceDetail {
 }
 
 export interface AvailableAssetCommand {
-  command_type: 'request_location_once'
+  command_type: 'request_location_once' | 'set_position_report_interval'
   label: string
   device_id: string
   device_name?: string
@@ -848,7 +848,7 @@ export interface AssetCommandRecord {
   device_id: string
   device_name?: string
   protocol_device_id?: string
-  command_type: 'request_location_once'
+  command_type: 'request_location_once' | 'set_position_report_interval'
   status: string
   params?: Record<string, any>
   result?: Record<string, any>
@@ -870,7 +870,7 @@ export interface AssetCommandRecord {
 }
 
 export interface AssetCommandCreateInput {
-  command_type: 'request_location_once'
+  command_type: 'request_location_once' | 'set_position_report_interval'
   device_id?: string
   params?: Record<string, any>
   client_request_id?: string
