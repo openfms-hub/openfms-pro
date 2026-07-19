@@ -18,6 +18,7 @@ import (
 	"github.com/openfms-hub/open-fms/internal/infra/redis"
 	"github.com/openfms-hub/open-fms/internal/service/alert"
 	"github.com/openfms-hub/open-fms/internal/service/auth"
+	commandservice "github.com/openfms-hub/open-fms/internal/service/command"
 	"github.com/openfms-hub/open-fms/internal/service/device"
 	"github.com/openfms-hub/open-fms/internal/service/repository"
 	"github.com/openfms-hub/open-fms/internal/service/telemetry"
@@ -96,6 +97,16 @@ func main() {
 		defer workers.Done()
 		if err := deviceStatus.Run(rootCtx); err != nil && err != context.Canceled {
 			slog.Error("device status service stopped", "err", err)
+			reportFatal(err)
+		}
+	}()
+
+	commandResponses := commandservice.NewResponseWorker(repos, rdb, slog.Default())
+	workers.Add(1)
+	go func() {
+		defer workers.Done()
+		if err := commandResponses.Run(rootCtx); err != nil && err != context.Canceled {
+			slog.Error("command response worker stopped", "err", err)
 			reportFatal(err)
 		}
 	}()

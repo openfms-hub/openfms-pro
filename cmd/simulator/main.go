@@ -336,7 +336,7 @@ func jtt808Handshake(conn net.Conn, phone string, ackTimeout time.Duration) erro
 	if err := writeAll(conn, registration); err != nil {
 		return fmt.Errorf("write registration: %w", err)
 	}
-	if err := readJTT808Ack(conn, ackTimeout, 0x8100); err != nil {
+	if err := readJTT808Ack(conn, phone, nil, ackTimeout, 0x8100); err != nil {
 		return fmt.Errorf("registration ack: %w", err)
 	}
 
@@ -347,7 +347,7 @@ func jtt808Handshake(conn net.Conn, phone string, ackTimeout time.Duration) erro
 	if err := writeAll(conn, auth); err != nil {
 		return fmt.Errorf("write auth: %w", err)
 	}
-	if err := readJTT808Ack(conn, ackTimeout, 0x8001); err != nil {
+	if err := readJTT808Ack(conn, phone, nil, ackTimeout, 0x8001); err != nil {
 		return fmt.Errorf("auth ack: %w", err)
 	}
 	return nil
@@ -361,7 +361,7 @@ func sendJTT808Location(conn net.Conn, phone string, point simulatorconfig.Point
 	if err := writeAll(conn, frame); err != nil {
 		return err
 	}
-	return readJTT808Ack(conn, ackTimeout, 0x8001)
+	return readJTT808Ack(conn, phone, &point, ackTimeout, 0x8001)
 }
 
 func sendJTT808Heartbeat(conn net.Conn, phone string, ackTimeout time.Duration) error {
@@ -372,34 +372,72 @@ func sendJTT808Heartbeat(conn net.Conn, phone string, ackTimeout time.Duration) 
 	if err := writeAll(conn, frame); err != nil {
 		return err
 	}
-	return readJTT808Ack(conn, ackTimeout, 0x8001)
+	return readJTT808Ack(conn, phone, nil, ackTimeout, 0x8001)
 }
 
-func readJTT808Ack(conn net.Conn, timeout time.Duration, expectedIDs ...uint16) error {
-	if err := conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
-		return err
+func readJTT808Ack(conn net.Conn, phone string, currentPoint *simulatorconfig.Point, timeout time.Duration, expectedIDs ...uint16) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		if err := conn.SetReadDeadline(deadline); err != nil {
+			return err
+		}
+		frame, err := (&jtt808.Codec{}).Decode(conn)
+		if err != nil {
+			return err
+		}
+		if frame.MessageID == 0x8201 {
+			if err := respondJTT808PositionQuery(conn, phone, currentPoint); err != nil {
+				return err
+			}
+			continue
+		}
+		for _, expectedID := range expectedIDs {
+			if frame.MessageID == expectedID {
+				if frame.MessageID != 0x8001 {
+					return nil
+				}
+				if len(frame.Raw) < 6 {
+					return fmt.Errorf("ack body too short: %d", len(frame.Raw))
+				}
+				ackMsgID := binary.BigEndian.Uint16(frame.Raw[0:2])
+				result := binary.BigEndian.Uint16(frame.Raw[4:6])
+				if ackMsgID == 0x0201 {
+					continue
+				}
+				if result != 0 {
+					return fmt.Errorf("ack for 0x%04X failed with result=%d", ackMsgID, result)
+				}
+				return nil
+			}
+		}
+		return fmt.Errorf("unexpected ack message 0x%04X", frame.MessageID)
 	}
-	frame, err := (&jtt808.Codec{}).Decode(conn)
+}
+
+func respondJTT808PositionQuery(conn net.Conn, phone string, currentPoint *simulatorconfig.Point) error {
+	point := defaultJTT808CommandPoint()
+	if currentPoint != nil {
+		point = *currentPoint
+	}
+	frame, err := jtt808.EncodeLocationReportWithOptions(phone, point.Latitude, point.Longitude, point.Speed, point.Heading, point.Altitude, time.Now().UTC(), jtt808LocationOptions(point))
 	if err != nil {
 		return err
 	}
-	for _, expectedID := range expectedIDs {
-		if frame.MessageID == expectedID {
-			if frame.MessageID != 0x8001 {
-				return nil
-			}
-			if len(frame.Raw) < 6 {
-				return fmt.Errorf("ack body too short: %d", len(frame.Raw))
-			}
-			ackMsgID := binary.BigEndian.Uint16(frame.Raw[0:2])
-			result := binary.BigEndian.Uint16(frame.Raw[4:6])
-			if result != 0 {
-				return fmt.Errorf("ack for 0x%04X failed with result=%d", ackMsgID, result)
-			}
-			return nil
-		}
+	if err := writeAll(conn, frame); err != nil {
+		return err
 	}
-	return fmt.Errorf("unexpected ack message 0x%04X", frame.MessageID)
+	log.Printf("jtt808 command received: identity=%s command=0x8201 response=0x0201 lat=%.6f lng=%.6f", maskIdentity(phone), point.Latitude, point.Longitude)
+	return nil
+}
+
+func defaultJTT808CommandPoint() simulatorconfig.Point {
+	return simulatorconfig.Point{
+		Latitude:  31.230416,
+		Longitude: 121.473701,
+		Speed:     0,
+		Heading:   0,
+		Altitude:  0,
+	}
 }
 
 func jtt808LocationOptions(point simulatorconfig.Point) jtt808.LocationOptions {

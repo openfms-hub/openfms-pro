@@ -13,6 +13,7 @@ import (
 	"github.com/openfms-hub/open-fms/internal/gateway/codec/jtt1078"
 	"github.com/openfms-hub/open-fms/internal/gateway/codec/jtt808"
 	"github.com/openfms-hub/open-fms/internal/gateway/codec/teltonikafmb"
+	commanddispatcher "github.com/openfms-hub/open-fms/internal/gateway/command"
 	"github.com/openfms-hub/open-fms/internal/gateway/server"
 	"github.com/openfms-hub/open-fms/internal/gateway/session"
 	"github.com/openfms-hub/open-fms/internal/infra/config"
@@ -74,6 +75,17 @@ func main() {
 			}
 		}(s)
 	}
+
+	dispatcher := commanddispatcher.NewDispatcher(servers, rdb, slog.Default())
+	workers.Add(1)
+	go func() {
+		defer workers.Done()
+		if err := dispatcher.Run(rootCtx); err != nil && err != context.Canceled {
+			slog.Error("gateway command dispatcher stopped", "err", err)
+			reportFatal(err)
+			stop()
+		}
+	}()
 
 	slog.Info("gateway started", "codecs", len(servers), "tenant", tenantID, "online_devices", mgr.OnlineCount())
 

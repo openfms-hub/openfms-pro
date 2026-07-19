@@ -69,7 +69,7 @@ func (c *Codec) Handshake(conn net.Conn) (*protocol.DeviceSession, error) {
 	}
 
 	return &protocol.DeviceSession{
-		DeviceID:      phone,
+		DeviceID:      normalizeObservedDeviceID(phone),
 		IMEI:          imei,
 		Protocol:      c.Name(),
 		Conn:          conn,

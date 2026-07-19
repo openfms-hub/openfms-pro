@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openfms-hub/open-fms/internal/core/commandbus"
 	"github.com/openfms-hub/open-fms/internal/core/protocol"
 	goredis "github.com/redis/go-redis/v9"
 )
@@ -61,6 +62,22 @@ func (c *Client) PublishDeviceStatus(ctx context.Context, deviceID string, onlin
 		return fmt.Errorf("marshal device status: %w", err)
 	}
 	return c.rdb.Publish(ctx, "device:status", data).Err()
+}
+
+func (c *Client) PublishCommandDispatch(ctx context.Context, msg commandbus.DispatchMessage) error {
+	data, err := msg.Marshal()
+	if err != nil {
+		return fmt.Errorf("marshal command dispatch: %w", err)
+	}
+	return c.rdb.Publish(ctx, commandbus.DispatchChannel, data).Err()
+}
+
+func (c *Client) PublishCommandResponse(ctx context.Context, msg commandbus.ResponseMessage) error {
+	data, err := msg.Marshal()
+	if err != nil {
+		return fmt.Errorf("marshal command response: %w", err)
+	}
+	return c.rdb.Publish(ctx, commandbus.ResponseChannel, data).Err()
 }
 
 func (c *Client) Close() error {

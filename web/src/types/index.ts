@@ -810,6 +810,7 @@ export interface AvailableAssetCommand {
   device_id: string
   device_name?: string
   device_protocol?: string
+  protocol_device_id?: string
   binding_role?: string
   unavailable_reason?: string
 }
@@ -846,6 +847,7 @@ export interface AssetCommandRecord {
   asset_name?: string
   device_id: string
   device_name?: string
+  protocol_device_id?: string
   command_type: 'request_location_once'
   status: string
   params?: Record<string, any>

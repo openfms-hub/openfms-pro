@@ -20,37 +20,39 @@ type AvailableAssetCommand struct {
 	DeviceID          uuid.UUID
 	DeviceName        string
 	DeviceProtocol    string
+	ProtocolDeviceID  string
 	BindingRole       string
 	UnavailableReason string
 }
 
 type AssetCommand struct {
-	ID              uuid.UUID
-	TenantID        uuid.UUID
-	AssetID         uuid.UUID
-	AssetCode       string
-	AssetName       string
-	DeviceID        uuid.UUID
-	DeviceName      string
-	CommandType     string
-	Status          string
-	Params          map[string]any
-	Result          map[string]any
-	FailureReason   string
-	Protocol        string
-	ProtocolCommand string
-	CorrelationID   string
-	ClientRequestID string
-	CreatedBy       *uuid.UUID
-	QueuedAt        time.Time
-	SentAt          *time.Time
-	AcknowledgedAt  *time.Time
-	CompletedAt     *time.Time
-	ExpiresAt       *time.Time
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	Attempts        []AssetCommandAttempt
-	Responses       []AssetCommandResponse
+	ID               uuid.UUID
+	TenantID         uuid.UUID
+	AssetID          uuid.UUID
+	AssetCode        string
+	AssetName        string
+	DeviceID         uuid.UUID
+	DeviceName       string
+	ProtocolDeviceID string
+	CommandType      string
+	Status           string
+	Params           map[string]any
+	Result           map[string]any
+	FailureReason    string
+	Protocol         string
+	ProtocolCommand  string
+	CorrelationID    string
+	ClientRequestID  string
+	CreatedBy        *uuid.UUID
+	QueuedAt         time.Time
+	SentAt           *time.Time
+	AcknowledgedAt   *time.Time
+	CompletedAt      *time.Time
+	ExpiresAt        *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Attempts         []AssetCommandAttempt
+	Responses        []AssetCommandResponse
 }
 
 type AssetCommandAttempt struct {
@@ -153,10 +155,33 @@ func (r *pgCommandRepository) AvailableForAsset(ctx context.Context, tenantID uu
 		return nil, ErrNotFound
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT d.id, COALESCE(d.name, ''), COALESCE(d.protocol_hint, ''), COALESCE(model.device_type, ''), binding.binding_role
+		SELECT d.id, COALESCE(d.name, ''), COALESCE(d.protocol_hint, ''), COALESCE(model.device_type, ''), binding.binding_role,
+		       COALESCE(identity.raw_value, '')
 		FROM asset_device_bindings binding
 		JOIN devices d ON d.id = binding.device_id AND d.tenant_id = binding.tenant_id
 		LEFT JOIN device_models model ON model.id = d.model_id
+		LEFT JOIN device_state_snapshots state ON state.device_id = d.id AND state.tenant_id = d.tenant_id
+		LEFT JOIN LATERAL (
+			SELECT raw_value
+			FROM device_identities identity
+			WHERE identity.tenant_id = d.tenant_id
+			  AND identity.device_id = d.id
+			  AND identity.status NOT IN ('released', 'blocked')
+			  AND (
+				  (COALESCE(d.protocol_hint, '') IN ('jtt808', 'jtt1078') AND identity.identity_type IN ('terminal_id', 'phone', 'msisdn'))
+				  OR identity.identity_type IN ('imei', 'vendor_device_id')
+			  )
+			ORDER BY
+			  CASE identity.identity_type
+			    WHEN 'terminal_id' THEN 0
+			    WHEN 'phone' THEN 1
+			    WHEN 'msisdn' THEN 2
+			    WHEN 'imei' THEN 3
+			    ELSE 4
+			  END,
+			  identity.created_at DESC
+			LIMIT 1
+		) identity ON TRUE
 		WHERE binding.tenant_id = $1
 		  AND binding.asset_id = $2
 		  AND binding.status = 'active'
@@ -164,6 +189,7 @@ func (r *pgCommandRepository) AvailableForAsset(ctx context.Context, tenantID uu
 		  AND (binding.effective_to IS NULL OR binding.effective_to > NOW())
 		  AND d.status = 'active'
 		  AND d.lifecycle_status NOT IN ('retired', 'decommissioned')
+		  AND COALESCE(state.online_status, 'unknown') = 'online'
 		ORDER BY
 		  CASE binding.binding_role WHEN 'primary_tracker' THEN 0 WHEN 'video_device' THEN 1 ELSE 2 END,
 		  binding.effective_from DESC`, tenantID, assetID)
@@ -175,18 +201,19 @@ func (r *pgCommandRepository) AvailableForAsset(ctx context.Context, tenantID uu
 	items := []AvailableAssetCommand{}
 	for rows.Next() {
 		var deviceID uuid.UUID
-		var deviceName, protocol, deviceType, role string
-		if err := rows.Scan(&deviceID, &deviceName, &protocol, &deviceType, &role); err != nil {
+		var deviceName, protocol, deviceType, role, protocolDeviceID string
+		if err := rows.Scan(&deviceID, &deviceName, &protocol, &deviceType, &role, &protocolDeviceID); err != nil {
 			return nil, err
 		}
-		if supportsRequestLocationOnce(protocol, deviceType) {
+		if supportsRequestLocationOnce(protocol, deviceType) && strings.TrimSpace(protocolDeviceID) != "" {
 			items = append(items, AvailableAssetCommand{
-				CommandType:    CommandTypeRequestLocationOnce,
-				Label:          "Request location once",
-				DeviceID:       deviceID,
-				DeviceName:     deviceName,
-				DeviceProtocol: protocol,
-				BindingRole:    role,
+				CommandType:      CommandTypeRequestLocationOnce,
+				Label:            "Request location once",
+				DeviceID:         deviceID,
+				DeviceName:       deviceName,
+				DeviceProtocol:   protocol,
+				ProtocolDeviceID: protocolDeviceID,
+				BindingRole:      role,
 			})
 		}
 	}
@@ -528,13 +555,34 @@ func buildCommandWhere(tenantID uuid.UUID, filter CommandListFilter, scope *Acco
 func commandSelect() string {
 	return `
 		SELECT c.id, c.tenant_id, c.asset_id, COALESCE(a.code, ''), COALESCE(a.name, ''),
-		       c.device_id, COALESCE(d.name, ''), c.command_type, c.status, c.params, c.result,
+		       c.device_id, COALESCE(d.name, ''), COALESCE(identity.raw_value, ''), c.command_type, c.status, c.params, c.result,
 		       COALESCE(c.failure_reason, ''), COALESCE(c.protocol, ''), COALESCE(c.protocol_command, ''),
 		       COALESCE(c.correlation_id, ''), COALESCE(c.client_request_id, ''), c.created_by,
 		       c.queued_at, c.sent_at, c.acknowledged_at, c.completed_at, c.expires_at, c.created_at, c.updated_at
 		FROM asset_commands c
 		JOIN assets a ON a.id = c.asset_id AND a.tenant_id = c.tenant_id
-		JOIN devices d ON d.id = c.device_id AND d.tenant_id = c.tenant_id`
+		JOIN devices d ON d.id = c.device_id AND d.tenant_id = c.tenant_id
+		LEFT JOIN LATERAL (
+			SELECT raw_value
+			FROM device_identities identity
+			WHERE identity.tenant_id = d.tenant_id
+			  AND identity.device_id = d.id
+			  AND identity.status NOT IN ('released', 'blocked')
+			  AND (
+				  (COALESCE(d.protocol_hint, '') IN ('jtt808', 'jtt1078') AND identity.identity_type IN ('terminal_id', 'phone', 'msisdn'))
+				  OR identity.identity_type IN ('imei', 'vendor_device_id')
+			  )
+			ORDER BY
+			  CASE identity.identity_type
+			    WHEN 'terminal_id' THEN 0
+			    WHEN 'phone' THEN 1
+			    WHEN 'msisdn' THEN 2
+			    WHEN 'imei' THEN 3
+			    ELSE 4
+			  END,
+			  identity.created_at DESC
+			LIMIT 1
+		) identity ON TRUE`
 }
 
 func scanCommandRows(rows *sql.Rows) ([]AssetCommand, error) {
@@ -554,7 +602,7 @@ func scanCommandRow(scanner interface{ Scan(dest ...any) error }) (*AssetCommand
 	var params, result []byte
 	err := scanner.Scan(
 		&item.ID, &item.TenantID, &item.AssetID, &item.AssetCode, &item.AssetName,
-		&item.DeviceID, &item.DeviceName, &item.CommandType, &item.Status, &params, &result,
+		&item.DeviceID, &item.DeviceName, &item.ProtocolDeviceID, &item.CommandType, &item.Status, &params, &result,
 		&item.FailureReason, &item.Protocol, &item.ProtocolCommand, &item.CorrelationID, &item.ClientRequestID, &item.CreatedBy,
 		&item.QueuedAt, &item.SentAt, &item.AcknowledgedAt, &item.CompletedAt, &item.ExpiresAt, &item.CreatedAt, &item.UpdatedAt,
 	)
@@ -582,12 +630,9 @@ func decodeJSONMap(raw []byte) map[string]any {
 
 func supportsRequestLocationOnce(protocol, deviceType string) bool {
 	switch protocol {
-	case "jtt808", "jtt1078":
+	case "jtt808":
 		return true
 	}
-	switch deviceType {
-	case "gps_tracker", "mdvr", "dashcam", "obd":
-		return true
-	}
+	_ = deviceType
 	return false
 }

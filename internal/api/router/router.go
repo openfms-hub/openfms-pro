@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/cors"
 	"github.com/openfms-hub/open-fms/internal/api/handler"
 	apimiddleware "github.com/openfms-hub/open-fms/internal/api/middleware"
+	"github.com/openfms-hub/open-fms/internal/core/commandbus"
 	"github.com/openfms-hub/open-fms/internal/service/auth"
 	mediaservice "github.com/openfms-hub/open-fms/internal/service/media"
 	"github.com/openfms-hub/open-fms/internal/service/repository"
@@ -20,6 +21,7 @@ type Deps struct {
 	DB    *sql.DB
 	Redis interface {
 		Ping(context.Context) error
+		PublishCommandDispatch(context.Context, commandbus.DispatchMessage) error
 	}
 	AuthSvc   *auth.AuthService
 	JWTSvc    *auth.JWTService
@@ -93,7 +95,7 @@ func New(deps *Deps) http.Handler {
 				Post("/map-providers/{id}/set-default", mapSettingsH.SetDefaultProvider)
 
 			assetH := handler.NewAssetHandler(deps.Repos, deps.Msgs)
-			commandH := handler.NewCommandHandler(deps.Repos, deps.Msgs)
+			commandH := handler.NewCommandHandler(deps.Repos, deps.Msgs, deps.Redis)
 			r.Route("/assets", func(r chi.Router) {
 				r.With(auth.RequirePermission("vehicle:read")).
 					Get("/", assetH.List)

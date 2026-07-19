@@ -63,6 +63,10 @@ function formatSeconds(value?: number | null) {
   return typeof value === 'number' ? `${Math.round(value)}s` : '-'
 }
 
+function waitMs(ms: number) {
+  return new Promise(resolve => window.setTimeout(resolve, ms))
+}
+
 function runtimeSourceDevice(runtime?: RuntimeSummary | null) {
   return runtime?.source_device_name || runtime?.source_device_id || '-'
 }
@@ -489,8 +493,11 @@ export default function AssetDetail() {
         device_id: selectedCommandDeviceID,
         params: {},
       })
+      await waitMs(700)
       loadCommands()
       loadDetail()
+      window.setTimeout(loadCommands, 5000)
+      window.setTimeout(loadCommands, 21000)
     } catch {
       setCommandError(t('asset_detail.command_send_failed'))
     } finally {
