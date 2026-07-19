@@ -49,7 +49,7 @@ points:
 
 ## JT/T 1078 / MDVR 控制信令与 RTP transport
 
-`jtt1078-demo.yaml` 是独立的 MDVR smoke，不纳入核心 `demo-loop`。它使用 wire-valid numeric terminal id `860000000002` 建立 JT/T 1078 session，发送 CH1/CH2 的 `0x9102` 实时音视频响应和 `0x9202` 控制响应，并在 CH1 accepted 后发送少量确定性 RTP-over-TCP transport fixture。
+`jtt1078-demo.yaml` 是独立的 MDVR smoke。核心 `openfms-demo.yaml` 也包含一个沪A1002 的 JT/T 1078 MDVR 设备，用于支撑 Web 手工验收中的直播命令占位链路。它使用 wire-valid numeric terminal id `860000000002` 建立 JT/T 1078 session，发送 CH1/CH2 的 `0x9102` 实时音视频响应和 `0x9202` 控制响应，并在 CH1 accepted 后发送少量确定性 RTP-over-TCP transport fixture。
 
 该场景只验证 gateway wire decode、normalize 和 ACK：
 

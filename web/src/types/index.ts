@@ -804,8 +804,10 @@ export interface BoundDeviceDetail {
   runtime?: RuntimeSummary | null
 }
 
+export type AssetCommandType = 'request_location_once' | 'set_position_report_interval' | 'start_live_video'
+
 export interface AvailableAssetCommand {
-  command_type: 'request_location_once' | 'set_position_report_interval'
+  command_type: AssetCommandType
   label: string
   device_id: string
   device_name?: string
@@ -848,7 +850,7 @@ export interface AssetCommandRecord {
   device_id: string
   device_name?: string
   protocol_device_id?: string
-  command_type: 'request_location_once' | 'set_position_report_interval'
+  command_type: AssetCommandType
   status: string
   params?: Record<string, any>
   result?: Record<string, any>
@@ -867,13 +869,33 @@ export interface AssetCommandRecord {
   updated_at: string
   attempts?: AssetCommandAttempt[]
   responses?: AssetCommandResponse[]
+  live_stream?: MediaStreamSession | null
 }
 
 export interface AssetCommandCreateInput {
-  command_type: 'request_location_once' | 'set_position_report_interval'
+  command_type: AssetCommandType
   device_id?: string
   params?: Record<string, any>
   client_request_id?: string
+}
+
+export interface MediaStreamSession {
+  id: string
+  asset_id?: string | null
+  device_id: string
+  channel_id?: string | null
+  channel_no?: string
+  command_id?: string | null
+  requested_by?: string | null
+  stream_url?: string
+  status: string
+  started_at?: string | null
+  ended_at?: string | null
+  expires_at?: string | null
+  failure_reason?: string
+  metadata?: Record<string, any>
+  created_at: string
+  updated_at: string
 }
 
 export interface AssetDetail {

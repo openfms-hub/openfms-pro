@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	simulatorconfig "github.com/openfms-hub/open-fms/internal/simulator/config"
@@ -33,10 +34,8 @@ func (e *Engine) Run(ctx context.Context) error {
 			if !scenario.IsEnabled() {
 				continue
 			}
-			for _, device := range scenario.Devices {
-				if err := e.executor.Execute(ctx, e.config.Gateway, scenario, device, cycle); err != nil {
-					return fmt.Errorf("scenario %q device %q cycle %d: %w", scenario.Name, device.Name, cycle, err)
-				}
+			if err := e.runScenario(ctx, scenario, cycle); err != nil {
+				return err
 			}
 		}
 
@@ -49,6 +48,27 @@ func (e *Engine) Run(ctx context.Context) error {
 			return err
 		}
 	}
+}
+
+func (e *Engine) runScenario(ctx context.Context, scenario simulatorconfig.Scenario, cycle int) error {
+	errCh := make(chan error, len(scenario.Devices))
+	var wg sync.WaitGroup
+	for _, device := range scenario.Devices {
+		device := device
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := e.executor.Execute(ctx, e.config.Gateway, scenario, device, cycle); err != nil {
+				errCh <- fmt.Errorf("scenario %q device %q cycle %d: %w", scenario.Name, device.Name, cycle, err)
+			}
+		}()
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		return err
+	}
+	return nil
 }
 
 func scaledDuration(duration time.Duration, scale float64) time.Duration {

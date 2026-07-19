@@ -159,6 +159,14 @@ func TestValidateJTT1078MediaSessionsWithoutRoute(t *testing.T) {
 	}
 }
 
+func TestValidateRejectsNegativeKeepaliveDuration(t *testing.T) {
+	cfg := validConfig()
+	cfg.Scenarios[0].Devices[0].KeepaliveDuration.Duration = -time.Second
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "keepalive_duration cannot be negative") {
+		t.Fatalf("expected keepalive_duration validation error, got %v", err)
+	}
+}
+
 func TestValidateRejectsRTPForUnavailableSession(t *testing.T) {
 	cfg := validConfig()
 	cfg.Gateway.Ports["jtt1078"] = 1078

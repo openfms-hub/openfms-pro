@@ -71,6 +71,7 @@ type Device struct {
 	Identity          Identity       `yaml:"identity"`
 	Interval          Duration       `yaml:"interval"`
 	HeartbeatInterval Duration       `yaml:"heartbeat_interval"`
+	KeepaliveDuration Duration       `yaml:"keepalive_duration"`
 	ReconnectAfter    []int          `yaml:"reconnect_after_points"`
 	OfflineDuration   Duration       `yaml:"offline_duration"`
 	RouteFile         string         `yaml:"route_file"`
@@ -309,6 +310,9 @@ func validateDevice(cfg *Config, scenarioName string, device Device, identities 
 	}
 	if device.OfflineDuration.Duration < 0 {
 		return fmt.Errorf("%s: offline_duration cannot be negative", prefix)
+	}
+	if device.KeepaliveDuration.Duration < 0 {
+		return fmt.Errorf("%s: keepalive_duration cannot be negative", prefix)
 	}
 	for index, point := range device.Route {
 		if point.Latitude < -90 || point.Latitude > 90 || point.Longitude < -180 || point.Longitude > 180 {

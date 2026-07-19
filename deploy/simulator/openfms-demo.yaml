@@ -20,6 +20,32 @@ runtime:
 scenarios:
   - name: openfms-demo-shanghai
     devices:
+      - name: sh-a1002-mdvr-live-video
+        protocol: jtt1078
+        identity:
+          terminal_id: "860000000002"
+          seed_identity_type: terminal_id
+          seed_normalized_value: "860000000002"
+        interval: 1s
+        heartbeat_interval: 30s
+        keepalive_duration: 10m
+        media_sessions:
+          - name: ch1-front-camera-live
+            channel_id: 1
+            channel_no: CH1
+            av_type: 2
+            stream_type: 0
+            stream_addr: "10.0.0.8:9101"
+            request_status: accepted
+            control_status: accepted
+            placeholder_status: pending
+            rtp:
+              enabled: true
+              packets: 3
+              payload_bytes: 160
+              interval: 200ms
+              data_type: 0
+              subpackage: 0
       - name: sh-a1002-primary-tracker
         protocol: jtt808
         identity:

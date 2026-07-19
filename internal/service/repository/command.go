@@ -15,6 +15,7 @@ import (
 const (
 	CommandTypeRequestLocationOnce       = "request_location_once"
 	CommandTypeSetPositionReportInterval = "set_position_report_interval"
+	CommandTypeStartLiveVideo            = "start_live_video"
 )
 
 type AvailableAssetCommand struct {
@@ -56,6 +57,27 @@ type AssetCommand struct {
 	UpdatedAt        time.Time
 	Attempts         []AssetCommandAttempt
 	Responses        []AssetCommandResponse
+	LiveStream       *MediaStreamSession
+}
+
+type MediaStreamSession struct {
+	ID            uuid.UUID
+	TenantID      uuid.UUID
+	AssetID       *uuid.UUID
+	DeviceID      uuid.UUID
+	ChannelID     *uuid.UUID
+	ChannelNo     string
+	CommandID     *uuid.UUID
+	RequestedBy   *uuid.UUID
+	StreamURL     string
+	Status        string
+	StartedAt     *time.Time
+	EndedAt       *time.Time
+	ExpiresAt     *time.Time
+	FailureReason string
+	Metadata      map[string]any
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 type AssetCommandAttempt struct {
@@ -164,7 +186,15 @@ func (r *pgCommandRepository) AvailableForAsset(ctx context.Context, tenantID uu
 	}
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT d.id, COALESCE(d.name, ''), COALESCE(d.protocol_hint, ''), COALESCE(model.device_type, ''), binding.binding_role,
-		       COALESCE(identity.raw_value, '')
+		       COALESCE(identity.raw_value, ''), COALESCE(video_identity.raw_value, ''),
+		       EXISTS (
+		           SELECT 1
+		           FROM device_capabilities capability
+		           WHERE capability.tenant_id = d.tenant_id
+		             AND capability.device_id = d.id
+		             AND capability.capability_code = 'video_live'
+		             AND capability.enabled = TRUE
+		       ) AS has_video_live
 		FROM asset_device_bindings binding
 		JOIN devices d ON d.id = binding.device_id AND d.tenant_id = binding.tenant_id
 		LEFT JOIN device_models model ON model.id = d.model_id
@@ -176,7 +206,7 @@ func (r *pgCommandRepository) AvailableForAsset(ctx context.Context, tenantID uu
 			  AND identity.device_id = d.id
 			  AND identity.status NOT IN ('released', 'blocked')
 			  AND (
-				  (COALESCE(d.protocol_hint, '') IN ('jtt808', 'jtt1078') AND identity.identity_type IN ('terminal_id', 'phone', 'msisdn'))
+				  (COALESCE(d.protocol_hint, '') IN ('jtt808', 'jtt1078') AND identity.protocol = COALESCE(d.protocol_hint, '') AND identity.identity_type IN ('terminal_id', 'phone', 'msisdn'))
 				  OR identity.identity_type IN ('imei', 'vendor_device_id')
 			  )
 			ORDER BY
@@ -190,6 +220,25 @@ func (r *pgCommandRepository) AvailableForAsset(ctx context.Context, tenantID uu
 			  identity.created_at DESC
 			LIMIT 1
 		) identity ON TRUE
+		LEFT JOIN LATERAL (
+			SELECT raw_value
+			FROM device_identities identity
+			WHERE identity.tenant_id = d.tenant_id
+			  AND identity.device_id = d.id
+			  AND identity.protocol = 'jtt1078'
+			  AND identity.identity_type IN ('terminal_id', 'phone', 'msisdn', 'imei', 'vendor_device_id')
+			  AND identity.status NOT IN ('released', 'blocked')
+			ORDER BY
+			  CASE identity.identity_type
+			    WHEN 'terminal_id' THEN 0
+			    WHEN 'phone' THEN 1
+			    WHEN 'msisdn' THEN 2
+			    WHEN 'imei' THEN 3
+			    ELSE 4
+			  END,
+			  identity.created_at DESC
+			LIMIT 1
+		) video_identity ON TRUE
 		WHERE binding.tenant_id = $1
 		  AND binding.asset_id = $2
 		  AND binding.status = 'active'
@@ -209,8 +258,9 @@ func (r *pgCommandRepository) AvailableForAsset(ctx context.Context, tenantID uu
 	items := []AvailableAssetCommand{}
 	for rows.Next() {
 		var deviceID uuid.UUID
-		var deviceName, protocol, deviceType, role, protocolDeviceID string
-		if err := rows.Scan(&deviceID, &deviceName, &protocol, &deviceType, &role, &protocolDeviceID); err != nil {
+		var deviceName, protocol, deviceType, role, protocolDeviceID, videoProtocolDeviceID string
+		var hasVideoLive bool
+		if err := rows.Scan(&deviceID, &deviceName, &protocol, &deviceType, &role, &protocolDeviceID, &videoProtocolDeviceID, &hasVideoLive); err != nil {
 			return nil, err
 		}
 		if supportsRequestLocationOnce(protocol, deviceType) && strings.TrimSpace(protocolDeviceID) != "" {
@@ -231,6 +281,17 @@ func (r *pgCommandRepository) AvailableForAsset(ctx context.Context, tenantID uu
 				DeviceName:       deviceName,
 				DeviceProtocol:   protocol,
 				ProtocolDeviceID: protocolDeviceID,
+				BindingRole:      role,
+			})
+		}
+		if hasVideoLive && strings.TrimSpace(videoProtocolDeviceID) != "" {
+			items = append(items, AvailableAssetCommand{
+				CommandType:      CommandTypeStartLiveVideo,
+				Label:            "Start live video",
+				DeviceID:         deviceID,
+				DeviceName:       deviceName,
+				DeviceProtocol:   "jtt1078",
+				ProtocolDeviceID: videoProtocolDeviceID,
 				BindingRole:      role,
 			})
 		}
@@ -306,6 +367,11 @@ func (r *pgCommandRepository) Create(ctx context.Context, input CommandCreateInp
 	if err != nil {
 		return nil, fmt.Errorf("create asset command: %w", err)
 	}
+	if input.CommandType == CommandTypeStartLiveVideo {
+		if err := r.createLiveStreamForCommand(ctx, input.TenantID, input.AssetID, selected.DeviceID, id, input.CreatedBy, normalizedParams); err != nil {
+			return nil, err
+		}
+	}
 	return r.GetByID(ctx, input.TenantID, id, scope)
 }
 
@@ -358,8 +424,13 @@ func (r *pgCommandRepository) GetByID(ctx context.Context, tenantID uuid.UUID, i
 	if err != nil {
 		return nil, err
 	}
+	stream, err := r.getLiveStreamByCommand(ctx, tenantID, command.ID)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
 	command.Attempts = attempts
 	command.Responses = responses
+	command.LiveStream = stream
 	return command, nil
 }
 
@@ -401,6 +472,9 @@ func (r *pgCommandRepository) Cancel(ctx context.Context, tenantID uuid.UUID, id
 	if err := checkRowsAffected(res); err != nil {
 		return nil, ErrInvalidCommandStatus
 	}
+	if err := r.updateLiveStreamForCommandStatus(ctx, tenantID, id, "cancelled", reason); err != nil {
+		return nil, err
+	}
 	return r.GetByID(ctx, tenantID, id, scope)
 }
 
@@ -438,6 +512,9 @@ func (r *pgCommandRepository) PrepareRetry(ctx context.Context, tenantID uuid.UU
 	}
 	if err := checkRowsAffected(res); err != nil {
 		return nil, ErrInvalidCommandStatus
+	}
+	if err := r.updateLiveStreamForCommandStatus(ctx, tenantID, id, "retrying", ""); err != nil {
+		return nil, err
 	}
 	return r.GetByID(ctx, tenantID, id, scope)
 }
@@ -563,7 +640,148 @@ func (r *pgCommandRepository) MarkStatus(ctx context.Context, tenantID uuid.UUID
 			return nil
 		}
 	}
+	if err := r.updateLiveStreamForCommandStatus(ctx, tenantID, id, status, failureReason); err != nil {
+		return err
+	}
 	return checkRowsAffected(res)
+}
+
+func (r *pgCommandRepository) createLiveStreamForCommand(ctx context.Context, tenantID, assetID, deviceID, commandID uuid.UUID, requestedBy *uuid.UUID, params map[string]any) error {
+	channelNo := strings.TrimSpace(stringParam(params, "channel_no"))
+	if channelNo == "" {
+		channelNo = fmt.Sprintf("CH%d", intParamDefault(params, "channel_id", 1))
+	}
+	var channelID *uuid.UUID
+	var found uuid.UUID
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT id
+		FROM media_channels
+		WHERE tenant_id = $1
+		  AND device_id = $2
+		  AND channel_no = $3
+		  AND status = 'active'
+		LIMIT 1`, tenantID, deviceID, channelNo).Scan(&found); err == nil {
+		channelID = &found
+	} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("resolve live stream channel: %w", err)
+	}
+	metadata := map[string]any{
+		"source":          "asset_command",
+		"command_type":    CommandTypeStartLiveVideo,
+		"protocol":        "jtt1078",
+		"protocol_params": params,
+		"channel_no":      channelNo,
+		"placeholder":     true,
+	}
+	metadataJSON, err := json.Marshal(metadata)
+	if err != nil {
+		return ErrInvalidArgument
+	}
+	_, err = r.db.ExecContext(ctx, `
+		INSERT INTO media_streams (
+			tenant_id, asset_id, device_id, channel_id, command_id, requested_by,
+			stream_url, status, expires_at, metadata, created_at, updated_at
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, '', 'requested', NOW() + INTERVAL '5 minutes', $7, NOW(), NOW())`,
+		tenantID, assetID, deviceID, channelID, commandID, requestedBy, metadataJSON,
+	)
+	if err != nil {
+		return fmt.Errorf("create live stream session: %w", err)
+	}
+	return nil
+}
+
+func (r *pgCommandRepository) updateLiveStreamForCommandStatus(ctx context.Context, tenantID, commandID uuid.UUID, commandStatus string, failureReason string) error {
+	streamStatus := ""
+	switch commandStatus {
+	case "dispatching", "retrying", "sent", "acknowledged":
+		streamStatus = "starting"
+	case "succeeded":
+		streamStatus = "active"
+	case "failed", "timeout":
+		streamStatus = "failed"
+	case "cancelled":
+		streamStatus = "stopped"
+	default:
+		return nil
+	}
+	setStarted := ""
+	setEnded := ""
+	if streamStatus == "active" {
+		setStarted = ", started_at = COALESCE(started_at, NOW())"
+	}
+	if streamStatus == "failed" || streamStatus == "stopped" {
+		setEnded = ", ended_at = COALESCE(ended_at, NOW())"
+	}
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE media_streams
+		SET status = $1,
+		    failure_reason = NULLIF($2, ''),
+		    updated_at = NOW()`+setStarted+setEnded+`
+		WHERE tenant_id = $3 AND command_id = $4`,
+		streamStatus, failureReason, tenantID, commandID,
+	)
+	if err != nil {
+		return fmt.Errorf("update live stream session status: %w", err)
+	}
+	return nil
+}
+
+func (r *pgCommandRepository) getLiveStreamByCommand(ctx context.Context, tenantID, commandID uuid.UUID) (*MediaStreamSession, error) {
+	var stream MediaStreamSession
+	var assetID, channelID, streamCommandID, requestedBy uuid.NullUUID
+	var startedAt, endedAt, expiresAt sql.NullTime
+	var metadata []byte
+	err := r.db.QueryRowContext(ctx, `
+		SELECT stream.id, stream.tenant_id, stream.asset_id, stream.device_id, stream.channel_id,
+		       COALESCE(channel.channel_no, ''),
+		       stream.command_id, stream.requested_by, COALESCE(stream.stream_url, ''),
+		       stream.status, stream.started_at, stream.ended_at, stream.expires_at,
+		       COALESCE(stream.failure_reason, ''), stream.metadata, stream.created_at, stream.updated_at
+		FROM media_streams stream
+		LEFT JOIN media_channels channel
+		  ON channel.id = stream.channel_id AND channel.tenant_id = stream.tenant_id
+		WHERE stream.tenant_id = $1 AND stream.command_id = $2
+		ORDER BY stream.created_at DESC
+		LIMIT 1`, tenantID, commandID).Scan(
+		&stream.ID, &stream.TenantID, &assetID, &stream.DeviceID, &channelID,
+		&stream.ChannelNo, &streamCommandID, &requestedBy, &stream.StreamURL,
+		&stream.Status, &startedAt, &endedAt, &expiresAt,
+		&stream.FailureReason, &metadata, &stream.CreatedAt, &stream.UpdatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, fmt.Errorf("get live stream session: %w", err)
+	}
+	if assetID.Valid {
+		value := assetID.UUID
+		stream.AssetID = &value
+	}
+	if channelID.Valid {
+		value := channelID.UUID
+		stream.ChannelID = &value
+	}
+	if streamCommandID.Valid {
+		value := streamCommandID.UUID
+		stream.CommandID = &value
+	}
+	if requestedBy.Valid {
+		value := requestedBy.UUID
+		stream.RequestedBy = &value
+	}
+	if startedAt.Valid {
+		stream.StartedAt = &startedAt.Time
+	}
+	if endedAt.Valid {
+		stream.EndedAt = &endedAt.Time
+	}
+	if expiresAt.Valid {
+		stream.ExpiresAt = &expiresAt.Time
+	}
+	stream.Metadata = decodeJSONMap(metadata)
+	return &stream, nil
 }
 
 func (r *pgCommandRepository) nextAttemptNo(ctx context.Context, tenantID uuid.UUID, commandID uuid.UUID) (int, error) {
@@ -727,7 +945,7 @@ func commandFrom() string {
 			  AND identity.device_id = d.id
 			  AND identity.status NOT IN ('released', 'blocked')
 			  AND (
-				  (COALESCE(d.protocol_hint, '') IN ('jtt808', 'jtt1078') AND identity.identity_type IN ('terminal_id', 'phone', 'msisdn'))
+				  (COALESCE(c.protocol, d.protocol_hint, '') IN ('jtt808', 'jtt1078') AND identity.protocol = COALESCE(c.protocol, d.protocol_hint, '') AND identity.identity_type IN ('terminal_id', 'phone', 'msisdn'))
 				  OR identity.identity_type IN ('imei', 'vendor_device_id')
 			  )
 			ORDER BY
@@ -797,7 +1015,7 @@ func supportsRequestLocationOnce(protocol, deviceType string) bool {
 
 func isSupportedAssetCommand(commandType string) bool {
 	switch commandType {
-	case CommandTypeRequestLocationOnce, CommandTypeSetPositionReportInterval:
+	case CommandTypeRequestLocationOnce, CommandTypeSetPositionReportInterval, CommandTypeStartLiveVideo:
 		return true
 	default:
 		return false
@@ -813,6 +1031,9 @@ func protocolCommandName(commandType, protocol string) string {
 			return "jtt808.set_position_report_interval"
 		}
 	}
+	if protocol == "jtt1078" && commandType == CommandTypeStartLiveVideo {
+		return "jtt1078.realtime_av_request"
+	}
 	return protocol + "." + commandType
 }
 
@@ -826,6 +1047,33 @@ func normalizeCommandParams(commandType string, params map[string]any) (map[stri
 			return nil, ErrInvalidArgument
 		}
 		return map[string]any{"interval_seconds": seconds}, nil
+	case CommandTypeStartLiveVideo:
+		channelID, ok := numericParamAsInt(params["channel_id"])
+		if !ok || channelID < 1 || channelID > 255 {
+			channelID = 1
+		}
+		avType, ok := numericParamAsInt(params["av_type"])
+		if !ok || avType < 0 || avType > 255 {
+			avType = 2
+		}
+		streamType, ok := numericParamAsInt(params["stream_type"])
+		if !ok || streamType < 0 || streamType > 255 {
+			streamType = 0
+		}
+		channelNo := strings.TrimSpace(stringParam(params, "channel_no"))
+		if channelNo == "" {
+			channelNo = fmt.Sprintf("CH%d", channelID)
+		}
+		start := time.Now().UTC()
+		end := start.Add(5 * time.Minute)
+		return map[string]any{
+			"channel_id":  channelID,
+			"channel_no":  channelNo,
+			"av_type":     avType,
+			"stream_type": streamType,
+			"start_time":  start.Format("2006-01-02 15:04:05"),
+			"end_time":    end.Format("2006-01-02 15:04:05"),
+		}, nil
 	default:
 		return nil, ErrInvalidArgument
 	}
@@ -850,6 +1098,27 @@ func numericParamAsInt(value any) (int, bool) {
 	default:
 		return 0, false
 	}
+}
+
+func stringParam(params map[string]any, key string) string {
+	value, ok := params[key]
+	if !ok || value == nil {
+		return ""
+	}
+	switch v := value.(type) {
+	case string:
+		return v
+	default:
+		return fmt.Sprint(v)
+	}
+}
+
+func intParamDefault(params map[string]any, key string, fallback int) int {
+	value, ok := numericParamAsInt(params[key])
+	if !ok {
+		return fallback
+	}
+	return value
 }
 
 func canCancelCommand(status string) bool {

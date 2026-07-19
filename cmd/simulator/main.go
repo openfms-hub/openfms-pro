@@ -159,7 +159,38 @@ func (e *deviceExecutor) executeJTT1078(ctx context.Context, gateway simulatorco
 		}
 		log.Printf("scenario=%s device=%s cycle=%d media_session=%s channel=%s request_status=%s control_status=%s placeholder_status=%s rtp_packets=%d boundary=%s", scenario.Name, device.Name, cycle, session.Name, session.ChannelNo, mediaStatus(session.RequestStatus), mediaStatus(session.ControlStatus), mediaStatus(session.PlaceholderStatus), rtpPackets, boundary)
 	}
+	if device.KeepaliveDuration.Duration > 0 {
+		log.Printf("scenario=%s device=%s cycle=%d keepalive=%s", scenario.Name, device.Name, cycle, scaled(device.KeepaliveDuration.Duration, e.timeScale))
+		if err := keepaliveJTT1078(ctx, conn, identity, scaled(device.KeepaliveDuration.Duration, e.timeScale), scaled(device.HeartbeatInterval.Duration/2, e.timeScale)); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+func keepaliveJTT1078(ctx context.Context, conn net.Conn, identity string, duration time.Duration, interval time.Duration) error {
+	if duration <= 0 {
+		return nil
+	}
+	if interval <= 0 {
+		interval = 15 * time.Second
+	}
+	deadline := time.NewTimer(duration)
+	defer deadline.Stop()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-deadline.C:
+			return nil
+		case <-ticker.C:
+			if err := sendJTT1078Hello(conn, identity); err != nil {
+				return fmt.Errorf("send keepalive: %w", err)
+			}
+		}
+	}
 }
 
 func sendJTT1078Hello(conn net.Conn, phone string) error {

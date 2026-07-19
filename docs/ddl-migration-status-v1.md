@@ -45,6 +45,7 @@ DDL Phase A 覆盖 `000008` 到 `000017`：
 | `000019` | `drop_legacy_mvp_tables` | implemented | 删除旧 MVP 表、`legacy_*` 表和 `roles.tenant_id` |
 | `000034` | `v156_command_types` | implemented | 扩展 `asset_commands.command_type`，允许 `set_position_report_interval` |
 | `000035` | `v158_command_governance` | implemented | 扩展 `asset_commands.status`，允许 `retrying` |
+| `000036` | `v159_live_stream_command` | implemented | 扩展 `start_live_video` 命令、直播会话字段和 demo JT/T 1078 身份 |
 
 ---
 

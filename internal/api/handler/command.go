@@ -416,6 +416,26 @@ type assetCommandResponse struct {
 	UpdatedAt        time.Time                `json:"updated_at"`
 	Attempts         []commandAttemptResponse `json:"attempts,omitempty"`
 	Responses        []commandReplyResponse   `json:"responses,omitempty"`
+	LiveStream       *mediaStreamResponse     `json:"live_stream,omitempty"`
+}
+
+type mediaStreamResponse struct {
+	ID            string         `json:"id"`
+	AssetID       *string        `json:"asset_id,omitempty"`
+	DeviceID      string         `json:"device_id"`
+	ChannelID     *string        `json:"channel_id,omitempty"`
+	ChannelNo     string         `json:"channel_no"`
+	CommandID     *string        `json:"command_id,omitempty"`
+	RequestedBy   *string        `json:"requested_by,omitempty"`
+	StreamURL     string         `json:"stream_url,omitempty"`
+	Status        string         `json:"status"`
+	StartedAt     *time.Time     `json:"started_at,omitempty"`
+	EndedAt       *time.Time     `json:"ended_at,omitempty"`
+	ExpiresAt     *time.Time     `json:"expires_at,omitempty"`
+	FailureReason string         `json:"failure_reason,omitempty"`
+	Metadata      map[string]any `json:"metadata"`
+	CreatedAt     time.Time      `json:"created_at"`
+	UpdatedAt     time.Time      `json:"updated_at"`
 }
 
 type commandAttemptResponse struct {
@@ -501,6 +521,48 @@ func newAssetCommandResponse(command *repository.AssetCommand) assetCommandRespo
 		UpdatedAt:        command.UpdatedAt,
 		Attempts:         newCommandAttemptResponses(command.Attempts),
 		Responses:        newCommandReplyResponses(command.Responses),
+		LiveStream:       newMediaStreamResponse(command.LiveStream),
+	}
+}
+
+func newMediaStreamResponse(stream *repository.MediaStreamSession) *mediaStreamResponse {
+	if stream == nil {
+		return nil
+	}
+	var assetID, channelID, commandID, requestedBy *string
+	if stream.AssetID != nil {
+		id := stream.AssetID.String()
+		assetID = &id
+	}
+	if stream.ChannelID != nil {
+		id := stream.ChannelID.String()
+		channelID = &id
+	}
+	if stream.CommandID != nil {
+		id := stream.CommandID.String()
+		commandID = &id
+	}
+	if stream.RequestedBy != nil {
+		id := stream.RequestedBy.String()
+		requestedBy = &id
+	}
+	return &mediaStreamResponse{
+		ID:            stream.ID.String(),
+		AssetID:       assetID,
+		DeviceID:      stream.DeviceID.String(),
+		ChannelID:     channelID,
+		ChannelNo:     stream.ChannelNo,
+		CommandID:     commandID,
+		RequestedBy:   requestedBy,
+		StreamURL:     stream.StreamURL,
+		Status:        stream.Status,
+		StartedAt:     stream.StartedAt,
+		EndedAt:       stream.EndedAt,
+		ExpiresAt:     stream.ExpiresAt,
+		FailureReason: stream.FailureReason,
+		Metadata:      stream.Metadata,
+		CreatedAt:     stream.CreatedAt,
+		UpdatedAt:     stream.UpdatedAt,
 	}
 }
 

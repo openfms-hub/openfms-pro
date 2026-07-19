@@ -21,7 +21,7 @@ import type { AssetCommandRecord, Pagination, ResourceListParams } from '../type
 const defaultPageSize = 20
 const defaultSort = 'created_at:desc'
 const emptyPagination: Pagination = { page: 1, page_size: defaultPageSize, total: 0, total_pages: 0 }
-const commandTypeOptions = ['request_location_once', 'set_position_report_interval']
+const commandTypeOptions = ['request_location_once', 'set_position_report_interval', 'start_live_video']
 const commandStatusOptions = ['queued', 'dispatching', 'retrying', 'sent', 'acknowledged', 'succeeded', 'failed', 'timeout', 'cancelled']
 const cancellableStatuses = new Set(['queued', 'dispatching', 'sent', 'acknowledged'])
 const retryableStatuses = new Set(['failed', 'timeout'])
@@ -39,6 +39,9 @@ function commandParamsSummary(command: AssetCommandRecord) {
   if (command.command_type === 'set_position_report_interval') {
     const interval = command.params?.interval_seconds
     return typeof interval === 'number' ? `interval_seconds=${interval}s` : '-'
+  }
+  if (command.command_type === 'start_live_video') {
+    return `${command.params?.channel_no || 'CH1'} / channel_id=${command.params?.channel_id || 1}`
   }
   if (!command.params || !Object.keys(command.params).length) return '-'
   return JSON.stringify(command.params)
@@ -204,6 +207,17 @@ export default function Commands() {
     {operationError ? <p className="form-error">{operationError}</p> : null}
     <section className="audit-json-section"><h4>{t('command.params')}</h4><pre>{jsonText(shown.params)}</pre></section>
     <section className="audit-json-section"><h4>{t('command.result')}</h4><pre>{jsonText(shown.result)}</pre></section>
+    {shown.live_stream ? <section className="audit-json-section">
+      <h4>{t('command.live_stream')}</h4>
+      <div className="detail-grid">
+        <div><span>{t('command.stream_status')}</span><strong>{shown.live_stream.status}</strong></div>
+        <div><span>{t('command.stream_channel')}</span><strong>{shown.live_stream.channel_no || '-'}</strong></div>
+        <div><span>{t('command.stream_url')}</span><strong>{shown.live_stream.stream_url || t('command.stream_placeholder')}</strong></div>
+        <div><span>{t('command.expires_at')}</span><strong>{formatDateTime(shown.live_stream.expires_at)}</strong></div>
+        <div><span>{t('command.failure_reason')}</span><strong>{shown.live_stream.failure_reason || '-'}</strong></div>
+      </div>
+      <pre>{jsonText(shown.live_stream)}</pre>
+    </section> : null}
     <section className="audit-json-section">
       <h4>{t('command.attempts')}</h4>
       {shown.attempts?.length ? <pre>{jsonText(shown.attempts)}</pre> : <p className="empty-block">{t('command.no_attempts')}</p>}

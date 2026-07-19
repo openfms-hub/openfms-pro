@@ -3,17 +3,32 @@ package engine
 import (
 	"context"
 	"reflect"
+	"sort"
+	"sync"
 	"testing"
 	"time"
 
 	simulatorconfig "github.com/openfms-hub/open-fms/internal/simulator/config"
 )
 
-type recordingExecutor struct{ calls []string }
+type recordingExecutor struct {
+	mu    sync.Mutex
+	calls []string
+}
 
 func (r *recordingExecutor) Execute(_ context.Context, _ simulatorconfig.Gateway, scenario simulatorconfig.Scenario, device simulatorconfig.Device, cycle int) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.calls = append(r.calls, scenario.Name+":"+device.Name+":"+string(rune('0'+cycle)))
 	return nil
+}
+
+func (r *recordingExecutor) Calls() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	calls := append([]string(nil), r.calls...)
+	sort.Strings(calls)
+	return calls
 }
 
 func TestCIOnceExecutesDeterministicallyOnce(t *testing.T) {
@@ -24,8 +39,8 @@ func TestCIOnceExecutesDeterministicallyOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"alpha:first:1", "alpha:second:1"}
-	if !reflect.DeepEqual(recorder.calls, want) {
-		t.Fatalf("calls = %#v, want %#v", recorder.calls, want)
+	if got := recorder.Calls(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("calls = %#v, want %#v", got, want)
 	}
 }
 
@@ -37,9 +52,9 @@ func TestDemoLoopHonorsMaxCycles(t *testing.T) {
 	if err := engine.Run(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"alpha:first:1", "alpha:second:1", "alpha:first:2", "alpha:second:2"}
-	if !reflect.DeepEqual(recorder.calls, want) {
-		t.Fatalf("calls = %#v, want %#v", recorder.calls, want)
+	want := []string{"alpha:first:1", "alpha:first:2", "alpha:second:1", "alpha:second:2"}
+	if got := recorder.Calls(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("calls = %#v, want %#v", got, want)
 	}
 }
 

@@ -156,6 +156,8 @@ func toProtocolCommandType(commandType string) (protocol.CommandType, error) {
 		return protocol.CmdPositionQuery, nil
 	case "set_position_report_interval":
 		return protocol.CmdSetParams, nil
+	case "start_live_video":
+		return protocol.CmdStartLiveVideo, nil
 	default:
 		return 0, fmt.Errorf("unsupported command type: %s", commandType)
 	}
