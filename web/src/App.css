@@ -580,10 +580,21 @@
 .reports-header p { color: #4b5563; margin: 0; }
 .reports-actions { align-items: flex-end; display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: flex-end; }
 .reports-actions > span { color: #6b7280; font-size: 0.78rem; white-space: nowrap; }
+.report-center-tabs { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.report-center-tab { background: #fff; border: 1px solid #d1d5db; border-radius: 8px; cursor: pointer; display: grid; gap: 0.28rem; min-height: 78px; padding: 0.8rem 0.9rem; text-align: left; }
+.report-center-tab strong { color: #111827; font-size: 0.9rem; }
+.report-center-tab span { color: #6b7280; font-size: 0.78rem; line-height: 1.35; }
+.report-center-tab.active { border-color: #2563eb; box-shadow: 0 5px 14px rgba(37, 99, 235, 0.12); }
 .report-workspace { display: grid; gap: 1rem; grid-template-columns: 300px minmax(0, 1fr); min-height: 0; }
 .report-workspace.report-dock-right { grid-template-columns: minmax(0, 1fr) 300px; }
 .report-workspace.report-dock-right .dockable-organization-tree-panel { order: 2; }
 .report-content { display: grid; gap: 1rem; min-width: 0; }
+.report-section { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; display: grid; gap: 1rem; min-width: 0; padding: 1rem; }
+.report-section-header { align-items: flex-start; display: flex; gap: 1rem; justify-content: space-between; }
+.report-section-header h2 { font-size: 1.08rem; margin: 0 0 0.25rem; }
+.report-section-header p { color: #6b7280; font-size: 0.84rem; margin: 0; }
+.report-filter-bar { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 0.75rem; }
+.report-section-body { display: grid; gap: 0.85rem; min-width: 0; }
 .report-metric-grid { display: grid; gap: 0.85rem; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .report-metric { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; display: grid; gap: 0.5rem; min-height: 104px; padding: 0.9rem; }
 .report-metric span { color: #4b5563; font-size: 0.78rem; font-weight: 700; }

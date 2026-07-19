@@ -22,7 +22,7 @@ describe('i18n configuration', () => {
     expect(i18n.getResource('zh', 'translation', 'app.subtitle')).toBe('开源商用车队管理系统 {{version}}')
     expect(i18n.getResource('zh', 'translation', 'nav.map')).toBe('地图')
     expect(i18n.getResource('zh', 'translation', 'nav.devices')).toBe('设备')
-    expect(i18n.getResource('zh', 'translation', 'nav.reports')).toBe('运营报表')
+    expect(i18n.getResource('zh', 'translation', 'nav.reports')).toBe('报表中心')
   })
 
   it('has fallback language set to en', async () => {

@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
+  getAssetsPage: vi.fn(),
   getOrganizationScope: vi.fn(),
   getOperationsReportSummary: vi.fn(),
 }))
@@ -15,7 +16,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Reports from '../../pages/Reports'
-import { getOperationsReportSummary, getOrganizationScope } from '../../api/client'
+import { getAssetsPage, getOperationsReportSummary, getOrganizationScope } from '../../api/client'
 
 const reportSummary = {
   generated_at: '2026-07-18T08:30:00Z',
@@ -29,6 +30,26 @@ const reportSummary = {
   alert_types: [{ type: 'overspeed', count: 2 }, { type: 'sos', count: 1 }],
   top_alert_assets: [{ asset_id: 'asset-1', asset_name: '沪A1002', asset_code: 'A1002', count: 3 }],
   recent_asset_reports: [{ asset_id: 'asset-2', asset_name: '沪A1001', asset_code: 'A1001', last_telemetry_at: '2026-07-18T08:20:00Z' }],
+}
+
+const assetPage = {
+  items: [
+    {
+      id: 'asset-3',
+      code: 'A1003',
+      name: '沪A1003',
+      plate_no: '沪A1003',
+      org_id: 'fleet-1',
+      org_name: 'Fleet A',
+      status: 'active',
+      online_status: 'online',
+      motion_status: 'moving',
+      last_telemetry_at: '2026-07-18T08:25:00Z',
+      bound_device_count: 1,
+      open_alert_count: 0,
+    },
+  ],
+  pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
 }
 
 describe('Reports', () => {
@@ -47,6 +68,7 @@ describe('Reports', () => {
       ],
     })
     vi.mocked(getOperationsReportSummary).mockResolvedValue(reportSummary)
+    vi.mocked(getAssetsPage).mockResolvedValue(assetPage)
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -82,6 +104,36 @@ describe('Reports', () => {
     fireEvent.click(screen.getByText('Fleet A'))
 
     await waitFor(() => expect(getOperationsReportSummary).toHaveBeenLastCalledWith(expect.objectContaining({
+      organization_id: 'fleet-1',
+    })))
+  })
+
+  it('renders asset detail report with filters, pagination, and drilldowns', async () => {
+    renderWithProviders(<Reports />, { initialEntries: ['/?report=asset_detail'] })
+
+    expect(await screen.findByRole('heading', { name: 'report.asset_detail_report' })).toBeInTheDocument()
+    expect(await screen.findByText('沪A1003')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'asset_detail.profile' })).toHaveAttribute('href', '/assets/asset-3')
+    expect(screen.getByRole('link', { name: 'asset_detail.view_map' })).toHaveAttribute('href', '/map?asset_id=asset-3')
+    expect(screen.getByRole('link', { name: 'asset_detail.view_track' })).toHaveAttribute('href', '/tracks?asset_id=asset-3')
+    expect(screen.getByRole('link', { name: 'asset_detail.view_alerts' })).toHaveAttribute('href', '/alerts?asset_id=asset-3')
+
+    fireEvent.change(screen.getByPlaceholderText('report.asset_search_placeholder'), { target: { value: 'A1003' } })
+    fireEvent.click(screen.getByRole('button', { name: 'common.filter' }))
+
+    await waitFor(() => expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      keyword: 'A1003',
+      sort: 'last_seen_at:desc',
+    })))
+  })
+
+  it('passes page organization scope to asset detail report', async () => {
+    renderWithProviders(<Reports />, { initialEntries: ['/?report=asset_detail'] })
+
+    await screen.findByText('沪A1003')
+    fireEvent.click(screen.getAllByText('Fleet A')[0])
+
+    await waitFor(() => expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
       organization_id: 'fleet-1',
     })))
   })
