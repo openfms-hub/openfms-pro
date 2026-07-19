@@ -594,6 +594,13 @@
 .report-section-header h2 { font-size: 1.08rem; margin: 0 0 0.25rem; }
 .report-section-header p { color: #6b7280; font-size: 0.84rem; margin: 0; }
 .report-filter-bar { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 0.75rem; }
+.report-filter-bar .resource-filter-form { align-items: end; display: flex; flex-wrap: wrap; gap: 0.65rem 0.8rem; }
+.report-filter-bar .field-inline { align-items: flex-start; display: grid; gap: 0.28rem; min-width: 132px; }
+.report-filter-bar .field-inline:first-child { min-width: 240px; }
+.report-filter-bar .field-inline span { color: #4b5563; font-size: 0.76rem; font-weight: 700; white-space: nowrap; }
+.report-filter-bar .field-inline input,
+.report-filter-bar .field-inline select { min-height: 36px; width: 100%; }
+.report-filter-bar button { min-height: 36px; }
 .report-section-body { display: grid; gap: 0.85rem; min-width: 0; }
 .report-metric-grid { display: grid; gap: 0.85rem; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .report-metric { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; display: grid; gap: 0.5rem; min-height: 104px; padding: 0.9rem; }
