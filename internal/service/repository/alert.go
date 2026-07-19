@@ -1109,18 +1109,29 @@ func buildAlertListWhere(tenantID uuid.UUID, filter AlertListFilter, scope *Acco
 		args = append(args, *filter.OrganizationID)
 		placeholder := fmt.Sprintf("$%d", len(args))
 		conditions = append(conditions, `(
-			alert_asset.org_id = `+placeholder+`
+			EXISTS (
+				SELECT 1
+				FROM organizations selected_org
+				JOIN organizations alert_asset_org
+				  ON alert_asset_org.tenant_id = selected_org.tenant_id
+				 AND (alert_asset_org.path = selected_org.path OR alert_asset_org.path LIKE selected_org.path || '/%')
+				WHERE selected_org.tenant_id = alert.tenant_id
+				  AND selected_org.id = `+placeholder+`
+				  AND alert_asset_org.id = alert_asset.org_id
+			)
 			OR EXISTS (
 				SELECT 1
 				FROM asset_device_bindings binding
 				JOIN assets bound_asset ON bound_asset.id = binding.asset_id AND bound_asset.tenant_id = binding.tenant_id
+				JOIN organizations selected_org ON selected_org.tenant_id = bound_asset.tenant_id AND selected_org.id = `+placeholder+`
+				JOIN organizations bound_asset_org ON bound_asset_org.id = bound_asset.org_id AND bound_asset_org.tenant_id = bound_asset.tenant_id
 				WHERE binding.tenant_id = alert.tenant_id
 				  AND binding.device_id = alert.device_id
 				  AND binding.status = 'active'
 				  AND binding.effective_from <= NOW()
 				  AND (binding.effective_to IS NULL OR binding.effective_to > NOW())
 				  AND bound_asset.status <> 'archived'
-				  AND bound_asset.org_id = `+placeholder+`
+				  AND (bound_asset_org.path = selected_org.path OR bound_asset_org.path LIKE selected_org.path || '/%')
 			)
 		)`)
 	}

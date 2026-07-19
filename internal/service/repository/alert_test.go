@@ -313,6 +313,73 @@ func TestAlertRepositoryListWorkspacePaginatesAndFilters(t *testing.T) {
 	}
 }
 
+func TestAlertRepositoryListWorkspaceOrganizationFilterIncludesDescendantAssets(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	rootOrgID := uuid.New()
+	childOrgID := uuid.New()
+	siblingOrgID := uuid.New()
+	childAssetID := uuid.New()
+	siblingAssetID := uuid.New()
+	childAssetAlertID := uuid.New()
+	childDeviceAlertID := uuid.New()
+	siblingAlertID := uuid.New()
+	childDeviceID := uuid.New()
+	siblingDeviceID := uuid.New()
+	slug := "alert-workspace-descendants-" + tenantID.String()
+
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Alert Descendant Test Tenant', 'active')`,
+		tenantID, slug,
+	)
+	if err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO organizations (id, tenant_id, name, code, type, status, path, depth)
+		VALUES
+			($1, $2, 'Root Fleet', 'alert-root-fleet', 'fleet', 'active', '/alert-root-fleet', 0),
+			($3, $2, 'Child Team', 'alert-child-team', 'team', 'active', '/alert-root-fleet/child-team', 1),
+			($4, $2, 'Sibling Fleet', 'alert-sibling-fleet', 'fleet', 'active', '/alert-sibling-fleet', 0)`,
+		rootOrgID, tenantID, childOrgID, siblingOrgID,
+	)
+	if err != nil {
+		t.Fatalf("seed organizations: %v", err)
+	}
+	seedDeviceScopeVehicleAsset(t, db, tenantID, childAssetID, &childOrgID, "alert-child-asset")
+	seedDeviceScopeVehicleAsset(t, db, tenantID, siblingAssetID, &siblingOrgID, "alert-sibling-asset")
+	seedDeviceScopeDevice(t, db, tenantID, childDeviceID, "Child Alert Device")
+	seedDeviceScopeDevice(t, db, tenantID, siblingDeviceID, "Sibling Alert Device")
+	seedDeviceScopeBinding(t, db, tenantID, childAssetID, childDeviceID)
+	seedDeviceScopeBinding(t, db, tenantID, siblingAssetID, siblingDeviceID)
+	seedAlert(t, db, tenantID, childAssetAlertID, &childAssetID, nil, "Child Asset Alert")
+	seedAlert(t, db, tenantID, childDeviceAlertID, nil, &childDeviceID, "Child Device Alert")
+	seedAlert(t, db, tenantID, siblingAlertID, &siblingAssetID, &siblingDeviceID, "Sibling Alert")
+
+	repo := NewAlertRepository(db)
+	result, err := repo.ListWorkspace(ctx, tenantID.String(), AlertListFilter{
+		OrganizationID: &rootOrgID,
+		Sort:           "last_seen_at:desc",
+		Page:           PageRequest{Page: 1, PageSize: 20},
+	}, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListWorkspace returned error: %v", err)
+	}
+	if result.Pagination.Total != 2 || len(result.Items) != 2 {
+		t.Fatalf("expected two descendant alerts, pagination=%#v items=%#v", result.Pagination, result.Items)
+	}
+	ids := map[uuid.UUID]bool{}
+	for _, item := range result.Items {
+		ids[item.ID] = true
+	}
+	if !ids[childAssetAlertID] || !ids[childDeviceAlertID] || ids[siblingAlertID] {
+		t.Fatalf("unexpected alert set: %#v", ids)
+	}
+}
+
 func TestAlertRepositoryDetailAndEvents(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
