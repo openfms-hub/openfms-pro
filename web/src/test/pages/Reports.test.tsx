@@ -6,6 +6,7 @@ vi.mock('../../api/client', () => ({
   getAlertsPage: vi.fn(),
   getAssetsPage: vi.fn(),
   getDevicesPage: vi.fn(),
+  getDriversPage: vi.fn(),
   getOrganizationScope: vi.fn(),
   getOperationsReportSummary: vi.fn(),
 }))
@@ -18,7 +19,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Reports from '../../pages/Reports'
-import { getAlertsPage, getAssetsPage, getDevicesPage, getOperationsReportSummary, getOrganizationScope } from '../../api/client'
+import { getAlertsPage, getAssetsPage, getDevicesPage, getDriversPage, getOperationsReportSummary, getOrganizationScope } from '../../api/client'
 
 const reportSummary = {
   generated_at: '2026-07-18T08:30:00Z',
@@ -95,6 +96,42 @@ const alertPage = {
   pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
 }
 
+const driverPage = {
+  items: [
+    {
+      id: 'driver-1',
+      person_id: 'person-1',
+      tenant_id: 'tenant-1',
+      org_id: 'fleet-1',
+      org_name: 'Fleet A',
+      name: 'Honsen Wang',
+      phone: '13800000000',
+      email: 'honsen@example.com',
+      employee_no: 'DRV-001',
+      person_status: 'active',
+      driver_status: 'active',
+      license_no: 'LIC-001',
+      license_class: 'C1',
+      license_expiry: '2027-07-18',
+      license_status: 'valid',
+      active_assignment_count: 1,
+      current_assets: [
+        {
+          assignment_id: 'asg-1',
+          asset_id: 'asset-3',
+          asset_code: 'A1003',
+          asset_name: '沪A1003',
+          assignment_type: 'primary',
+          effective_from: '2026-07-18T08:00:00Z',
+        },
+      ],
+      created_at: '2026-07-18T08:00:00Z',
+      updated_at: '2026-07-18T08:00:00Z',
+    },
+  ],
+  pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+}
+
 describe('Reports', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -114,6 +151,7 @@ describe('Reports', () => {
     vi.mocked(getAssetsPage).mockResolvedValue(assetPage)
     vi.mocked(getDevicesPage).mockResolvedValue(devicePage)
     vi.mocked(getAlertsPage).mockResolvedValue(alertPage)
+    vi.mocked(getDriversPage).mockResolvedValue(driverPage)
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -231,5 +269,48 @@ describe('Reports', () => {
       severity: 'warning',
       sort: 'last_seen_at:desc',
     })))
+  })
+
+  it('renders driver detail report with filters and drilldowns', async () => {
+    renderWithProviders(<Reports />, { initialEntries: ['/?report=driver_detail'] })
+
+    expect(await screen.findByRole('heading', { name: 'report.driver_detail_report' })).toBeInTheDocument()
+    expect(await screen.findByText('Honsen Wang')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Honsen Wang' })).toHaveAttribute('href', '/drivers?driver_id=driver-1')
+    expect(screen.getByRole('link', { name: '沪A1003' })).toHaveAttribute('href', '/assets/asset-3')
+
+    fireEvent.change(screen.getByPlaceholderText('report.driver_search_placeholder'), { target: { value: 'Honsen' } })
+    fireEvent.click(screen.getByRole('button', { name: 'common.filter' }))
+
+    await waitFor(() => expect(getDriversPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      keyword: 'Honsen',
+      sort: 'name:asc',
+    })))
+
+    fireEvent.change(screen.getByLabelText('driver.license_status'), { target: { value: 'valid' } })
+
+    await waitFor(() => expect(getDriversPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      license_status: 'valid',
+      sort: 'name:asc',
+    })))
+  })
+
+  it('exports the current detail report rows as csv', async () => {
+    const createObjectURL = vi.fn(() => 'blob:csv')
+    const revokeObjectURL = vi.fn()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
+
+    renderWithProviders(<Reports />, { initialEntries: ['/?report=driver_detail'] })
+
+    await screen.findByText('Honsen Wang')
+    fireEvent.click(screen.getByRole('button', { name: 'report.export_csv' }))
+
+    expect(createObjectURL).toHaveBeenCalled()
+    expect(click).toHaveBeenCalled()
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:csv')
+
+    click.mockRestore()
+    vi.unstubAllGlobals()
   })
 })

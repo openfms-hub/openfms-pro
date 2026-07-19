@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { getAlertsPage, getAssetsPage, getDevicesPage, getOperationsReportSummary } from '../api/client'
+import { getAlertsPage, getAssetsPage, getDevicesPage, getDriversPage, getOperationsReportSummary } from '../api/client'
 import { DockableOrganizationTreePanel } from '../components/organization'
 import {
   buildResourceSearchParams,
@@ -18,9 +18,9 @@ import {
 import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
-import type { AlertListItem, Device, OperationsReportSummary, Pagination, ResourceListParams, VehicleAsset } from '../types'
+import type { AlertListItem, Device, DriverRecord, OperationsReportSummary, Pagination, ResourceListParams, VehicleAsset } from '../types'
 
-type ReportKey = 'operations' | 'asset_detail' | 'device_detail' | 'alert_detail'
+type ReportKey = 'operations' | 'asset_detail' | 'device_detail' | 'alert_detail' | 'driver_detail'
 type RangeKey = 'today' | 'last_24h' | 'last_7d'
 
 const defaultPageSize = 20
@@ -35,6 +35,24 @@ const emptyPagination: Pagination = {
 function formatDateTime(value?: string | null) {
   if (!value) return '-'
   return new Date(value).toLocaleString()
+}
+
+function csvEscape(value: unknown) {
+  const text = value === undefined || value === null ? '' : String(value)
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+function downloadCsv(filename: string, headers: string[], rows: unknown[][]) {
+  const csv = [headers, ...rows].map(row => row.map(csvEscape).join(',')).join('\n')
+  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
 }
 
 function buildRange(key: RangeKey) {
@@ -76,6 +94,13 @@ const severityClass: Record<string, string> = {
 
 function alertTime(alert: AlertListItem) {
   return alert.triggered_at || alert.ts || alert.created_at
+}
+
+function driverAssetLabels(driver: DriverRecord) {
+  return (driver.current_assets || [])
+    .map(asset => asset.asset_name || asset.asset_code || asset.asset_id)
+    .filter(Boolean)
+    .join('; ')
 }
 
 function stringParam(query: ResourceListParams, key: string) {
@@ -120,7 +145,7 @@ export default function Reports() {
       report,
       organization_id: requestedOrganizationId,
       page_size: typeof query.page_size === 'number' ? query.page_size : defaultPageSize,
-      sort: report === 'operations' ? undefined : defaultSort,
+      sort: report === 'operations' ? undefined : report === 'driver_detail' ? 'name:asc' : defaultSort,
     }))
   }
 
@@ -140,6 +165,7 @@ export default function Reports() {
     { key: 'asset_detail' as const, title: t('report.asset_detail_report'), description: t('report.asset_detail_report_desc') },
     { key: 'device_detail' as const, title: t('report.device_detail_report'), description: t('report.device_detail_report_desc') },
     { key: 'alert_detail' as const, title: t('report.alert_detail_report'), description: t('report.alert_detail_report_desc') },
+    { key: 'driver_detail' as const, title: t('report.driver_detail_report'), description: t('report.driver_detail_report_desc') },
   ]
 
   return (
@@ -195,8 +221,17 @@ export default function Reports() {
               scopeLoading={scopeLoading}
               hasBusinessScope={hasBusinessScope}
             />
-          ) : (
+          ) : activeReport === 'alert_detail' ? (
             <AlertDetailReport
+              query={query}
+              updateQuery={updateQuery}
+              organizationId={pageOrganizationScope.organizationId}
+              outOfScope={pageOrganizationScope.outOfScope}
+              scopeLoading={scopeLoading}
+              hasBusinessScope={hasBusinessScope}
+            />
+          ) : (
+            <DriverDetailReport
               query={query}
               updateQuery={updateQuery}
               organizationId={pageOrganizationScope.organizationId}
@@ -212,7 +247,7 @@ export default function Reports() {
 }
 
 function resolveReportKey(raw: string | null): ReportKey {
-  if (raw === 'asset_detail' || raw === 'device_detail' || raw === 'alert_detail') return raw
+  if (raw === 'asset_detail' || raw === 'device_detail' || raw === 'alert_detail' || raw === 'driver_detail') return raw
   return 'operations'
 }
 
@@ -429,6 +464,34 @@ function AssetDetailReport({
     if (!scopeLoading) load()
   }, [load, scopeLoading])
 
+  const exportCsv = () => {
+    downloadCsv(
+      'openfms-assets-report.csv',
+      [
+        t('vehicle.name'),
+        t('vehicle.code'),
+        t('vehicle.fleet'),
+        t('vehicle.status'),
+        t('asset_workspace.online_status'),
+        t('asset_workspace.motion_status'),
+        t('asset_workspace.last_seen'),
+        t('resource.bound_devices'),
+        t('resource.open_alerts'),
+      ],
+      assets.map(asset => [
+        assetDisplayName(asset),
+        asset.code || '',
+        asset.org_name || '',
+        asset.status || '',
+        asset.online_status || 'unknown',
+        asset.motion_status || 'unknown',
+        formatDateTime(asset.last_telemetry_at),
+        asset.bound_device_count ?? 0,
+        asset.open_alert_count ?? 0,
+      ]),
+    )
+  }
+
   const columns = useMemo<ResourceColumn<VehicleAsset>[]>(() => [
     {
       key: 'asset',
@@ -569,7 +632,12 @@ function AssetDetailReport({
     <ReportWorkspace
       title={t('report.asset_detail_report')}
       description={t('report.asset_detail_report_desc')}
-      actions={<span>{t('common.total')} {pagination.total}</span>}
+      actions={(
+        <>
+          <span>{t('common.total')} {pagination.total}</span>
+          <button className="btn-secondary" type="button" disabled={!assets.length || loading || scopeLoading} onClick={exportCsv}>{t('report.export_csv')}</button>
+        </>
+      )}
       filters={filters}
     >
       {content}
@@ -664,6 +732,34 @@ function DeviceDetailReport({
   useEffect(() => {
     if (!scopeLoading) load()
   }, [load, scopeLoading])
+
+  const exportCsv = () => {
+    downloadCsv(
+      'openfms-devices-report.csv',
+      [
+        t('device.name'),
+        t('device.device_id'),
+        t('device.model'),
+        t('device.type'),
+        t('device.protocol'),
+        t('device_detail.lifecycle'),
+        t('device.status'),
+        t('device.asset'),
+        t('runtime.latest_telemetry'),
+      ],
+      devices.map(device => [
+        device.name || device.device_id || '',
+        device.device_id || device.serial_no || '',
+        device.model_code || '',
+        device.device_type || '',
+        device.protocol_hint || device.protocol || '',
+        device.lifecycle_status || '',
+        device.status || '',
+        device.bound_asset?.name || device.bound_asset?.code || device.bound_asset?.id || '',
+        formatDateTime(device.runtime?.latest_telemetry_at || device.latest_telemetry?.ts),
+      ]),
+    )
+  }
 
   const columns = useMemo<ResourceColumn<Device>[]>(() => [
     {
@@ -776,7 +872,12 @@ function DeviceDetailReport({
     <ReportWorkspace
       title={t('report.device_detail_report')}
       description={t('report.device_detail_report_desc')}
-      actions={<span>{t('common.total')} {pagination.total}</span>}
+      actions={(
+        <>
+          <span>{t('common.total')} {pagination.total}</span>
+          <button className="btn-secondary" type="button" disabled={!devices.length || loading || scopeLoading} onClick={exportCsv}>{t('report.export_csv')}</button>
+        </>
+      )}
       filters={filters}
     >
       {content}
@@ -871,6 +972,32 @@ function AlertDetailReport({
   useEffect(() => {
     if (!scopeLoading) load()
   }, [load, scopeLoading])
+
+  const exportCsv = () => {
+    downloadCsv(
+      'openfms-alerts-report.csv',
+      [
+        t('alert.severity'),
+        t('alert.status'),
+        t('alert.title_text'),
+        t('alert.asset'),
+        t('alert.device'),
+        t('alert.type'),
+        t('alert.triggered_at'),
+        t('alert.last_seen'),
+      ],
+      alerts.map(alert => [
+        t(`alert.severities.${alert.severity}`),
+        alert.status || '',
+        alert.title || alert.detail || alert.id,
+        alert.asset_name || alert.asset_code || alert.asset_id || '',
+        alert.device_name || alert.device_id || '',
+        t(alertTypeLabels[alert.type] || alert.type),
+        formatDateTime(alertTime(alert)),
+        formatDateTime(alert.last_seen_at),
+      ]),
+    )
+  }
 
   const columns = useMemo<ResourceColumn<AlertListItem>[]>(() => [
     {
@@ -974,7 +1101,239 @@ function AlertDetailReport({
     <ReportWorkspace
       title={t('report.alert_detail_report')}
       description={t('report.alert_detail_report_desc')}
-      actions={<span>{t('common.total')} {pagination.total}</span>}
+      actions={(
+        <>
+          <span>{t('common.total')} {pagination.total}</span>
+          <button className="btn-secondary" type="button" disabled={!alerts.length || loading || scopeLoading} onClick={exportCsv}>{t('report.export_csv')}</button>
+        </>
+      )}
+      filters={filters}
+    >
+      {content}
+    </ReportWorkspace>
+  )
+}
+
+function DriverDetailReport({
+  query,
+  updateQuery,
+  organizationId,
+  outOfScope,
+  scopeLoading,
+  hasBusinessScope,
+}: {
+  query: ResourceListParams
+  updateQuery: (query: ResourceListParams) => void
+  organizationId?: string
+  outOfScope: boolean
+  scopeLoading: boolean
+  hasBusinessScope: boolean
+}) {
+  const { t } = useTranslation()
+  const [drivers, setDrivers] = useState<DriverRecord[]>([])
+  const [pagination, setPagination] = useState<Pagination>(emptyPagination)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const currentPage = typeof query.page === 'number' ? query.page : 1
+  const currentPageSize = typeof query.page_size === 'number' ? query.page_size : defaultPageSize
+  const currentSort = stringParam(query, 'sort')
+  const { draftValue, setDraftValue, applyDraft } = useResourceFilterDraft(query, ['keyword'])
+
+  const updateDriverQuery = useCallback((nextQuery: ResourceListParams) => {
+    updateQuery({ ...nextQuery, report: 'driver_detail' })
+  }, [updateQuery])
+
+  const updateFilter = (key: string, value: string) => {
+    updateDriverQuery(resetResourcePage({
+      ...query,
+      [key]: value || undefined,
+      report: 'driver_detail',
+    }))
+  }
+
+  const submitFilters = () => {
+    updateDriverQuery(resetResourcePage({
+      ...applyDraft(query),
+      report: 'driver_detail',
+    }))
+  }
+
+  const resetFilters = () => {
+    updateDriverQuery(resetResourcePage({
+      report: 'driver_detail',
+      organization_id: stringParam(query, 'organization_id'),
+      page_size: currentPageSize,
+      sort: 'name:asc',
+    }))
+  }
+
+  const load = useCallback(async () => {
+    if (!hasBusinessScope || outOfScope) {
+      setDrivers([])
+      setPagination({ ...emptyPagination, page_size: currentPageSize })
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    setError(false)
+    try {
+      const page = await getDriversPage({
+        page: currentPage,
+        page_size: currentPageSize,
+        keyword: stringParam(query, 'keyword'),
+        organization_id: organizationId,
+        status: stringParam(query, 'status'),
+        license_status: stringParam(query, 'license_status'),
+        sort: currentSort && currentSort !== defaultSort ? currentSort : 'name:asc',
+      })
+      setDrivers(page.items)
+      setPagination(page.pagination)
+    } catch {
+      setDrivers([])
+      setPagination({ ...emptyPagination, page_size: currentPageSize })
+      setError(true)
+    } finally {
+      setLoading(false)
+    }
+  }, [currentPage, currentPageSize, currentSort, hasBusinessScope, organizationId, outOfScope, query])
+
+  useEffect(() => {
+    if (!scopeLoading) load()
+  }, [load, scopeLoading])
+
+  const exportCsv = () => {
+    downloadCsv(
+      'openfms-drivers-report.csv',
+      [
+        t('driver.driver'),
+        t('driver.employee_no'),
+        t('driver.organization'),
+        t('driver.status'),
+        t('driver.phone'),
+        t('driver.email'),
+        t('driver.license_no'),
+        t('driver.license_class'),
+        t('driver.license_expiry'),
+        t('driver.license_status'),
+        t('driver.current_assets'),
+      ],
+      drivers.map(driver => [
+        driver.name,
+        driver.employee_no || '',
+        driver.org_name || t('driver.unassigned'),
+        t(`driver.statuses.${driver.driver_status}`),
+        driver.phone || '',
+        driver.email || '',
+        driver.license_no || '',
+        driver.license_class || '',
+        driver.license_expiry || '',
+        t(`driver.license_statuses.${driver.license_status}`),
+        driverAssetLabels(driver),
+      ]),
+    )
+  }
+
+  const columns = useMemo<ResourceColumn<DriverRecord>[]>(() => [
+    {
+      key: 'driver',
+      header: t('driver.driver'),
+      render: driver => (
+        <div className="resource-asset-cell">
+          <strong><Link className="text-link" to={`/drivers?driver_id=${driver.id}`}>{driver.name}</Link></strong>
+          <span className="muted-count">{driver.employee_no || '-'}</span>
+        </div>
+      ),
+    },
+    { key: 'organization', header: t('driver.organization'), render: driver => driver.org_name || t('driver.unassigned') },
+    { key: 'status', header: t('driver.status'), render: driver => <span className={`badge badge-${driver.driver_status}`}>{t(`driver.statuses.${driver.driver_status}`)}</span> },
+    { key: 'license_class', header: t('driver.license_class'), render: driver => driver.license_class?.toUpperCase() || '-' },
+    { key: 'license_status', header: t('driver.license_status'), render: driver => <span className={`badge driver-license-${driver.license_status}`}>{t(`driver.license_statuses.${driver.license_status}`)}</span> },
+    {
+      key: 'assets',
+      header: t('driver.current_assets'),
+      render: driver => driver.current_assets?.length ? (
+        <div className="table-actions">
+          {driver.current_assets.slice(0, 2).map(asset => (
+            <Link className="text-link" key={asset.assignment_id} to={`/assets/${asset.asset_id}`}>{asset.asset_name || asset.asset_code || asset.asset_id}</Link>
+          ))}
+          {driver.current_assets.length > 2 ? <span className="muted-count">+{driver.current_assets.length - 2}</span> : null}
+        </div>
+      ) : String(driver.active_assignment_count || 0),
+    },
+    { key: 'phone', header: t('driver.phone'), render: driver => driver.phone || '-' },
+    {
+      key: 'actions',
+      header: t('common.action'),
+      render: driver => (
+        <div className="table-actions">
+          <Link className="text-link" to={`/drivers?driver_id=${driver.id}`}>{t('driver.inspect')}</Link>
+          {driver.current_assets?.[0]?.asset_id ? <Link className="text-link" to={`/assets/${driver.current_assets[0].asset_id}`}>{t('report.view_asset')}</Link> : null}
+        </div>
+      ),
+    },
+  ], [t])
+
+  const filters = (
+    <form className="resource-filter-form" onSubmit={event => { event.preventDefault(); submitFilters() }}>
+      <label className="field-inline">
+        <span>{t('common.search')}</span>
+        <input aria-label={t('common.search')} value={draftValue('keyword')} onChange={event => setDraftValue('keyword', event.target.value)} placeholder={t('report.driver_search_placeholder')} />
+      </label>
+      <label className="field-inline">
+        <span>{t('driver.status')}</span>
+        <select aria-label={t('driver.status')} value={stringParam(query, 'status') || ''} onChange={event => updateFilter('status', event.target.value)}>
+          <option value="">{t('driver.all_statuses')}</option>
+          <option value="active">{t('driver.statuses.active')}</option>
+          <option value="suspended">{t('driver.statuses.suspended')}</option>
+          <option value="inactive">{t('driver.statuses.inactive')}</option>
+        </select>
+      </label>
+      <label className="field-inline">
+        <span>{t('driver.license_status')}</span>
+        <select aria-label={t('driver.license_status')} value={stringParam(query, 'license_status') || ''} onChange={event => updateFilter('license_status', event.target.value)}>
+          <option value="">{t('driver.all_license_statuses')}</option>
+          <option value="valid">{t('driver.license_statuses.valid')}</option>
+          <option value="expiring">{t('driver.license_statuses.expiring')}</option>
+          <option value="expired">{t('driver.license_statuses.expired')}</option>
+          <option value="missing">{t('driver.license_statuses.missing')}</option>
+        </select>
+      </label>
+      <button className="btn-primary" type="submit">{t('common.filter')}</button>
+      <button className="btn-secondary" type="button" onClick={resetFilters}>{t('resource.reset_filters')}</button>
+      <button className="btn-secondary" type="button" onClick={load}>{t('resource.refresh')}</button>
+    </form>
+  )
+
+  const content = scopeLoading || loading ? (
+    <p>{t('common.loading')}</p>
+  ) : !hasBusinessScope ? (
+    <NoScopeState />
+  ) : outOfScope ? (
+    <div className="resource-error">{t('scope.out_of_scope')}</div>
+  ) : error ? (
+    <div className="resource-error">{t('report.load_failed')}</div>
+  ) : (
+    <>
+      <ResourceTable rows={drivers} rowKey={driver => driver.id} columns={columns} empty={<ResourceEmptyState label={t('report.no_driver_rows')} />} />
+      <ResourcePagination
+        pagination={pagination}
+        onPageChange={nextPage => updateDriverQuery({ ...query, report: 'driver_detail', page: nextPage })}
+        pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS}
+        onPageSizeChange={nextPageSize => updateDriverQuery(resetResourcePage({ ...query, report: 'driver_detail', page_size: nextPageSize }))}
+      />
+    </>
+  )
+
+  return (
+    <ReportWorkspace
+      title={t('report.driver_detail_report')}
+      description={t('report.driver_detail_report_desc')}
+      actions={(
+        <>
+          <span>{t('common.total')} {pagination.total}</span>
+          <button className="btn-secondary" type="button" disabled={!drivers.length || loading || scopeLoading} onClick={exportCsv}>{t('report.export_csv')}</button>
+        </>
+      )}
       filters={filters}
     >
       {content}
