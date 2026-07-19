@@ -39,6 +39,7 @@ var ErrAssignmentDriverTimeConflict = errors.New("driver assignment time conflic
 var ErrAssignmentAssetTimeConflict = errors.New("asset assignment time conflicts with another assignment")
 var ErrAssignmentAlreadyEnded = errors.New("driver assignment is already ended")
 var ErrCommandUnavailable = errors.New("command is unavailable")
+var ErrInvalidCommandStatus = errors.New("invalid command status transition")
 
 func checkRowsAffected(res sql.Result) error {
 	n, err := res.RowsAffected()

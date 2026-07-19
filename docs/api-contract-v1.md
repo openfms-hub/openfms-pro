@@ -2841,38 +2841,41 @@ DELETE /media-streams/{id}
 
 ## 22. Commands
 
-设备控制指令。
+资产控制指令。P0 运行时从资产发起命令，设备是执行载体。
 
 ### 22.1 Endpoints
 
 | Method | Path | 权限 | 说明 |
 |---|---|---|---|
 | GET | `/commands` | `command:read` | 命令列表 |
-| POST | `/commands` | `command:write` | 下发命令 |
 | GET | `/commands/{id}` | `command:read` | 详情 |
+| GET | `/assets/{id}/commands/available` | `vehicle:read` | 查询资产当前可用命令 |
+| POST | `/assets/{id}/commands` | `vehicle:write` | 从资产发起命令 |
 | POST | `/commands/{id}/cancel` | `command:write` | 取消 |
+| POST | `/commands/{id}/retry` | `command:write` | 重试失败或超时命令 |
 
-### 22.2 POST /commands
+### 22.2 POST /assets/{id}/commands
 
 Request:
 
 ```json
 {
   "device_id": "device-uuid",
-  "asset_id": "asset-uuid",
-  "command_type": "take_photo",
-  "payload": {
-    "channel_no": "CH1"
+  "command_type": "set_position_report_interval",
+  "params": {
+    "interval_seconds": 30
   },
-  "expires_at": "2026-07-05T10:35:00+08:00"
+  "client_request_id": "optional-client-request-id"
 }
 ```
 
 Rules:
 
-- 后端校验命令是否在设备型号或实例能力中支持。
-- 命令状态从 `created` 到 `queued/sent/acknowledged/failed/expired`。
-- 每次发送写入 `command_attempts`，设备响应写入 `command_responses`。
+- 后端校验资产、设备绑定、设备在线状态、协议身份和命令能力。
+- P0 支持 `request_location_once` 和 `set_position_report_interval`。
+- 命令状态使用 `queued / dispatching / retrying / sent / acknowledged / succeeded / failed / timeout / cancelled`。
+- 每次发送写入 `asset_command_attempts`，Gateway 或终端响应写入 `asset_command_responses`。
+- `succeeded` 在当前 MVP 中表示 Gateway 已成功写入下行协议报文，不等价于终端业务动作已完全生效。
 
 ---
 

@@ -37,6 +37,10 @@ type createAssetCommandRequest struct {
 	ClientRequestID string         `json:"client_request_id"`
 }
 
+type cancelCommandRequest struct {
+	Reason string `json:"reason"`
+}
+
 func (h *CommandHandler) AvailableForAsset(w http.ResponseWriter, r *http.Request) {
 	tenantID, claims, ok := h.claims(w, r)
 	if !ok {
@@ -166,6 +170,76 @@ func (h *CommandHandler) Get(w http.ResponseWriter, r *http.Request) {
 	middleware.JSON(w, http.StatusOK, newAssetCommandResponse(command))
 }
 
+func (h *CommandHandler) Cancel(w http.ResponseWriter, r *http.Request) {
+	tenantID, claims, ok := h.claims(w, r)
+	if !ok {
+		return
+	}
+	commandID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid command ID")
+		return
+	}
+	var req cancelCommandRequest
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&req)
+	}
+	scope, ok := h.resolveAccountScope(w, r, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	before, _ := h.repos.Commands.GetByID(r.Context(), tenantID, commandID, scope)
+	command, err := h.repos.Commands.Cancel(r.Context(), tenantID, commandID, req.Reason, scope)
+	if err != nil {
+		h.writeCommandError(w, err)
+		return
+	}
+	writeHandlerAudit(r.Context(), h.repos, tenantID, claims.UserID, "command.cancel", "asset_command", command.ID, commandAuditMap(before), commandAuditMap(command), map[string]any{
+		"asset_id":        command.AssetID.String(),
+		"device_id":       command.DeviceID.String(),
+		"command_type":    command.CommandType,
+		"previous_status": statusOfCommand(before),
+		"next_status":     command.Status,
+		"reason":          req.Reason,
+	})
+	middleware.JSON(w, http.StatusOK, newAssetCommandResponse(command))
+}
+
+func (h *CommandHandler) Retry(w http.ResponseWriter, r *http.Request) {
+	tenantID, claims, ok := h.claims(w, r)
+	if !ok {
+		return
+	}
+	commandID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		middleware.JSONError(w, http.StatusBadRequest, "common.bad_request", "Invalid command ID")
+		return
+	}
+	scope, ok := h.resolveAccountScope(w, r, tenantID, claims.UserID)
+	if !ok {
+		return
+	}
+	before, _ := h.repos.Commands.GetByID(r.Context(), tenantID, commandID, scope)
+	command, err := h.repos.Commands.PrepareRetry(r.Context(), tenantID, commandID, scope)
+	if err != nil {
+		h.writeCommandError(w, err)
+		return
+	}
+	command, err = h.dispatchCommand(r.Context(), tenantID, command, scope)
+	if err != nil {
+		h.writeCommandError(w, err)
+		return
+	}
+	writeHandlerAudit(r.Context(), h.repos, tenantID, claims.UserID, "command.retry", "asset_command", command.ID, commandAuditMap(before), commandAuditMap(command), map[string]any{
+		"asset_id":        command.AssetID.String(),
+		"device_id":       command.DeviceID.String(),
+		"command_type":    command.CommandType,
+		"previous_status": statusOfCommand(before),
+		"next_status":     command.Status,
+	})
+	middleware.JSON(w, http.StatusOK, newAssetCommandResponse(command))
+}
+
 func (h *CommandHandler) dispatchCommand(ctx context.Context, tenantID uuid.UUID, command *repository.AssetCommand, scope *repository.AccountScope) (*repository.AssetCommand, error) {
 	if h.dispatcher == nil {
 		return nil, fmt.Errorf("command dispatcher is unavailable")
@@ -176,7 +250,7 @@ func (h *CommandHandler) dispatchCommand(ctx context.Context, tenantID uuid.UUID
 	attempt, err := h.repos.Commands.RecordAttempt(ctx, repository.CommandAttemptInput{
 		TenantID:        tenantID,
 		CommandID:       command.ID,
-		AttemptNo:       1,
+		AttemptNo:       0,
 		GatewayID:       "gateway",
 		Protocol:        command.Protocol,
 		ProtocolCommand: command.ProtocolCommand,
@@ -253,6 +327,8 @@ func (h *CommandHandler) writeCommandError(w http.ResponseWriter, err error) {
 		middleware.JSONError(w, http.StatusBadRequest, "command.invalid_request", "Invalid command request")
 	case errors.Is(err, repository.ErrCommandUnavailable):
 		middleware.JSONError(w, http.StatusBadRequest, "command.unavailable", "No available device can execute this command")
+	case errors.Is(err, repository.ErrInvalidCommandStatus):
+		middleware.JSONError(w, http.StatusConflict, "command.invalid_status", "The command cannot transition from its current status")
 	default:
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Command operation failed")
 	}
@@ -482,4 +558,11 @@ func commandAuditMap(command *repository.AssetCommand) map[string]any {
 		"protocol":         command.Protocol,
 		"protocol_command": command.ProtocolCommand,
 	}
+}
+
+func statusOfCommand(command *repository.AssetCommand) string {
+	if command == nil {
+		return ""
+	}
+	return command.Status
 }

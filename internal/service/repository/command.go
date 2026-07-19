@@ -139,6 +139,8 @@ type CommandRepository interface {
 	List(ctx context.Context, tenantID uuid.UUID, filter CommandListFilter, scope *AccountScope) (*PagedResult[AssetCommand], error)
 	ListForAsset(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID, scope *AccountScope, limit int) ([]AssetCommand, error)
 	GetByID(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, scope *AccountScope) (*AssetCommand, error)
+	Cancel(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, reason string, scope *AccountScope) (*AssetCommand, error)
+	PrepareRetry(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, scope *AccountScope) (*AssetCommand, error)
 	RecordAttempt(ctx context.Context, input CommandAttemptInput) (*AssetCommandAttempt, error)
 	RecordResponse(ctx context.Context, input CommandResponseInput) (*AssetCommandResponse, error)
 	MarkStatus(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, status string, result map[string]any, failureReason string) error
@@ -361,6 +363,85 @@ func (r *pgCommandRepository) GetByID(ctx context.Context, tenantID uuid.UUID, i
 	return command, nil
 }
 
+func (r *pgCommandRepository) Cancel(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, reason string, scope *AccountScope) (*AssetCommand, error) {
+	command, err := r.GetByID(ctx, tenantID, id, scope)
+	if err != nil {
+		return nil, err
+	}
+	if !canCancelCommand(command.Status) {
+		return nil, ErrInvalidCommandStatus
+	}
+	if strings.TrimSpace(reason) == "" {
+		reason = "cancelled by user"
+	}
+	result := map[string]any{
+		"cancelled":        true,
+		"cancelled_reason": reason,
+		"previous_status":  command.Status,
+	}
+	resultJSON, err := json.Marshal(result)
+	if err != nil {
+		return nil, ErrInvalidArgument
+	}
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE asset_commands
+		SET status = 'cancelled',
+		    result = $1,
+		    failure_reason = $2,
+		    completed_at = COALESCE(completed_at, NOW()),
+		    updated_at = NOW()
+		WHERE tenant_id = $3
+		  AND id = $4
+		  AND status IN ('queued', 'dispatching', 'sent', 'acknowledged')`,
+		resultJSON, reason, tenantID, id,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("cancel asset command: %w", err)
+	}
+	if err := checkRowsAffected(res); err != nil {
+		return nil, ErrInvalidCommandStatus
+	}
+	return r.GetByID(ctx, tenantID, id, scope)
+}
+
+func (r *pgCommandRepository) PrepareRetry(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, scope *AccountScope) (*AssetCommand, error) {
+	command, err := r.GetByID(ctx, tenantID, id, scope)
+	if err != nil {
+		return nil, err
+	}
+	if !canRetryCommand(command.Status) {
+		return nil, ErrInvalidCommandStatus
+	}
+	result := map[string]any{
+		"retry":           "requested",
+		"previous_status": command.Status,
+	}
+	resultJSON, err := json.Marshal(result)
+	if err != nil {
+		return nil, ErrInvalidArgument
+	}
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE asset_commands
+		SET status = 'retrying',
+		    result = $1,
+		    failure_reason = NULL,
+		    completed_at = NULL,
+		    expires_at = NOW() + INTERVAL '2 minutes',
+		    updated_at = NOW()
+		WHERE tenant_id = $2
+		  AND id = $3
+		  AND status IN ('failed', 'timeout')`,
+		resultJSON, tenantID, id,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("prepare asset command retry: %w", err)
+	}
+	if err := checkRowsAffected(res); err != nil {
+		return nil, ErrInvalidCommandStatus
+	}
+	return r.GetByID(ctx, tenantID, id, scope)
+}
+
 func (r *pgCommandRepository) RecordAttempt(ctx context.Context, input CommandAttemptInput) (*AssetCommandAttempt, error) {
 	id := uuid.New()
 	payload := input.RequestPayload
@@ -377,7 +458,11 @@ func (r *pgCommandRepository) RecordAttempt(ctx context.Context, input CommandAt
 	}
 	attemptNo := input.AttemptNo
 	if attemptNo < 1 {
-		attemptNo = 1
+		next, err := r.nextAttemptNo(ctx, input.TenantID, input.CommandID)
+		if err != nil {
+			return nil, err
+		}
+		attemptNo = next
 	}
 	_, err = r.db.ExecContext(ctx, `
 		INSERT INTO asset_command_attempts (
@@ -464,13 +549,32 @@ func (r *pgCommandRepository) MarkStatus(ctx context.Context, tenantID uuid.UUID
 		    result = $2,
 		    failure_reason = NULLIF($3, ''),
 		    updated_at = NOW()`+timestampColumn+`
-		WHERE tenant_id = $4 AND id = $5`,
+		WHERE tenant_id = $4
+		  AND id = $5
+		  AND (status <> 'cancelled' OR $1 = 'cancelled')`,
 		status, resultJSON, failureReason, tenantID, id,
 	)
 	if err != nil {
 		return fmt.Errorf("mark asset command status: %w", err)
 	}
+	if rows, err := res.RowsAffected(); err == nil && rows == 0 && status != "cancelled" {
+		var current string
+		if scanErr := r.db.QueryRowContext(ctx, `SELECT status FROM asset_commands WHERE tenant_id = $1 AND id = $2`, tenantID, id).Scan(&current); scanErr == nil && current == "cancelled" {
+			return nil
+		}
+	}
 	return checkRowsAffected(res)
+}
+
+func (r *pgCommandRepository) nextAttemptNo(ctx context.Context, tenantID uuid.UUID, commandID uuid.UUID) (int, error) {
+	var next int
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT COALESCE(MAX(attempt_no), 0) + 1
+		FROM asset_command_attempts
+		WHERE tenant_id = $1 AND command_id = $2`, tenantID, commandID).Scan(&next); err != nil {
+		return 0, fmt.Errorf("get next asset command attempt no: %w", err)
+	}
+	return next, nil
 }
 
 func (r *pgCommandRepository) loadCommandAsset(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID) (*VehicleAsset, error) {
@@ -745,5 +849,23 @@ func numericParamAsInt(value any) (int, bool) {
 		return int(i), err == nil
 	default:
 		return 0, false
+	}
+}
+
+func canCancelCommand(status string) bool {
+	switch status {
+	case "queued", "dispatching", "sent", "acknowledged":
+		return true
+	default:
+		return false
+	}
+}
+
+func canRetryCommand(status string) bool {
+	switch status {
+	case "failed", "timeout":
+		return true
+	default:
+		return false
 	}
 }

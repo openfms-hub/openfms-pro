@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { getCommand, getCommandsPage } from '../api/client'
+import { cancelCommand, getCommand, getCommandsPage, retryCommand } from '../api/client'
 import {
   buildResourceSearchParams,
   parseResourceQuery,
@@ -22,7 +22,9 @@ const defaultPageSize = 20
 const defaultSort = 'created_at:desc'
 const emptyPagination: Pagination = { page: 1, page_size: defaultPageSize, total: 0, total_pages: 0 }
 const commandTypeOptions = ['request_location_once', 'set_position_report_interval']
-const commandStatusOptions = ['queued', 'dispatching', 'sent', 'acknowledged', 'succeeded', 'failed', 'timeout', 'cancelled']
+const commandStatusOptions = ['queued', 'dispatching', 'retrying', 'sent', 'acknowledged', 'succeeded', 'failed', 'timeout', 'cancelled']
+const cancellableStatuses = new Set(['queued', 'dispatching', 'sent', 'acknowledged'])
+const retryableStatuses = new Set(['failed', 'timeout'])
 
 function formatDateTime(value?: string | null) {
   return value ? new Date(value).toLocaleString() : '-'
@@ -61,6 +63,8 @@ export default function Commands() {
   const [failed, setFailed] = useState(false)
   const [selected, setSelected] = useState<AssetCommandRecord | null>(null)
   const [detail, setDetail] = useState<AssetCommandRecord | null>(null)
+  const [operationError, setOperationError] = useState('')
+  const [operationBusy, setOperationBusy] = useState('')
 
   const currentPage = typeof query.page === 'number' ? query.page : 1
   const currentPageSize = typeof query.page_size === 'number' ? query.page_size : defaultPageSize
@@ -101,12 +105,54 @@ export default function Commands() {
   useEffect(() => {
     if (!selected) {
       setDetail(null)
+      setOperationError('')
+      setOperationBusy('')
       return
     }
     let live = true
     getCommand(selected.id).then(next => { if (live) setDetail(next) }).catch(() => { if (live) setDetail(selected) })
     return () => { live = false }
   }, [selected])
+
+  const refreshSelected = useCallback(async (command: AssetCommandRecord) => {
+    setDetail(command)
+    setSelected(command)
+    await load()
+    try {
+      const next = await getCommand(command.id)
+      setDetail(next)
+      setSelected(next)
+    } catch {
+      setDetail(command)
+      setSelected(command)
+    }
+  }, [load])
+
+  const handleCancel = async (command: AssetCommandRecord) => {
+    setOperationError('')
+    setOperationBusy('cancel')
+    try {
+      const next = await cancelCommand(command.id, 'cancelled from command center')
+      await refreshSelected(next)
+    } catch {
+      setOperationError(t('command.operation_failed'))
+    } finally {
+      setOperationBusy('')
+    }
+  }
+
+  const handleRetry = async (command: AssetCommandRecord) => {
+    setOperationError('')
+    setOperationBusy('retry')
+    try {
+      const next = await retryCommand(command.id)
+      await refreshSelected(next)
+    } catch {
+      setOperationError(t('command.operation_failed'))
+    } finally {
+      setOperationBusy('')
+    }
+  }
 
   const columns = useMemo<ResourceColumn<AssetCommandRecord>[]>(() => [
     { key: 'command_type', header: t('command.command_type'), render: row => t(`command.types.${row.command_type}`) },
@@ -150,9 +196,12 @@ export default function Commands() {
     </div>
     <p className="section-helper">{t('command.status_semantics')}</p>
     <div className="drawer-actions">
+      {retryableStatuses.has(shown.status) ? <button className="btn-primary" type="button" disabled={operationBusy !== ''} onClick={() => void handleRetry(shown)}>{operationBusy === 'retry' ? t('common.loading') : t('command.retry')}</button> : null}
+      {cancellableStatuses.has(shown.status) ? <button className="btn-secondary" type="button" disabled={operationBusy !== ''} onClick={() => void handleCancel(shown)}>{operationBusy === 'cancel' ? t('common.loading') : t('command.cancel')}</button> : null}
       <Link className="btn-secondary" to={`/audit-logs?resource_type=asset_command&resource_id=${shown.id}`}>{t('command.view_audit_logs')}</Link>
       <Link className="btn-secondary" to={`/assets/${shown.asset_id}`}>{t('command.view_asset')}</Link>
     </div>
+    {operationError ? <p className="form-error">{operationError}</p> : null}
     <section className="audit-json-section"><h4>{t('command.params')}</h4><pre>{jsonText(shown.params)}</pre></section>
     <section className="audit-json-section"><h4>{t('command.result')}</h4><pre>{jsonText(shown.result)}</pre></section>
     <section className="audit-json-section">

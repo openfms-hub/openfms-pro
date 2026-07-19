@@ -111,10 +111,14 @@ func New(deps *Deps) http.Handler {
 				})
 			})
 			r.Route("/commands", func(r chi.Router) {
-				r.With(auth.RequirePermission("vehicle:read")).
+				r.With(auth.RequirePermission("command:read")).
 					Get("/", commandH.List)
-				r.With(auth.RequirePermission("vehicle:read")).
+				r.With(auth.RequirePermission("command:read")).
 					Get("/{id}", commandH.Get)
+				r.With(auth.RequirePermission("command:write")).
+					Post("/{id}/cancel", commandH.Cancel)
+				r.With(auth.RequirePermission("command:write")).
+					Post("/{id}/retry", commandH.Retry)
 			})
 
 			driverH := handler.NewDriverHandler(deps.Repos)

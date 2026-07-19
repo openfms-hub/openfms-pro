@@ -324,6 +324,12 @@ export function getCommandsPage(params?: ResourceListParams) {
 export function getCommand(id: string) {
   return api.get<any, { data: { data: AssetCommandRecord } }>(`/commands/${id}`).then(r => r.data.data)
 }
+export function cancelCommand(id: string, reason?: string) {
+  return api.post<any, { data: { data: AssetCommandRecord } }>(`/commands/${id}/cancel`, { reason }).then(r => r.data.data)
+}
+export function retryCommand(id: string) {
+  return api.post<any, { data: { data: AssetCommandRecord } }>(`/commands/${id}/retry`).then(r => r.data.data)
+}
 
 // Organizations
 export function getOrganizationsPage(params?: ResourceListParams) {
