@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { bindDeviceAsset, getAssetDetail, getDevicesPage, getDriverAssignmentsPage, getMapSettings, unbindDeviceAsset, updateVehicle } from '../api/client'
+import { bindDeviceAsset, createAssetCommand, getAssetAvailableCommands, getAssetDetail, getCommandsPage, getDevicesPage, getDriverAssignmentsPage, getMapSettings, unbindDeviceAsset, updateVehicle } from '../api/client'
 import { FieldHint } from '../components/FieldHint'
 import { useAuth } from '../hooks/useAuth'
 import { organizationsWithinActiveScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { selectDisplayPoint } from '../utils/coordinates'
-import type { Alert, AssetDetail as AssetDetailType, AssetState, Device, DriverAssignmentRecord, GeoJSONPoint, OrganizationScopeNode, RuntimeSummary, VehicleAsset } from '../types'
+import type { Alert, AssetCommandRecord, AssetDetail as AssetDetailType, AssetState, AvailableAssetCommand, Device, DriverAssignmentRecord, GeoJSONPoint, OrganizationScopeNode, RuntimeSummary, VehicleAsset } from '../types'
 
 type AssetProfileFormState = {
   plate_no: string
@@ -194,6 +194,80 @@ function AlertsList({ alerts, t }: { alerts: Alert[]; t: (key: string) => string
   )
 }
 
+function AssetCommandPanel({
+  available,
+  history,
+  selectedDeviceId,
+  busy,
+  loading,
+  error,
+  onDeviceChange,
+  onSubmit,
+  t,
+}: {
+  available: AvailableAssetCommand[]
+  history: AssetCommandRecord[]
+  selectedDeviceId: string
+  busy: boolean
+  loading: boolean
+  error: string
+  onDeviceChange: (deviceID: string) => void
+  onSubmit: () => void
+  t: (key: string, params?: Record<string, any>) => string
+}) {
+  const canRun = available.length > 0 && selectedDeviceId && !busy
+  return (
+    <section className="detail-section">
+      <div className="section-header-inline">
+        <h3>{t('asset_detail.commands')}</h3>
+        <button className="btn-primary" type="button" disabled={!canRun} onClick={onSubmit}>
+          {busy ? t('asset_detail.command_sending') : t('asset_detail.request_location_once')}
+        </button>
+      </div>
+      <p className="section-helper">{t('asset_detail.commands_help')}</p>
+      {available.length > 1 ? (
+        <label className="modal-field command-device-select">
+          <span>{t('asset_detail.command_device')}</span>
+          <select value={selectedDeviceId} onChange={event => onDeviceChange(event.target.value)}>
+            {available.map(item => (
+              <option key={item.device_id} value={item.device_id}>{item.device_name || item.device_id} · {item.device_protocol || '-'}</option>
+            ))}
+          </select>
+        </label>
+      ) : available[0] ? (
+        <p className="section-helper">{t('asset_detail.command_device')}: {available[0].device_name || available[0].device_id} · {available[0].device_protocol || '-'}</p>
+      ) : (
+        <p className="empty-block">{loading ? t('common.loading') : t('asset_detail.no_available_commands')}</p>
+      )}
+      {error ? <p className="error-banner">{error}</p> : null}
+      {history.length ? (
+        <table className="data-table compact-table">
+          <thead>
+            <tr>
+              <th>{t('asset_detail.command_type')}</th>
+              <th>{t('asset_detail.command_device')}</th>
+              <th>{t('asset_detail.command_status')}</th>
+              <th>{t('asset_detail.command_time')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {history.slice(0, 5).map(command => (
+              <tr key={command.id}>
+                <td>{t(`asset_detail.command_types.${command.command_type}`)}</td>
+                <td>{command.device_name || command.device_id}</td>
+                <td><span className={`badge badge-${command.status}`}>{command.status}</span></td>
+                <td>{formatDate(command.completed_at || command.sent_at || command.created_at)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="empty-block">{loading ? t('common.loading') : t('asset_detail.no_command_history')}</p>
+      )}
+    </section>
+  )
+}
+
 function AssetOperationsWorkbench({
   detail,
   currentDriver,
@@ -274,6 +348,12 @@ export default function AssetDetail() {
   const [bindingLoading, setBindingLoading] = useState(false)
   const [bindingError, setBindingError] = useState('')
   const [savingBinding, setSavingBinding] = useState(false)
+  const [availableCommands, setAvailableCommands] = useState<AvailableAssetCommand[]>([])
+  const [commandHistory, setCommandHistory] = useState<AssetCommandRecord[]>([])
+  const [selectedCommandDeviceID, setSelectedCommandDeviceID] = useState('')
+  const [commandsLoading, setCommandsLoading] = useState(false)
+  const [commandError, setCommandError] = useState('')
+  const [sendingCommand, setSendingCommand] = useState(false)
   const canReadAssignments = !!user?.permissions.includes('person:read') && !!user?.permissions.includes('vehicle:read')
   const visibleOrganizations = useMemo(
     () => organizationsWithinActiveScope(scope, activeScope),
@@ -293,6 +373,27 @@ export default function AssetDetail() {
   useEffect(() => {
     loadDetail()
   }, [loadDetail])
+
+  const loadCommands = useCallback(() => {
+    if (!id) return
+    setCommandsLoading(true)
+    setCommandError('')
+    Promise.all([
+      getAssetAvailableCommands(id),
+      getCommandsPage({ page: 1, page_size: 5, asset_id: id }),
+    ])
+      .then(([available, history]) => {
+        setAvailableCommands(available)
+        setCommandHistory(history.items)
+        setSelectedCommandDeviceID(current => current || available[0]?.device_id || '')
+      })
+      .catch(() => setCommandError(t('asset_detail.command_load_failed')))
+      .finally(() => setCommandsLoading(false))
+  }, [id, t])
+
+  useEffect(() => {
+    loadCommands()
+  }, [loadCommands])
 
   const openProfileEditor = () => {
     if (!detail) return
@@ -375,6 +476,25 @@ export default function AssetDetail() {
       setBindingError(t('asset_detail.binding_operation_failed'))
     } finally {
       setSavingBinding(false)
+    }
+  }
+
+  const sendRequestLocationOnce = async () => {
+    if (!id || !selectedCommandDeviceID) return
+    setSendingCommand(true)
+    setCommandError('')
+    try {
+      await createAssetCommand(id, {
+        command_type: 'request_location_once',
+        device_id: selectedCommandDeviceID,
+        params: {},
+      })
+      loadCommands()
+      loadDetail()
+    } catch {
+      setCommandError(t('asset_detail.command_send_failed'))
+    } finally {
+      setSendingCommand(false)
     }
   }
 
@@ -488,6 +608,18 @@ export default function AssetDetail() {
         <h3>{t('asset_detail.current_state')}</h3>
         <StateSummary state={detail.current_state} t={t} displayCoordSystem={displayCoordSystem} />
       </section>
+
+      <AssetCommandPanel
+        available={availableCommands}
+        history={commandHistory}
+        selectedDeviceId={selectedCommandDeviceID}
+        busy={sendingCommand}
+        loading={commandsLoading}
+        error={commandError}
+        onDeviceChange={setSelectedCommandDeviceID}
+        onSubmit={sendRequestLocationOnce}
+        t={t}
+      />
 
       {canReadAssignments ? <DriverAssignmentSection assignments={driverAssignments} t={t} /> : null}
 

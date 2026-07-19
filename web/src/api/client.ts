@@ -7,6 +7,8 @@ import type {
   AlertRule,
   AlertRuleInput,
   AlertTimelineEvent,
+  AssetCommandCreateInput,
+  AssetCommandRecord,
 	AccountCreateInput,
 	AccountRecord,
 	AccountRoleBinding,
@@ -14,6 +16,7 @@ import type {
   AuditLogRecord,
   AssetDetail,
   AssetTrackPoint,
+  AvailableAssetCommand,
   ClaimUnknownAsExistingDeviceInput,
   ClaimUnknownAsNewDeviceInput,
   DashboardOverview,
@@ -308,6 +311,18 @@ export function getAssetDetail(id: string) {
 }
 export function getAssetTrack(id: string, params?: { from?: string; to?: string }) {
   return api.get<any, { data: { data: AssetTrackPoint[] } }>(`/assets/${id}/track`, { params }).then(r => r.data.data)
+}
+export function getAssetAvailableCommands(id: string) {
+  return api.get<any, { data: { data: AvailableAssetCommand[] } }>(`/assets/${id}/commands/available`).then(r => r.data.data)
+}
+export function createAssetCommand(id: string, input: AssetCommandCreateInput) {
+  return api.post<any, { data: { data: AssetCommandRecord } }>(`/assets/${id}/commands`, input).then(r => r.data.data)
+}
+export function getCommandsPage(params?: ResourceListParams) {
+  return api.get<any, { data: { data: PaginatedResponse<AssetCommandRecord> } }>('/commands', { params }).then(r => r.data.data)
+}
+export function getCommand(id: string) {
+  return api.get<any, { data: { data: AssetCommandRecord } }>(`/commands/${id}`).then(r => r.data.data)
 }
 
 // Organizations

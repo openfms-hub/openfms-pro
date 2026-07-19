@@ -27,6 +27,7 @@ type Repositories struct {
 	Dashboard     DashboardRepository
 	Reports       ReportRepository
 	Search        SearchRepository
+	Commands      CommandRepository
 }
 
 func NewRepositories(db *sql.DB) *Repositories {
@@ -55,5 +56,6 @@ func NewRepositories(db *sql.DB) *Repositories {
 		Dashboard:     NewDashboardRepository(db),
 		Reports:       NewReportRepository(db),
 		Search:        NewSearchRepository(db),
+		Commands:      NewCommandRepository(db),
 	}
 }

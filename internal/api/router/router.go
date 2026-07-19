@@ -93,6 +93,7 @@ func New(deps *Deps) http.Handler {
 				Post("/map-providers/{id}/set-default", mapSettingsH.SetDefaultProvider)
 
 			assetH := handler.NewAssetHandler(deps.Repos, deps.Msgs)
+			commandH := handler.NewCommandHandler(deps.Repos, deps.Msgs)
 			r.Route("/assets", func(r chi.Router) {
 				r.With(auth.RequirePermission("vehicle:read")).
 					Get("/", assetH.List)
@@ -101,7 +102,17 @@ func New(deps *Deps) http.Handler {
 						Get("/", assetH.Get)
 					r.With(auth.RequirePermission("telemetry:read")).
 						Get("/track", assetH.GetTrack)
+					r.With(auth.RequirePermission("vehicle:read")).
+						Get("/commands/available", commandH.AvailableForAsset)
+					r.With(auth.RequirePermission("vehicle:write")).
+						Post("/commands", commandH.CreateForAsset)
 				})
+			})
+			r.Route("/commands", func(r chi.Router) {
+				r.With(auth.RequirePermission("vehicle:read")).
+					Get("/", commandH.List)
+				r.With(auth.RequirePermission("vehicle:read")).
+					Get("/{id}", commandH.Get)
 			})
 
 			driverH := handler.NewDriverHandler(deps.Repos)

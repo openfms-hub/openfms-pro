@@ -804,6 +804,76 @@ export interface BoundDeviceDetail {
   runtime?: RuntimeSummary | null
 }
 
+export interface AvailableAssetCommand {
+  command_type: 'request_location_once'
+  label: string
+  device_id: string
+  device_name?: string
+  device_protocol?: string
+  binding_role?: string
+  unavailable_reason?: string
+}
+
+export interface AssetCommandAttempt {
+  id: string
+  attempt_no: number
+  gateway_id?: string
+  protocol?: string
+  protocol_command?: string
+  correlation_id?: string
+  status: string
+  request_payload?: Record<string, any>
+  error_message?: string
+  sent_at: string
+}
+
+export interface AssetCommandResponse {
+  id: string
+  attempt_id?: string | null
+  response_type: string
+  status: string
+  success: boolean
+  response_payload?: Record<string, any>
+  failure_reason?: string
+  received_at: string
+}
+
+export interface AssetCommandRecord {
+  id: string
+  tenant_id: string
+  asset_id: string
+  asset_code?: string
+  asset_name?: string
+  device_id: string
+  device_name?: string
+  command_type: 'request_location_once'
+  status: string
+  params?: Record<string, any>
+  result?: Record<string, any>
+  failure_reason?: string
+  protocol?: string
+  protocol_command?: string
+  correlation_id?: string
+  client_request_id?: string
+  created_by?: string | null
+  queued_at: string
+  sent_at?: string | null
+  acknowledged_at?: string | null
+  completed_at?: string | null
+  expires_at?: string | null
+  created_at: string
+  updated_at: string
+  attempts?: AssetCommandAttempt[]
+  responses?: AssetCommandResponse[]
+}
+
+export interface AssetCommandCreateInput {
+  command_type: 'request_location_once'
+  device_id?: string
+  params?: Record<string, any>
+  client_request_id?: string
+}
+
 export interface AssetDetail {
   asset: VehicleAsset
   current_state?: AssetState | null

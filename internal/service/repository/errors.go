@@ -38,6 +38,7 @@ var ErrAssignmentAssetInactive = errors.New("asset is inactive for assignment")
 var ErrAssignmentDriverTimeConflict = errors.New("driver assignment time conflicts with another assignment")
 var ErrAssignmentAssetTimeConflict = errors.New("asset assignment time conflicts with another assignment")
 var ErrAssignmentAlreadyEnded = errors.New("driver assignment is already ended")
+var ErrCommandUnavailable = errors.New("command is unavailable")
 
 func checkRowsAffected(res sql.Result) error {
 	n, err := res.RowsAffected()

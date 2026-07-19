@@ -1,0 +1,593 @@
+package repository
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+const CommandTypeRequestLocationOnce = "request_location_once"
+
+type AvailableAssetCommand struct {
+	CommandType       string
+	Label             string
+	DeviceID          uuid.UUID
+	DeviceName        string
+	DeviceProtocol    string
+	BindingRole       string
+	UnavailableReason string
+}
+
+type AssetCommand struct {
+	ID              uuid.UUID
+	TenantID        uuid.UUID
+	AssetID         uuid.UUID
+	AssetCode       string
+	AssetName       string
+	DeviceID        uuid.UUID
+	DeviceName      string
+	CommandType     string
+	Status          string
+	Params          map[string]any
+	Result          map[string]any
+	FailureReason   string
+	Protocol        string
+	ProtocolCommand string
+	CorrelationID   string
+	ClientRequestID string
+	CreatedBy       *uuid.UUID
+	QueuedAt        time.Time
+	SentAt          *time.Time
+	AcknowledgedAt  *time.Time
+	CompletedAt     *time.Time
+	ExpiresAt       *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	Attempts        []AssetCommandAttempt
+	Responses       []AssetCommandResponse
+}
+
+type AssetCommandAttempt struct {
+	ID              uuid.UUID
+	TenantID        uuid.UUID
+	CommandID       uuid.UUID
+	AttemptNo       int
+	GatewayID       string
+	Protocol        string
+	ProtocolCommand string
+	CorrelationID   string
+	Status          string
+	RequestPayload  map[string]any
+	ErrorMessage    string
+	SentAt          time.Time
+	CreatedAt       time.Time
+}
+
+type AssetCommandResponse struct {
+	ID              uuid.UUID
+	TenantID        uuid.UUID
+	CommandID       uuid.UUID
+	AttemptID       *uuid.UUID
+	ResponseType    string
+	Status          string
+	Success         bool
+	ResponsePayload map[string]any
+	FailureReason   string
+	ReceivedAt      time.Time
+	CreatedAt       time.Time
+}
+
+type CommandCreateInput struct {
+	TenantID        uuid.UUID
+	AssetID         uuid.UUID
+	DeviceID        *uuid.UUID
+	CommandType     string
+	Params          map[string]any
+	ClientRequestID string
+	CreatedBy       *uuid.UUID
+}
+
+type CommandListFilter struct {
+	AssetID     *uuid.UUID
+	DeviceID    *uuid.UUID
+	Status      string
+	CommandType string
+	Page        PageRequest
+}
+
+type CommandAttemptInput struct {
+	TenantID        uuid.UUID
+	CommandID       uuid.UUID
+	AttemptNo       int
+	GatewayID       string
+	Protocol        string
+	ProtocolCommand string
+	CorrelationID   string
+	Status          string
+	RequestPayload  map[string]any
+	ErrorMessage    string
+}
+
+type CommandResponseInput struct {
+	TenantID        uuid.UUID
+	CommandID       uuid.UUID
+	AttemptID       *uuid.UUID
+	ResponseType    string
+	Status          string
+	Success         bool
+	ResponsePayload map[string]any
+	FailureReason   string
+}
+
+type CommandRepository interface {
+	AvailableForAsset(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID, scope *AccountScope) ([]AvailableAssetCommand, error)
+	Create(ctx context.Context, input CommandCreateInput, scope *AccountScope) (*AssetCommand, error)
+	List(ctx context.Context, tenantID uuid.UUID, filter CommandListFilter, scope *AccountScope) (*PagedResult[AssetCommand], error)
+	ListForAsset(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID, scope *AccountScope, limit int) ([]AssetCommand, error)
+	GetByID(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, scope *AccountScope) (*AssetCommand, error)
+	RecordAttempt(ctx context.Context, input CommandAttemptInput) (*AssetCommandAttempt, error)
+	RecordResponse(ctx context.Context, input CommandResponseInput) (*AssetCommandResponse, error)
+	MarkStatus(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, status string, result map[string]any, failureReason string) error
+}
+
+type pgCommandRepository struct {
+	db *sql.DB
+}
+
+func NewCommandRepository(db *sql.DB) CommandRepository {
+	return &pgCommandRepository{db: db}
+}
+
+func (r *pgCommandRepository) AvailableForAsset(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID, scope *AccountScope) ([]AvailableAssetCommand, error) {
+	asset, err := r.loadCommandAsset(ctx, tenantID, assetID)
+	if err != nil {
+		return nil, err
+	}
+	if !scope.CanSeeAsset(&asset.ID, asset.OrgID) {
+		return nil, ErrNotFound
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT d.id, COALESCE(d.name, ''), COALESCE(d.protocol_hint, ''), COALESCE(model.device_type, ''), binding.binding_role
+		FROM asset_device_bindings binding
+		JOIN devices d ON d.id = binding.device_id AND d.tenant_id = binding.tenant_id
+		LEFT JOIN device_models model ON model.id = d.model_id
+		WHERE binding.tenant_id = $1
+		  AND binding.asset_id = $2
+		  AND binding.status = 'active'
+		  AND binding.effective_from <= NOW()
+		  AND (binding.effective_to IS NULL OR binding.effective_to > NOW())
+		  AND d.status = 'active'
+		  AND d.lifecycle_status NOT IN ('retired', 'decommissioned')
+		ORDER BY
+		  CASE binding.binding_role WHEN 'primary_tracker' THEN 0 WHEN 'video_device' THEN 1 ELSE 2 END,
+		  binding.effective_from DESC`, tenantID, assetID)
+	if err != nil {
+		return nil, fmt.Errorf("list available asset commands: %w", err)
+	}
+	defer rows.Close()
+
+	items := []AvailableAssetCommand{}
+	for rows.Next() {
+		var deviceID uuid.UUID
+		var deviceName, protocol, deviceType, role string
+		if err := rows.Scan(&deviceID, &deviceName, &protocol, &deviceType, &role); err != nil {
+			return nil, err
+		}
+		if supportsRequestLocationOnce(protocol, deviceType) {
+			items = append(items, AvailableAssetCommand{
+				CommandType:    CommandTypeRequestLocationOnce,
+				Label:          "Request location once",
+				DeviceID:       deviceID,
+				DeviceName:     deviceName,
+				DeviceProtocol: protocol,
+				BindingRole:    role,
+			})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+func (r *pgCommandRepository) Create(ctx context.Context, input CommandCreateInput, scope *AccountScope) (*AssetCommand, error) {
+	if input.CommandType != CommandTypeRequestLocationOnce {
+		return nil, ErrInvalidArgument
+	}
+	available, err := r.AvailableForAsset(ctx, input.TenantID, input.AssetID, scope)
+	if err != nil {
+		return nil, err
+	}
+	if len(available) == 0 {
+		return nil, ErrCommandUnavailable
+	}
+	selected := available[0]
+	if input.DeviceID != nil {
+		found := false
+		for _, item := range available {
+			if item.DeviceID == *input.DeviceID {
+				selected = item
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, ErrCommandUnavailable
+		}
+	}
+
+	id := uuid.New()
+	params := input.Params
+	if params == nil {
+		params = map[string]any{}
+	}
+	paramsJSON, err := json.Marshal(params)
+	if err != nil {
+		return nil, ErrInvalidArgument
+	}
+	correlationID := uuid.NewString()
+	now := time.Now().UTC()
+	_, err = r.db.ExecContext(ctx, `
+		INSERT INTO asset_commands (
+			id, tenant_id, asset_id, device_id, command_type, status, params, result,
+			protocol, protocol_command, correlation_id, client_request_id, created_by,
+			queued_at, expires_at, created_at, updated_at
+		)
+		VALUES ($1, $2, $3, $4, $5, 'queued', $6, '{}'::jsonb,
+			$7, $8, $9, NULLIF($10, ''), $11, $12, $13, $12, $12)`,
+		id, input.TenantID, input.AssetID, selected.DeviceID, input.CommandType, paramsJSON,
+		selected.DeviceProtocol, "jtt808.position_query", correlationID, input.ClientRequestID, input.CreatedBy,
+		now, now.Add(2*time.Minute),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("create asset command: %w", err)
+	}
+	return r.GetByID(ctx, input.TenantID, id, scope)
+}
+
+func (r *pgCommandRepository) List(ctx context.Context, tenantID uuid.UUID, filter CommandListFilter, scope *AccountScope) (*PagedResult[AssetCommand], error) {
+	page := filter.Page.Normalize()
+	where, args := buildCommandWhere(tenantID, filter, scope)
+	countQuery := `SELECT COUNT(*) FROM asset_commands c JOIN assets a ON a.id = c.asset_id AND a.tenant_id = c.tenant_id ` + where
+	var total int
+	if err := r.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+		return nil, fmt.Errorf("count asset commands: %w", err)
+	}
+	args = append(args, page.PageSize, page.Offset())
+	rows, err := r.db.QueryContext(ctx, commandSelect()+where+fmt.Sprintf(` ORDER BY c.created_at DESC LIMIT $%d OFFSET $%d`, len(args)-1, len(args)), args...)
+	if err != nil {
+		return nil, fmt.Errorf("list asset commands: %w", err)
+	}
+	defer rows.Close()
+	items, err := scanCommandRows(rows)
+	if err != nil {
+		return nil, err
+	}
+	return &PagedResult[AssetCommand]{Items: items, Pagination: NewPagination(page, total)}, nil
+}
+
+func (r *pgCommandRepository) ListForAsset(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID, scope *AccountScope, limit int) ([]AssetCommand, error) {
+	if limit < 1 {
+		limit = 10
+	}
+	filter := CommandListFilter{AssetID: &assetID, Page: PageRequest{Page: 1, PageSize: limit}}
+	result, err := r.List(ctx, tenantID, filter, scope)
+	if err != nil {
+		return nil, err
+	}
+	return result.Items, nil
+}
+
+func (r *pgCommandRepository) GetByID(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, scope *AccountScope) (*AssetCommand, error) {
+	filter := CommandListFilter{Page: PageRequest{Page: 1, PageSize: 1}}
+	where, args := buildCommandWhere(tenantID, filter, scope)
+	args = append(args, id)
+	command, err := scanCommandRow(r.db.QueryRowContext(ctx, commandSelect()+where+fmt.Sprintf(` AND c.id = $%d`, len(args)), args...))
+	if err != nil {
+		return nil, fmt.Errorf("get asset command: %w", err)
+	}
+	attempts, err := r.listAttempts(ctx, tenantID, command.ID)
+	if err != nil {
+		return nil, err
+	}
+	responses, err := r.listResponses(ctx, tenantID, command.ID)
+	if err != nil {
+		return nil, err
+	}
+	command.Attempts = attempts
+	command.Responses = responses
+	return command, nil
+}
+
+func (r *pgCommandRepository) RecordAttempt(ctx context.Context, input CommandAttemptInput) (*AssetCommandAttempt, error) {
+	id := uuid.New()
+	payload := input.RequestPayload
+	if payload == nil {
+		payload = map[string]any{}
+	}
+	payloadJSON, err := json.Marshal(payload)
+	if err != nil {
+		return nil, ErrInvalidArgument
+	}
+	status := input.Status
+	if status == "" {
+		status = "sent"
+	}
+	attemptNo := input.AttemptNo
+	if attemptNo < 1 {
+		attemptNo = 1
+	}
+	_, err = r.db.ExecContext(ctx, `
+		INSERT INTO asset_command_attempts (
+			id, tenant_id, command_id, attempt_no, gateway_id, protocol, protocol_command,
+			correlation_id, status, request_payload, error_message, sent_at, created_at
+		)
+		VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''), NULLIF($7, ''),
+			NULLIF($8, ''), $9, $10, NULLIF($11, ''), NOW(), NOW())`,
+		id, input.TenantID, input.CommandID, attemptNo, input.GatewayID, input.Protocol, input.ProtocolCommand,
+		input.CorrelationID, status, payloadJSON, input.ErrorMessage,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("record asset command attempt: %w", err)
+	}
+	attempts, err := r.listAttempts(ctx, input.TenantID, input.CommandID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range attempts {
+		if attempts[i].ID == id {
+			return &attempts[i], nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+func (r *pgCommandRepository) RecordResponse(ctx context.Context, input CommandResponseInput) (*AssetCommandResponse, error) {
+	id := uuid.New()
+	payload := input.ResponsePayload
+	if payload == nil {
+		payload = map[string]any{}
+	}
+	payloadJSON, err := json.Marshal(payload)
+	if err != nil {
+		return nil, ErrInvalidArgument
+	}
+	responseType := input.ResponseType
+	if responseType == "" {
+		responseType = "demo"
+	}
+	_, err = r.db.ExecContext(ctx, `
+		INSERT INTO asset_command_responses (
+			id, tenant_id, command_id, attempt_id, response_type, status, success,
+			response_payload, failure_reason, received_at, created_at
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), NOW(), NOW())`,
+		id, input.TenantID, input.CommandID, input.AttemptID, responseType, input.Status, input.Success, payloadJSON, input.FailureReason,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("record asset command response: %w", err)
+	}
+	responses, err := r.listResponses(ctx, input.TenantID, input.CommandID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range responses {
+		if responses[i].ID == id {
+			return &responses[i], nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+func (r *pgCommandRepository) MarkStatus(ctx context.Context, tenantID uuid.UUID, id uuid.UUID, status string, result map[string]any, failureReason string) error {
+	if result == nil {
+		result = map[string]any{}
+	}
+	resultJSON, err := json.Marshal(result)
+	if err != nil {
+		return ErrInvalidArgument
+	}
+	timestampColumn := ""
+	switch status {
+	case "sent":
+		timestampColumn = ", sent_at = COALESCE(sent_at, NOW())"
+	case "acknowledged":
+		timestampColumn = ", acknowledged_at = COALESCE(acknowledged_at, NOW())"
+	case "succeeded", "failed", "timeout", "cancelled":
+		timestampColumn = ", completed_at = COALESCE(completed_at, NOW())"
+	}
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE asset_commands
+		SET status = $1,
+		    result = $2,
+		    failure_reason = NULLIF($3, ''),
+		    updated_at = NOW()`+timestampColumn+`
+		WHERE tenant_id = $4 AND id = $5`,
+		status, resultJSON, failureReason, tenantID, id,
+	)
+	if err != nil {
+		return fmt.Errorf("mark asset command status: %w", err)
+	}
+	return checkRowsAffected(res)
+}
+
+func (r *pgCommandRepository) loadCommandAsset(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID) (*VehicleAsset, error) {
+	var asset VehicleAsset
+	err := r.db.QueryRowContext(ctx, `
+		SELECT a.id, a.tenant_id, a.org_id, a.code, a.name, a.status, a.lifecycle_status, COALESCE(vp.plate_no, '')
+		FROM assets a
+		JOIN asset_types at ON at.id = a.asset_type_id
+		LEFT JOIN vehicle_profiles vp ON vp.asset_id = a.id
+		WHERE a.tenant_id = $1 AND a.id = $2 AND at.code = 'vehicle' AND a.status <> 'archived'`,
+		tenantID, assetID,
+	).Scan(&asset.ID, &asset.TenantID, &asset.OrgID, &asset.Code, &asset.Name, &asset.Status, &asset.LifecycleStatus, &asset.PlateNo)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, fmt.Errorf("load command asset: %w", err)
+	}
+	return &asset, nil
+}
+
+func (r *pgCommandRepository) listAttempts(ctx context.Context, tenantID uuid.UUID, commandID uuid.UUID) ([]AssetCommandAttempt, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, tenant_id, command_id, attempt_no, COALESCE(gateway_id, ''), COALESCE(protocol, ''),
+		       COALESCE(protocol_command, ''), COALESCE(correlation_id, ''), status, request_payload,
+		       COALESCE(error_message, ''), sent_at, created_at
+		FROM asset_command_attempts
+		WHERE tenant_id = $1 AND command_id = $2
+		ORDER BY attempt_no DESC`, tenantID, commandID)
+	if err != nil {
+		return nil, fmt.Errorf("list asset command attempts: %w", err)
+	}
+	defer rows.Close()
+	items := []AssetCommandAttempt{}
+	for rows.Next() {
+		var item AssetCommandAttempt
+		var payload []byte
+		if err := rows.Scan(&item.ID, &item.TenantID, &item.CommandID, &item.AttemptNo, &item.GatewayID, &item.Protocol, &item.ProtocolCommand, &item.CorrelationID, &item.Status, &payload, &item.ErrorMessage, &item.SentAt, &item.CreatedAt); err != nil {
+			return nil, err
+		}
+		item.RequestPayload = decodeJSONMap(payload)
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (r *pgCommandRepository) listResponses(ctx context.Context, tenantID uuid.UUID, commandID uuid.UUID) ([]AssetCommandResponse, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, tenant_id, command_id, attempt_id, response_type, status, success, response_payload,
+		       COALESCE(failure_reason, ''), received_at, created_at
+		FROM asset_command_responses
+		WHERE tenant_id = $1 AND command_id = $2
+		ORDER BY received_at DESC`, tenantID, commandID)
+	if err != nil {
+		return nil, fmt.Errorf("list asset command responses: %w", err)
+	}
+	defer rows.Close()
+	items := []AssetCommandResponse{}
+	for rows.Next() {
+		var item AssetCommandResponse
+		var payload []byte
+		if err := rows.Scan(&item.ID, &item.TenantID, &item.CommandID, &item.AttemptID, &item.ResponseType, &item.Status, &item.Success, &payload, &item.FailureReason, &item.ReceivedAt, &item.CreatedAt); err != nil {
+			return nil, err
+		}
+		item.ResponsePayload = decodeJSONMap(payload)
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func buildCommandWhere(tenantID uuid.UUID, filter CommandListFilter, scope *AccountScope) (string, []any) {
+	args := []any{tenantID}
+	where := ` WHERE c.tenant_id = $1`
+	if scope == nil || !scope.HasBusinessScope() {
+		where += ` AND FALSE`
+		return where, args
+	}
+	if !scope.HasTenantScope {
+		scopeConditions := []string{}
+		if len(scope.OrganizationIDs) > 0 {
+			scopeConditions = append(scopeConditions, uuidInCondition("a.org_id", scope.OrganizationIDs, &args))
+		}
+		if len(scope.AssetIDs) > 0 {
+			scopeConditions = append(scopeConditions, uuidInCondition("a.id", scope.AssetIDs, &args))
+		}
+		if len(scopeConditions) == 0 {
+			where += ` AND FALSE`
+		} else {
+			where += ` AND (` + strings.Join(scopeConditions, ` OR `) + `)`
+		}
+	}
+	if filter.AssetID != nil {
+		args = append(args, *filter.AssetID)
+		where += fmt.Sprintf(` AND c.asset_id = $%d`, len(args))
+	}
+	if filter.DeviceID != nil {
+		args = append(args, *filter.DeviceID)
+		where += fmt.Sprintf(` AND c.device_id = $%d`, len(args))
+	}
+	if filter.Status != "" {
+		args = append(args, filter.Status)
+		where += fmt.Sprintf(` AND c.status = $%d`, len(args))
+	}
+	if filter.CommandType != "" {
+		args = append(args, filter.CommandType)
+		where += fmt.Sprintf(` AND c.command_type = $%d`, len(args))
+	}
+	return where, args
+}
+
+func commandSelect() string {
+	return `
+		SELECT c.id, c.tenant_id, c.asset_id, COALESCE(a.code, ''), COALESCE(a.name, ''),
+		       c.device_id, COALESCE(d.name, ''), c.command_type, c.status, c.params, c.result,
+		       COALESCE(c.failure_reason, ''), COALESCE(c.protocol, ''), COALESCE(c.protocol_command, ''),
+		       COALESCE(c.correlation_id, ''), COALESCE(c.client_request_id, ''), c.created_by,
+		       c.queued_at, c.sent_at, c.acknowledged_at, c.completed_at, c.expires_at, c.created_at, c.updated_at
+		FROM asset_commands c
+		JOIN assets a ON a.id = c.asset_id AND a.tenant_id = c.tenant_id
+		JOIN devices d ON d.id = c.device_id AND d.tenant_id = c.tenant_id`
+}
+
+func scanCommandRows(rows *sql.Rows) ([]AssetCommand, error) {
+	items := []AssetCommand{}
+	for rows.Next() {
+		item, err := scanCommandRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, *item)
+	}
+	return items, rows.Err()
+}
+
+func scanCommandRow(scanner interface{ Scan(dest ...any) error }) (*AssetCommand, error) {
+	var item AssetCommand
+	var params, result []byte
+	err := scanner.Scan(
+		&item.ID, &item.TenantID, &item.AssetID, &item.AssetCode, &item.AssetName,
+		&item.DeviceID, &item.DeviceName, &item.CommandType, &item.Status, &params, &result,
+		&item.FailureReason, &item.Protocol, &item.ProtocolCommand, &item.CorrelationID, &item.ClientRequestID, &item.CreatedBy,
+		&item.QueuedAt, &item.SentAt, &item.AcknowledgedAt, &item.CompletedAt, &item.ExpiresAt, &item.CreatedAt, &item.UpdatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	item.Params = decodeJSONMap(params)
+	item.Result = decodeJSONMap(result)
+	return &item, nil
+}
+
+func decodeJSONMap(raw []byte) map[string]any {
+	if len(raw) == 0 {
+		return map[string]any{}
+	}
+	out := map[string]any{}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return map[string]any{}
+	}
+	return out
+}
+
+func supportsRequestLocationOnce(protocol, deviceType string) bool {
+	switch protocol {
+	case "jtt808", "jtt1078":
+		return true
+	}
+	switch deviceType {
+	case "gps_tracker", "mdvr", "dashcam", "obd":
+		return true
+	}
+	return false
+}
