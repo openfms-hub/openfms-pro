@@ -119,6 +119,9 @@ These documents supersede the old MVP table model.
 - [OpenFMS 地图与 UI 平台抽象蓝图 v1](map-ui-platform-blueprint-v1.md)
   地图引擎、MapAdapter、坐标系治理、MapCN 定位、Web Design System 和 UI 框架演进的长期架构基线。
 
+- [OpenFMS 报表中心蓝图 v1](report-center-blueprint-v1.md)
+  运营报表、报表中心、统计口径、报表模板、导出、自定义报表和后台统计任务的长期架构基线。
+
 - [Legacy MVP API Reference](archive/legacy-mvp-api.md)
   Older MVP API reference. Use it for compatibility context only.
 
