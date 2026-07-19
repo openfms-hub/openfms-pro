@@ -3,7 +3,9 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
+  getAlertsPage: vi.fn(),
   getAssetsPage: vi.fn(),
+  getDevicesPage: vi.fn(),
   getOrganizationScope: vi.fn(),
   getOperationsReportSummary: vi.fn(),
 }))
@@ -16,7 +18,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Reports from '../../pages/Reports'
-import { getAssetsPage, getOperationsReportSummary, getOrganizationScope } from '../../api/client'
+import { getAlertsPage, getAssetsPage, getDevicesPage, getOperationsReportSummary, getOrganizationScope } from '../../api/client'
 
 const reportSummary = {
   generated_at: '2026-07-18T08:30:00Z',
@@ -52,6 +54,47 @@ const assetPage = {
   pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
 }
 
+const devicePage = {
+  items: [
+    {
+      id: 'device-1',
+      name: 'Tracker A1003',
+      device_id: 'DEV-A1003',
+      model_code: 'demo-jtt808-tracker',
+      device_type: 'gps_tracker',
+      protocol_hint: 'jtt808',
+      status: 'active',
+      lifecycle_status: 'installed',
+      bound_asset: { id: 'asset-3', name: '沪A1003', code: 'A1003', asset_type: 'vehicle' },
+      runtime: { freshness_status: 'fresh', freshness_reason: 'recent', latest_telemetry_at: '2026-07-18T08:25:00Z' },
+    },
+  ],
+  pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+}
+
+const alertPage = {
+  items: [
+    {
+      id: 'alert-1',
+      asset_id: 'asset-3',
+      asset_name: '沪A1003',
+      asset_code: 'A1003',
+      device_id: 'device-1',
+      device_name: 'Tracker A1003',
+      type: 'overspeed',
+      severity: 'warning',
+      status: 'active',
+      title: 'Overspeed',
+      detail: 'Speed exceeded threshold',
+      acknowledged: false,
+      triggered_at: '2026-07-18T08:20:00Z',
+      last_seen_at: '2026-07-18T08:25:00Z',
+      created_at: '2026-07-18T08:20:00Z',
+    },
+  ],
+  pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+}
+
 describe('Reports', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -69,6 +112,8 @@ describe('Reports', () => {
     })
     vi.mocked(getOperationsReportSummary).mockResolvedValue(reportSummary)
     vi.mocked(getAssetsPage).mockResolvedValue(assetPage)
+    vi.mocked(getDevicesPage).mockResolvedValue(devicePage)
+    vi.mocked(getAlertsPage).mockResolvedValue(alertPage)
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -135,6 +180,56 @@ describe('Reports', () => {
 
     await waitFor(() => expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
       organization_id: 'fleet-1',
+    })))
+  })
+
+  it('renders device detail report with filters and drilldowns', async () => {
+    renderWithProviders(<Reports />, { initialEntries: ['/?report=device_detail'] })
+
+    expect(await screen.findByRole('heading', { name: 'report.device_detail_report' })).toBeInTheDocument()
+    expect(await screen.findByText('Tracker A1003')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'device.detail' })).toHaveAttribute('href', '/devices/device-1')
+    expect(screen.getByRole('link', { name: 'device_detail.view_asset' })).toHaveAttribute('href', '/assets/asset-3')
+    expect(screen.getByRole('link', { name: 'device_detail.view_map' })).toHaveAttribute('href', '/map?asset_id=asset-3')
+
+    fireEvent.change(screen.getByPlaceholderText('report.device_search_placeholder'), { target: { value: 'Tracker' } })
+    fireEvent.click(screen.getByRole('button', { name: 'common.filter' }))
+
+    await waitFor(() => expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      keyword: 'Tracker',
+      sort: 'last_seen_at:desc',
+    })))
+
+    fireEvent.change(screen.getByLabelText('device.protocol'), { target: { value: 'jtt808' } })
+
+    await waitFor(() => expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      protocol: 'jtt808',
+      sort: 'last_seen_at:desc',
+    })))
+  })
+
+  it('renders alert detail report with filters and drilldowns', async () => {
+    renderWithProviders(<Reports />, { initialEntries: ['/?report=alert_detail'] })
+
+    expect(await screen.findByRole('heading', { name: 'report.alert_detail_report' })).toBeInTheDocument()
+    expect(await screen.findByText('Overspeed')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'alert.detail' })).toHaveAttribute('href', '/alerts?alert_id=alert-1')
+    expect(screen.getByRole('link', { name: 'asset_detail.view_track' })).toHaveAttribute('href', expect.stringContaining('/tracks?asset_id=asset-3'))
+    expect(screen.getByRole('link', { name: 'asset_detail.view_map' })).toHaveAttribute('href', '/map?asset_id=asset-3')
+
+    fireEvent.change(screen.getByPlaceholderText('report.alert_search_placeholder'), { target: { value: 'Overspeed' } })
+    fireEvent.click(screen.getByRole('button', { name: 'common.filter' }))
+
+    await waitFor(() => expect(getAlertsPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      keyword: 'Overspeed',
+      sort: 'last_seen_at:desc',
+    })))
+
+    fireEvent.change(screen.getByLabelText('alert.severity_filter'), { target: { value: 'warning' } })
+
+    await waitFor(() => expect(getAlertsPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      severity: 'warning',
+      sort: 'last_seen_at:desc',
     })))
   })
 })

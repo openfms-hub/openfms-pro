@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { getAssetsPage, getOperationsReportSummary } from '../api/client'
+import { getAlertsPage, getAssetsPage, getDevicesPage, getOperationsReportSummary } from '../api/client'
 import { DockableOrganizationTreePanel } from '../components/organization'
 import {
   buildResourceSearchParams,
@@ -18,9 +18,9 @@ import {
 import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
-import type { OperationsReportSummary, Pagination, ResourceListParams, VehicleAsset } from '../types'
+import type { AlertListItem, Device, OperationsReportSummary, Pagination, ResourceListParams, VehicleAsset } from '../types'
 
-type ReportKey = 'operations' | 'asset_detail'
+type ReportKey = 'operations' | 'asset_detail' | 'device_detail' | 'alert_detail'
 type RangeKey = 'today' | 'last_24h' | 'last_7d'
 
 const defaultPageSize = 20
@@ -54,6 +54,28 @@ function assetLabel(asset: { asset_name?: string; asset_code?: string; asset_id:
 
 function assetDisplayName(asset: VehicleAsset) {
   return asset.plate_no || asset.name || asset.code || asset.id
+}
+
+const alertTypeLabels: Record<string, string> = {
+  sos: 'alert.types.sos',
+  overspeed: 'alert.types.overspeed',
+  power_off: 'alert.types.power_off',
+  vibration: 'alert.types.vibration',
+  geofence_enter: 'alert.types.geofence_enter',
+  geofence_exit: 'alert.types.geofence_exit',
+  offline: 'alert.types.offline',
+  adas_warning: 'alert.types.adas_warning',
+  dms_warning: 'alert.types.dms_warning',
+}
+
+const severityClass: Record<string, string> = {
+  info: 'badge-info',
+  warning: 'badge-warning',
+  critical: 'badge-critical',
+}
+
+function alertTime(alert: AlertListItem) {
+  return alert.triggered_at || alert.ts || alert.created_at
 }
 
 function stringParam(query: ResourceListParams, key: string) {
@@ -98,7 +120,7 @@ export default function Reports() {
       report,
       organization_id: requestedOrganizationId,
       page_size: typeof query.page_size === 'number' ? query.page_size : defaultPageSize,
-      sort: report === 'asset_detail' ? defaultSort : undefined,
+      sort: report === 'operations' ? undefined : defaultSort,
     }))
   }
 
@@ -116,6 +138,8 @@ export default function Reports() {
   const reports = [
     { key: 'operations' as const, title: t('report.operations_report'), description: t('report.operations_report_desc') },
     { key: 'asset_detail' as const, title: t('report.asset_detail_report'), description: t('report.asset_detail_report_desc') },
+    { key: 'device_detail' as const, title: t('report.device_detail_report'), description: t('report.device_detail_report_desc') },
+    { key: 'alert_detail' as const, title: t('report.alert_detail_report'), description: t('report.alert_detail_report_desc') },
   ]
 
   return (
@@ -153,8 +177,26 @@ export default function Reports() {
               scopeLoading={scopeLoading}
               hasBusinessScope={hasBusinessScope}
             />
-          ) : (
+          ) : activeReport === 'asset_detail' ? (
             <AssetDetailReport
+              query={query}
+              updateQuery={updateQuery}
+              organizationId={pageOrganizationScope.organizationId}
+              outOfScope={pageOrganizationScope.outOfScope}
+              scopeLoading={scopeLoading}
+              hasBusinessScope={hasBusinessScope}
+            />
+          ) : activeReport === 'device_detail' ? (
+            <DeviceDetailReport
+              query={query}
+              updateQuery={updateQuery}
+              organizationId={pageOrganizationScope.organizationId}
+              outOfScope={pageOrganizationScope.outOfScope}
+              scopeLoading={scopeLoading}
+              hasBusinessScope={hasBusinessScope}
+            />
+          ) : (
+            <AlertDetailReport
               query={query}
               updateQuery={updateQuery}
               organizationId={pageOrganizationScope.organizationId}
@@ -170,7 +212,8 @@ export default function Reports() {
 }
 
 function resolveReportKey(raw: string | null): ReportKey {
-  return raw === 'asset_detail' ? 'asset_detail' : 'operations'
+  if (raw === 'asset_detail' || raw === 'device_detail' || raw === 'alert_detail') return raw
+  return 'operations'
 }
 
 function OperationsSummaryReport({
@@ -526,6 +569,411 @@ function AssetDetailReport({
     <ReportWorkspace
       title={t('report.asset_detail_report')}
       description={t('report.asset_detail_report_desc')}
+      actions={<span>{t('common.total')} {pagination.total}</span>}
+      filters={filters}
+    >
+      {content}
+    </ReportWorkspace>
+  )
+}
+
+function DeviceDetailReport({
+  query,
+  updateQuery,
+  organizationId,
+  outOfScope,
+  scopeLoading,
+  hasBusinessScope,
+}: {
+  query: ResourceListParams
+  updateQuery: (query: ResourceListParams) => void
+  organizationId?: string
+  outOfScope: boolean
+  scopeLoading: boolean
+  hasBusinessScope: boolean
+}) {
+  const { t } = useTranslation()
+  const [devices, setDevices] = useState<Device[]>([])
+  const [pagination, setPagination] = useState<Pagination>(emptyPagination)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const currentPage = typeof query.page === 'number' ? query.page : 1
+  const currentPageSize = typeof query.page_size === 'number' ? query.page_size : defaultPageSize
+  const { draftValue, setDraftValue, applyDraft } = useResourceFilterDraft(query, ['keyword'])
+
+  const updateDeviceQuery = useCallback((nextQuery: ResourceListParams) => {
+    updateQuery({ ...nextQuery, report: 'device_detail' })
+  }, [updateQuery])
+
+  const updateFilter = (key: string, value: string) => {
+    updateDeviceQuery(resetResourcePage({
+      ...query,
+      [key]: value || undefined,
+      report: 'device_detail',
+    }))
+  }
+
+  const submitFilters = () => {
+    updateDeviceQuery(resetResourcePage({
+      ...applyDraft(query),
+      report: 'device_detail',
+    }))
+  }
+
+  const resetFilters = () => {
+    updateDeviceQuery(resetResourcePage({
+      report: 'device_detail',
+      organization_id: stringParam(query, 'organization_id'),
+      page_size: currentPageSize,
+      sort: stringParam(query, 'sort') || defaultSort,
+    }))
+  }
+
+  const load = useCallback(async () => {
+    if (!hasBusinessScope || outOfScope) {
+      setDevices([])
+      setPagination({ ...emptyPagination, page_size: currentPageSize })
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    setError(false)
+    try {
+      const page = await getDevicesPage({
+        page: currentPage,
+        page_size: currentPageSize,
+        keyword: stringParam(query, 'keyword'),
+        status: stringParam(query, 'status'),
+        device_type: stringParam(query, 'device_type'),
+        protocol: stringParam(query, 'protocol'),
+        binding_state: stringParam(query, 'binding_state'),
+        organization_id: organizationId,
+        sort: stringParam(query, 'sort') || defaultSort,
+      })
+      setDevices(page.items)
+      setPagination(page.pagination)
+    } catch {
+      setDevices([])
+      setPagination({ ...emptyPagination, page_size: currentPageSize })
+      setError(true)
+    } finally {
+      setLoading(false)
+    }
+  }, [currentPage, currentPageSize, hasBusinessScope, organizationId, outOfScope, query])
+
+  useEffect(() => {
+    if (!scopeLoading) load()
+  }, [load, scopeLoading])
+
+  const columns = useMemo<ResourceColumn<Device>[]>(() => [
+    {
+      key: 'name',
+      header: t('device.name'),
+      render: device => (
+        <div className="resource-asset-cell">
+          <strong><Link className="text-link" to={`/devices/${device.id}`}>{device.name || device.device_id}</Link></strong>
+          <span className="muted-count">{device.device_id || device.serial_no || '-'}</span>
+        </div>
+      ),
+    },
+    { key: 'model', header: t('device.model'), render: device => device.model_code || '-' },
+    { key: 'type', header: t('device.type'), render: device => device.device_type || '-' },
+    { key: 'protocol', header: t('device.protocol'), render: device => device.protocol_hint || device.protocol || '-' },
+    { key: 'lifecycle', header: t('device_detail.lifecycle'), render: device => device.lifecycle_status || '-' },
+    {
+      key: 'status',
+      header: t('device.status'),
+      render: device => <span className={`badge badge-${device.status}`}>{device.status}</span>,
+    },
+    {
+      key: 'asset',
+      header: t('device.asset'),
+      render: device => device.bound_asset?.id ? (
+        <Link className="text-link" to={`/assets/${device.bound_asset.id}`}>{device.bound_asset.name || device.bound_asset.code || device.bound_asset.id}</Link>
+      ) : '-',
+    },
+    { key: 'last_seen', header: t('runtime.latest_telemetry'), render: device => formatDateTime(device.runtime?.latest_telemetry_at || device.latest_telemetry?.ts) },
+    {
+      key: 'actions',
+      header: t('common.action'),
+      render: device => (
+        <div className="table-actions">
+          <Link className="text-link" to={`/devices/${device.id}`}>{t('device.detail')}</Link>
+          {device.bound_asset?.id ? <Link className="text-link" to={`/assets/${device.bound_asset.id}`}>{t('device_detail.view_asset')}</Link> : null}
+          {device.bound_asset?.id ? <Link className="text-link" to={`/map?asset_id=${device.bound_asset.id}`}>{t('device_detail.view_map')}</Link> : null}
+        </div>
+      ),
+    },
+  ], [t])
+
+  const filters = (
+    <form className="resource-filter-form" onSubmit={event => { event.preventDefault(); submitFilters() }}>
+      <label className="field-inline">
+        <span>{t('common.search')}</span>
+        <input aria-label={t('common.search')} value={draftValue('keyword')} onChange={event => setDraftValue('keyword', event.target.value)} placeholder={t('report.device_search_placeholder')} />
+      </label>
+      <label className="field-inline">
+        <span>{t('device.status')}</span>
+        <select aria-label={t('device.status')} value={stringParam(query, 'status') || ''} onChange={event => updateFilter('status', event.target.value)}>
+          <option value="">{t('common.all')}</option>
+          <option value="active">{t('device.status_active')}</option>
+          <option value="inactive">{t('device.status_inactive')}</option>
+          <option value="offline">{t('device.status_offline')}</option>
+        </select>
+      </label>
+      <label className="field-inline">
+        <span>{t('device.type')}</span>
+        <select aria-label={t('device.type')} value={stringParam(query, 'device_type') || ''} onChange={event => updateFilter('device_type', event.target.value)}>
+          <option value="">{t('common.all')}</option>
+          <option value="gps_tracker">{t('device.type_gps_tracker')}</option>
+          <option value="mdvr">{t('device.type_mdvr')}</option>
+          <option value="dashcam">{t('device.type_dashcam')}</option>
+        </select>
+      </label>
+      <label className="field-inline">
+        <span>{t('device.protocol')}</span>
+        <select aria-label={t('device.protocol')} value={stringParam(query, 'protocol') || ''} onChange={event => updateFilter('protocol', event.target.value)}>
+          <option value="">{t('common.all')}</option>
+          <option value="jtt808">{t('device.protocol_jtt808')}</option>
+          <option value="teltonika_fmb">{t('device.protocol_teltonika_fmb')}</option>
+        </select>
+      </label>
+      <label className="field-inline">
+        <span>{t('device.asset')}</span>
+        <select aria-label={t('device.asset')} value={stringParam(query, 'binding_state') || ''} onChange={event => updateFilter('binding_state', event.target.value)}>
+          <option value="">{t('common.all')}</option>
+          <option value="bound">{t('device.binding_bound')}</option>
+          <option value="unbound">{t('device.binding_unbound')}</option>
+        </select>
+      </label>
+      <button className="btn-primary" type="submit">{t('common.filter')}</button>
+      <button className="btn-secondary" type="button" onClick={resetFilters}>{t('resource.reset_filters')}</button>
+      <button className="btn-secondary" type="button" onClick={load}>{t('resource.refresh')}</button>
+    </form>
+  )
+
+  const content = scopeLoading || loading ? (
+    <p>{t('common.loading')}</p>
+  ) : !hasBusinessScope ? (
+    <NoScopeState />
+  ) : outOfScope ? (
+    <div className="resource-error">{t('scope.out_of_scope')}</div>
+  ) : error ? (
+    <div className="resource-error">{t('report.load_failed')}</div>
+  ) : (
+    <>
+      <ResourceTable rows={devices} rowKey={device => device.id} columns={columns} empty={<ResourceEmptyState label={t('report.no_device_rows')} />} />
+      <ResourcePagination
+        pagination={pagination}
+        onPageChange={nextPage => updateDeviceQuery({ ...query, report: 'device_detail', page: nextPage })}
+        pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS}
+        onPageSizeChange={nextPageSize => updateDeviceQuery(resetResourcePage({ ...query, report: 'device_detail', page_size: nextPageSize }))}
+      />
+    </>
+  )
+
+  return (
+    <ReportWorkspace
+      title={t('report.device_detail_report')}
+      description={t('report.device_detail_report_desc')}
+      actions={<span>{t('common.total')} {pagination.total}</span>}
+      filters={filters}
+    >
+      {content}
+    </ReportWorkspace>
+  )
+}
+
+function AlertDetailReport({
+  query,
+  updateQuery,
+  organizationId,
+  outOfScope,
+  scopeLoading,
+  hasBusinessScope,
+}: {
+  query: ResourceListParams
+  updateQuery: (query: ResourceListParams) => void
+  organizationId?: string
+  outOfScope: boolean
+  scopeLoading: boolean
+  hasBusinessScope: boolean
+}) {
+  const { t } = useTranslation()
+  const [alerts, setAlerts] = useState<AlertListItem[]>([])
+  const [pagination, setPagination] = useState<Pagination>(emptyPagination)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const currentPage = typeof query.page === 'number' ? query.page : 1
+  const currentPageSize = typeof query.page_size === 'number' ? query.page_size : defaultPageSize
+  const { draftValue, setDraftValue, applyDraft } = useResourceFilterDraft(query, ['keyword'])
+
+  const updateAlertQuery = useCallback((nextQuery: ResourceListParams) => {
+    updateQuery({ ...nextQuery, report: 'alert_detail' })
+  }, [updateQuery])
+
+  const updateFilter = (key: string, value: string) => {
+    updateAlertQuery(resetResourcePage({
+      ...query,
+      [key]: value || undefined,
+      report: 'alert_detail',
+    }))
+  }
+
+  const submitFilters = () => {
+    updateAlertQuery(resetResourcePage({
+      ...applyDraft(query),
+      report: 'alert_detail',
+    }))
+  }
+
+  const resetFilters = () => {
+    updateAlertQuery(resetResourcePage({
+      report: 'alert_detail',
+      organization_id: stringParam(query, 'organization_id'),
+      page_size: currentPageSize,
+      sort: stringParam(query, 'sort') || defaultSort,
+    }))
+  }
+
+  const load = useCallback(async () => {
+    if (!hasBusinessScope || outOfScope) {
+      setAlerts([])
+      setPagination({ ...emptyPagination, page_size: currentPageSize })
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    setError(false)
+    try {
+      const page = await getAlertsPage({
+        page: currentPage,
+        page_size: currentPageSize,
+        keyword: stringParam(query, 'keyword'),
+        status: stringParam(query, 'status'),
+        severity: stringParam(query, 'severity'),
+        type: stringParam(query, 'type'),
+        asset_id: stringParam(query, 'asset_id'),
+        organization_id: organizationId,
+        sort: stringParam(query, 'sort') || defaultSort,
+      })
+      setAlerts(page.items)
+      setPagination(page.pagination)
+    } catch {
+      setAlerts([])
+      setPagination({ ...emptyPagination, page_size: currentPageSize })
+      setError(true)
+    } finally {
+      setLoading(false)
+    }
+  }, [currentPage, currentPageSize, hasBusinessScope, organizationId, outOfScope, query])
+
+  useEffect(() => {
+    if (!scopeLoading) load()
+  }, [load, scopeLoading])
+
+  const columns = useMemo<ResourceColumn<AlertListItem>[]>(() => [
+    {
+      key: 'severity',
+      header: t('alert.severity'),
+      render: alert => <span className={`badge ${severityClass[alert.severity] || 'badge-info'}`}>{t(`alert.severities.${alert.severity}`)}</span>,
+    },
+    { key: 'status', header: t('alert.status'), render: alert => <span className={`badge badge-${alert.status || 'active'}`}>{alert.status || '-'}</span> },
+    {
+      key: 'title',
+      header: t('alert.title_text'),
+      render: alert => (
+        <div className="resource-asset-cell">
+          <strong><Link className="text-link" to={`/alerts?alert_id=${alert.id}`}>{alert.title || alert.detail || alert.id}</Link></strong>
+          <span className="muted-count">{alert.detail || '-'}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'asset',
+      header: t('alert.asset'),
+      render: alert => alert.asset_id ? <Link className="text-link" to={`/assets/${alert.asset_id}`}>{alert.asset_name || alert.asset_code || alert.asset_id}</Link> : '-',
+    },
+    { key: 'device', header: t('alert.device'), render: alert => alert.device_name || alert.device_id || '-' },
+    { key: 'type', header: t('alert.type'), render: alert => t(alertTypeLabels[alert.type] || alert.type) },
+    { key: 'triggered', header: t('alert.triggered_at'), render: alert => formatDateTime(alertTime(alert)) },
+    { key: 'last_seen', header: t('alert.last_seen'), render: alert => formatDateTime(alert.last_seen_at) },
+    {
+      key: 'actions',
+      header: t('common.action'),
+      render: alert => (
+        <div className="table-actions">
+          <Link className="text-link" to={`/alerts?alert_id=${alert.id}`}>{t('alert.detail')}</Link>
+          {alert.asset_id ? <Link className="text-link" to={`/tracks?asset_id=${alert.asset_id}&alert_id=${alert.id}&alert_time=${encodeURIComponent(alertTime(alert))}&alert_type=${encodeURIComponent(alert.type)}`}>{t('asset_detail.view_track')}</Link> : null}
+          {alert.asset_id ? <Link className="text-link" to={`/map?asset_id=${alert.asset_id}`}>{t('asset_detail.view_map')}</Link> : null}
+        </div>
+      ),
+    },
+  ], [t])
+
+  const filters = (
+    <form className="resource-filter-form" onSubmit={event => { event.preventDefault(); submitFilters() }}>
+      <label className="field-inline">
+        <span>{t('common.search')}</span>
+        <input aria-label={t('common.search')} value={draftValue('keyword')} onChange={event => setDraftValue('keyword', event.target.value)} placeholder={t('report.alert_search_placeholder')} />
+      </label>
+      <label className="field-inline">
+        <span>{t('alert.status_filter')}</span>
+        <select aria-label={t('alert.status_filter')} value={stringParam(query, 'status') || ''} onChange={event => updateFilter('status', event.target.value)}>
+          <option value="">{t('alert.all_statuses')}</option>
+          <option value="active">active</option>
+          <option value="acknowledged">{t('alert.acknowledged')}</option>
+          <option value="closed">{t('alert.closed')}</option>
+          <option value="cleared">cleared</option>
+          <option value="suppressed">suppressed</option>
+        </select>
+      </label>
+      <label className="field-inline">
+        <span>{t('alert.severity_filter')}</span>
+        <select aria-label={t('alert.severity_filter')} value={stringParam(query, 'severity') || ''} onChange={event => updateFilter('severity', event.target.value)}>
+          <option value="">{t('alert.all_severities')}</option>
+          <option value="info">{t('alert.severities.info')}</option>
+          <option value="warning">{t('alert.severities.warning')}</option>
+          <option value="critical">{t('alert.severities.critical')}</option>
+        </select>
+      </label>
+      <label className="field-inline">
+        <span>{t('alert.type_filter')}</span>
+        <select aria-label={t('alert.type_filter')} value={stringParam(query, 'type') || ''} onChange={event => updateFilter('type', event.target.value)}>
+          <option value="">{t('alert.all_types')}</option>
+          {Object.keys(alertTypeLabels).map(type => <option key={type} value={type}>{t(alertTypeLabels[type])}</option>)}
+        </select>
+      </label>
+      <button className="btn-primary" type="submit">{t('common.filter')}</button>
+      <button className="btn-secondary" type="button" onClick={resetFilters}>{t('resource.reset_filters')}</button>
+      <button className="btn-secondary" type="button" onClick={load}>{t('resource.refresh')}</button>
+    </form>
+  )
+
+  const content = scopeLoading || loading ? (
+    <p>{t('common.loading')}</p>
+  ) : !hasBusinessScope ? (
+    <NoScopeState />
+  ) : outOfScope ? (
+    <div className="resource-error">{t('scope.out_of_scope')}</div>
+  ) : error ? (
+    <div className="resource-error">{t('report.load_failed')}</div>
+  ) : (
+    <>
+      <ResourceTable rows={alerts} rowKey={alert => alert.id} columns={columns} empty={<ResourceEmptyState label={t('report.no_alert_rows')} />} />
+      <ResourcePagination
+        pagination={pagination}
+        onPageChange={nextPage => updateAlertQuery({ ...query, report: 'alert_detail', page: nextPage })}
+        pageSizeOptions={RESOURCE_PAGE_SIZE_OPTIONS}
+        onPageSizeChange={nextPageSize => updateAlertQuery(resetResourcePage({ ...query, report: 'alert_detail', page_size: nextPageSize }))}
+      />
+    </>
+  )
+
+  return (
+    <ReportWorkspace
+      title={t('report.alert_detail_report')}
+      description={t('report.alert_detail_report_desc')}
       actions={<span>{t('common.total')} {pagination.total}</span>}
       filters={filters}
     >
