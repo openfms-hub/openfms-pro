@@ -137,6 +137,9 @@ These documents supersede the old MVP table model.
 - [OpenFMS 资产指令下发框架蓝图 v1](asset-command-blueprint-v1.md)
   资产远程管控、平台标准命令、设备能力、协议适配、Gateway 下行、状态机、回执和审计的长期架构基线。
 
+- [OpenFMS AI Agent 蓝图 v1](ai-agent-blueprint-v1.md)
+  AI 运营助手、只读问答、智能排查、受控执行、权限继承和审计治理的长期架构基线。
+
 - [Legacy MVP API Reference](archive/legacy-mvp-api.md)
   Older MVP API reference. Use it for compatibility context only.
 
