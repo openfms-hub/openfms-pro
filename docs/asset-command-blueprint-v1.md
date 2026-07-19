@@ -141,6 +141,36 @@ P0 不引入 Kafka、NATS、复杂工作流引擎或独立 Command Service。可
 
 当命令量、批量任务、定时任务、审批和重试变复杂后，再考虑拆分独立服务或后台任务系统。
 
+### 3.8 平台设备 ID 与协议设备身份必须分离
+
+OpenFMS 内部的 `devices.id` 是平台设备 UUID，用于数据库关联、权限校验、审计和 API 返回。
+
+Gateway 在线连接使用的是协议设备身份，例如：
+
+- JT/T 808 的手机号 / 终端号。
+- JT/T 1078 的终端手机号、SIM 标识或协议约定身份。
+- Teltonika 或厂商私有协议中的 IMEI / vendor device id。
+
+因此所有命令下发都必须同时保留：
+
+- `device_id`：平台设备 UUID。
+- `protocol_device_id`：真实协议下行目标。
+
+Backend 创建命令前必须从 `device_identities` 解析当前可用协议身份；Gateway 不应使用平台 UUID 查找 TCP session。
+
+### 3.9 后续指令必须按统一流程接入
+
+每新增一种指令，不应直接在 Web、API 或 Gateway 中临时拼接逻辑，而应按以下顺序接入：
+
+1. 定义平台标准命令，例如 `set_position_report_interval`、`start_live_video`。
+2. 定义参数 schema、风险等级、权限要求和审计要求。
+3. 定义设备能力判断规则，说明哪些协议、型号、组件或绑定角色支持该命令。
+4. 定义协议映射，把平台命令转换为 JT/T 808、JT/T 1078 或厂商协议命令。
+5. 定义状态语义，明确成功代表 gateway sent、terminal acknowledged、terminal executed，还是 telemetry refreshed。
+6. 定义验收场景，包括 Web 操作、API 结果、Gateway 日志、Simulator / 真实设备响应和审计日志。
+
+低风险指令可以先按 MVP 状态机实现；参数修改、围栏下发、视频控制和车辆控制类指令必须显式评估失败、超时、重试和高风险权限。
+
 ---
 
 ## 4. 领域模型

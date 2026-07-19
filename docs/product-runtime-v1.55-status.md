@@ -89,6 +89,49 @@ queued -> dispatching -> succeeded / failed
 - terminal executed
 - telemetry refreshed
 
+## 问题复盘
+
+v1.55 是首次把指令从 API 打通到 Gateway 和模拟设备的版本，因此暴露的问题主要来自链路边界，而不是来自 `request_location_once` 本身。
+
+### 平台设备 ID 不能直接用于协议下行
+
+数据库中的 `devices.id` 是平台 UUID，用于平台建模、关联和审计。Gateway 在线 session 使用的是协议身份，例如 JT/T 808 的终端手机号。
+
+本版本明确修正为：Backend 创建 dispatch 消息时必须携带 `protocol_device_id`，Gateway 使用 `protocol_device_id` 查找在线连接。
+
+### Backend 不能继续生成 demo 成功回执
+
+v1.54 的 backend demo dispatch 只适合验证 command model。进入真实下行后，Backend 必须把命令发布给 Gateway，并等待 Gateway 通过 `command:responses` 回传发送结果。
+
+因此本版本取消“后端直接成功”，改为 Redis `command:dispatch` / `command:responses` 的轻量闭环。
+
+### 在线状态与真实 TCP 连接存在时间差
+
+`device_state_snapshots.online_status = online` 只能表示最近状态在线，不保证 Gateway 当前一定持有可写 TCP 连接。模拟器本身也会断开和重连，命令可能刚好打在离线窗口。
+
+本版本处理方式：
+
+- Backend 可用命令查询先过滤在线设备。
+- Gateway 下发遇到短暂 `device not connected` 时等待一小段时间再失败。
+- Web 提交命令后做延迟刷新，避免用户只看到中间状态。
+
+### Simulator 必须像真实设备一样处理下行
+
+真实设备收到 JT/T 808 `0x8201` 位置信息查询后，应回传 `0x0201` 位置信息应答。原模拟器只做上报，不处理下行，因此无法验证真实闭环。
+
+本版本增强模拟器：等待上行 ack 时可识别服务端下发的 `0x8201`，并用当前路线点回传 `0x0201`。
+
+### 后续指令处理规则
+
+后续新增任何指令，都应遵循同一流程：
+
+1. 先定义平台标准命令和参数 schema。
+2. 再定义设备能力、协议、绑定角色和在线条件。
+3. Backend 负责 tenant、organization scope、资产绑定、设备能力和参数校验。
+4. Gateway 只负责协议编码、session 查找、TCP 写入和回执事件。
+5. Simulator 或真实设备必须补齐对应协议响应，用于端到端验收。
+6. 明确状态含义，不能把“gateway 已写入”误当作所有场景下的“设备最终执行成功”。
+
 ## 明确不做
 
 - 不做可靠队列 / outbox。
