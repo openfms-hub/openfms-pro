@@ -126,6 +126,9 @@ These documents supersede the old MVP table model.
 - [OpenFMS 报表中心蓝图 v1](report-center-blueprint-v1.md)
   运营报表、报表中心、统计口径、报表模板、导出、自定义报表和后台统计任务的长期架构基线。
 
+- [OpenFMS 资产指令下发框架蓝图 v1](asset-command-blueprint-v1.md)
+  资产远程管控、平台标准命令、设备能力、协议适配、Gateway 下行、状态机、回执和审计的长期架构基线。
+
 - [Legacy MVP API Reference](archive/legacy-mvp-api.md)
   Older MVP API reference. Use it for compatibility context only.
 
