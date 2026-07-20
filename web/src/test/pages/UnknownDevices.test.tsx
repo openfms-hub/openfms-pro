@@ -6,6 +6,7 @@ import { renderWithProviders } from '../utils'
 vi.mock('../../api/client', () => ({
   getOrganizationScope: vi.fn(),
   getAssetsPage: vi.fn(),
+  getDeviceModels: vi.fn(),
   getUnknownDevices: vi.fn(),
   getUnknownDevicesPage: vi.fn(),
   getUnknownDevice: vi.fn(),
@@ -29,12 +30,36 @@ import {
   blockUnknownDevice,
   claimUnknownDeviceAsNewDevice,
   getAssetsPage,
+  getDeviceModels,
   getOrganizationScope,
   getUnknownDevice,
   getUnknownDevices,
   getUnknownDevicesPage,
   ignoreUnknownDevice,
 } from '../../api/client'
+
+const deviceModels = [
+  {
+    id: 'model-tracker',
+    vendor: { id: 'vendor-demo', code: 'demo', name: 'Demo Devices', status: 'active' },
+    model_code: 'demo-jtt808-tracker',
+    name: 'Demo JT/T 808 GPS Tracker',
+    device_type: 'gps_tracker',
+    supported_protocols: ['jtt808'],
+    capabilities: { positioning: ['gps'], commands: ['position_query'] },
+    status: 'active',
+  },
+  {
+    id: 'model-mdvr',
+    vendor: { id: 'vendor-demo', code: 'demo', name: 'Demo Devices', status: 'active' },
+    model_code: 'demo-mdvr',
+    name: 'Demo MDVR',
+    device_type: 'mdvr',
+    supported_protocols: ['jtt808', 'jtt1078'],
+    capabilities: { media: { video: true, channels: 4 }, commands: ['start_video_stream'] },
+    status: 'active',
+  },
+]
 
 const unknownRows = [
   {
@@ -66,6 +91,7 @@ describe('UnknownDevices', () => {
       items: unknownRows,
       pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
     })
+    vi.mocked(getDeviceModels).mockResolvedValue(deviceModels)
     vi.mocked(getUnknownDevice).mockResolvedValue({ ...unknownRows[0], observations: [] })
     vi.mocked(getAssetsPage).mockResolvedValue({
       items: [{

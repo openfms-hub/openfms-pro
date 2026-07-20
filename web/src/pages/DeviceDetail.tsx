@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { bindDeviceAsset, createDeviceComponent, createDeviceIdentity, createDeviceMediaChannel, getAssetsPage, getDevice, getDeviceLocation, updateDevice } from '../api/client'
+import { bindDeviceAsset, createDeviceComponent, createDeviceIdentity, createDeviceMediaChannel, getAssetsPage, getDevice, getDeviceLocation, getDeviceModels, updateDevice } from '../api/client'
 import { FieldHint } from '../components/FieldHint'
-import type { Device, DeviceComponentInput, DeviceIdentityInput, DeviceUpdateInput, MediaChannelInput, RuntimeSummary, TelemetryObservation, VehicleAsset } from '../types'
+import type { Device, DeviceComponentInput, DeviceIdentityInput, DeviceModel, DeviceUpdateInput, MediaChannelInput, RuntimeSummary, TelemetryObservation, VehicleAsset } from '../types'
+import { capabilitySummary, fallbackDeviceModels, findModelByCode, modelLabel } from '../utils/deviceModels'
 
 function valueOrDash(value: unknown) {
   if (value === null || value === undefined || value === '') return '-'
@@ -53,12 +54,6 @@ function formatTelemetryPosition(telemetry?: TelemetryObservation | null) {
   return `${lng.toFixed(6)}, ${lat.toFixed(6)}`
 }
 
-const deviceModelOptions = [
-  { code: 'demo-jtt808-tracker', label: 'Demo JT/T 808 GPS Tracker', type: 'gps_tracker', protocol: 'jtt808' },
-  { code: 'demo-mdvr', label: 'Demo MDVR', type: 'mdvr', protocol: 'jtt808' },
-  { code: 'demo-teltonika-fmb', label: 'Demo Teltonika FMB', type: 'gps_tracker', protocol: 'teltonika_fmb' },
-]
-
 function requiredLabel(label: string) {
   return <>{label}<span className="required-mark">*</span></>
 }
@@ -82,6 +77,8 @@ export default function DeviceDetail() {
   const [componentForm, setComponentForm] = useState<DeviceComponentInput | null>(null)
   const [mediaChannelForm, setMediaChannelForm] = useState<MediaChannelInput | null>(null)
   const [assets, setAssets] = useState<VehicleAsset[]>([])
+  const [deviceModels, setDeviceModels] = useState<DeviceModel[]>(fallbackDeviceModels)
+  const [modelLoadFailed, setModelLoadFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [actionError, setActionError] = useState('')
 
@@ -122,6 +119,18 @@ export default function DeviceDetail() {
     load()
     return () => { cancelled = true }
   }, [id])
+
+  useEffect(() => {
+    getDeviceModels({ status: 'active' })
+      .then(models => {
+        setDeviceModels(models.length ? models : fallbackDeviceModels)
+        setModelLoadFailed(false)
+      })
+      .catch(() => {
+        setDeviceModels(fallbackDeviceModels)
+        setModelLoadFailed(true)
+      })
+  }, [])
 
   useEffect(() => {
     getAssetsPage({ page: 1, page_size: 100, sort: 'created_at:desc' })
@@ -219,6 +228,9 @@ export default function DeviceDetail() {
     return items
   }, [device, latest])
 
+  const selectedDeviceModel = useMemo(() => findModelByCode(deviceModels, device?.model_code), [deviceModels, device])
+  const modelCapabilities = useMemo(() => capabilitySummary(selectedDeviceModel), [selectedDeviceModel])
+
   const openRecommendationAction = (action?: OperationRecommendation['action']) => {
     if (!device) return
     setActionError('')
@@ -294,6 +306,26 @@ export default function DeviceDetail() {
             )}
           </div>
         </div>
+      </section>
+
+      <section className="detail-section">
+        <h3>{t('device_detail.model_capabilities')}</h3>
+        {selectedDeviceModel ? (
+          <>
+            <div className="detail-grid">
+              <div><span>{t('device_detail.model_vendor')}</span><strong>{selectedDeviceModel.vendor?.name || selectedDeviceModel.vendor?.code || '-'}</strong></div>
+              <div><span>{t('device.model')}</span><strong>{selectedDeviceModel.name || selectedDeviceModel.model_code}</strong></div>
+              <div><span>{t('device.type')}</span><strong>{selectedDeviceModel.device_type || '-'}</strong></div>
+              <div><span>{t('device.protocol')}</span><strong>{selectedDeviceModel.supported_protocols?.join(', ') || '-'}</strong></div>
+            </div>
+            <div className="tag-row">
+              {modelCapabilities.length ? modelCapabilities.map(capability => <span key={capability} className="badge badge-active">{t(`device.capabilities.${capability}`)}</span>) : <span className="muted-count">{t('device_detail.no_model_capabilities')}</span>}
+            </div>
+            <p className="section-helper">{t('device_detail.model_capabilities_source')}</p>
+          </>
+        ) : (
+          <p className="empty-block">{modelLoadFailed ? t('device.model_fallback_notice') : t('device_detail.no_model_capabilities')}</p>
+        )}
       </section>
 
       <section className="detail-section">
@@ -497,9 +529,9 @@ export default function DeviceDetail() {
             <div className="driver-form-grid">
               <label className="modal-field"><span>{requiredLabel(t('device.name'))}</span><input required value={profileForm.name || ''} onChange={event => setProfileForm({ ...profileForm, name: event.target.value })} /></label>
               <label className="modal-field"><span>{t('device_detail.serial_no')}<FieldHint text={t('device.serial_no_help')} /></span><input placeholder="SN-20260716001" value={profileForm.serial_no || ''} onChange={event => setProfileForm({ ...profileForm, serial_no: event.target.value })} /></label>
-              <label className="modal-field"><span>{requiredLabel(t('device.model'))}<FieldHint text={t('device.model_help')} /></span><select required value={profileForm.model_code || ''} onChange={event => { const model = deviceModelOptions.find(item => item.code === event.target.value); setProfileForm({ ...profileForm, model_code: event.target.value, protocol_hint: model?.protocol || profileForm.protocol_hint }) }}>{deviceModelOptions.map(model => <option key={model.code} value={model.code}>{model.label}</option>)}</select></label>
-              <label className="modal-field"><span>{t('device.type')}<FieldHint text={t('device.type_help')} /></span><input disabled value={deviceModelOptions.find(model => model.code === profileForm.model_code)?.type || device.device_type || '-'} /></label>
-              <label className="modal-field"><span>{requiredLabel(t('device.protocol'))}</span><select value={profileForm.protocol_hint || 'jtt808'} onChange={event => setProfileForm({ ...profileForm, protocol_hint: event.target.value })}><option value="jtt808">{t('device.protocol_jtt808')}</option><option value="jtt1078">JT/T 1078</option><option value="teltonika_fmb">{t('device.protocol_teltonika_fmb')}</option></select></label>
+              <label className="modal-field"><span>{requiredLabel(t('device.model'))}<FieldHint text={t('device.model_help')} /></span><select required value={profileForm.model_code || ''} onChange={event => { const model = findModelByCode(deviceModels, event.target.value); setProfileForm({ ...profileForm, model_code: event.target.value, protocol_hint: model?.supported_protocols?.[0] || profileForm.protocol_hint }) }}>{deviceModels.map(model => <option key={model.id} value={model.model_code}>{modelLabel(model)}</option>)}</select></label>
+              <label className="modal-field"><span>{t('device.type')}<FieldHint text={t('device.type_help')} /></span><input disabled value={findModelByCode(deviceModels, profileForm.model_code)?.device_type || device.device_type || '-'} /></label>
+              <label className="modal-field"><span>{requiredLabel(t('device.protocol'))}</span><select value={profileForm.protocol_hint || 'jtt808'} onChange={event => setProfileForm({ ...profileForm, protocol_hint: event.target.value })}>{(findModelByCode(deviceModels, profileForm.model_code)?.supported_protocols || ['jtt808']).map(protocol => <option key={protocol} value={protocol}>{protocol === 'jtt808' ? t('device.protocol_jtt808') : protocol === 'teltonika_fmb' ? t('device.protocol_teltonika_fmb') : protocol}</option>)}</select></label>
               <label className="modal-field"><span>{t('device.status')}</span><select value={profileForm.status || 'active'} onChange={event => setProfileForm({ ...profileForm, status: event.target.value })}><option value="active">{t('device.status_active')}</option><option value="inactive">{t('device.status_inactive')}</option><option value="suspended">suspended</option><option value="retired">retired</option></select></label>
               <label className="modal-field"><span>{t('device_detail.lifecycle')}</span><select value={profileForm.lifecycle_status || 'installed'} onChange={event => setProfileForm({ ...profileForm, lifecycle_status: event.target.value })}><option value="inventory">inventory</option><option value="installed">installed</option><option value="repair">repair</option><option value="lost">lost</option><option value="retired">retired</option></select></label>
             </div>

@@ -959,6 +959,8 @@ func (h *DeviceHandler) writeDeviceMutationError(w http.ResponseWriter, err erro
 	switch {
 	case errors.Is(err, repository.ErrInvalidArgument):
 		middleware.JSONError(w, http.StatusBadRequest, "device.invalid_request", "Invalid device request")
+	case errors.Is(err, repository.ErrDeviceIdentityConflict):
+		middleware.JSONError(w, http.StatusConflict, "device.identity_conflict", "Device identity already exists")
 	default:
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to save device")
 	}

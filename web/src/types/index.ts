@@ -323,6 +323,30 @@ export interface DeviceDiagnostics {
   last_command_at?: string | null
 }
 
+export interface DeviceVendor {
+  id: string
+  code: string
+  name: string
+  status: string
+  metadata?: Record<string, any>
+  created_at?: string
+  updated_at?: string
+}
+
+export interface DeviceModel {
+  id: string
+  vendor: DeviceVendor
+  model_code: string
+  name: string
+  device_type: string
+  supported_protocols: string[]
+  capabilities: Record<string, any>
+  status: string
+  metadata?: Record<string, any>
+  created_at?: string
+  updated_at?: string
+}
+
 export interface Device {
   id: string
   name: string

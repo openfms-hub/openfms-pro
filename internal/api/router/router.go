@@ -145,6 +145,13 @@ func New(deps *Deps) http.Handler {
 			})
 
 			deviceH := handler.NewDeviceHandler(deps.Repos, deps.Msgs)
+			deviceCatalogH := handler.NewDeviceCatalogHandler(deps.Repos)
+			r.With(auth.RequirePermission("device:read")).
+				Get("/device-vendors", deviceCatalogH.ListVendors)
+			r.With(auth.RequirePermission("device:read")).
+				Get("/device-models", deviceCatalogH.ListModels)
+			r.With(auth.RequirePermission("device:read")).
+				Get("/device-models/{id}", deviceCatalogH.GetModel)
 			r.Route("/devices", func(r chi.Router) {
 				r.With(auth.RequirePermission("device:read")).
 					Get("/", deviceH.List)

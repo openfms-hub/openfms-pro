@@ -7,6 +7,7 @@ vi.mock('../../api/client', () => ({
   getOrganizationScope: vi.fn(),
   getDevices: vi.fn(),
   getDevicesPage: vi.fn(),
+  getDeviceModels: vi.fn(),
   getAssetsPage: vi.fn(),
   createDevice: vi.fn(),
   deleteDevice: vi.fn().mockResolvedValue(undefined),
@@ -20,7 +21,20 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Devices from '../../pages/Devices'
-import { getAssetsPage, getDevices, getDevicesPage, getOrganizationScope } from '../../api/client'
+import { getAssetsPage, getDeviceModels, getDevices, getDevicesPage, getOrganizationScope } from '../../api/client'
+
+const deviceModels = [
+  {
+    id: 'model-mdvr',
+    vendor: { id: 'vendor-demo', code: 'demo', name: 'Demo Devices', status: 'active' },
+    model_code: 'demo-mdvr',
+    name: 'Demo MDVR',
+    device_type: 'mdvr',
+    supported_protocols: ['jtt808', 'jtt1078'],
+    capabilities: { media: { video: true, channels: 4 }, commands: ['position_query', 'start_video_stream'] },
+    status: 'active',
+  },
+]
 
 const deviceRows = [
   {
@@ -72,6 +86,7 @@ describe('Devices', () => {
       items: deviceRows,
       pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
     })
+    vi.mocked(getDeviceModels).mockResolvedValue(deviceModels)
     vi.mocked(getAssetsPage).mockResolvedValue({
       items: [],
       pagination: { page: 1, page_size: 50, total: 0, total_pages: 0 },

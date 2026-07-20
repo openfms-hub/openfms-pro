@@ -26,7 +26,9 @@ import type {
   DeviceCreateInput,
   DeviceIdentity,
   DeviceIdentityInput,
+  DeviceModel,
   DeviceUpdateInput,
+  DeviceVendor,
   DriverCreateInput,
 	DriverAssignmentCreateInput,
 	DriverAssignmentEndInput,
@@ -229,6 +231,15 @@ export function setDefaultMapProvider(id: string) {
 }
 
 // Devices
+export function getDeviceVendors(params?: { status?: string; keyword?: string }) {
+  return api.get<any, { data: { data: DeviceVendor[] } }>('/device-vendors', { params }).then(r => r.data.data)
+}
+export function getDeviceModels(params?: { status?: string; device_type?: string; protocol?: string; keyword?: string }) {
+  return api.get<any, { data: { data: DeviceModel[] } }>('/device-models', { params }).then(r => r.data.data)
+}
+export function getDeviceModel(id: string) {
+  return api.get<any, { data: { data: DeviceModel } }>(`/device-models/${id}`).then(r => r.data.data)
+}
 export function getDevicesPage(params?: ResourceListParams) {
   return api.get<any, { data: { data: Device[] | PaginatedResponse<Device> } }>('/devices', { params })
     .then(r => normalizePage(r.data.data))

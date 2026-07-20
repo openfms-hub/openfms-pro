@@ -1,7 +1,7 @@
 import { useCallback, useState, useEffect, useMemo, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
-import { getAssetsPage, getDevicesPage, createDevice, deleteDevice } from '../api/client'
+import { getAssetsPage, getDeviceModels, getDevicesPage, createDevice, deleteDevice } from '../api/client'
 import {
   buildResourceSearchParams,
   parseResourceQuery,
@@ -22,7 +22,8 @@ import { FieldHint } from '../components/FieldHint'
 import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
-import type { Device, DeviceCreateInput, Pagination, ResourceListParams, VehicleAsset } from '../types'
+import type { Device, DeviceCreateInput, DeviceModel, Pagination, ResourceListParams, VehicleAsset } from '../types'
+import { defaultIdentityTypeForProtocol, defaultProtocolForModel, fallbackDeviceModels, findModelByCode, modelLabel } from '../utils/deviceModels'
 
 const defaultPageSize = 20
 const defaultSort = 'last_seen_at:desc'
@@ -46,14 +47,13 @@ const emptyCreateDevice: DeviceCreateInput = {
   bound_asset_id: '',
 }
 
-const deviceModelOptions = [
-  { code: 'demo-jtt808-tracker', label: 'Demo JT/T 808 GPS Tracker', type: 'gps_tracker', protocol: 'jtt808' },
-  { code: 'demo-mdvr', label: 'Demo MDVR', type: 'mdvr', protocol: 'jtt808' },
-  { code: 'demo-teltonika-fmb', label: 'Demo Teltonika FMB', type: 'gps_tracker', protocol: 'teltonika_fmb' },
-]
-
 function requiredLabel(label: string) {
   return <>{label}<span className="required-mark">*</span></>
+}
+
+function apiErrorCode(error: unknown): string | undefined {
+  const response = (error as { response?: { data?: { error?: { code?: string } } } })?.response
+  return response?.data?.error?.code
 }
 
 function needsAttention(device: Device) {
@@ -74,6 +74,8 @@ export default function Devices() {
   const [loading, setLoading] = useState(true)
   const [selectedKeys, setSelectedKeys] = useState<string[]>([])
   const [assets, setAssets] = useState<VehicleAsset[]>([])
+  const [deviceModels, setDeviceModels] = useState<DeviceModel[]>(fallbackDeviceModels)
+  const [modelLoadFailed, setModelLoadFailed] = useState(false)
   const [createForm, setCreateForm] = useState<DeviceCreateInput | null>(null)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
@@ -146,6 +148,18 @@ export default function Devices() {
   }, [devices])
 
   useEffect(() => {
+    getDeviceModels({ status: 'active' })
+      .then(models => {
+        setDeviceModels(models.length ? models : fallbackDeviceModels)
+        setModelLoadFailed(false)
+      })
+      .catch(() => {
+        setDeviceModels(fallbackDeviceModels)
+        setModelLoadFailed(true)
+      })
+  }, [])
+
+  useEffect(() => {
     if (scopeLoading || !hasBusinessScope || pageOrganizationScope.outOfScope) return
     getAssetsPage({
       page: 1,
@@ -177,6 +191,17 @@ export default function Devices() {
     setDevices(prev => prev.filter(d => d.id !== id))
   }
 
+  const openCreateDevice = () => {
+    const model = deviceModels[0] || fallbackDeviceModels[0]
+    setFormError('')
+    setCreateForm({
+      ...emptyCreateDevice,
+      model_code: model.model_code,
+      protocol_hint: defaultProtocolForModel(model),
+      primary_identity_type: defaultIdentityTypeForProtocol(defaultProtocolForModel(model)),
+    })
+  }
+
   const submitCreateDevice = async (event: FormEvent) => {
     event.preventDefault()
     if (!createForm) return
@@ -194,8 +219,9 @@ export default function Devices() {
       })
       setCreateForm(null)
       await reloadDevices()
-    } catch {
-      setFormError(t('device.operation_failed'))
+    } catch (error) {
+      const code = apiErrorCode(error)
+      setFormError(code ? t(`device.errors.${code}`, { defaultValue: t('device.operation_failed') }) : t('device.operation_failed'))
     } finally {
       setSaving(false)
     }
@@ -309,7 +335,7 @@ export default function Devices() {
     <ResourceWorkspace
       title={t('device.title')}
       countLabel={`${t('common.total')} ${pagination.total}`}
-      actions={<button className="btn-primary" type="button" onClick={() => { setFormError(''); setCreateForm({ ...emptyCreateDevice }) }}>{t('device.create')}</button>}
+      actions={<button className="btn-primary" type="button" onClick={openCreateDevice}>{t('device.create')}</button>}
       filters={filters}
       bulkBar={<ResourceBulkBar selectedCount={selectedKeys.length} onClear={() => setSelectedKeys([])} />}
       state={pageOrganizationScope.outOfScope ? <ResourceErrorState label={t('scope.out_of_scope')} /> : undefined}
@@ -367,6 +393,7 @@ export default function Devices() {
         <div className="modal-overlay" onClick={() => setCreateForm(null)}>
           <form className="modal modal-large modal-scrollable" onClick={event => event.stopPropagation()} onSubmit={submitCreateDevice}>
             <h3>{t('device.create')}</h3>
+            {modelLoadFailed ? <p className="section-helper">{t('device.model_fallback_notice')}</p> : null}
             <div className="driver-form-grid">
               <label className="modal-field">
                 <span>{requiredLabel(t('device.name'))}</span>
@@ -379,31 +406,33 @@ export default function Devices() {
               <label className="modal-field">
                 <span>{requiredLabel(t('device.model'))}<FieldHint text={t('device.model_help')} /></span>
                 <select required value={createForm.model_code || ''} onChange={event => {
-                  const model = deviceModelOptions.find(item => item.code === event.target.value)
-                  setCreateForm({ ...createForm, model_code: event.target.value, protocol_hint: model?.protocol || createForm.protocol_hint })
+                  const model = findModelByCode(deviceModels, event.target.value)
+                  const protocol = defaultProtocolForModel(model, createForm.protocol_hint || 'jtt808')
+                  setCreateForm({ ...createForm, model_code: event.target.value, protocol_hint: protocol, primary_identity_type: defaultIdentityTypeForProtocol(protocol) })
                 }}>
-                  {deviceModelOptions.map(model => <option key={model.code} value={model.code}>{model.label}</option>)}
+                  {deviceModels.map(model => <option key={model.id} value={model.model_code}>{modelLabel(model)}</option>)}
                 </select>
               </label>
               <label className="modal-field">
                 <span>{t('device.type')}<FieldHint text={t('device.type_help')} /></span>
-                <input disabled value={deviceModelOptions.find(model => model.code === createForm.model_code)?.type || '-'} />
+                <input disabled value={findModelByCode(deviceModels, createForm.model_code)?.device_type || '-'} />
               </label>
               <label className="modal-field">
                 <span>{requiredLabel(t('device.protocol'))}</span>
-                <select value={createForm.protocol_hint || 'jtt808'} onChange={event => setCreateForm({ ...createForm, protocol_hint: event.target.value })}>
-                  <option value="jtt808">{t('device.protocol_jtt808')}</option>
-                  <option value="jtt1078">JT/T 1078</option>
-                  <option value="teltonika_fmb">{t('device.protocol_teltonika_fmb')}</option>
+                <select value={createForm.protocol_hint || 'jtt808'} onChange={event => setCreateForm({ ...createForm, protocol_hint: event.target.value, primary_identity_type: defaultIdentityTypeForProtocol(event.target.value) })}>
+                  {(findModelByCode(deviceModels, createForm.model_code)?.supported_protocols || ['jtt808']).map(protocol => (
+                    <option key={protocol} value={protocol}>{protocol === 'jtt808' ? t('device.protocol_jtt808') : protocol === 'teltonika_fmb' ? t('device.protocol_teltonika_fmb') : protocol}</option>
+                  ))}
                 </select>
               </label>
               <label className="modal-field">
                 <span>{requiredLabel(t('device_detail.identity_type'))}</span>
                 <select value={createForm.primary_identity_type || 'terminal_id'} onChange={event => setCreateForm({ ...createForm, primary_identity_type: event.target.value })}>
                   <option value="terminal_id">terminal_id</option>
-                  <option value="terminal_phone">terminal_phone</option>
                   <option value="imei">imei</option>
-                  <option value="serial_no">serial_no</option>
+                  <option value="phone">phone</option>
+                  <option value="msisdn">msisdn</option>
+                  <option value="client_id">client_id</option>
                   <option value="vendor_device_id">vendor_device_id</option>
                 </select>
               </label>

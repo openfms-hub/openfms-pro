@@ -77,6 +77,30 @@ type boundAssetResponse struct {
 	Name      string `json:"name"`
 }
 
+type deviceVendorResponse struct {
+	ID        string         `json:"id"`
+	Code      string         `json:"code"`
+	Name      string         `json:"name"`
+	Status    string         `json:"status"`
+	Metadata  map[string]any `json:"metadata,omitempty"`
+	CreatedAt time.Time      `json:"created_at"`
+	UpdatedAt time.Time      `json:"updated_at"`
+}
+
+type deviceModelResponse struct {
+	ID                 string               `json:"id"`
+	Vendor             deviceVendorResponse `json:"vendor"`
+	ModelCode          string               `json:"model_code"`
+	Name               string               `json:"name"`
+	DeviceType         string               `json:"device_type"`
+	SupportedProtocols []string             `json:"supported_protocols"`
+	Capabilities       map[string]any       `json:"capabilities"`
+	Status             string               `json:"status"`
+	Metadata           map[string]any       `json:"metadata,omitempty"`
+	CreatedAt          time.Time            `json:"created_at"`
+	UpdatedAt          time.Time            `json:"updated_at"`
+}
+
 func newDeviceResponse(d *repository.Device) deviceResponse {
 	return deviceResponse{
 		ID:              d.ID.String(),
@@ -126,6 +150,50 @@ func newDeviceResponses(devices []*repository.Device) []deviceResponse {
 	out := make([]deviceResponse, 0, len(devices))
 	for _, d := range devices {
 		out = append(out, newDeviceResponse(d))
+	}
+	return out
+}
+
+func newDeviceVendorResponse(v repository.DeviceVendor) deviceVendorResponse {
+	return deviceVendorResponse{
+		ID:        v.ID.String(),
+		Code:      v.Code,
+		Name:      v.Name,
+		Status:    v.Status,
+		Metadata:  v.Metadata,
+		CreatedAt: v.CreatedAt,
+		UpdatedAt: v.UpdatedAt,
+	}
+}
+
+func newDeviceVendorResponses(vendors []repository.DeviceVendor) []deviceVendorResponse {
+	out := make([]deviceVendorResponse, 0, len(vendors))
+	for _, vendor := range vendors {
+		out = append(out, newDeviceVendorResponse(vendor))
+	}
+	return out
+}
+
+func newDeviceModelResponse(m repository.DeviceModel) deviceModelResponse {
+	return deviceModelResponse{
+		ID:                 m.ID.String(),
+		Vendor:             newDeviceVendorResponse(m.Vendor),
+		ModelCode:          m.ModelCode,
+		Name:               m.Name,
+		DeviceType:         m.DeviceType,
+		SupportedProtocols: m.SupportedProtocols,
+		Capabilities:       m.Capabilities,
+		Status:             m.Status,
+		Metadata:           m.Metadata,
+		CreatedAt:          m.CreatedAt,
+		UpdatedAt:          m.UpdatedAt,
+	}
+}
+
+func newDeviceModelResponses(models []repository.DeviceModel) []deviceModelResponse {
+	out := make([]deviceModelResponse, 0, len(models))
+	for _, model := range models {
+		out = append(out, newDeviceModelResponse(model))
 	}
 	return out
 }

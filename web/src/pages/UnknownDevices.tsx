@@ -6,6 +6,7 @@ import {
   claimUnknownDeviceAsExistingDevice,
   claimUnknownDeviceAsNewDevice,
   getAssetsPage,
+  getDeviceModels,
   getUnknownDevice,
   getUnknownDevicesPage,
   ignoreUnknownDevice,
@@ -26,7 +27,8 @@ import {
 import { FieldHint } from '../components/FieldHint'
 import { PermissionDeniedState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
-import type { Pagination, ResourceListParams, UnknownDevice, UnknownDeviceDetail, VehicleAsset } from '../types'
+import type { DeviceModel, Pagination, ResourceListParams, UnknownDevice, UnknownDeviceDetail, VehicleAsset } from '../types'
+import { defaultProtocolForModel, fallbackDeviceModels, findModelByCode, modelLabel } from '../utils/deviceModels'
 
 type ClaimMode = 'new_device' | 'existing_device'
 
@@ -44,11 +46,6 @@ type ClaimDraft = {
   assetBindingRole: string
 }
 
-const deviceModelOptions = [
-  { code: 'demo-jtt808-tracker', label: 'Demo JT/T 808 GPS Tracker', type: 'gps_tracker', protocol: 'jtt808' },
-  { code: 'demo-mdvr', label: 'Demo MDVR', type: 'mdvr', protocol: 'jtt808' },
-  { code: 'demo-teltonika-fmb', label: 'Demo Teltonika FMB', type: 'gps_tracker', protocol: 'teltonika_fmb' },
-]
 const assetBindingRoleOptions = ['auxiliary_tracker', 'video_device', 'fuel_sensor', 'temperature_sensor', 'driver_terminal', 'primary_tracker']
 
 const defaultPageSize = 20
@@ -70,12 +67,17 @@ function seenCount(device: UnknownDevice) {
   return device.seen_count ?? device.observation_count ?? 0
 }
 
-function defaultModelForProtocol(protocol?: string | null) {
-  return deviceModelOptions.find(model => model.protocol === protocol)?.code || 'demo-jtt808-tracker'
+function defaultModelForProtocol(models: DeviceModel[], protocol?: string | null) {
+  return models.find(model => model.supported_protocols?.includes(protocol || ''))?.model_code || models[0]?.model_code || 'demo-jtt808-tracker'
 }
 
 function requiredLabel(label: string) {
   return <>{label}<span className="required-mark">*</span></>
+}
+
+function apiErrorCode(error: unknown): string | undefined {
+  const response = (error as { response?: { data?: { error?: { code?: string } } } })?.response
+  return response?.data?.error?.code
 }
 
 export default function UnknownDevices() {
@@ -92,6 +94,8 @@ export default function UnknownDevices() {
   const [loading, setLoading] = useState(true)
   const [claimDraft, setClaimDraft] = useState<ClaimDraft | null>(null)
   const [claimAssets, setClaimAssets] = useState<VehicleAsset[]>([])
+  const [deviceModels, setDeviceModels] = useState<DeviceModel[]>(fallbackDeviceModels)
+  const [modelLoadFailed, setModelLoadFailed] = useState(false)
   const [claimError, setClaimError] = useState('')
   const [lastClaimedDeviceId, setLastClaimedDeviceId] = useState<string | null>(null)
 
@@ -144,6 +148,18 @@ export default function UnknownDevices() {
   }, [hasTenantScope, currentPage, currentPageSize, query])
 
   useEffect(() => {
+    getDeviceModels({ status: 'active' })
+      .then(models => {
+        setDeviceModels(models.length ? models : fallbackDeviceModels)
+        setModelLoadFailed(false)
+      })
+      .catch(() => {
+        setDeviceModels(fallbackDeviceModels)
+        setModelLoadFailed(true)
+      })
+  }, [])
+
+  useEffect(() => {
     if (!scopeLoading) load()
   }, [scopeLoading, load])
 
@@ -182,14 +198,16 @@ export default function UnknownDevices() {
     } catch {
       assets = []
     }
+    const modelCode = defaultModelForProtocol(deviceModels, detail.protocol)
+    const model = findModelByCode(deviceModels, modelCode)
     setClaimAssets(assets)
     setClaimDraft({
       unknown: detail,
       mode: 'new_device',
       deviceName: '',
-      modelCode: defaultModelForProtocol(detail.protocol),
+      modelCode,
       serialNo: '',
-      protocolHint: deviceModelOptions.find(model => model.code === defaultModelForProtocol(detail.protocol))?.protocol || detail.protocol || 'jtt808',
+      protocolHint: defaultProtocolForModel(model, detail.protocol || 'jtt808'),
       status: 'active',
       lifecycleStatus: 'installed',
       existingDeviceId: '',
@@ -242,8 +260,9 @@ export default function UnknownDevices() {
         setLastClaimedDeviceId(updated.claimed_device_id || deviceId)
       }
       setClaimDraft(null)
-    } catch {
-      setClaimError(t('unknown_device.claim_failed'))
+    } catch (error) {
+      const code = apiErrorCode(error)
+      setClaimError(code ? t(`device.errors.${code}`, { defaultValue: t('unknown_device.claim_failed') }) : t('unknown_device.claim_failed'))
     }
   }
 
@@ -325,6 +344,7 @@ export default function UnknownDevices() {
         <div className="modal-overlay" onClick={() => setClaimDraft(null)}>
           <div className="modal modal-large modal-scrollable" onClick={event => event.stopPropagation()}>
             <h3>{t('unknown_device.claim')}</h3>
+            {modelLoadFailed ? <p className="section-helper">{t('device.model_fallback_notice')}</p> : null}
             <p className="modal-context">{claimDraft.unknown.protocol} / {claimDraft.unknown.normalized_value || claimDraft.unknown.raw_value}</p>
             <div className="detail-grid">
               <div><span>{t('unknown_device.raw_value')}</span><strong>{claimDraft.unknown.raw_value}</strong></div>
@@ -370,16 +390,16 @@ export default function UnknownDevices() {
                     required
                     value={claimDraft.modelCode}
                     onChange={event => {
-                      const model = deviceModelOptions.find(item => item.code === event.target.value)
-                      setClaimDraft(prev => prev ? { ...prev, modelCode: event.target.value, protocolHint: model?.protocol || prev.protocolHint } : prev)
+                      const model = findModelByCode(deviceModels, event.target.value)
+                      setClaimDraft(prev => prev ? { ...prev, modelCode: event.target.value, protocolHint: defaultProtocolForModel(model, prev.protocolHint || 'jtt808') } : prev)
                     }}
                   >
-                    {deviceModelOptions.map(model => <option key={model.code} value={model.code}>{model.label}</option>)}
+                    {deviceModels.map(model => <option key={model.id} value={model.model_code}>{modelLabel(model)}</option>)}
                   </select>
                 </label>
                 <label className="modal-field">
                   <span>{t('device.type')}<FieldHint text={t('device.type_help')} /></span>
-                  <input aria-label={t('device.type')} disabled value={deviceModelOptions.find(model => model.code === claimDraft.modelCode)?.type || '-'} />
+                  <input aria-label={t('device.type')} disabled value={findModelByCode(deviceModels, claimDraft.modelCode)?.device_type || '-'} />
                 </label>
                 <label className="modal-field">
                   <span>{t('device_detail.serial_no')}<FieldHint text={t('device.serial_no_help')} /></span>
@@ -396,9 +416,9 @@ export default function UnknownDevices() {
                     value={claimDraft.protocolHint}
                     onChange={event => setClaimDraft(prev => prev ? { ...prev, protocolHint: event.target.value } : prev)}
                   >
-                    <option value="jtt808">{t('device.protocol_jtt808')}</option>
-                    <option value="jtt1078">JT/T 1078</option>
-                    <option value="teltonika_fmb">{t('device.protocol_teltonika_fmb')}</option>
+                    {(findModelByCode(deviceModels, claimDraft.modelCode)?.supported_protocols || ['jtt808']).map(protocol => (
+                      <option key={protocol} value={protocol}>{protocol === 'jtt808' ? t('device.protocol_jtt808') : protocol === 'teltonika_fmb' ? t('device.protocol_teltonika_fmb') : protocol}</option>
+                    ))}
                   </select>
                 </label>
                 <label className="modal-field">

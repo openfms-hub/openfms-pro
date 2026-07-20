@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type Device struct {
@@ -597,6 +598,9 @@ func (r *pgDeviceRepository) CreateIdentity(ctx context.Context, identity *Devic
 	if status == "" {
 		status = "verified"
 	}
+	if !isValidDeviceIdentityType(identityType) {
+		return ErrInvalidArgument
+	}
 	if status != "unknown" && status != "pending" && status != "verified" && status != "released" && status != "blocked" {
 		return ErrInvalidArgument
 	}
@@ -635,6 +639,10 @@ func (r *pgDeviceRepository) CreateIdentity(ctx context.Context, identity *Devic
 		verifiedAt,
 	)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return ErrDeviceIdentityConflict
+		}
 		return fmt.Errorf("create device identity: %w", err)
 	}
 	identity.Protocol = protocol
@@ -1255,6 +1263,15 @@ func normalizeDeviceIdentity(identityType string, value string) string {
 		}
 	}
 	return normalized
+}
+
+func isValidDeviceIdentityType(identityType string) bool {
+	switch identityType {
+	case "imei", "terminal_id", "phone", "iccid", "msisdn", "client_id", "vendor_device_id":
+		return true
+	default:
+		return false
+	}
 }
 
 func setDeviceCompatibilityFields(device *Device, identity *DeviceIdentity) {

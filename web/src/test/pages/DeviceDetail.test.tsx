@@ -10,6 +10,7 @@ vi.mock('../../api/client', () => ({
   createDeviceIdentity: vi.fn(),
   createDeviceMediaChannel: vi.fn(),
   getDevice: vi.fn(),
+  getDeviceModels: vi.fn(),
   getAssetsPage: vi.fn(),
   getDeviceLocation: vi.fn(),
   updateDevice: vi.fn(),
@@ -23,7 +24,20 @@ vi.mock('react-i18next', () => ({
 }))
 
 import DeviceDetail from '../../pages/DeviceDetail'
-import { createDeviceComponent, createDeviceMediaChannel, getAssetsPage, getDevice, getDeviceLocation } from '../../api/client'
+import { createDeviceComponent, createDeviceMediaChannel, getAssetsPage, getDevice, getDeviceLocation, getDeviceModels } from '../../api/client'
+
+const deviceModels = [
+  {
+    id: 'model-mdvr',
+    vendor: { id: 'vendor-demo', code: 'demo', name: 'Demo Devices', status: 'active' },
+    model_code: 'demo-mdvr',
+    name: 'Demo MDVR',
+    device_type: 'mdvr',
+    supported_protocols: ['jtt808', 'jtt1078'],
+    capabilities: { media: { video: true, channels: 4 }, sensors: ['fuel'], commands: ['position_query', 'start_video_stream'] },
+    status: 'active',
+  },
+]
 
 const device = {
   id: 'device-1',
@@ -127,6 +141,7 @@ describe('DeviceDetail', () => {
   beforeEach(() => {
     vi.mocked(getDevice).mockResolvedValue(device)
     vi.mocked(getDeviceLocation).mockResolvedValue(latestTelemetry)
+    vi.mocked(getDeviceModels).mockResolvedValue(deviceModels)
     vi.mocked(getAssetsPage).mockResolvedValue({
       items: [],
       pagination: { page: 1, page_size: 100, total: 0, total_pages: 0 },
@@ -173,6 +188,9 @@ describe('DeviceDetail', () => {
     expect(screen.getAllByRole('link', { name: 'device_detail.view_map' })[0]).toHaveAttribute('href', '/map?asset_id=asset-1')
     expect(screen.getAllByRole('link', { name: 'device_detail.view_track' })[0]).toHaveAttribute('href', '/tracks?asset_id=asset-1')
     expect(screen.getByRole('heading', { name: 'device_detail.operations' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'device_detail.model_capabilities' })).toBeInTheDocument()
+    expect(screen.getByText('device.capabilities.video_live')).toBeInTheDocument()
+    expect(screen.getByText('device.capabilities.media_channels')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'device_detail.view_audit_logs' })).toHaveAttribute('href', '/audit-logs?resource_type=device&resource_id=device-1')
     expect(screen.getByText('device_detail.recommend_ready')).toBeInTheDocument()
     expect(screen.getByText('36.2 km/h')).toBeInTheDocument()

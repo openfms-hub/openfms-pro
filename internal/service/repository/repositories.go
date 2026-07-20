@@ -8,6 +8,7 @@ type Repositories struct {
 	Assets        AssetRepository
 	Bindings      AssetDeviceBindingRepository
 	Devices       DeviceRepository
+	DeviceCatalog DeviceCatalogRepository
 	Vehicles      VehicleRepository
 	Fleets        FleetRepository
 	Telemetry     TelemetryRepository
@@ -37,6 +38,7 @@ func NewRepositories(db *sql.DB) *Repositories {
 		Assets:        NewAssetRepository(db),
 		Bindings:      NewAssetDeviceBindingRepository(db),
 		Devices:       NewDeviceRepository(db),
+		DeviceCatalog: NewDeviceCatalogRepository(db),
 		Vehicles:      NewVehicleRepository(db),
 		Fleets:        NewFleetRepository(db),
 		Telemetry:     NewTelemetryRepository(db),
