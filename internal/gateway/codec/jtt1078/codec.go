@@ -131,6 +131,8 @@ func (c *Codec) Encode(cmd protocol.Command) ([]byte, error) {
 		return encodeRealtimeAVRequest(cmd)
 	case protocol.CmdStartLiveVideo:
 		return encodeRealtimeAVRequest(cmd)
+	case protocol.CmdStopLiveVideo:
+		return encodeRealtimeAVControl(cmd)
 	default:
 		return nil, fmt.Errorf("jtt1078: unsupported command type: %d", cmd.Type)
 	}

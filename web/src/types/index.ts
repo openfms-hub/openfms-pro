@@ -804,7 +804,7 @@ export interface BoundDeviceDetail {
   runtime?: RuntimeSummary | null
 }
 
-export type AssetCommandType = 'request_location_once' | 'set_position_report_interval' | 'start_live_video'
+export type AssetCommandType = 'request_location_once' | 'set_position_report_interval' | 'start_live_video' | 'stop_live_video'
 
 export interface AvailableAssetCommand {
   command_type: AssetCommandType
@@ -886,6 +886,7 @@ export interface MediaStreamSession {
   channel_id?: string | null
   channel_no?: string
   command_id?: string | null
+  stop_command_id?: string | null
   requested_by?: string | null
   stream_url?: string
   status: string

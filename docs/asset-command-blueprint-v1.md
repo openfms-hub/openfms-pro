@@ -287,8 +287,8 @@ P0 可以把 `acknowledged` 和 `succeeded` 简化，但数据模型应能区分
 
 | 标准命令 | 业务用途 | JT/T 1078 方向 | P0 |
 |---|---|---|---|
-| `start_live_video` | 发起直播 | 实时音视频传输请求 | P1 |
-| `stop_live_video` | 停止直播 | 停止实时音视频传输 | P1 |
+| `start_live_video` | 发起直播 | 实时音视频传输请求 | 已在 v1.59 形成会话占位闭环 |
+| `stop_live_video` | 停止直播 | 停止实时音视频传输 | 已在 v1.60 形成会话停止闭环 |
 | `query_video_records` | 检索历史录像 | 远程录像检索 | P1/P2 |
 | `playback_video` | 发起历史视频回放 | 远程录像回放 | P1/P2 |
 

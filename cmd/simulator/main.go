@@ -177,20 +177,63 @@ func keepaliveJTT1078(ctx context.Context, conn net.Conn, identity string, durat
 	}
 	deadline := time.NewTimer(duration)
 	defer deadline.Stop()
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
+	keepalive := time.NewTicker(interval)
+	defer keepalive.Stop()
+	poll := time.NewTicker(500 * time.Millisecond)
+	defer poll.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-deadline.C:
 			return nil
-		case <-ticker.C:
+		case <-keepalive.C:
 			if err := sendJTT1078Hello(conn, identity); err != nil {
 				return fmt.Errorf("send keepalive: %w", err)
 			}
+		case <-poll.C:
+			if err := readJTT1078DownlinkIfAvailable(conn, identity); err != nil {
+				return err
+			}
 		}
 	}
+}
+
+func readJTT1078DownlinkIfAvailable(conn net.Conn, identity string) error {
+	if err := conn.SetReadDeadline(time.Now().Add(150 * time.Millisecond)); err != nil {
+		return err
+	}
+	frame, err := (&jtt1078.Codec{}).Decode(conn)
+	if err != nil {
+		var netErr net.Error
+		if errors.As(err, &netErr) && netErr.Timeout() {
+			return nil
+		}
+		if errors.Is(err, io.EOF) {
+			return err
+		}
+		return fmt.Errorf("read jtt1078 downlink: %w", err)
+	}
+	if frame.MessageID == 0x8001 {
+		return nil
+	}
+	if frame.MessageID != 0x9201 {
+		log.Printf("jtt1078 downlink ignored message_id=0x%04X", frame.MessageID)
+		return nil
+	}
+	channelID := 0
+	controlType := 0
+	streamType := 0
+	if len(frame.Raw) >= 3 {
+		channelID = int(frame.Raw[0])
+		controlType = int(frame.Raw[1])
+		streamType = int(frame.Raw[2])
+	}
+	log.Printf("jtt1078 downlink received command=stop_live_video identity=%s channel_id=%d control_type=%d stream_type=%d", maskIdentity(identity), channelID, controlType, streamType)
+	if err := sendJTT1078ControlResponse(conn, identity, simulatorconfig.MediaSession{ControlResult: 0}, 3*time.Second); err != nil {
+		return fmt.Errorf("send jtt1078 stop response: %w", err)
+	}
+	return nil
 }
 
 func sendJTT1078Hello(conn net.Conn, phone string) error {

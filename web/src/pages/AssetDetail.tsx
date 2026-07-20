@@ -72,6 +72,9 @@ function formatCommandParams(command: AssetCommandRecord) {
   if (command.command_type === 'start_live_video') {
     return `${command.params?.channel_no || 'CH1'} / channel_id=${command.params?.channel_id || 1}`
   }
+  if (command.command_type === 'stop_live_video') {
+    return `${command.params?.channel_no || 'CH1'} / channel_id=${command.params?.channel_id || 1}`
+  }
   return '-'
 }
 
@@ -223,6 +226,7 @@ function AssetCommandPanel({
   onRequestLocation,
   onSetInterval,
   onStartLiveVideo,
+  onStopLiveVideo,
   t,
 }: {
   available: AvailableAssetCommand[]
@@ -237,6 +241,7 @@ function AssetCommandPanel({
   onRequestLocation: () => void
   onSetInterval: () => void
   onStartLiveVideo: () => void
+  onStopLiveVideo: () => void
   t: (key: string, params?: Record<string, any>) => string
 }) {
   const availableDevices = Array.from(new Map(available.map(item => [item.device_id, item])).values())
@@ -244,6 +249,7 @@ function AssetCommandPanel({
   const canRequestLocation = selectedCommands.some(item => item.command_type === 'request_location_once') && !busy
   const canSetInterval = selectedCommands.some(item => item.command_type === 'set_position_report_interval') && !busy
   const canStartLiveVideo = selectedCommands.some(item => item.command_type === 'start_live_video') && !busy
+  const canStopLiveVideo = selectedCommands.some(item => item.command_type === 'stop_live_video') && !busy
   return (
     <section className="detail-section">
       <div className="section-header-inline">
@@ -265,6 +271,9 @@ function AssetCommandPanel({
           </button>
           <button className="btn-secondary" type="button" disabled={!canStartLiveVideo} onClick={onStartLiveVideo}>
             {busy ? t('asset_detail.command_sending') : t('asset_detail.start_live_video')}
+          </button>
+          <button className="btn-secondary" type="button" disabled={!canStopLiveVideo} onClick={onStopLiveVideo}>
+            {busy ? t('asset_detail.command_sending') : t('asset_detail.stop_live_video')}
           </button>
         </div>
       </div>
@@ -592,6 +601,28 @@ export default function AssetDetail() {
     }
   }
 
+  const sendStopLiveVideo = async () => {
+    if (!id || !selectedCommandDeviceID) return
+    setSendingCommand(true)
+    setCommandError('')
+    try {
+      await createAssetCommand(id, {
+        command_type: 'stop_live_video',
+        device_id: selectedCommandDeviceID,
+        params: { channel_id: 1, channel_no: 'CH1', stream_type: 0 },
+      })
+      await waitMs(700)
+      loadCommands()
+      loadDetail()
+      window.setTimeout(loadCommands, 5000)
+      window.setTimeout(loadCommands, 21000)
+    } catch {
+      setCommandError(t('asset_detail.command_send_failed'))
+    } finally {
+      setSendingCommand(false)
+    }
+  }
+
   useEffect(() => {
     if (!id || !canReadAssignments) {
       setDriverAssignments([])
@@ -716,6 +747,7 @@ export default function AssetDetail() {
         onRequestLocation={sendRequestLocationOnce}
         onSetInterval={sendSetPositionReportInterval}
         onStartLiveVideo={sendStartLiveVideo}
+        onStopLiveVideo={sendStopLiveVideo}
         t={t}
       />
 

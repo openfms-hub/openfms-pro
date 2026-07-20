@@ -80,6 +80,7 @@ const (
 	CmdPositionQuery
 	CmdAlarmConfirm
 	CmdStartLiveVideo
+	CmdStopLiveVideo
 )
 
 // Ack is the acknowledgment from a device after a command.

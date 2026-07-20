@@ -426,6 +426,7 @@ type mediaStreamResponse struct {
 	ChannelID     *string        `json:"channel_id,omitempty"`
 	ChannelNo     string         `json:"channel_no"`
 	CommandID     *string        `json:"command_id,omitempty"`
+	StopCommandID *string        `json:"stop_command_id,omitempty"`
 	RequestedBy   *string        `json:"requested_by,omitempty"`
 	StreamURL     string         `json:"stream_url,omitempty"`
 	Status        string         `json:"status"`
@@ -529,7 +530,7 @@ func newMediaStreamResponse(stream *repository.MediaStreamSession) *mediaStreamR
 	if stream == nil {
 		return nil
 	}
-	var assetID, channelID, commandID, requestedBy *string
+	var assetID, channelID, commandID, stopCommandID, requestedBy *string
 	if stream.AssetID != nil {
 		id := stream.AssetID.String()
 		assetID = &id
@@ -542,6 +543,10 @@ func newMediaStreamResponse(stream *repository.MediaStreamSession) *mediaStreamR
 		id := stream.CommandID.String()
 		commandID = &id
 	}
+	if stream.StopCommandID != nil {
+		id := stream.StopCommandID.String()
+		stopCommandID = &id
+	}
 	if stream.RequestedBy != nil {
 		id := stream.RequestedBy.String()
 		requestedBy = &id
@@ -553,6 +558,7 @@ func newMediaStreamResponse(stream *repository.MediaStreamSession) *mediaStreamR
 		ChannelID:     channelID,
 		ChannelNo:     stream.ChannelNo,
 		CommandID:     commandID,
+		StopCommandID: stopCommandID,
 		RequestedBy:   requestedBy,
 		StreamURL:     stream.StreamURL,
 		Status:        stream.Status,

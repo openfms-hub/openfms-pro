@@ -16,6 +16,7 @@ const (
 	CommandTypeRequestLocationOnce       = "request_location_once"
 	CommandTypeSetPositionReportInterval = "set_position_report_interval"
 	CommandTypeStartLiveVideo            = "start_live_video"
+	CommandTypeStopLiveVideo             = "stop_live_video"
 )
 
 type AvailableAssetCommand struct {
@@ -68,6 +69,7 @@ type MediaStreamSession struct {
 	ChannelID     *uuid.UUID
 	ChannelNo     string
 	CommandID     *uuid.UUID
+	StopCommandID *uuid.UUID
 	RequestedBy   *uuid.UUID
 	StreamURL     string
 	Status        string
@@ -194,7 +196,15 @@ func (r *pgCommandRepository) AvailableForAsset(ctx context.Context, tenantID uu
 		             AND capability.device_id = d.id
 		             AND capability.capability_code = 'video_live'
 		             AND capability.enabled = TRUE
-		       ) AS has_video_live
+		       ) AS has_video_live,
+		       EXISTS (
+		           SELECT 1
+		           FROM media_streams stream
+		           WHERE stream.tenant_id = d.tenant_id
+		             AND stream.asset_id = binding.asset_id
+		             AND stream.device_id = d.id
+		             AND stream.status = 'active'
+		       ) AS has_active_live_stream
 		FROM asset_device_bindings binding
 		JOIN devices d ON d.id = binding.device_id AND d.tenant_id = binding.tenant_id
 		LEFT JOIN device_models model ON model.id = d.model_id
@@ -259,11 +269,11 @@ func (r *pgCommandRepository) AvailableForAsset(ctx context.Context, tenantID uu
 	for rows.Next() {
 		var deviceID uuid.UUID
 		var deviceName, protocol, deviceType, role, protocolDeviceID, videoProtocolDeviceID string
-		var hasVideoLive bool
-		if err := rows.Scan(&deviceID, &deviceName, &protocol, &deviceType, &role, &protocolDeviceID, &videoProtocolDeviceID, &hasVideoLive); err != nil {
+		var hasVideoLive, hasActiveLiveStream bool
+		if err := rows.Scan(&deviceID, &deviceName, &protocol, &deviceType, &role, &protocolDeviceID, &videoProtocolDeviceID, &hasVideoLive, &hasActiveLiveStream); err != nil {
 			return nil, err
 		}
-		if supportsRequestLocationOnce(protocol, deviceType) && strings.TrimSpace(protocolDeviceID) != "" {
+		if role != "video_device" && supportsRequestLocationOnce(protocol, deviceType) && strings.TrimSpace(protocolDeviceID) != "" {
 			base := AvailableAssetCommand{
 				CommandType:      CommandTypeRequestLocationOnce,
 				Label:            "Request location once",
@@ -294,6 +304,17 @@ func (r *pgCommandRepository) AvailableForAsset(ctx context.Context, tenantID uu
 				ProtocolDeviceID: videoProtocolDeviceID,
 				BindingRole:      role,
 			})
+			if hasActiveLiveStream {
+				items = append(items, AvailableAssetCommand{
+					CommandType:      CommandTypeStopLiveVideo,
+					Label:            "Stop live video",
+					DeviceID:         deviceID,
+					DeviceName:       deviceName,
+					DeviceProtocol:   "jtt1078",
+					ProtocolDeviceID: videoProtocolDeviceID,
+					BindingRole:      role,
+				})
+			}
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -342,6 +363,12 @@ func (r *pgCommandRepository) Create(ctx context.Context, input CommandCreateInp
 	if params == nil {
 		params = map[string]any{}
 	}
+	if input.CommandType == CommandTypeStopLiveVideo {
+		params, err = r.paramsForStopLiveVideo(ctx, input.TenantID, input.AssetID, selected.DeviceID, params)
+		if err != nil {
+			return nil, err
+		}
+	}
 	normalizedParams, err := normalizeCommandParams(input.CommandType, params)
 	if err != nil {
 		return nil, err
@@ -369,6 +396,11 @@ func (r *pgCommandRepository) Create(ctx context.Context, input CommandCreateInp
 	}
 	if input.CommandType == CommandTypeStartLiveVideo {
 		if err := r.createLiveStreamForCommand(ctx, input.TenantID, input.AssetID, selected.DeviceID, id, input.CreatedBy, normalizedParams); err != nil {
+			return nil, err
+		}
+	}
+	if input.CommandType == CommandTypeStopLiveVideo {
+		if err := r.markLiveStreamStopping(ctx, input.TenantID, input.AssetID, selected.DeviceID, id, normalizedParams); err != nil {
 			return nil, err
 		}
 	}
@@ -691,13 +723,95 @@ func (r *pgCommandRepository) createLiveStreamForCommand(ctx context.Context, te
 	return nil
 }
 
+func (r *pgCommandRepository) paramsForStopLiveVideo(ctx context.Context, tenantID, assetID, deviceID uuid.UUID, params map[string]any) (map[string]any, error) {
+	next := map[string]any{}
+	for key, value := range params {
+		next[key] = value
+	}
+	var streamID uuid.UUID
+	var channelNo string
+	var metadataRaw []byte
+	err := r.db.QueryRowContext(ctx, `
+		SELECT stream.id, COALESCE(channel.channel_no, ''), stream.metadata
+		FROM media_streams stream
+		LEFT JOIN media_channels channel
+		  ON channel.id = stream.channel_id AND channel.tenant_id = stream.tenant_id
+		WHERE stream.tenant_id = $1
+		  AND stream.asset_id = $2
+		  AND stream.device_id = $3
+		  AND stream.status = 'active'
+		ORDER BY stream.started_at DESC NULLS LAST, stream.created_at DESC
+		LIMIT 1`, tenantID, assetID, deviceID).Scan(&streamID, &channelNo, &metadataRaw)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrCommandUnavailable
+		}
+		return nil, fmt.Errorf("load active live stream: %w", err)
+	}
+	metadata := decodeJSONMap(metadataRaw)
+	protocolParams, _ := metadata["protocol_params"].(map[string]any)
+	if _, ok := next["channel_id"]; !ok {
+		if channelID, ok := numericParamAsInt(protocolParams["channel_id"]); ok {
+			next["channel_id"] = channelID
+		}
+	}
+	if _, ok := next["channel_no"]; !ok && channelNo != "" {
+		next["channel_no"] = channelNo
+	}
+	if _, ok := next["stream_type"]; !ok {
+		if streamType, ok := numericParamAsInt(protocolParams["stream_type"]); ok {
+			next["stream_type"] = streamType
+		}
+	}
+	next["source_stream_id"] = streamID.String()
+	return next, nil
+}
+
+func (r *pgCommandRepository) markLiveStreamStopping(ctx context.Context, tenantID, assetID, deviceID, commandID uuid.UUID, params map[string]any) error {
+	sourceStreamID, err := uuid.Parse(strings.TrimSpace(stringParam(params, "source_stream_id")))
+	if err != nil {
+		return ErrInvalidArgument
+	}
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE media_streams
+		SET status = 'stopping',
+		    stop_command_id = $1,
+		    updated_at = NOW()
+		WHERE tenant_id = $2
+		  AND id = $3
+		  AND asset_id = $4
+		  AND device_id = $5
+		  AND status = 'active'`,
+		commandID, tenantID, sourceStreamID, assetID, deviceID,
+	)
+	if err != nil {
+		return fmt.Errorf("mark live stream stopping: %w", err)
+	}
+	if err := checkRowsAffected(res); err != nil {
+		return ErrCommandUnavailable
+	}
+	return nil
+}
+
 func (r *pgCommandRepository) updateLiveStreamForCommandStatus(ctx context.Context, tenantID, commandID uuid.UUID, commandStatus string, failureReason string) error {
+	commandType, err := r.commandTypeForID(ctx, tenantID, commandID)
+	if err != nil {
+		return err
+	}
 	streamStatus := ""
 	switch commandStatus {
 	case "dispatching", "retrying", "sent", "acknowledged":
-		streamStatus = "starting"
+		if commandType == CommandTypeStopLiveVideo {
+			streamStatus = "stopping"
+		} else {
+			streamStatus = "starting"
+		}
 	case "succeeded":
-		streamStatus = "active"
+		if commandType == CommandTypeStopLiveVideo {
+			streamStatus = "stopped"
+		} else {
+			streamStatus = "active"
+		}
 	case "failed", "timeout":
 		streamStatus = "failed"
 	case "cancelled":
@@ -713,12 +827,12 @@ func (r *pgCommandRepository) updateLiveStreamForCommandStatus(ctx context.Conte
 	if streamStatus == "failed" || streamStatus == "stopped" {
 		setEnded = ", ended_at = COALESCE(ended_at, NOW())"
 	}
-	_, err := r.db.ExecContext(ctx, `
+	_, err = r.db.ExecContext(ctx, `
 		UPDATE media_streams
 		SET status = $1,
 		    failure_reason = NULLIF($2, ''),
 		    updated_at = NOW()`+setStarted+setEnded+`
-		WHERE tenant_id = $3 AND command_id = $4`,
+		WHERE tenant_id = $3 AND (command_id = $4 OR stop_command_id = $4)`,
 		streamStatus, failureReason, tenantID, commandID,
 	)
 	if err != nil {
@@ -727,25 +841,36 @@ func (r *pgCommandRepository) updateLiveStreamForCommandStatus(ctx context.Conte
 	return nil
 }
 
+func (r *pgCommandRepository) commandTypeForID(ctx context.Context, tenantID, commandID uuid.UUID) (string, error) {
+	var commandType string
+	if err := r.db.QueryRowContext(ctx, `SELECT command_type FROM asset_commands WHERE tenant_id = $1 AND id = $2`, tenantID, commandID).Scan(&commandType); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", ErrNotFound
+		}
+		return "", fmt.Errorf("load command type: %w", err)
+	}
+	return commandType, nil
+}
+
 func (r *pgCommandRepository) getLiveStreamByCommand(ctx context.Context, tenantID, commandID uuid.UUID) (*MediaStreamSession, error) {
 	var stream MediaStreamSession
-	var assetID, channelID, streamCommandID, requestedBy uuid.NullUUID
+	var assetID, channelID, streamCommandID, stopCommandID, requestedBy uuid.NullUUID
 	var startedAt, endedAt, expiresAt sql.NullTime
 	var metadata []byte
 	err := r.db.QueryRowContext(ctx, `
 		SELECT stream.id, stream.tenant_id, stream.asset_id, stream.device_id, stream.channel_id,
 		       COALESCE(channel.channel_no, ''),
-		       stream.command_id, stream.requested_by, COALESCE(stream.stream_url, ''),
+		       stream.command_id, stream.stop_command_id, stream.requested_by, COALESCE(stream.stream_url, ''),
 		       stream.status, stream.started_at, stream.ended_at, stream.expires_at,
 		       COALESCE(stream.failure_reason, ''), stream.metadata, stream.created_at, stream.updated_at
 		FROM media_streams stream
 		LEFT JOIN media_channels channel
 		  ON channel.id = stream.channel_id AND channel.tenant_id = stream.tenant_id
-		WHERE stream.tenant_id = $1 AND stream.command_id = $2
+		WHERE stream.tenant_id = $1 AND (stream.command_id = $2 OR stream.stop_command_id = $2)
 		ORDER BY stream.created_at DESC
 		LIMIT 1`, tenantID, commandID).Scan(
 		&stream.ID, &stream.TenantID, &assetID, &stream.DeviceID, &channelID,
-		&stream.ChannelNo, &streamCommandID, &requestedBy, &stream.StreamURL,
+		&stream.ChannelNo, &streamCommandID, &stopCommandID, &requestedBy, &stream.StreamURL,
 		&stream.Status, &startedAt, &endedAt, &expiresAt,
 		&stream.FailureReason, &metadata, &stream.CreatedAt, &stream.UpdatedAt,
 	)
@@ -766,6 +891,10 @@ func (r *pgCommandRepository) getLiveStreamByCommand(ctx context.Context, tenant
 	if streamCommandID.Valid {
 		value := streamCommandID.UUID
 		stream.CommandID = &value
+	}
+	if stopCommandID.Valid {
+		value := stopCommandID.UUID
+		stream.StopCommandID = &value
 	}
 	if requestedBy.Valid {
 		value := requestedBy.UUID
@@ -1015,7 +1144,7 @@ func supportsRequestLocationOnce(protocol, deviceType string) bool {
 
 func isSupportedAssetCommand(commandType string) bool {
 	switch commandType {
-	case CommandTypeRequestLocationOnce, CommandTypeSetPositionReportInterval, CommandTypeStartLiveVideo:
+	case CommandTypeRequestLocationOnce, CommandTypeSetPositionReportInterval, CommandTypeStartLiveVideo, CommandTypeStopLiveVideo:
 		return true
 	default:
 		return false
@@ -1033,6 +1162,9 @@ func protocolCommandName(commandType, protocol string) string {
 	}
 	if protocol == "jtt1078" && commandType == CommandTypeStartLiveVideo {
 		return "jtt1078.realtime_av_request"
+	}
+	if protocol == "jtt1078" && commandType == CommandTypeStopLiveVideo {
+		return "jtt1078.realtime_av_control"
 	}
 	return protocol + "." + commandType
 }
@@ -1073,6 +1205,30 @@ func normalizeCommandParams(commandType string, params map[string]any) (map[stri
 			"stream_type": streamType,
 			"start_time":  start.Format("2006-01-02 15:04:05"),
 			"end_time":    end.Format("2006-01-02 15:04:05"),
+		}, nil
+	case CommandTypeStopLiveVideo:
+		channelID, ok := numericParamAsInt(params["channel_id"])
+		if !ok || channelID < 1 || channelID > 255 {
+			channelID = 1
+		}
+		streamType, ok := numericParamAsInt(params["stream_type"])
+		if !ok || streamType < 0 || streamType > 255 {
+			streamType = 0
+		}
+		channelNo := strings.TrimSpace(stringParam(params, "channel_no"))
+		if channelNo == "" {
+			channelNo = fmt.Sprintf("CH%d", channelID)
+		}
+		sourceStreamID := strings.TrimSpace(stringParam(params, "source_stream_id"))
+		if _, err := uuid.Parse(sourceStreamID); err != nil {
+			return nil, ErrInvalidArgument
+		}
+		return map[string]any{
+			"channel_id":       channelID,
+			"channel_no":       channelNo,
+			"control_type":     0,
+			"stream_type":      streamType,
+			"source_stream_id": sourceStreamID,
 		}, nil
 	default:
 		return nil, ErrInvalidArgument

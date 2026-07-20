@@ -2872,8 +2872,9 @@ Request:
 Rules:
 
 - 后端校验资产、设备绑定、设备在线状态、协议身份和命令能力。
-- P0 支持 `request_location_once`、`set_position_report_interval` 和 `start_live_video`。
+- P0 支持 `request_location_once`、`set_position_report_interval`、`start_live_video` 和 `stop_live_video`。
 - `start_live_video` 会创建 `media_streams` 直播会话占位；当前只表示会话状态，不表示真实播放器能力已完成。
+- `stop_live_video` 会关联当前 active 的 `media_streams` 会话，并将其从 `stopping` 推进到 `stopped`。
 - 命令状态使用 `queued / dispatching / retrying / sent / acknowledged / succeeded / failed / timeout / cancelled`。
 - 每次发送写入 `asset_command_attempts`，Gateway 或终端响应写入 `asset_command_responses`。
 - `succeeded` 在当前 MVP 中表示 Gateway 已成功写入下行协议报文，不等价于终端业务动作已完全生效。

@@ -21,7 +21,7 @@ import type { AssetCommandRecord, Pagination, ResourceListParams } from '../type
 const defaultPageSize = 20
 const defaultSort = 'created_at:desc'
 const emptyPagination: Pagination = { page: 1, page_size: defaultPageSize, total: 0, total_pages: 0 }
-const commandTypeOptions = ['request_location_once', 'set_position_report_interval', 'start_live_video']
+const commandTypeOptions = ['request_location_once', 'set_position_report_interval', 'start_live_video', 'stop_live_video']
 const commandStatusOptions = ['queued', 'dispatching', 'retrying', 'sent', 'acknowledged', 'succeeded', 'failed', 'timeout', 'cancelled']
 const cancellableStatuses = new Set(['queued', 'dispatching', 'sent', 'acknowledged'])
 const retryableStatuses = new Set(['failed', 'timeout'])
@@ -41,6 +41,9 @@ function commandParamsSummary(command: AssetCommandRecord) {
     return typeof interval === 'number' ? `interval_seconds=${interval}s` : '-'
   }
   if (command.command_type === 'start_live_video') {
+    return `${command.params?.channel_no || 'CH1'} / channel_id=${command.params?.channel_id || 1}`
+  }
+  if (command.command_type === 'stop_live_video') {
     return `${command.params?.channel_no || 'CH1'} / channel_id=${command.params?.channel_id || 1}`
   }
   if (!command.params || !Object.keys(command.params).length) return '-'
