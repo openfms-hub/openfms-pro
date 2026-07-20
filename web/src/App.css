@@ -290,6 +290,7 @@
 .provider-card-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
 .provider-card h4 { margin: 0 0 0.2rem; color: #111827; font-size: 0.95rem; }
 .provider-card-header span { color: #6b7280; font-size: 0.75rem; }
+.provider-card-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: auto; }
 .provider-status {
   border-radius: 999px;
   padding: 0.15rem 0.5rem;
@@ -405,6 +406,8 @@
 .alert-media-meta dd { color: #374151; font-size: 0.78rem; margin: 0; }
 .media-preview-button { align-items: center; display: inline-flex; gap: 0.35rem; margin-top: 0.65rem; }
 .media-preview-modal { max-height: min(90vh, 760px); overflow-y: auto; width: min(720px, 92vw); }
+.geofence-preview-modal { width: min(760px, calc(100vw - 2rem)); }
+.geofence-map-preview { border: 1px solid #e5e7eb; border-radius: 8px; height: min(52vh, 420px); min-height: 320px; overflow: hidden; width: 100%; }
 .media-preview-header { align-items: flex-start; display: flex; justify-content: space-between; gap: 1rem; }
 .media-preview-header h3 { margin: 0; }
 .media-preview-header p { color: #6b7280; font-size: 0.8rem; margin: 0.25rem 0 0; }
@@ -646,7 +649,10 @@
 .map-asset-list-row span { color: #6b7280; font-size: 0.75rem; grid-column: 1; }
 .map-asset-list-row .map-asset-list-meta { color: #9ca3af; font-size: 0.72rem; }
 .map-asset-list-row em { align-self: center; font-style: normal; grid-column: 2; grid-row: 1 / span 3; justify-self: end; }
-.vehicle-marker { transition: all 0.3s ease; }
+.asset-marker { align-items: center; background: var(--marker-color, #2563eb); border: 3px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.3); color: #fff; cursor: pointer; display: inline-flex; height: 24px; justify-content: center; transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease; width: 24px; }
+.asset-marker:hover { box-shadow: 0 4px 14px rgba(15, 23, 42, 0.36); transform: translateY(-1px); }
+.asset-marker[data-status="alert"] { box-shadow: 0 0 0 5px rgba(239, 68, 68, 0.18), 0 2px 8px rgba(15, 23, 42, 0.3); }
+.asset-marker-label { font-size: 0.66rem; font-weight: 800; line-height: 1; }
 .map-popup { min-width: 180px; display: grid; gap: 0.35rem; color: #111827; }
 .map-popup-title { display: block; font-size: 0.9rem; margin-bottom: 0.15rem; }
 .map-popup div { display: flex; justify-content: space-between; gap: 0.75rem; font-size: 0.8rem; }

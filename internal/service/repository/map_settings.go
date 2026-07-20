@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 )
@@ -26,6 +27,9 @@ type MapSettings struct {
 	DisplayCoordSystem           string  `json:"display_coord_system"`
 	Attribution                  string  `json:"attribution"`
 	RequiresCoordinateCorrection bool    `json:"requires_coordinate_correction"`
+	AdapterKind                  string  `json:"adapter_kind"`
+	RenderMode                   string  `json:"render_mode"`
+	RuntimeWarning               string  `json:"runtime_warning,omitempty"`
 }
 
 type MapProvider struct {
@@ -35,6 +39,14 @@ type MapProvider struct {
 	ProviderType                 string                 `json:"provider_type"`
 	Enabled                      bool                   `json:"enabled"`
 	IsDefault                    bool                   `json:"is_default"`
+	Renderable                   bool                   `json:"renderable"`
+	AdapterKind                  string                 `json:"adapter_kind"`
+	RenderMode                   string                 `json:"render_mode"`
+	RuntimeWarning               string                 `json:"runtime_warning,omitempty"`
+	CredentialRequired           bool                   `json:"credential_required"`
+	CredentialStatus             string                 `json:"credential_status"`
+	CredentialMask               map[string]interface{} `json:"credential_mask"`
+	PublicConfig                 map[string]interface{} `json:"public_config"`
 	StyleURL                     *string                `json:"style_url"`
 	TileURLTemplate              string                 `json:"tile_url_template"`
 	DisplayCoordSystem           string                 `json:"display_coord_system"`
@@ -43,9 +55,20 @@ type MapProvider struct {
 	Metadata                     map[string]interface{} `json:"metadata"`
 }
 
+type MapProviderConfigInput struct {
+	TenantID        uuid.UUID
+	ProviderID      uuid.UUID
+	Enabled         bool
+	PublicConfig    map[string]interface{}
+	SecretConfig    map[string]string
+	ClearSecretKeys []string
+	ActorID         uuid.UUID
+}
+
 type MapSettingsRepository interface {
 	Get(ctx context.Context, tenantID uuid.UUID) (*MapSettings, error)
 	ListProviders(ctx context.Context, tenantID uuid.UUID) ([]MapProvider, error)
+	UpdateProviderConfig(ctx context.Context, input MapProviderConfigInput) (MapProvider, error)
 	SetDefaultProvider(ctx context.Context, tenantID uuid.UUID, providerID uuid.UUID) (*MapSettings, error)
 }
 
@@ -95,6 +118,15 @@ func (r *pgMapSettingsRepository) Get(ctx context.Context, tenantID uuid.UUID) (
 		return nil, fmt.Errorf("get map settings: %w", err)
 	}
 	if (!tileURL.Valid || tileURL.String == "") && (!styleURL.Valid || styleURL.String == "") {
+		if mapProviderSupportsPlaceholder(settings.Provider) {
+			settings.TileURLTemplate = defaultMapTileURLTemplate
+			settings.Attribution = attributionValue(attribution)
+			settings.AdapterKind = "maplibre_raster"
+			settings.RenderMode = "placeholder"
+			settings.RuntimeWarning = "map_provider.placeholder_rendering"
+			settings.RequiresCoordinateCorrection = requiresCorrection || settings.DisplayCoordSystem != defaultMapCoordSystem
+			return &settings, nil
+		}
 		return fallbackMapSettings(), nil
 	}
 
@@ -112,6 +144,8 @@ func (r *pgMapSettingsRepository) Get(ctx context.Context, tenantID uuid.UUID) (
 	if settings.DisplayCoordSystem == "" {
 		settings.DisplayCoordSystem = providerCoordSystem
 	}
+	settings.AdapterKind = "maplibre_raster"
+	settings.RenderMode = "native"
 	settings.RequiresCoordinateCorrection = requiresCorrection || settings.DisplayCoordSystem != defaultMapCoordSystem
 	return &settings, nil
 }
@@ -129,13 +163,20 @@ func (r *pgMapSettingsRepository) ListProviders(ctx context.Context, tenantID uu
 			COALESCE(layer.metadata->>'attribution', provider.metadata->>'attribution', ''),
 			COALESCE((provider.metadata->>'requires_coord_transform')::boolean, false),
 			COALESCE(provider.metadata, '{}'::jsonb),
-			COALESCE(tenant_settings.default_provider_id = provider.id, false)
+			COALESCE(tenant_settings.default_provider_id = provider.id, false),
+			COALESCE(config.enabled, provider.code = 'osm'),
+			COALESCE(config.public_config, '{}'::jsonb),
+			COALESCE(config.secret_mask, '{}'::jsonb),
+			COALESCE(config.status, CASE WHEN provider.code = 'osm' THEN 'configured' ELSE 'not_configured' END)
 		FROM map_providers provider
 		LEFT JOIN map_layers layer
 		  ON layer.provider_id = provider.id
 		 AND layer.code = 'standard'
 		LEFT JOIN tenant_map_settings tenant_settings
 		  ON tenant_settings.tenant_id = $1
+		LEFT JOIN tenant_map_provider_configs config
+		  ON config.tenant_id = $1
+		 AND config.provider_id = provider.id
 		ORDER BY provider.code ASC`,
 		tenantID,
 	)
@@ -151,6 +192,8 @@ func (r *pgMapSettingsRepository) ListProviders(ctx context.Context, tenantID uu
 		var styleURL sql.NullString
 		var attribution sql.NullString
 		var metadataBytes []byte
+		var publicConfigBytes []byte
+		var credentialMaskBytes []byte
 		if err := rows.Scan(
 			&provider.ID,
 			&provider.Code,
@@ -163,6 +206,10 @@ func (r *pgMapSettingsRepository) ListProviders(ctx context.Context, tenantID uu
 			&provider.RequiresCoordinateCorrection,
 			&metadataBytes,
 			&provider.IsDefault,
+			&provider.Enabled,
+			&publicConfigBytes,
+			&credentialMaskBytes,
+			&provider.CredentialStatus,
 		); err != nil {
 			return nil, fmt.Errorf("scan map provider: %w", err)
 		}
@@ -175,10 +222,32 @@ func (r *pgMapSettingsRepository) ListProviders(ctx context.Context, tenantID uu
 		if attribution.Valid && attribution.String != "" {
 			provider.Attribution = attribution.String
 		}
-		provider.Enabled = provider.TileURLTemplate != "" || provider.StyleURL != nil
 		provider.Metadata = map[string]interface{}{}
 		if len(metadataBytes) > 0 {
 			_ = json.Unmarshal(metadataBytes, &provider.Metadata)
+		}
+		provider.PublicConfig = map[string]interface{}{}
+		if len(publicConfigBytes) > 0 {
+			_ = json.Unmarshal(publicConfigBytes, &provider.PublicConfig)
+		}
+		provider.CredentialMask = map[string]interface{}{}
+		if len(credentialMaskBytes) > 0 {
+			_ = json.Unmarshal(credentialMaskBytes, &provider.CredentialMask)
+		}
+		provider.CredentialRequired = mapProviderCredentialRequired(provider.Code, provider.Metadata)
+		if provider.CredentialStatus == "" {
+			provider.CredentialStatus = mapProviderCredentialStatus(provider.Code, provider.CredentialMask)
+		}
+		provider.AdapterKind = "maplibre_raster"
+		provider.RenderMode = "native"
+		provider.Renderable = provider.Enabled && (provider.TileURLTemplate != "" || provider.StyleURL != nil)
+		if provider.Enabled && !provider.Renderable && mapProviderSupportsPlaceholder(provider.Code) {
+			provider.Renderable = true
+			provider.RenderMode = "placeholder"
+			provider.RuntimeWarning = "map_provider.placeholder_rendering"
+		}
+		if provider.CredentialRequired && provider.CredentialStatus != "configured" {
+			provider.Renderable = false
 		}
 		providers = append(providers, provider)
 	}
@@ -188,13 +257,111 @@ func (r *pgMapSettingsRepository) ListProviders(ctx context.Context, tenantID uu
 	return providers, nil
 }
 
+func (r *pgMapSettingsRepository) UpdateProviderConfig(ctx context.Context, input MapProviderConfigInput) (MapProvider, error) {
+	if input.TenantID == uuid.Nil || input.ProviderID == uuid.Nil {
+		return MapProvider{}, ErrInvalidArgument
+	}
+	provider, existingSecrets, err := r.loadProviderConfig(ctx, input.TenantID, input.ProviderID)
+	if err != nil {
+		return MapProvider{}, err
+	}
+	nextSecrets := make(map[string]string, len(existingSecrets)+len(input.SecretConfig))
+	for key, value := range existingSecrets {
+		nextSecrets[key] = value
+	}
+	for _, key := range input.ClearSecretKeys {
+		delete(nextSecrets, strings.TrimSpace(key))
+	}
+	for key, value := range input.SecretConfig {
+		trimmedKey := strings.TrimSpace(key)
+		trimmedValue := strings.TrimSpace(value)
+		if trimmedKey == "" || trimmedValue == "" {
+			continue
+		}
+		nextSecrets[trimmedKey] = trimmedValue
+	}
+	mask := maskMapProviderSecrets(nextSecrets)
+	status := mapProviderCredentialStatus(provider.Code, mask)
+	if input.Enabled && mapProviderCredentialRequired(provider.Code, provider.Metadata) && status != "configured" {
+		return MapProvider{}, ErrMapProviderCredentialRequired
+	}
+
+	publicJSON, err := json.Marshal(coalesceMap(input.PublicConfig))
+	if err != nil {
+		return MapProvider{}, ErrInvalidArgument
+	}
+	secretJSON, err := json.Marshal(nextSecrets)
+	if err != nil {
+		return MapProvider{}, ErrInvalidArgument
+	}
+	maskJSON, err := json.Marshal(mask)
+	if err != nil {
+		return MapProvider{}, ErrInvalidArgument
+	}
+
+	_, err = r.db.ExecContext(ctx, `
+		INSERT INTO tenant_map_provider_configs (
+			tenant_id,
+			provider_id,
+			enabled,
+			public_config,
+			secret_config,
+			secret_mask,
+			status,
+			updated_by,
+			updated_at
+		)
+		VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb, $7, NULLIF($8, '00000000-0000-0000-0000-000000000000')::uuid, NOW())
+		ON CONFLICT (tenant_id, provider_id) DO UPDATE
+		SET
+			enabled = EXCLUDED.enabled,
+			public_config = EXCLUDED.public_config,
+			secret_config = EXCLUDED.secret_config,
+			secret_mask = EXCLUDED.secret_mask,
+			status = EXCLUDED.status,
+			updated_by = EXCLUDED.updated_by,
+			updated_at = NOW()`,
+		input.TenantID,
+		input.ProviderID,
+		input.Enabled,
+		string(publicJSON),
+		string(secretJSON),
+		string(maskJSON),
+		status,
+		input.ActorID,
+	)
+	if err != nil {
+		return MapProvider{}, fmt.Errorf("update map provider config: %w", err)
+	}
+	providers, err := r.ListProviders(ctx, input.TenantID)
+	if err != nil {
+		return MapProvider{}, err
+	}
+	for _, provider := range providers {
+		if provider.ID == input.ProviderID {
+			return provider, nil
+		}
+	}
+	return MapProvider{}, ErrNotFound
+}
+
 func (r *pgMapSettingsRepository) SetDefaultProvider(ctx context.Context, tenantID uuid.UUID, providerID uuid.UUID) (*MapSettings, error) {
+	provider, _, err := r.loadProviderConfig(ctx, tenantID, providerID)
+	if err != nil {
+		return nil, err
+	}
+	if !provider.Enabled {
+		return nil, ErrMapProviderDisabled
+	}
+	if provider.CredentialRequired && provider.CredentialStatus != "configured" {
+		return nil, ErrMapProviderCredentialRequired
+	}
 	var layerID uuid.UUID
 	var displayCoordSystem string
 	var tileURL sql.NullString
 	var styleURL sql.NullString
 
-	err := r.db.QueryRowContext(ctx, `
+	err = r.db.QueryRowContext(ctx, `
 		SELECT
 			layer.id,
 			provider.default_coord_system,
@@ -213,7 +380,7 @@ func (r *pgMapSettingsRepository) SetDefaultProvider(ctx context.Context, tenant
 		}
 		return nil, fmt.Errorf("lookup map provider default layer: %w", err)
 	}
-	if (!tileURL.Valid || tileURL.String == "") && (!styleURL.Valid || styleURL.String == "") {
+	if (!tileURL.Valid || tileURL.String == "") && (!styleURL.Valid || styleURL.String == "") && !mapProviderSupportsPlaceholder(provider.Code) {
 		return nil, ErrMapProviderNotRenderable
 	}
 
@@ -242,6 +409,70 @@ func (r *pgMapSettingsRepository) SetDefaultProvider(ctx context.Context, tenant
 	return r.Get(ctx, tenantID)
 }
 
+func (r *pgMapSettingsRepository) loadProviderConfig(ctx context.Context, tenantID uuid.UUID, providerID uuid.UUID) (MapProvider, map[string]string, error) {
+	var provider MapProvider
+	var metadataBytes []byte
+	var publicConfigBytes []byte
+	var secretConfigBytes []byte
+	var credentialMaskBytes []byte
+	err := r.db.QueryRowContext(ctx, `
+		SELECT
+			provider.id,
+			provider.code,
+			provider.name,
+			COALESCE(provider.metadata, '{}'::jsonb),
+			COALESCE(config.enabled, provider.code = 'osm'),
+			COALESCE(config.public_config, '{}'::jsonb),
+			COALESCE(config.secret_config, '{}'::jsonb),
+			COALESCE(config.secret_mask, '{}'::jsonb),
+			COALESCE(config.status, CASE WHEN provider.code = 'osm' THEN 'configured' ELSE 'not_configured' END)
+		FROM map_providers provider
+		LEFT JOIN tenant_map_provider_configs config
+		  ON config.tenant_id = $1
+		 AND config.provider_id = provider.id
+		WHERE provider.id = $2`,
+		tenantID,
+		providerID,
+	).Scan(
+		&provider.ID,
+		&provider.Code,
+		&provider.Name,
+		&metadataBytes,
+		&provider.Enabled,
+		&publicConfigBytes,
+		&secretConfigBytes,
+		&credentialMaskBytes,
+		&provider.CredentialStatus,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return MapProvider{}, nil, ErrNotFound
+		}
+		return MapProvider{}, nil, fmt.Errorf("load map provider config: %w", err)
+	}
+	provider.Metadata = map[string]interface{}{}
+	if len(metadataBytes) > 0 {
+		_ = json.Unmarshal(metadataBytes, &provider.Metadata)
+	}
+	provider.PublicConfig = map[string]interface{}{}
+	if len(publicConfigBytes) > 0 {
+		_ = json.Unmarshal(publicConfigBytes, &provider.PublicConfig)
+	}
+	provider.CredentialMask = map[string]interface{}{}
+	if len(credentialMaskBytes) > 0 {
+		_ = json.Unmarshal(credentialMaskBytes, &provider.CredentialMask)
+	}
+	provider.CredentialRequired = mapProviderCredentialRequired(provider.Code, provider.Metadata)
+	if provider.CredentialStatus == "" {
+		provider.CredentialStatus = mapProviderCredentialStatus(provider.Code, provider.CredentialMask)
+	}
+	secrets := map[string]string{}
+	if len(secretConfigBytes) > 0 {
+		_ = json.Unmarshal(secretConfigBytes, &secrets)
+	}
+	return provider, secrets, nil
+}
+
 func fallbackMapSettings() *MapSettings {
 	return &MapSettings{
 		Provider:                     defaultMapProvider,
@@ -249,5 +480,109 @@ func fallbackMapSettings() *MapSettings {
 		DisplayCoordSystem:           defaultMapCoordSystem,
 		Attribution:                  defaultMapAttribution,
 		RequiresCoordinateCorrection: false,
+		AdapterKind:                  "maplibre_raster",
+		RenderMode:                   "fallback",
 	}
+}
+
+func attributionValue(value sql.NullString) string {
+	if value.Valid && value.String != "" {
+		return value.String
+	}
+	return defaultMapAttribution
+}
+
+func coalesceMap(value map[string]interface{}) map[string]interface{} {
+	if value == nil {
+		return map[string]interface{}{}
+	}
+	return value
+}
+
+func mapProviderCredentialRequired(code string, metadata map[string]interface{}) bool {
+	if code == "osm" {
+		return false
+	}
+	if value, ok := metadata["credential_required"].(bool); ok {
+		return value
+	}
+	switch code {
+	case "amap", "baidu", "google", "mapbox":
+		return true
+	default:
+		return false
+	}
+}
+
+func mapProviderRequiredSecretKeys(code string) []string {
+	switch code {
+	case "amap":
+		return []string{"api_key", "security_js_code"}
+	case "baidu":
+		return []string{"ak"}
+	case "google":
+		return []string{"api_key"}
+	case "mapbox":
+		return []string{"access_token"}
+	default:
+		return nil
+	}
+}
+
+func mapProviderSupportsPlaceholder(code string) bool {
+	switch code {
+	case "amap", "baidu", "google", "mapbox":
+		return true
+	default:
+		return false
+	}
+}
+
+func maskMapProviderSecrets(secrets map[string]string) map[string]interface{} {
+	mask := map[string]interface{}{}
+	for key, value := range secrets {
+		if strings.TrimSpace(value) == "" {
+			continue
+		}
+		mask[key] = map[string]interface{}{
+			"configured": true,
+			"last4":      lastN(value, 4),
+		}
+	}
+	return mask
+}
+
+func mapProviderCredentialStatus(code string, mask map[string]interface{}) string {
+	keys := mapProviderRequiredSecretKeys(code)
+	if len(keys) == 0 {
+		return "configured"
+	}
+	for _, key := range keys {
+		if !credentialMaskConfigured(mask, key) {
+			return "not_configured"
+		}
+	}
+	return "configured"
+}
+
+func credentialMaskConfigured(mask map[string]interface{}, key string) bool {
+	value, ok := mask[key]
+	if !ok {
+		return false
+	}
+	if configured, ok := value.(bool); ok {
+		return configured
+	}
+	if item, ok := value.(map[string]interface{}); ok {
+		configured, _ := item["configured"].(bool)
+		return configured
+	}
+	return false
+}
+
+func lastN(value string, n int) string {
+	if len(value) <= n {
+		return value
+	}
+	return value[len(value)-n:]
 }

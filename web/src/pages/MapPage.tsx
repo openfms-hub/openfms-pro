@@ -8,7 +8,8 @@ import { DockableOrganizationTreePanel } from '../components/organization'
 import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
-import { FALLBACK_RASTER_MAP_SETTINGS, createMapLibreAdapter } from '../map/mapLibreAdapter'
+import { createMapAdapter } from '../map/adapterFactory'
+import { FALLBACK_RASTER_MAP_SETTINGS } from '../map/mapLibreAdapter'
 import type { MapAdapter, MapMarkerHandle, MapPoint } from '../map/types'
 import { geoPositionToPoint, selectDisplayPoint } from '../utils/coordinates'
 import type { BoundAsset, Device, DevicePosition, MapSettings, TelemetryRecord, VehicleAsset } from '../types'
@@ -58,6 +59,49 @@ function mapAssetStatus(row: MapAssetRow): DevicePosition['status'] | 'no_positi
 
 function assetHasOpenAlert(asset?: VehicleAsset | BoundAsset) {
   return Boolean((asset as VehicleAsset | undefined)?.open_alert_count && (asset as VehicleAsset).open_alert_count! > 0)
+}
+
+function assetTypeCode(asset?: VehicleAsset | BoundAsset) {
+  return ((asset as VehicleAsset | undefined)?.asset_type || (asset as BoundAsset | undefined)?.asset_type || 'vehicle').toLowerCase()
+}
+
+function markerLabel(assetType: string) {
+  const labels: Record<string, string> = {
+    vehicle: 'V',
+    truck: 'T',
+    bus: 'B',
+    ship: 'S',
+    drone: 'D',
+    person: 'P',
+    pet: 'P',
+  }
+  return labels[assetType] || assetType.slice(0, 1).toUpperCase() || 'A'
+}
+
+function buildAssetMarkerVisual(pos: DevicePosition, asset?: VehicleAsset | BoundAsset) {
+  const status = assetHasOpenAlert(asset) ? 'alert' : pos.status || 'online'
+  const assetType = assetTypeCode(asset)
+  return {
+    assetType,
+    status,
+    label: markerLabel(assetType),
+    color: STATUS_COLORS[status] || STATUS_COLORS.online,
+  }
+}
+
+function applyAssetMarkerVisual(element: HTMLElement, visual: ReturnType<typeof buildAssetMarkerVisual>, title: string) {
+  element.className = 'asset-marker'
+  element.dataset.assetType = visual.assetType
+  element.dataset.status = visual.status
+  element.style.setProperty('--marker-color', visual.color)
+  element.title = title
+  let label = element.querySelector('.asset-marker-label')
+  if (!label) {
+    label = document.createElement('span')
+    label.className = 'asset-marker-label'
+    element.appendChild(label)
+  }
+  label.textContent = visual.label
 }
 
 function assetStateToPosition(asset: VehicleAsset): DevicePosition | null {
@@ -253,33 +297,25 @@ export default function MapPage() {
       const markerKey = pos.asset_id ?? pos.device_id
       const existing = markersRef.current.get(markerKey)
       const relatedAsset = assets.find(asset => asset.id === pos.asset_id)
-      const color = assetHasOpenAlert(relatedAsset) ? STATUS_COLORS.alert : (STATUS_COLORS[pos.status] || STATUS_COLORS.online)
+      const visual = buildAssetMarkerVisual(pos, relatedAsset)
       const popupHtml = buildPopupHtml(pos)
+      const markerTitle = `${markerKey} - ${pos.speed.toFixed(1)} km/h`
       if (existing) {
         const element = existing.getElement()
         existing.setPosition({ lng: longitude, lat: latitude })
-        element.style.backgroundColor = color
-        element.title = `${markerKey} - ${pos.speed.toFixed(1)} km/h`
+        applyAssetMarkerVisual(element, visual, markerTitle)
         existing.setPopupHtml(popupHtml)
       } else {
         const el = document.createElement('div')
-        el.className = 'vehicle-marker'
         el.dataset.markerKey = markerKey
-        el.style.backgroundColor = color
-        el.style.width = '16px'
-        el.style.height = '16px'
-        el.style.borderRadius = '50%'
-        el.style.border = '3px solid white'
-        el.style.boxShadow = '0 2px 6px rgba(0,0,0,0.3)'
-        el.style.cursor = 'pointer'
-        el.title = `${markerKey} - ${pos.speed.toFixed(1)} km/h`
+        applyAssetMarkerVisual(el, visual, markerTitle)
 
         const marker = map.createMarker({
           id: markerKey,
           element: el,
           position: { lng: longitude, lat: latitude },
           popupHtml,
-          title: `${markerKey} - ${pos.speed.toFixed(1)} km/h`,
+          title: markerTitle,
         })
         markersRef.current.set(markerKey, marker)
       }
@@ -422,7 +458,7 @@ export default function MapPage() {
 
   useEffect(() => {
     if (!mapContainer.current || mapRef.current) return
-    const map = createMapLibreAdapter({
+    const map = createMapAdapter({
       container: mapContainer.current,
       settings: mapSettings,
       center: { lng: 116.4074, lat: 39.9042 },

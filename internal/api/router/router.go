@@ -92,6 +92,8 @@ func New(deps *Deps) http.Handler {
 			r.With(auth.RequirePermission("dictionary:read")).
 				Get("/map-providers", mapSettingsH.ListProviders)
 			r.With(auth.RequirePermission("dictionary:write")).
+				Put("/map-providers/{id}/config", mapSettingsH.UpdateProviderConfig)
+			r.With(auth.RequirePermission("dictionary:write")).
 				Post("/map-providers/{id}/set-default", mapSettingsH.SetDefaultProvider)
 
 			assetH := handler.NewAssetHandler(deps.Repos, deps.Msgs)

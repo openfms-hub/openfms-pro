@@ -41,6 +41,7 @@ import type {
   GlobalSearchResponse,
   LoginResponse,
   MapProvider,
+  MapProviderConfigInput,
   MapSettings,
   MediaChannel,
   MediaChannelInput,
@@ -228,6 +229,9 @@ export function getMapProviders() {
 }
 export function setDefaultMapProvider(id: string) {
   return api.post<any, { data: { data: MapSettings } }>(`/map-providers/${id}/set-default`).then(r => r.data.data)
+}
+export function updateMapProviderConfig(id: string, input: MapProviderConfigInput) {
+  return api.put<any, { data: { data: MapProvider } }>(`/map-providers/${id}/config`, input).then(r => r.data.data)
 }
 
 // Devices

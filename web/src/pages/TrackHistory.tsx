@@ -5,7 +5,8 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { getAssets, getAssetTrack, getMapSettings } from '../api/client'
 import { NoScopeState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
-import { FALLBACK_RASTER_MAP_SETTINGS, createMapLibreAdapter } from '../map/mapLibreAdapter'
+import { createMapAdapter } from '../map/adapterFactory'
+import { FALLBACK_RASTER_MAP_SETTINGS } from '../map/mapLibreAdapter'
 import type { MapAdapter, MapMarkerHandle, MapPoint } from '../map/types'
 import { selectDisplayPoint } from '../utils/coordinates'
 import {
@@ -150,7 +151,7 @@ export default function TrackHistory() {
   useEffect(() => {
     if (scopeLoading || loadingAssets || !hasBusinessScope) return
     if (!mapContainer.current || mapRef.current) return
-    const map = createMapLibreAdapter({
+    const map = createMapAdapter({
       container: mapContainer.current,
       settings: mapSettings,
       center: { lng: 116.4074, lat: 39.9042 },

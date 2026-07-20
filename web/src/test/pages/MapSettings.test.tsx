@@ -7,6 +7,7 @@ vi.mock('../../api/client', () => ({
   getMapProviders: vi.fn(),
   getMapSettings: vi.fn(),
   setDefaultMapProvider: vi.fn(),
+  updateMapProviderConfig: vi.fn(),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -17,7 +18,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import MapSettings from '../../pages/MapSettings'
-import { getMapProviders, getMapSettings, setDefaultMapProvider } from '../../api/client'
+import { getMapProviders, getMapSettings, setDefaultMapProvider, updateMapProviderConfig } from '../../api/client'
 
 const mapSettings = {
   provider: 'osm',
@@ -36,6 +37,13 @@ const providers = [
     provider_type: 'tile',
     enabled: true,
     is_default: true,
+    renderable: true,
+    adapter_kind: 'maplibre_raster',
+    render_mode: 'native',
+    credential_required: false,
+    credential_status: 'configured',
+    credential_mask: {},
+    public_config: {},
     style_url: null,
     tile_url_template: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     display_coord_system: 'wgs84',
@@ -50,6 +58,13 @@ const providers = [
     provider_type: 'sdk',
     enabled: false,
     is_default: false,
+    renderable: false,
+    adapter_kind: 'maplibre_raster',
+    render_mode: 'native',
+    credential_required: true,
+    credential_status: 'not_configured',
+    credential_mask: {},
+    public_config: {},
     style_url: null,
     tile_url_template: '',
     display_coord_system: 'gcj02',
@@ -64,6 +79,7 @@ describe('MapSettings', () => {
     vi.mocked(getMapSettings).mockResolvedValue(mapSettings)
     vi.mocked(getMapProviders).mockResolvedValue(providers)
     vi.mocked(setDefaultMapProvider).mockResolvedValue(mapSettings)
+    vi.mocked(updateMapProviderConfig).mockResolvedValue({ ...providers[1], enabled: true, credential_status: 'configured' })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
       id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
@@ -104,6 +120,9 @@ describe('MapSettings', () => {
       {
         ...providers[1],
         enabled: true,
+        renderable: true,
+        render_mode: 'placeholder',
+        credential_status: 'configured',
         tile_url_template: 'https://example.test/{z}/{x}/{y}.png',
       },
     ])
@@ -116,5 +135,23 @@ describe('MapSettings', () => {
 
     expect(setDefaultMapProvider).toHaveBeenCalledWith('provider-amap')
     await waitFor(() => expect(getMapProviders).toHaveBeenCalledTimes(2))
+  })
+
+  it('updates provider credentials without displaying raw secret values', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<MapSettings />)
+
+    await screen.findByText('Amap')
+    const buttons = screen.getAllByRole('button', { name: 'map_settings.configure' })
+    await user.click(buttons[1])
+    await user.type(screen.getByLabelText('map_settings.api_key'), 'raw-secret-key')
+    await user.type(screen.getByLabelText('map_settings.security_js_code'), 'raw-js-code')
+    await user.click(screen.getByRole('button', { name: 'common.save' }))
+
+    expect(updateMapProviderConfig).toHaveBeenCalledWith('provider-amap', expect.objectContaining({
+      enabled: false,
+      secret_config: expect.objectContaining({ api_key: 'raw-secret-key', security_js_code: 'raw-js-code' }),
+    }))
+    expect(screen.queryByText('raw-secret-key')).not.toBeInTheDocument()
   })
 })

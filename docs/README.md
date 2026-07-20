@@ -112,6 +112,14 @@ This index separates active project documents from historical AI-generated miles
 - [Product Runtime v1.62 状态](product-runtime-v1.62-status.md)
 - [Product Runtime v1.63 MapAdapter 抽象 MVP 计划](product-runtime-v1.63-plan.md)
 - [Product Runtime v1.63 状态](product-runtime-v1.63-status.md)
+- [Product Runtime v1.64 地图供应商与 API Key 配置 MVP 计划](product-runtime-v1.64-plan.md)
+- [Product Runtime v1.64 状态](product-runtime-v1.64-status.md)
+- [Product Runtime v1.65 Google / 高德 / 百度基础切换 MVP 计划](product-runtime-v1.65-plan.md)
+- [Product Runtime v1.65 状态](product-runtime-v1.65-status.md)
+- [Product Runtime v1.66 轨迹 / 围栏适配多地图 MVP 计划](product-runtime-v1.66-plan.md)
+- [Product Runtime v1.66 状态](product-runtime-v1.66-status.md)
+- [Product Runtime v1.67 资产图标与 Marker 规则 MVP 计划](product-runtime-v1.67-plan.md)
+- [Product Runtime v1.67 状态](product-runtime-v1.67-status.md)
 
 These documents supersede the old MVP table model.
 

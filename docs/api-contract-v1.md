@@ -2891,10 +2891,8 @@ Rules:
 | GET | `/dictionaries/{code}/items` | `dictionary:read` | 字典项 |
 | PUT | `/dictionaries/{code}/items` | `dictionary:write` | 租户覆盖或维护业务项 |
 | GET | `/map-settings` | `dictionary:read` | 当前租户地图设置 |
-| PUT | `/map-settings` | `dictionary:write` | 更新地图设置 |
 | GET | `/map-providers` | `dictionary:read` | 地图供应商配置列表 |
-| POST | `/map-providers` | `dictionary:write` | 创建地图供应商配置 |
-| PUT | `/map-providers/{id}` | `dictionary:write` | 更新地图供应商配置 |
+| PUT | `/map-providers/{id}/config` | `dictionary:write` | 更新租户级地图供应商配置和凭据状态 |
 | POST | `/map-providers/{id}/set-default` | `dictionary:write` | 设置默认地图供应商 |
 
 Rules:
@@ -2930,9 +2928,9 @@ Rules:
 
 ### 23.3 Map Provider Management
 
-Product Runtime v1.3 adds a management contract for self-hosted deployments to view and switch provider configuration without code changes. OSM/WGS84 remains the default no-credential provider.
+Product Runtime v1.64 adds a tenant-level management contract for self-hosted deployments to view provider readiness, maintain provider credentials, and switch the default provider without code changes. OSM/WGS84 remains the default no-credential provider.
 
-The response is a runtime view composed from `map_providers`, the selected default `map_layers`, `tenant_map_settings`, and safe metadata fields. It is not a one-to-one table projection.
+The response is a runtime view composed from `map_providers`, `map_layers`, `tenant_map_settings`, `tenant_map_provider_configs`, and safe metadata fields. It is not a one-to-one table projection.
 
 `GET /map-providers` response:
 
@@ -2946,6 +2944,14 @@ The response is a runtime view composed from `map_providers`, the selected defau
       "provider_type": "raster",
       "enabled": true,
       "is_default": true,
+      "renderable": true,
+      "adapter_kind": "maplibre_raster",
+      "render_mode": "native",
+      "runtime_warning": "",
+      "credential_required": false,
+      "credential_status": "configured",
+      "credential_mask": {},
+      "public_config": {},
       "style_url": null,
       "tile_url_template": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
       "display_coord_system": "wgs84",
@@ -2957,22 +2963,19 @@ The response is a runtime view composed from `map_providers`, the selected defau
 }
 ```
 
-`POST /map-providers` and `PUT /map-providers/{id}` request:
+`PUT /map-providers/{id}/config` request:
 
 ```json
 {
-  "code": "amap",
-  "name": "AMap",
-  "provider_type": "raster",
-  "enabled": false,
-  "style_url": null,
-  "tile_url_template": "",
-  "display_coord_system": "gcj02",
-  "attribution": "AMap",
-  "requires_coordinate_correction": true,
-  "metadata": {
-    "credential_required": true
-  }
+  "enabled": true,
+  "public_config": {
+    "region": "CN"
+  },
+  "secret_config": {
+    "api_key": "provider-api-key",
+    "security_js_code": "provider-security-code"
+  },
+  "clear_secret_keys": []
 }
 ```
 
@@ -2981,8 +2984,13 @@ Rules:
 - `osm` with `wgs84` must remain available as the default Docker demo provider.
 - China-oriented providers such as AMap and Tencent use `gcj02`; Baidu uses `bd09`.
 - `provider_type`, `style_url`, `tile_url_template`, `attribution`, and `requires_coordinate_correction` may be resolved from the provider, default layer, tenant map settings, or metadata.
-- Credential fields should not be exposed back to the Web in plain text.
+- `secret_config` is write-only. API responses must not expose secret values in plain text.
+- Existing secret values are not returned to the Web; only `credential_status` and `credential_mask` are returned.
+- Empty secret input means “keep existing value”; explicit deletion uses `clear_secret_keys`.
 - A disabled provider cannot be selected as default.
+- A provider that requires credentials cannot be enabled without all required credentials.
+- A provider that is enabled and credential-configured still cannot become default until it is renderable by the active map adapter/layer contract. v1.64 does not implement real Google/AMap/Baidu rendering.
+- Product Runtime v1.65 allows configured Google/AMap/Baidu/Mapbox providers to enter a `placeholder` render mode before native SDKs are connected. In this mode the active provider and coordinate system are preserved, while the map canvas uses the OSM fallback raster layer to avoid a blank map.
 - If a provider requires corrected display coordinates and the selected asset only has raw WGS84, the Web should show a coordinate warning rather than silently drawing incorrect points.
 - v1.3 does not require SDK-backed AMap/Tencent/Baidu integration.
 

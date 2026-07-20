@@ -98,6 +98,52 @@ func TestMapSettingsHandlerSetDefaultProvider(t *testing.T) {
 	}
 }
 
+func TestMapSettingsHandlerUpdateProviderConfig(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	providerID := uuid.New()
+	repo := &fakeMapSettingsRepository{
+		updatedProvider: repository.MapProvider{
+			ID:                 providerID,
+			Code:               "amap",
+			Name:               "AMap",
+			ProviderType:       "sdk",
+			Enabled:            true,
+			Renderable:         false,
+			CredentialRequired: true,
+			CredentialStatus:   "configured",
+			CredentialMask: map[string]interface{}{
+				"api_key": map[string]interface{}{"configured": true, "last4": "1234"},
+			},
+			PublicConfig:       map[string]interface{}{"region": "cn"},
+			DisplayCoordSystem: "gcj02",
+			Metadata:           map[string]interface{}{},
+		},
+	}
+
+	rec := serveMapProviderRequest(
+		t,
+		repo,
+		tenantID,
+		accountID,
+		http.MethodPut,
+		"/api/map-providers/"+providerID.String()+"/config",
+		strings.NewReader(`{"enabled":true,"public_config":{"region":"cn"},"secret_config":{"api_key":"test-1234"}}`),
+	)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if repo.configInput.ProviderID != providerID || !repo.configInput.Enabled {
+		t.Fatalf("unexpected config input: %#v", repo.configInput)
+	}
+	if strings.Contains(rec.Body.String(), "test-1234") {
+		t.Fatalf("response must not expose secret value: %s", rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "configured") {
+		t.Fatalf("expected credential status, got %s", rec.Body.String())
+	}
+}
+
 func serveMapSettingsRequest(t *testing.T, maps repository.MapSettingsRepository, tenantID uuid.UUID, accountID uuid.UUID) *httptest.ResponseRecorder {
 	t.Helper()
 	jwtSvc := auth.NewJWTService("test-secret")
@@ -140,6 +186,7 @@ func serveMapProviderRequest(
 	router := chi.NewRouter()
 	router.Get("/api/map-providers", h.ListProviders)
 	router.Post("/api/map-providers/{id}/set-default", h.SetDefaultProvider)
+	router.Put("/api/map-providers/{id}/config", h.UpdateProviderConfig)
 	handler := apimiddleware.RequestID(auth.AuthMiddleware(jwtSvc)(router))
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -148,6 +195,8 @@ func serveMapProviderRequest(
 type fakeMapSettingsRepository struct {
 	settings          *repository.MapSettings
 	providers         []repository.MapProvider
+	updatedProvider   repository.MapProvider
+	configInput       repository.MapProviderConfigInput
 	gotTenantID       uuid.UUID
 	defaultProviderID uuid.UUID
 	err               error
@@ -167,6 +216,15 @@ func (r *fakeMapSettingsRepository) ListProviders(ctx context.Context, tenantID 
 		return nil, r.err
 	}
 	return r.providers, nil
+}
+
+func (r *fakeMapSettingsRepository) UpdateProviderConfig(ctx context.Context, input repository.MapProviderConfigInput) (repository.MapProvider, error) {
+	r.gotTenantID = input.TenantID
+	r.configInput = input
+	if r.err != nil {
+		return repository.MapProvider{}, r.err
+	}
+	return r.updatedProvider, nil
 }
 
 func (r *fakeMapSettingsRepository) SetDefaultProvider(ctx context.Context, tenantID uuid.UUID, providerID uuid.UUID) (*repository.MapSettings, error) {

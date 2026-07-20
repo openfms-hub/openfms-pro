@@ -5,12 +5,56 @@ import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
   getOrganizationScope: vi.fn(),
+  getMapSettings: vi.fn(),
   getGeofences: vi.fn(),
   getGeofencesPage: vi.fn(),
   createGeofence: vi.fn().mockResolvedValue(undefined),
   updateGeofence: vi.fn().mockResolvedValue(undefined),
   deleteGeofence: vi.fn().mockResolvedValue(undefined),
 }))
+
+const maplibreMocks = vi.hoisted(() => {
+  const sourceMock = { setData: vi.fn() }
+  const mapMock = {
+    on: vi.fn((event: string, callback: () => void) => { if (event === 'load') callback() }),
+    addControl: vi.fn(),
+    fitBounds: vi.fn(),
+    getSource: vi.fn(() => undefined),
+    addSource: vi.fn(),
+    getLayer: vi.fn(() => undefined),
+    addLayer: vi.fn(),
+    removeLayer: vi.fn(),
+    removeSource: vi.fn(),
+    resize: vi.fn(),
+    remove: vi.fn(),
+  }
+  return {
+    sourceMock,
+    mapMock,
+    Map: vi.fn(() => mapMock),
+    NavigationControl: vi.fn(),
+    Marker: vi.fn(),
+    Popup: vi.fn(),
+    LngLatBounds: vi.fn(() => ({ extend: vi.fn(), isEmpty: vi.fn(() => false) })),
+  }
+})
+
+vi.mock('maplibre-gl', () => ({
+  default: {
+    Map: maplibreMocks.Map,
+    NavigationControl: maplibreMocks.NavigationControl,
+    Marker: maplibreMocks.Marker,
+    Popup: maplibreMocks.Popup,
+    LngLatBounds: maplibreMocks.LngLatBounds,
+  },
+  Map: maplibreMocks.Map,
+  NavigationControl: maplibreMocks.NavigationControl,
+  Marker: maplibreMocks.Marker,
+  Popup: maplibreMocks.Popup,
+  LngLatBounds: maplibreMocks.LngLatBounds,
+}))
+
+vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}))
 
 const i18nMock = vi.hoisted(() => ({
   t: (key: string) => key,
@@ -25,13 +69,14 @@ vi.mock('react-i18next', () => ({
 }))
 
 import Geofences from '../../pages/Geofences'
-import { deleteGeofence, getGeofences, getGeofencesPage, getOrganizationScope } from '../../api/client'
+import { deleteGeofence, getGeofences, getGeofencesPage, getMapSettings, getOrganizationScope } from '../../api/client'
 
 const geofenceRows = [
   {
     id: '1',
     name: 'Test Zone',
     type: 'polygon',
+    geometry: 'POLYGON((121.38 31.18,121.56 31.18,121.56 31.30,121.38 31.30,121.38 31.18))',
     status: 'active',
     scopes: [{ id: 's1', scope_type: 'organization', scope_id: 'org1', include_descendants: true }],
   },
@@ -46,6 +91,16 @@ describe('Geofences', () => {
       root_organization_ids: [],
       organization_ids: [],
       organizations: [],
+    })
+    vi.mocked(getMapSettings).mockResolvedValue({
+      provider: 'osm',
+      style_url: null,
+      tile_url_template: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      display_coord_system: 'wgs84',
+      attribution: 'OpenStreetMap contributors',
+      requires_coordinate_correction: false,
+      adapter_kind: 'maplibre_raster',
+      render_mode: 'native',
     })
     vi.mocked(getGeofences).mockResolvedValue(geofenceRows)
     vi.mocked(getGeofencesPage).mockResolvedValue({
@@ -246,6 +301,18 @@ describe('Geofences', () => {
 
     expect(screen.getByRole('heading', { name: 'geofence.edit' })).toBeInTheDocument()
     expect(screen.getByDisplayValue('Test Zone')).toBeInTheDocument()
+  })
+
+  it('opens a map preview through the map adapter', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Geofences />)
+
+    await user.click(await screen.findByRole('button', { name: 'geofence.preview_map' }))
+
+    expect(screen.getByRole('dialog', { name: 'geofence.preview_map' })).toBeInTheDocument()
+    await waitFor(() => expect(maplibreMocks.Map).toHaveBeenCalled())
+    expect(maplibreMocks.mapMock.addLayer).toHaveBeenCalled()
+    expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalled()
   })
 
   it('shows permission state for non-tenant scope accounts', async () => {

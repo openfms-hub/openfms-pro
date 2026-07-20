@@ -225,14 +225,14 @@ func TestMapSettingsRepositoryListProvidersShowsRuntimeView(t *testing.T) {
 		t.Fatal("expected amap provider shape")
 	}
 	if amap.Enabled {
-		t.Fatal("expected amap disabled until it has a renderable tile/style URL")
+		t.Fatal("expected amap disabled until tenant config enables it")
 	}
 	if !amap.RequiresCoordinateCorrection {
 		t.Fatal("expected amap to require coordinate correction")
 	}
 }
 
-func TestMapSettingsRepositorySetDefaultProviderRejectsUnrenderableProvider(t *testing.T) {
+func TestMapSettingsRepositorySetDefaultProviderRejectsMissingCredentials(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
 
@@ -255,7 +255,72 @@ func TestMapSettingsRepositorySetDefaultProviderRejectsUnrenderableProvider(t *t
 	repo := NewMapSettingsRepository(db)
 	_, err = repo.SetDefaultProvider(ctx, tenantID, amapID)
 	if err == nil {
-		t.Fatal("expected unrenderable amap to be rejected")
+		t.Fatal("expected amap with missing credentials to be rejected")
+	}
+}
+
+func TestMapSettingsRepositoryConfiguredPlaceholderProviderCanBecomeDefault(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Map Placeholder Tenant', 'active')`,
+		tenantID, "map-placeholder-"+tenantID.String(),
+	)
+	if err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO accounts (id, tenant_id, username, password_hash, display_name, status)
+		VALUES ($1, $2, $3, 'hash', 'Map Admin', 'active')`,
+		accountID, tenantID, "map-admin-"+accountID.String(),
+	)
+	if err != nil {
+		t.Fatalf("seed account: %v", err)
+	}
+
+	var amapID uuid.UUID
+	err = db.QueryRowContext(ctx, `SELECT id FROM map_providers WHERE code = 'amap'`).Scan(&amapID)
+	if err != nil {
+		t.Fatalf("lookup amap: %v", err)
+	}
+
+	repo := NewMapSettingsRepository(db)
+	provider, err := repo.UpdateProviderConfig(ctx, MapProviderConfigInput{
+		TenantID:   tenantID,
+		ProviderID: amapID,
+		Enabled:    true,
+		SecretConfig: map[string]string{
+			"api_key":          "amap-test-key",
+			"security_js_code": "amap-test-security",
+		},
+		ActorID: accountID,
+	})
+	if err != nil {
+		t.Fatalf("UpdateProviderConfig returned error: %v", err)
+	}
+	if !provider.Renderable || provider.RenderMode != "placeholder" {
+		t.Fatalf("expected placeholder provider to be renderable, got renderable=%v mode=%s", provider.Renderable, provider.RenderMode)
+	}
+
+	settings, err := repo.SetDefaultProvider(ctx, tenantID, amapID)
+	if err != nil {
+		t.Fatalf("SetDefaultProvider returned error: %v", err)
+	}
+	if settings.Provider != "amap" {
+		t.Fatalf("expected amap provider, got %s", settings.Provider)
+	}
+	if settings.RenderMode != "placeholder" {
+		t.Fatalf("expected placeholder render mode, got %s", settings.RenderMode)
+	}
+	if settings.TileURLTemplate != defaultMapTileURLTemplate {
+		t.Fatalf("expected fallback tile URL for placeholder mode, got %s", settings.TileURLTemplate)
+	}
+	if !settings.RequiresCoordinateCorrection || settings.DisplayCoordSystem != "gcj02" {
+		t.Fatalf("expected amap display coordinate behavior, got coord=%s correction=%v", settings.DisplayCoordSystem, settings.RequiresCoordinateCorrection)
 	}
 }
 

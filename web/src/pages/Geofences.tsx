@@ -1,7 +1,8 @@
-import { useCallback, useState, useEffect, useMemo } from 'react'
+import { useCallback, useState, useEffect, useMemo, useRef } from 'react'
+import 'maplibre-gl/dist/maplibre-gl.css'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import { getGeofencesPage, createGeofence, updateGeofence, deleteGeofence } from '../api/client'
+import { getGeofencesPage, createGeofence, updateGeofence, deleteGeofence, getMapSettings } from '../api/client'
 import {
   buildResourceSearchParams,
   parseResourceQuery,
@@ -17,7 +18,10 @@ import {
 } from '../components/resource'
 import { PermissionDeniedState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
-import type { Geofence, Pagination, ResourceListParams } from '../types'
+import { createMapAdapter } from '../map/adapterFactory'
+import { FALLBACK_RASTER_MAP_SETTINGS } from '../map/mapLibreAdapter'
+import type { MapAdapter } from '../map/types'
+import type { Geofence, MapSettings, Pagination, ResourceListParams } from '../types'
 
 const defaultPageSize = 20
 const defaultSort = 'created_at:desc'
@@ -42,6 +46,7 @@ export default function Geofences() {
   const [loading, setLoading] = useState(true)
   const [selectedKeys, setSelectedKeys] = useState<string[]>([])
   const [editing, setEditing] = useState<Partial<Geofence> | null>(null)
+  const [previewing, setPreviewing] = useState<Geofence | null>(null)
   const [showForm, setShowForm] = useState(false)
 
   const stringParam = (key: string) => {
@@ -134,6 +139,7 @@ export default function Geofences() {
       render: geofence => (
         <div className="table-actions">
           <button className="btn-secondary" onClick={() => { setEditing(geofence); setShowForm(true) }}>{t('geofence.edit')}</button>
+          <button className="btn-secondary" onClick={() => setPreviewing(geofence)}>{t('geofence.preview_map')}</button>
           <button className="btn-danger" onClick={() => handleDelete(geofence.id)}>{t('geofence.delete')}</button>
         </div>
       ),
@@ -189,6 +195,7 @@ export default function Geofences() {
           </div>
         </div>
       )}
+      {previewing && <GeofenceMapPreview geofence={previewing} onClose={() => setPreviewing(null)} />}
 
       {scopeLoading || loading ? (
         <>
@@ -226,4 +233,91 @@ export default function Geofences() {
       )}
     </div>
   )
+}
+
+function GeofenceMapPreview({ geofence, onClose }: { geofence: Geofence; onClose: () => void }) {
+  const { t } = useTranslation()
+  const mapContainer = useRef<HTMLDivElement | null>(null)
+  const mapRef = useRef<MapAdapter | null>(null)
+  const [settings, setSettings] = useState<MapSettings>(FALLBACK_RASTER_MAP_SETTINGS)
+  const [mapReady, setMapReady] = useState(false)
+  const points = useMemo(() => parsePolygonWKT(geofence.display_geometry || geofence.geometry), [geofence.display_geometry, geofence.geometry])
+
+  useEffect(() => {
+    let cancelled = false
+    getMapSettings().then(next => {
+      if (!cancelled) setSettings(next || FALLBACK_RASTER_MAP_SETTINGS)
+    }).catch(() => {
+      if (!cancelled) setSettings(FALLBACK_RASTER_MAP_SETTINGS)
+    })
+    return () => { cancelled = true }
+  }, [])
+
+  useEffect(() => {
+    if (!mapContainer.current || mapRef.current || !points.length) return
+    const center = centroid(points)
+    const map = createMapAdapter({
+      container: mapContainer.current,
+      settings,
+      center,
+      zoom: 12,
+    })
+    map.addNavigationControl('top-right')
+    map.onLoad(() => setMapReady(true))
+    mapRef.current = map
+    return () => {
+      map.destroy()
+      mapRef.current = null
+      setMapReady(false)
+    }
+  }, [points, settings])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || points.length < 3) return
+    map.setPolygon({
+      id: `geofence-${geofence.id}`,
+      points,
+      color: '#dc2626',
+      fillColor: '#ef4444',
+      opacity: 0.14,
+    })
+    map.fitBounds(points, { padding: 72, maxZoom: 14, duration: 0 })
+  }, [geofence.id, mapReady, points])
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal modal-large geofence-preview-modal" role="dialog" aria-modal="true" aria-label={t('geofence.preview_map')} onClick={event => event.stopPropagation()}>
+        <h3>{geofence.name}</h3>
+        {points.length ? (
+          <div className="geofence-map-preview" ref={mapContainer} />
+        ) : (
+          <div className="empty-state">{t('geofence.preview_unavailable')}</div>
+        )}
+        <div className="modal-context">
+          {settings.provider} · {settings.render_mode || 'native'} · {settings.display_coord_system}
+        </div>
+        <div className="modal-actions">
+          <button type="button" onClick={onClose}>{t('common.close')}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function parsePolygonWKT(value: unknown) {
+  if (typeof value !== 'string') return []
+  const match = value.match(/POLYGON\s*\(\((.+)\)\)/i)
+  if (!match) return []
+  return match[1].split(',').map(pair => {
+    const [lng, lat] = pair.trim().split(/\s+/).map(Number)
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null
+    return { lng, lat }
+  }).filter((point): point is { lng: number; lat: number } => point !== null)
+}
+
+function centroid(points: Array<{ lng: number; lat: number }>) {
+  if (!points.length) return { lng: 116.4074, lat: 39.9042 }
+  const total = points.reduce((sum, point) => ({ lng: sum.lng + point.lng, lat: sum.lat + point.lat }), { lng: 0, lat: 0 })
+  return { lng: total.lng / points.length, lat: total.lat / points.length }
 }

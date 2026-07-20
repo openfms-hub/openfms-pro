@@ -8,6 +8,8 @@ import (
 var ErrNotFound = errors.New("record not found")
 var ErrInvalidArgument = errors.New("invalid argument")
 var ErrDeviceIdentityConflict = errors.New("device identity conflict")
+var ErrMapProviderDisabled = errors.New("map provider is disabled")
+var ErrMapProviderCredentialRequired = errors.New("map provider credential is required")
 var ErrOrganizationCodeConflict = errors.New("organization code conflict")
 var ErrOrganizationRootProtected = errors.New("organization root is protected")
 var ErrOrganizationParentInactive = errors.New("organization parent is inactive")

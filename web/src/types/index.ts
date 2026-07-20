@@ -782,6 +782,9 @@ export interface MapSettings {
   display_coord_system: string
   attribution: string
   requires_coordinate_correction: boolean
+  adapter_kind?: string
+  render_mode?: string
+  runtime_warning?: string
 }
 
 export interface MapProvider {
@@ -791,12 +794,27 @@ export interface MapProvider {
   provider_type: string
   enabled: boolean
   is_default: boolean
+  renderable: boolean
+  adapter_kind?: string
+  render_mode?: string
+  runtime_warning?: string
+  credential_required: boolean
+  credential_status: string
+  credential_mask: Record<string, any>
+  public_config: Record<string, any>
   style_url?: string | null
   tile_url_template: string
   display_coord_system: string
   attribution: string
   requires_coordinate_correction: boolean
   metadata: Record<string, any>
+}
+
+export interface MapProviderConfigInput {
+  enabled: boolean
+  public_config?: Record<string, any>
+  secret_config?: Record<string, string>
+  clear_secret_keys?: string[]
 }
 
 export interface TelemetryObservation {

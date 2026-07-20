@@ -1,7 +1,7 @@
 import type { MapProvider } from '../types'
 
 export function canSelectMapProvider(provider: MapProvider) {
-  return provider.enabled && Boolean(provider.tile_url_template || provider.style_url)
+  return provider.enabled && provider.renderable && (!provider.credential_required || provider.credential_status === 'configured')
 }
 
 export function getCoordinateWarning(provider?: MapProvider | null) {

@@ -254,6 +254,10 @@ describe('MapPage', () => {
     renderWithProviders(<MapPage />, { initialEntries: ['/map?asset_id=asset-1'] })
 
     await waitFor(() => expect(maplibreMocks.Marker).toHaveBeenCalledTimes(1))
+    expect(maplibreMocks.markerElements[0]).toHaveClass('asset-marker')
+    expect(maplibreMocks.markerElements[0].dataset.assetType).toBe('vehicle')
+    expect(maplibreMocks.markerElements[0].dataset.status).toBe('alert')
+    expect(maplibreMocks.markerElements[0].textContent).toBe('V')
     fireEvent.click(maplibreMocks.markerElements[0])
 
     expect(await screen.findByLabelText('map.asset_list')).toBeInTheDocument()
