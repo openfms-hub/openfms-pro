@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { getAssets, getAssetTrack, getMapSettings } from '../api/client'
 import { NoScopeState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
+import { FALLBACK_RASTER_MAP_SETTINGS, createMapLibreAdapter } from '../map/mapLibreAdapter'
+import type { MapAdapter, MapMarkerHandle, MapPoint } from '../map/types'
 import { selectDisplayPoint } from '../utils/coordinates'
 import {
   PLAYBACK_SPEEDS,
@@ -20,41 +21,10 @@ import {
 } from '../utils/trackPlayback'
 import type { AssetTrackPoint, MapSettings, VehicleAsset } from '../types'
 
-const FALLBACK_MAP_SETTINGS: MapSettings = {
-  provider: 'osm',
-  tile_url_template: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-  display_coord_system: 'wgs84',
-  attribution: 'OpenStreetMap contributors',
-  requires_coordinate_correction: false,
-}
+const FALLBACK_MAP_SETTINGS: MapSettings = FALLBACK_RASTER_MAP_SETTINGS
 
-const ROUTE_SOURCE_ID = 'track-route'
-const ROUTE_LAYER_ID = 'track-route-line'
+const ROUTE_ID = 'track-route'
 const ALERT_REVIEW_WINDOW_MS = 10 * 60 * 1000
-
-function buildRasterStyle(settings: MapSettings): maplibregl.StyleSpecification {
-  return {
-    version: 8,
-    name: settings.provider || 'OpenStreetMap',
-    sources: {
-      'base-tiles': {
-        type: 'raster',
-        tiles: [settings.tile_url_template || FALLBACK_MAP_SETTINGS.tile_url_template],
-        tileSize: 256,
-        attribution: settings.attribution || FALLBACK_MAP_SETTINGS.attribution,
-      },
-    },
-    layers: [
-      {
-        id: 'base-tiles',
-        type: 'raster',
-        source: 'base-tiles',
-        minzoom: 0,
-        maxzoom: 19,
-      },
-    ],
-  }
-}
 
 function toDatetimeLocal(value: Date) {
   const offsetMs = value.getTimezoneOffset() * 60 * 1000
@@ -85,9 +55,8 @@ function createTrackMarker(className: string) {
   return element
 }
 
-function clearRouteLayer(map: maplibregl.Map) {
-  if (map.getLayer(ROUTE_LAYER_ID)) map.removeLayer(ROUTE_LAYER_ID)
-  if (map.getSource(ROUTE_SOURCE_ID)) map.removeSource(ROUTE_SOURCE_ID)
+function toMapPoint(coordinates: [number, number] | number[]): MapPoint {
+  return { lng: coordinates[0], lat: coordinates[1] }
 }
 
 function assetLabel(asset: VehicleAsset) {
@@ -117,11 +86,11 @@ export default function TrackHistory() {
   const [playback, setPlayback] = useState(() => createInitialPlaybackState(0))
   const [error, setError] = useState(false)
   const mapContainer = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<maplibregl.Map | null>(null)
-  const movingMarkerRef = useRef<maplibregl.Marker | null>(null)
-  const startMarkerRef = useRef<maplibregl.Marker | null>(null)
-  const endMarkerRef = useRef<maplibregl.Marker | null>(null)
-  const alertMarkerRef = useRef<maplibregl.Marker | null>(null)
+  const mapRef = useRef<MapAdapter | null>(null)
+  const movingMarkerRef = useRef<MapMarkerHandle | null>(null)
+  const startMarkerRef = useRef<MapMarkerHandle | null>(null)
+  const endMarkerRef = useRef<MapMarkerHandle | null>(null)
+  const alertMarkerRef = useRef<MapMarkerHandle | null>(null)
   const didAutoQueryRef = useRef(false)
 
   useEffect(() => {
@@ -181,21 +150,21 @@ export default function TrackHistory() {
   useEffect(() => {
     if (scopeLoading || loadingAssets || !hasBusinessScope) return
     if (!mapContainer.current || mapRef.current) return
-    const map = new maplibregl.Map({
+    const map = createMapLibreAdapter({
       container: mapContainer.current,
-      style: buildRasterStyle(mapSettings),
-      center: [116.4074, 39.9042],
+      settings: mapSettings,
+      center: { lng: 116.4074, lat: 39.9042 },
       zoom: 11,
     })
-    map.addControl(new maplibregl.NavigationControl(), 'top-right')
-    map.on('load', () => setMapReady(true))
+    map.addNavigationControl('top-right')
+    map.onLoad(() => setMapReady(true))
     mapRef.current = map
     return () => {
       movingMarkerRef.current?.remove()
       startMarkerRef.current?.remove()
       endMarkerRef.current?.remove()
       alertMarkerRef.current?.remove()
-      map.remove()
+      map.destroy()
       mapRef.current = null
       movingMarkerRef.current = null
       startMarkerRef.current = null
@@ -218,58 +187,38 @@ export default function TrackHistory() {
       startMarkerRef.current = null
       endMarkerRef.current = null
       alertMarkerRef.current = null
-      clearRouteLayer(map)
+      map.removePolyline(ROUTE_ID)
       return
     }
 
     if (playbackPoints.length < 2) {
-      clearRouteLayer(map)
+      map.removePolyline(ROUTE_ID)
     } else {
-      const routeData: GeoJSON.Feature<GeoJSON.LineString> = {
-        type: 'Feature',
-        properties: {},
-        geometry: {
-          type: 'LineString',
-          coordinates: playbackPoints.map(point => point.coordinates),
-        },
-      }
-      const source = map.getSource(ROUTE_SOURCE_ID) as maplibregl.GeoJSONSource | undefined
-      if (source?.setData) {
-        source.setData(routeData)
-      } else {
-        map.addSource(ROUTE_SOURCE_ID, {
-          type: 'geojson',
-          data: routeData,
-        })
-        map.addLayer({
-          id: ROUTE_LAYER_ID,
-          type: 'line',
-          source: ROUTE_SOURCE_ID,
-          paint: {
-            'line-color': '#2563eb',
-            'line-width': 4,
-            'line-opacity': 0.85,
-          },
-        })
-      }
+      map.setPolyline({
+        id: ROUTE_ID,
+        points: playbackPoints.map(point => toMapPoint(point.coordinates)),
+        color: '#2563eb',
+        width: 4,
+        opacity: 0.85,
+      })
     }
 
     const firstPoint = playbackPoints[0]
     const lastPoint = playbackPoints[playbackPoints.length - 1]
-    const bounds = new maplibregl.LngLatBounds()
-    playbackPoints.forEach(point => bounds.extend(point.coordinates))
-    if (!bounds.isEmpty()) {
-      map.fitBounds(bounds, { padding: 72, maxZoom: 14, duration: 0 })
-    }
+    map.fitBounds(playbackPoints.map(point => toMapPoint(point.coordinates)), { padding: 72, maxZoom: 14, duration: 0 })
 
     startMarkerRef.current?.remove()
     endMarkerRef.current?.remove()
-    startMarkerRef.current = new maplibregl.Marker({ element: createTrackMarker('track-marker-start') })
-      .setLngLat(firstPoint.coordinates)
-      .addTo(map)
-    endMarkerRef.current = new maplibregl.Marker({ element: createTrackMarker('track-marker-end') })
-      .setLngLat(lastPoint.coordinates)
-      .addTo(map)
+    startMarkerRef.current = map.createMarker({
+      id: 'track-start',
+      element: createTrackMarker('track-marker-start'),
+      position: toMapPoint(firstPoint.coordinates),
+    })
+    endMarkerRef.current = map.createMarker({
+      id: 'track-end',
+      element: createTrackMarker('track-marker-end'),
+      position: toMapPoint(lastPoint.coordinates),
+    })
 
     alertMarkerRef.current?.remove()
     alertMarkerRef.current = null
@@ -280,9 +229,11 @@ export default function TrackHistory() {
         const closestDelta = Math.abs(new Date(closest.ts).getTime() - alertEpoch)
         return currentDelta < closestDelta ? point : closest
       }, playbackPoints[0])
-      alertMarkerRef.current = new maplibregl.Marker({ element: createTrackMarker('track-marker-alert') })
-        .setLngLat(closestPoint.coordinates)
-        .addTo(map)
+      alertMarkerRef.current = map.createMarker({
+        id: 'track-alert',
+        element: createTrackMarker('track-marker-alert'),
+        position: toMapPoint(closestPoint.coordinates),
+      })
     }
   }, [isReviewMode, mapReady, playbackPoints, reviewAlertTime])
 
@@ -290,12 +241,14 @@ export default function TrackHistory() {
     const map = mapRef.current
     if (!map || !mapReady || !currentPoint) return
     if (!movingMarkerRef.current) {
-      movingMarkerRef.current = new maplibregl.Marker({ element: createTrackMarker('track-marker-current') })
-        .setLngLat(currentPoint.coordinates)
-        .addTo(map)
+      movingMarkerRef.current = map.createMarker({
+        id: 'track-current',
+        element: createTrackMarker('track-marker-current'),
+        position: toMapPoint(currentPoint.coordinates),
+      })
       return
     }
-    movingMarkerRef.current.setLngLat(currentPoint.coordinates)
+    movingMarkerRef.current.setPosition(toMapPoint(currentPoint.coordinates))
   }, [currentPoint, mapReady])
 
   const queryTrack = async () => {

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useWebSocket, useRealtimePositions } from '../hooks/useWebSocket'
 import { getAssetsPage, getDeviceLocation, getDevices, getMapSettings } from '../api/client'
@@ -9,6 +8,8 @@ import { DockableOrganizationTreePanel } from '../components/organization'
 import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
+import { FALLBACK_RASTER_MAP_SETTINGS, createMapLibreAdapter } from '../map/mapLibreAdapter'
+import type { MapAdapter, MapMarkerHandle, MapPoint } from '../map/types'
 import { geoPositionToPoint, selectDisplayPoint } from '../utils/coordinates'
 import type { BoundAsset, Device, DevicePosition, MapSettings, TelemetryRecord, VehicleAsset } from '../types'
 
@@ -18,13 +19,7 @@ const STATUS_COLORS: Record<string, string> = {
   alert: '#ef4444',
 }
 
-const FALLBACK_MAP_SETTINGS: MapSettings = {
-  provider: 'osm',
-  tile_url_template: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-  display_coord_system: 'wgs84',
-  attribution: 'OpenStreetMap contributors',
-  requires_coordinate_correction: false,
-}
+const FALLBACK_MAP_SETTINGS: MapSettings = FALLBACK_RASTER_MAP_SETTINGS
 
 type MapAssetRow = {
   asset: VehicleAsset | BoundAsset
@@ -86,28 +81,8 @@ function assetStateToPosition(asset: VehicleAsset): DevicePosition | null {
   }
 }
 
-function buildRasterStyle(settings: MapSettings): maplibregl.StyleSpecification {
-  return {
-    version: 8,
-    name: settings.provider || 'OpenStreetMap',
-    sources: {
-      'base-tiles': {
-        type: 'raster',
-        tiles: [settings.tile_url_template || FALLBACK_MAP_SETTINGS.tile_url_template],
-        tileSize: 256,
-        attribution: settings.attribution || FALLBACK_MAP_SETTINGS.attribution,
-      },
-    },
-    layers: [
-      {
-        id: 'base-tiles',
-        type: 'raster',
-        source: 'base-tiles',
-        minzoom: 0,
-        maxzoom: 19,
-      },
-    ],
-  }
+function pointFromCoordinates(coordinates: [number, number] | number[]): MapPoint {
+  return { lng: coordinates[0], lat: coordinates[1] }
 }
 
 export default function MapPage() {
@@ -116,8 +91,8 @@ export default function MapPage() {
   const { scope, activeScope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
   const { dockPosition } = useOrganizationTreeDockPreference()
   const mapContainer = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<maplibregl.Map | null>(null)
-  const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map())
+  const mapRef = useRef<MapAdapter | null>(null)
+  const markersRef = useRef<Map<string, MapMarkerHandle>>(new Map())
   const [positions, setPositions] = useState<DevicePosition[]>([])
   const [devices, setDevices] = useState<Device[]>([])
   const [assets, setAssets] = useState<VehicleAsset[]>([])
@@ -192,9 +167,7 @@ export default function MapPage() {
       displayCoordSystem: mapSettings.display_coord_system,
     })
     if (!selectedPoint) return
-    const bounds = new maplibregl.LngLatBounds()
-    bounds.extend(selectedPoint.point.coordinates)
-    map.fitBounds(bounds, { padding: 120, maxZoom: 15, duration: 300 })
+    map.fitBounds([pointFromCoordinates(selectedPoint.point.coordinates)], { padding: 120, maxZoom: 15, duration: 300 })
     setFocusedAssetKey(positionKey(pos))
     markersRef.current.get(positionKey(pos))?.togglePopup()
   }, [mapSettings.display_coord_system])
@@ -207,17 +180,16 @@ export default function MapPage() {
     ])
     const visiblePositions = positions.filter(pos => pos.asset_id && visibleAssetIds.has(pos.asset_id))
     if (!map || !visiblePositions.length) return
-    const bounds = new maplibregl.LngLatBounds()
-    uniquePositionsByKey(visiblePositions).forEach(pos => {
+    const boundsPoints = uniquePositionsByKey(visiblePositions).flatMap(pos => {
       const selectedPoint = selectDisplayPoint({
         position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
         display_position: pos.display_position,
         displayCoordSystem: mapSettings.display_coord_system,
       })
-      if (selectedPoint) bounds.extend(selectedPoint.point.coordinates)
+      return selectedPoint ? [pointFromCoordinates(selectedPoint.point.coordinates)] : []
     })
-    if (!bounds.isEmpty()) {
-      map.fitBounds(bounds, { padding: 80, maxZoom: 12, duration: 300 })
+    if (boundsPoints.length) {
+      map.fitBounds(boundsPoints, { padding: 80, maxZoom: 12, duration: 300 })
       setFocusedAssetKey(null)
     }
   }, [assets, devices, mapSettings.display_coord_system, positions])
@@ -285,10 +257,10 @@ export default function MapPage() {
       const popupHtml = buildPopupHtml(pos)
       if (existing) {
         const element = existing.getElement()
-        existing.setLngLat([longitude, latitude])
+        existing.setPosition({ lng: longitude, lat: latitude })
         element.style.backgroundColor = color
         element.title = `${markerKey} - ${pos.speed.toFixed(1)} km/h`
-        existing.setPopup(new maplibregl.Popup({ offset: 25 }).setHTML(popupHtml))
+        existing.setPopupHtml(popupHtml)
       } else {
         const el = document.createElement('div')
         el.className = 'vehicle-marker'
@@ -302,29 +274,31 @@ export default function MapPage() {
         el.style.cursor = 'pointer'
         el.title = `${markerKey} - ${pos.speed.toFixed(1)} km/h`
 
-        const marker = new maplibregl.Marker({ element: el })
-          .setLngLat([longitude, latitude])
-          .setPopup(new maplibregl.Popup({ offset: 25 }).setHTML(popupHtml))
-          .addTo(map)
+        const marker = map.createMarker({
+          id: markerKey,
+          element: el,
+          position: { lng: longitude, lat: latitude },
+          popupHtml,
+          title: `${markerKey} - ${pos.speed.toFixed(1)} km/h`,
+        })
         markersRef.current.set(markerKey, marker)
       }
     })
 
     if (!hasFitBoundsRef.current) {
-      const bounds = new maplibregl.LngLatBounds()
       const focusPositions = focusAssetId ? visiblePositions.filter(pos => pos.asset_id === focusAssetId) : []
       const matchedFocus = focusPositions.length > 0
       const boundsPositions = focusPositions.length > 0 ? uniquePositionsByKey(focusPositions) : uniquePositionsByKey(visiblePositions)
-      boundsPositions.forEach(pos => {
+      const boundsPoints = boundsPositions.flatMap(pos => {
         const selectedPoint = selectDisplayPoint({
           position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
           display_position: pos.display_position,
           displayCoordSystem: mapSettings.display_coord_system,
         })
-        if (selectedPoint) bounds.extend(selectedPoint.point.coordinates)
+        return selectedPoint ? [pointFromCoordinates(selectedPoint.point.coordinates)] : []
       })
-      if (!bounds.isEmpty()) {
-        map.fitBounds(bounds, { padding: 80, maxZoom: 12, duration: 0 })
+      if (boundsPoints.length) {
+        map.fitBounds(boundsPoints, { padding: 80, maxZoom: 12, duration: 0 })
         hasFitBoundsRef.current = !focusAssetId || matchedFocus
       }
     }
@@ -448,16 +422,16 @@ export default function MapPage() {
 
   useEffect(() => {
     if (!mapContainer.current || mapRef.current) return
-    const map = new maplibregl.Map({
+    const map = createMapLibreAdapter({
       container: mapContainer.current,
-      style: buildRasterStyle(mapSettings),
-      center: [116.4074, 39.9042],
+      settings: mapSettings,
+      center: { lng: 116.4074, lat: 39.9042 },
       zoom: 11,
     })
-    map.addControl(new maplibregl.NavigationControl(), 'top-right')
-    map.on('load', () => setMapReady(true))
+    map.addNavigationControl('top-right')
+    map.onLoad(() => setMapReady(true))
     mapRef.current = map
-    return () => { map.remove(); mapRef.current = null; setMapReady(false) }
+    return () => { map.destroy(); mapRef.current = null; setMapReady(false) }
   }, [mapSettings])
 
   const positionByAsset = new Map(positions.filter(pos => pos.asset_id).map(pos => [pos.asset_id as string, pos]))
