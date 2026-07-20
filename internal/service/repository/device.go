@@ -34,8 +34,24 @@ type Device struct {
 	BoundAsset      *BoundAssetSummary
 	Runtime         RuntimeSummary
 	LatestTelemetry *TelemetryRecord
+	Diagnostics     DeviceDiagnostics
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+}
+
+type DeviceDiagnostics struct {
+	PlatformDeviceID     string
+	PreferredProtocol    string
+	ProtocolIdentity     string
+	ProtocolIdentityType string
+	OnlineStatus         string
+	LastSeenAt           *time.Time
+	LastTelemetryAt      *time.Time
+	LastReceivedAt       *time.Time
+	LastCommandType      string
+	LastCommandStatus    string
+	LastCommandFailure   string
+	LastCommandAt        *time.Time
 }
 
 type DeviceIdentity struct {
@@ -100,6 +116,7 @@ type DeviceRepository interface {
 	CreateComponent(ctx context.Context, component *DeviceComponent) error
 	GetBoundAsset(ctx context.Context, tenantID uuid.UUID, deviceID uuid.UUID, ts time.Time) (*BoundAssetSummary, error)
 	LoadRuntime(ctx context.Context, tenantID uuid.UUID, device *Device) error
+	LoadDiagnostics(ctx context.Context, tenantID uuid.UUID, device *Device) error
 	List(ctx context.Context, tenantID string) ([]*Device, error)
 	ListScoped(ctx context.Context, tenantID string, scope *AccountScope) ([]*Device, error)
 	ListDevicesWorkspace(ctx context.Context, tenantID string, filter DeviceListFilter, scope *AccountScope) (*PagedResult[*Device], error)
@@ -107,6 +124,116 @@ type DeviceRepository interface {
 	UpdateStatusByIMEI(ctx context.Context, imei string, status string) error
 	UpdateStatusByDeviceID(ctx context.Context, deviceID string, status string) error
 	Delete(ctx context.Context, id uuid.UUID) error
+}
+
+func (r *pgDeviceRepository) LoadDiagnostics(ctx context.Context, tenantID uuid.UUID, device *Device) error {
+	if device == nil {
+		return errors.New("device is nil")
+	}
+	device.Diagnostics = DeviceDiagnostics{
+		PlatformDeviceID:  device.ID.String(),
+		PreferredProtocol: firstNonEmptyDeviceString(device.ProtocolHint, device.Protocol),
+		OnlineStatus:      "unknown",
+	}
+
+	var onlineStatus sql.NullString
+	var lastSeenAt sql.NullTime
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT online_status, last_seen_at
+		FROM device_state_snapshots
+		WHERE tenant_id = $1 AND device_id = $2`, tenantID, device.ID).Scan(&onlineStatus, &lastSeenAt); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("load device diagnostics state: %w", err)
+	}
+	if onlineStatus.Valid {
+		device.Diagnostics.OnlineStatus = onlineStatus.String
+	}
+	if lastSeenAt.Valid {
+		device.Diagnostics.LastSeenAt = &lastSeenAt.Time
+	}
+
+	var protocol, identityType, rawValue sql.NullString
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT protocol, identity_type, raw_value
+		FROM device_identities identity
+		WHERE identity.tenant_id = $1
+		  AND identity.device_id = $2
+		  AND identity.status NOT IN ('released', 'blocked')
+		ORDER BY
+		  CASE WHEN identity.last_seen_at IS NULL THEN 1 ELSE 0 END,
+		  identity.last_seen_at DESC NULLS LAST,
+		  CASE
+		    WHEN identity.protocol = NULLIF($3, '') AND identity.identity_type IN ('terminal_id', 'phone', 'msisdn') THEN 0
+		    WHEN identity.identity_type IN ('terminal_id', 'phone', 'msisdn') THEN 1
+		    WHEN identity.identity_type = 'imei' THEN 2
+		    WHEN identity.identity_type = 'vendor_device_id' THEN 3
+		    ELSE 4
+		  END,
+		  identity.created_at DESC
+		LIMIT 1`, tenantID, device.ID, device.Diagnostics.PreferredProtocol).Scan(&protocol, &identityType, &rawValue); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("load device diagnostics identity: %w", err)
+	}
+	if protocol.Valid {
+		device.Diagnostics.PreferredProtocol = protocol.String
+	}
+	if identityType.Valid {
+		device.Diagnostics.ProtocolIdentityType = identityType.String
+	}
+	if rawValue.Valid {
+		device.Diagnostics.ProtocolIdentity = rawValue.String
+	}
+
+	var telemetryAt, receivedAt sql.NullTime
+	var telemetryProtocol sql.NullString
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT ts, received_at, protocol
+		FROM telemetry_observations
+		WHERE tenant_id = $1 AND device_id = $2
+		ORDER BY ts DESC, ingest_seq DESC
+		LIMIT 1`, tenantID, device.ID).Scan(&telemetryAt, &receivedAt, &telemetryProtocol); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("load device diagnostics telemetry: %w", err)
+	}
+	if telemetryAt.Valid {
+		device.Diagnostics.LastTelemetryAt = &telemetryAt.Time
+	}
+	if receivedAt.Valid {
+		device.Diagnostics.LastReceivedAt = &receivedAt.Time
+	}
+	if telemetryProtocol.Valid && device.Diagnostics.PreferredProtocol == "" {
+		device.Diagnostics.PreferredProtocol = telemetryProtocol.String
+	}
+
+	var commandType, commandStatus, failureReason sql.NullString
+	var commandAt sql.NullTime
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT command_type, status, failure_reason, created_at
+		FROM asset_commands
+		WHERE tenant_id = $1 AND device_id = $2
+		ORDER BY created_at DESC
+		LIMIT 1`, tenantID, device.ID).Scan(&commandType, &commandStatus, &failureReason, &commandAt); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("load device diagnostics command: %w", err)
+	}
+	if commandType.Valid {
+		device.Diagnostics.LastCommandType = commandType.String
+	}
+	if commandStatus.Valid {
+		device.Diagnostics.LastCommandStatus = commandStatus.String
+	}
+	if failureReason.Valid {
+		device.Diagnostics.LastCommandFailure = failureReason.String
+	}
+	if commandAt.Valid {
+		device.Diagnostics.LastCommandAt = &commandAt.Time
+	}
+	return nil
+}
+
+func firstNonEmptyDeviceString(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
 }
 
 type pgDeviceRepository struct {

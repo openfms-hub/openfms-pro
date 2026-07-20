@@ -359,6 +359,25 @@ export default function DeviceDetail() {
       <RuntimeSection runtime={device.runtime} t={t} />
 
       <section className="detail-section">
+        <h3>{t('device_detail.diagnostics')}</h3>
+        <div className="detail-grid">
+          <div><span>{t('device_detail.platform_device_id')}</span><strong>{device.diagnostics?.platform_device_id || device.id}</strong></div>
+          <div><span>{t('device_detail.preferred_protocol')}</span><strong>{device.diagnostics?.preferred_protocol || device.protocol_hint || device.protocol || '-'}</strong></div>
+          <div><span>{t('device_detail.protocol_identity')}</span><strong>{device.diagnostics?.protocol_identity || '-'}</strong></div>
+          <div><span>{t('device_detail.protocol_identity_type')}</span><strong>{device.diagnostics?.protocol_identity_type || '-'}</strong></div>
+          <div><span>{t('device_detail.online_status')}</span><strong>{device.diagnostics?.online_status || '-'}</strong></div>
+          <div><span>{t('device_detail.diagnostic_last_seen')}</span><strong>{formatDate(device.diagnostics?.last_seen_at)}</strong></div>
+          <div><span>{t('device_detail.diagnostic_last_telemetry')}</span><strong>{formatDate(device.diagnostics?.last_telemetry_at)}</strong></div>
+          <div><span>{t('device_detail.diagnostic_last_received')}</span><strong>{formatDate(device.diagnostics?.last_received_at)}</strong></div>
+          <div><span>{t('device_detail.last_command')}</span><strong>{device.diagnostics?.last_command_type || '-'}</strong></div>
+          <div><span>{t('device_detail.last_command_status')}</span><strong>{device.diagnostics?.last_command_status || '-'}</strong></div>
+          <div><span>{t('device_detail.last_command_at')}</span><strong>{formatDate(device.diagnostics?.last_command_at)}</strong></div>
+          <div><span>{t('device_detail.last_command_failure')}</span><strong>{device.diagnostics?.last_command_failure || '-'}</strong></div>
+        </div>
+        <p className="section-helper">{t('device_detail.diagnostics_help')}</p>
+      </section>
+
+      <section className="detail-section">
         <div className="section-header-inline">
           <h3>{t('device_detail.identities')}</h3>
           <button className="btn-secondary" type="button" onClick={() => {

@@ -308,6 +308,21 @@ export interface RuntimeSummary {
   source_device_name?: string | null
 }
 
+export interface DeviceDiagnostics {
+  platform_device_id?: string
+  preferred_protocol?: string
+  protocol_identity?: string
+  protocol_identity_type?: string
+  online_status?: string
+  last_seen_at?: string | null
+  last_telemetry_at?: string | null
+  last_received_at?: string | null
+  last_command_type?: string
+  last_command_status?: string
+  last_command_failure?: string
+  last_command_at?: string | null
+}
+
 export interface Device {
   id: string
   name: string
@@ -329,6 +344,7 @@ export interface Device {
   bound_asset?: BoundAsset | null
   runtime?: RuntimeSummary | null
   latest_telemetry?: TelemetryObservation | null
+  diagnostics?: DeviceDiagnostics | null
   created_at?: string
   updated_at?: string
 }

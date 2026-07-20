@@ -29,8 +29,24 @@ type deviceResponse struct {
 	BoundAsset      *boundAssetResponse       `json:"bound_asset"`
 	Runtime         runtimeSummaryResponse    `json:"runtime"`
 	LatestTelemetry *telemetryResponse        `json:"latest_telemetry"`
+	Diagnostics     deviceDiagnosticsResponse `json:"diagnostics"`
 	CreatedAt       time.Time                 `json:"created_at"`
 	UpdatedAt       time.Time                 `json:"updated_at"`
+}
+
+type deviceDiagnosticsResponse struct {
+	PlatformDeviceID     string     `json:"platform_device_id"`
+	PreferredProtocol    string     `json:"preferred_protocol"`
+	ProtocolIdentity     string     `json:"protocol_identity"`
+	ProtocolIdentityType string     `json:"protocol_identity_type"`
+	OnlineStatus         string     `json:"online_status"`
+	LastSeenAt           *time.Time `json:"last_seen_at"`
+	LastTelemetryAt      *time.Time `json:"last_telemetry_at"`
+	LastReceivedAt       *time.Time `json:"last_received_at"`
+	LastCommandType      string     `json:"last_command_type"`
+	LastCommandStatus    string     `json:"last_command_status"`
+	LastCommandFailure   string     `json:"last_command_failure"`
+	LastCommandAt        *time.Time `json:"last_command_at"`
 }
 
 type deviceIdentityResponse struct {
@@ -83,8 +99,26 @@ func newDeviceResponse(d *repository.Device) deviceResponse {
 		BoundAsset:      newBoundAssetResponse(d.BoundAsset),
 		Runtime:         newRuntimeSummaryResponse(d.Runtime),
 		LatestTelemetry: newOptionalTelemetryResponse(d.LatestTelemetry),
+		Diagnostics:     newDeviceDiagnosticsResponse(d.Diagnostics),
 		CreatedAt:       d.CreatedAt,
 		UpdatedAt:       d.UpdatedAt,
+	}
+}
+
+func newDeviceDiagnosticsResponse(d repository.DeviceDiagnostics) deviceDiagnosticsResponse {
+	return deviceDiagnosticsResponse{
+		PlatformDeviceID:     d.PlatformDeviceID,
+		PreferredProtocol:    d.PreferredProtocol,
+		ProtocolIdentity:     d.ProtocolIdentity,
+		ProtocolIdentityType: d.ProtocolIdentityType,
+		OnlineStatus:         d.OnlineStatus,
+		LastSeenAt:           d.LastSeenAt,
+		LastTelemetryAt:      d.LastTelemetryAt,
+		LastReceivedAt:       d.LastReceivedAt,
+		LastCommandType:      d.LastCommandType,
+		LastCommandStatus:    d.LastCommandStatus,
+		LastCommandFailure:   d.LastCommandFailure,
+		LastCommandAt:        d.LastCommandAt,
 	}
 }
 

@@ -61,10 +61,11 @@ func (d *Dispatcher) Run(ctx context.Context) error {
 func (d *Dispatcher) handle(ctx context.Context, raw string) {
 	msg, err := commandbus.UnmarshalDispatch(raw)
 	if err != nil {
-		d.log.Warn("invalid command dispatch message", "err", err)
+		d.log.Warn("invalid command dispatch message", "event", "command_dispatch_invalid", "err", err)
 		return
 	}
 	d.log.Info("gateway command dispatch received",
+		"event", "command_dispatch_received",
 		"command_id", msg.CommandID,
 		"command_type", msg.CommandType,
 		"protocol", msg.Protocol,
@@ -79,15 +80,20 @@ func (d *Dispatcher) handle(ctx context.Context, raw string) {
 		success = false
 		errMsg = err.Error()
 		d.log.Warn("gateway command dispatch failed",
+			"event", "command_dispatch_failed",
 			"command_id", msg.CommandID,
+			"command_type", msg.CommandType,
 			"protocol", msg.Protocol,
+			"device_id", msg.DeviceID,
 			"protocol_device_id", msg.ProtocolDeviceID,
 			"err", err)
 	} else {
 		d.log.Info("gateway command dispatched",
+			"event", "command_dispatched",
 			"command_id", msg.CommandID,
 			"command_type", msg.CommandType,
 			"protocol", msg.Protocol,
+			"device_id", msg.DeviceID,
 			"protocol_device_id", msg.ProtocolDeviceID)
 	}
 
@@ -112,7 +118,7 @@ func (d *Dispatcher) handle(ctx context.Context, raw string) {
 		OccurredAt: time.Now().UTC(),
 	}
 	if err := d.rdb.PublishCommandResponse(ctx, response); err != nil {
-		d.log.Error("publish command response failed", "command_id", msg.CommandID, "err", err)
+		d.log.Error("publish command response failed", "event", "command_response_publish_failed", "command_id", msg.CommandID, "err", err)
 	}
 }
 

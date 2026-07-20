@@ -53,7 +53,7 @@ func (s *Server) Listen() error {
 		return fmt.Errorf("listen %s: %w", s.Codec.Name(), err)
 	}
 	s.listener = ln
-	slog.Info("gateway listening", "codec", s.Codec.Name(), "port", port)
+	slog.Info("gateway listening", "event", "gateway_listening", "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "port", port)
 
 	for {
 		conn, err := ln.Accept()
@@ -82,14 +82,14 @@ func (s *Server) handleConnection(conn net.Conn) {
 	sess, err := s.Codec.Handshake(conn)
 	if err != nil {
 		if errors.Is(err, io.EOF) {
-			slog.Debug("handshake closed before data", "codec", s.Codec.Name(), "remote", conn.RemoteAddr())
+			slog.Debug("handshake closed before data", "event", "handshake_closed", "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote", conn.RemoteAddr())
 		} else {
-			slog.Warn("handshake failed", "codec", s.Codec.Name(), "remote", conn.RemoteAddr(), "err", err)
+			slog.Warn("handshake failed", "event", "handshake_failed", "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote", conn.RemoteAddr(), "err", err)
 		}
 		return
 	}
 	if err := s.Manager.Register(sess); err != nil {
-		slog.Error("register session failed", "device", sess.DeviceID, "codec", s.Codec.Name(), "err", err)
+		slog.Error("register session failed", "event", "session_register_failed", "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "err", err)
 		return
 	}
 	defer s.Manager.UnregisterSession(sess)
@@ -97,27 +97,28 @@ func (s *Server) handleConnection(conn net.Conn) {
 	heartbeat := s.Codec.HeartbeatInterval()
 	readTimeout := heartbeat * 2
 
-	slog.Info("device connected", "device", sess.DeviceID, "codec", s.Codec.Name(), "heartbeat", heartbeat)
+	slog.Info("device connected", "event", "device_connected", "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "heartbeat", heartbeat)
 
 	reader := bufio.NewReader(conn)
 	for {
 		if err := conn.SetReadDeadline(time.Now().Add(readTimeout)); err != nil {
-			slog.Error("set read deadline failed", "device", sess.DeviceID, "codec", s.Codec.Name(), "err", err)
+			slog.Error("set read deadline failed", "event", "read_deadline_failed", "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "err", err)
 			return
 		}
 
 		frame, err := s.Codec.Decode(reader)
 		if err != nil {
 			if errors.Is(err, io.EOF) {
-				slog.Info("device disconnected", "device", sess.DeviceID, "codec", s.Codec.Name())
+				slog.Info("device disconnected", "event", "device_disconnected", "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name())
 			} else if ne, ok := err.(net.Error); ok && ne.Timeout() {
 				slog.Warn("heartbeat timeout, closing connection",
-					"device", sess.DeviceID, "codec", s.Codec.Name(),
+					"event", "heartbeat_timeout",
+					"protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(),
 					"timeout", readTimeout)
 			} else if isConnectionClosed(err) {
-				slog.Info("device connection closed", "device", sess.DeviceID, "codec", s.Codec.Name(), "err", err)
+				slog.Info("device connection closed", "event", "device_connection_closed", "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "err", err)
 			} else {
-				slog.Error("decode error", "device", sess.DeviceID, "codec", s.Codec.Name(), "err", err)
+				slog.Error("decode error", "event", "frame_decode_failed", "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "err", err)
 			}
 			return
 		}
@@ -129,7 +130,7 @@ func (s *Server) handleConnection(conn net.Conn) {
 			sess.WriteMu.Lock()
 			if _, err := conn.Write(ack); err != nil {
 				sess.WriteMu.Unlock()
-				slog.Error("write ack failed", "device", sess.DeviceID, "codec", s.Codec.Name(),
+				slog.Error("write ack failed", "event", "ack_write_failed", "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(),
 					"msg_id", fmt.Sprintf("0x%04x", frame.MessageID), "err", err)
 				return
 			}
@@ -138,7 +139,7 @@ func (s *Server) handleConnection(conn net.Conn) {
 
 		normalized, err := s.Codec.Normalize(frame)
 		if err != nil {
-			slog.Error("normalize error", "device", sess.DeviceID, "codec", s.Codec.Name(),
+			slog.Error("normalize error", "event", "frame_normalize_failed", "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(),
 				"msg_id", fmt.Sprintf("0x%04x", frame.MessageID), "err", err)
 			continue
 		}
@@ -149,7 +150,10 @@ func (s *Server) handleConnection(conn net.Conn) {
 
 		if media, ok := normalized.(*protocol.NormalizedMediaPacket); ok {
 			slog.Info("media packet observed",
+				"event", "media_packet_observed",
+				"protocol_device_id", sess.DeviceID,
 				"device", sess.DeviceID,
+				"protocol", s.Codec.Name(),
 				"codec", s.Codec.Name(),
 				"channel_id", media.ChannelID,
 				"seq", media.Sequence,

@@ -192,6 +192,7 @@ export default function Commands() {
       <div><span>{t('command.status')}</span><strong>{shown.status}</strong></div>
       <div><span>{t('command.asset')}</span><strong>{shown.asset_name || shown.asset_code || compactID(shown.asset_id)}</strong></div>
       <div><span>{t('command.device')}</span><strong>{shown.device_name || compactID(shown.device_id)}</strong></div>
+      <div><span>{t('command.platform_device_id')}</span><strong>{compactID(shown.device_id)}</strong></div>
       <div><span>{t('command.protocol_identity')}</span><strong>{shown.protocol_device_id || '-'}</strong></div>
       <div><span>{t('command.protocol')}</span><strong>{shown.protocol || '-'}</strong></div>
       <div><span>{t('command.protocol_command')}</span><strong>{shown.protocol_command || '-'}</strong></div>

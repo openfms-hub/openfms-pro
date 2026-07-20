@@ -1123,6 +1123,15 @@ func (r *fakeDeviceRepository) LoadRuntime(ctx context.Context, tenantID uuid.UU
 	return nil
 }
 
+func (r *fakeDeviceRepository) LoadDiagnostics(ctx context.Context, tenantID uuid.UUID, device *repository.Device) error {
+	device.Diagnostics = repository.DeviceDiagnostics{
+		PlatformDeviceID:  device.ID.String(),
+		PreferredProtocol: device.ProtocolHint,
+		OnlineStatus:      "unknown",
+	}
+	return nil
+}
+
 func (r *fakeDeviceRepository) List(ctx context.Context, tenantID string) ([]*repository.Device, error) {
 	return r.scopedList, nil
 }
