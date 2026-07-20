@@ -12,6 +12,9 @@ vi.mock('../../api/client', () => ({
   getOrganizationScope: vi.fn(),
   getMapSettings: vi.fn(),
 	getDriverAssignmentsPage: vi.fn(),
+  getAssetAvailableCommands: vi.fn(),
+  getCommandsPage: vi.fn(),
+  createAssetCommand: vi.fn(),
   updateVehicle: vi.fn(),
 }))
 
@@ -23,7 +26,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import AssetDetail from '../../pages/AssetDetail'
-import { bindDeviceAsset, getAssetDetail, getDevicesPage, getDriverAssignmentsPage, getMapSettings, getOrganizationScope, unbindDeviceAsset, updateVehicle } from '../../api/client'
+import { bindDeviceAsset, createAssetCommand, getAssetAvailableCommands, getAssetDetail, getCommandsPage, getDevicesPage, getDriverAssignmentsPage, getMapSettings, getOrganizationScope, unbindDeviceAsset, updateVehicle } from '../../api/client'
 
 const assetDetail = {
   asset: {
@@ -92,6 +95,10 @@ const assetDetail = {
         model_code: 'demo-dashcam',
         protocol_hint: 'jtt808',
         status: 'online',
+        media_channels: [
+          { id: 'channel-1', channel_no: 'CH1', name: 'Front Camera', channel_type: 'front_camera', status: 'active' },
+          { id: 'channel-2', channel_no: 'CH2', name: 'Cabin Camera', channel_type: 'cabin_camera', status: 'active' },
+        ],
         runtime: {
           freshness_status: 'fresh',
           freshness_reason: 'bound_device_video_context',
@@ -150,6 +157,16 @@ describe('AssetDetail', () => {
     vi.mocked(bindDeviceAsset).mockResolvedValue({ id: 'device-3', name: 'Spare Tracker', device_id: '013800001003', status: 'active', bound_asset: { id: 'asset-1', asset_type: 'vehicle', code: 'VH-001', name: 'Shanghai Delivery Van' } })
     vi.mocked(unbindDeviceAsset).mockResolvedValue({ id: 'device-1', name: 'MDVR-001', device_id: '013800001001', status: 'active', bound_asset: null })
 	vi.mocked(getDriverAssignmentsPage).mockResolvedValue({ items: [], pagination: { page: 1, page_size: 20, total: 0, total_pages: 0 } })
+    vi.mocked(getAssetAvailableCommands).mockResolvedValue([
+      { label: 'Request location once', device_id: 'device-1', device_name: 'MDVR-001', device_protocol: 'jtt808', command_type: 'request_location_once' },
+      { label: 'Start live video', device_id: 'device-2', device_name: 'Dashcam-002', device_protocol: 'jtt1078', command_type: 'start_live_video' },
+      { label: 'Stop live video', device_id: 'device-2', device_name: 'Dashcam-002', device_protocol: 'jtt1078', command_type: 'stop_live_video' },
+    ])
+    vi.mocked(getCommandsPage).mockResolvedValue({
+      items: [],
+      pagination: { page: 1, page_size: 5, total: 0, total_pages: 0 },
+    })
+    vi.mocked(createAssetCommand).mockResolvedValue({ id: 'command-1', command_type: 'start_live_video', asset_id: 'asset-1', device_id: 'device-2', status: 'queued', params: {}, queued_at: '2026-07-07T08:30:00Z', created_at: '2026-07-07T08:30:00Z', updated_at: '2026-07-07T08:30:00Z' })
     vi.mocked(updateVehicle).mockResolvedValue({ id: 'asset-1' })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
@@ -178,7 +195,7 @@ describe('AssetDetail', () => {
     expect(screen.getByText('recent_telemetry')).toBeInTheDocument()
     expect(screen.getAllByText('MDVR-001').length).toBeGreaterThan(0)
     expect(screen.getByText('35s')).toBeInTheDocument()
-    expect(screen.getByText('5s')).toBeInTheDocument()
+    expect(screen.getAllByText('5s').length).toBeGreaterThan(0)
     expect(screen.getAllByText('MDVR-001').length).toBeGreaterThan(0)
     expect(screen.getByText('asset_detail.bound_devices_help')).toBeInTheDocument()
     expect(screen.getByText('primary_tracker')).toBeInTheDocument()
@@ -195,6 +212,8 @@ describe('AssetDetail', () => {
     expect(screen.getByRole('link', { name: 'asset_detail.view_map' })).toHaveAttribute('href', '/map?asset_id=asset-1&organization_id=org-east')
     expect(screen.getByRole('link', { name: 'asset_detail.view_alerts' })).toHaveAttribute('href', '/alerts?asset_id=asset-1')
     expect(screen.getByRole('link', { name: 'asset_detail.view_track' })).toHaveAttribute('href', '/tracks?asset_id=asset-1')
+    expect(await screen.findByLabelText('asset_detail.live_video_channel')).toBeInTheDocument()
+    expect(screen.getByText('CH2 · Cabin Camera · cabin_camera')).toBeInTheDocument()
   })
 
   it('shows asset operations recommendations and opens quick actions for incomplete assets', async () => {
@@ -322,4 +341,23 @@ describe('AssetDetail', () => {
 		expect(getDriverAssignmentsPage).not.toHaveBeenCalled()
 		expect(screen.queryByText('assignment.current_driver')).not.toBeInTheDocument()
 	})
+
+  it('sends live video commands with the selected registered media channel', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <Routes><Route path="/assets/:id" element={<AssetDetail />} /></Routes>,
+      { initialEntries: ['/assets/asset-1'] },
+    )
+
+    await screen.findAllByText('Shanghai Delivery Van')
+    await screen.findByText('CH2 · Cabin Camera · cabin_camera')
+    await user.selectOptions(screen.getByLabelText('asset_detail.live_video_channel'), 'CH2')
+    await user.click(screen.getByRole('button', { name: 'asset_detail.start_live_video' }))
+
+    await waitFor(() => expect(createAssetCommand).toHaveBeenCalledWith('asset-1', {
+      command_type: 'start_live_video',
+      device_id: 'device-2',
+      params: { channel_id: 2, channel_no: 'CH2', av_type: 2, stream_type: 0 },
+    }))
+  })
 })

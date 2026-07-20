@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -85,6 +86,10 @@ func (h *AssetHandler) Get(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load asset details")
+		return
+	}
+	if err := h.enrichBoundDeviceMediaChannels(r.Context(), tenantID, detail); err != nil {
+		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to load asset device media channels")
 		return
 	}
 	middleware.JSON(w, http.StatusOK, newAssetDetailResponse(detail))
@@ -418,6 +423,27 @@ func newBoundDeviceDetailResponses(devices []repository.BoundDeviceSummary) []bo
 		})
 	}
 	return out
+}
+
+func (h *AssetHandler) enrichBoundDeviceMediaChannels(ctx context.Context, tenantID uuid.UUID, detail *repository.AssetDetail) error {
+	if detail == nil || h.repos == nil || h.repos.Media == nil {
+		return nil
+	}
+	for i := range detail.BoundDevices {
+		deviceID := detail.BoundDevices[i].Device.ID
+		if deviceID == uuid.Nil {
+			continue
+		}
+		channels, err := h.repos.Media.ListChannelsByDevice(ctx, tenantID, deviceID)
+		if err != nil {
+			return err
+		}
+		if channels == nil {
+			channels = []*repository.MediaChannel{}
+		}
+		detail.BoundDevices[i].Device.MediaChannels = channels
+	}
+	return nil
 }
 
 func newAssetTrackResponses(track []repository.TelemetryRecord) []assetTrackPointResponse {

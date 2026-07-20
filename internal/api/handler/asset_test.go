@@ -155,6 +155,80 @@ func TestAssetHandlerGetDetail(t *testing.T) {
 	}
 }
 
+func TestAssetHandlerGetDetailEnrichesBoundDeviceMediaChannels(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	assetID := uuid.New()
+	deviceID := uuid.New()
+	channelID := uuid.New()
+	now := time.Now().UTC()
+	assets := &fakeAssetRepository{
+		detail: &repository.AssetDetail{
+			Asset: repository.VehicleAsset{
+				ID:        assetID,
+				TenantID:  tenantID,
+				Code:      "vehicle-video",
+				Name:      "Video Vehicle",
+				Status:    "active",
+				CreatedAt: now,
+				UpdatedAt: now,
+			},
+			BoundDevices: []repository.BoundDeviceSummary{
+				{
+					Device: repository.Device{
+						ID:           deviceID,
+						TenantUUID:   tenantID,
+						TenantID:     tenantID.String(),
+						Name:         "MDVR",
+						SerialNo:     "013800001001",
+						ProtocolHint: "jtt808",
+						Status:       "active",
+					},
+				},
+			},
+		},
+	}
+	media := &fakeMediaRepository{channels: []*repository.MediaChannel{
+		{
+			ID:          channelID,
+			TenantID:    tenantID,
+			DeviceID:    deviceID,
+			ChannelNo:   "CH1",
+			Name:        "Front Camera",
+			ChannelType: "front_camera",
+			Status:      "active",
+		},
+	}}
+
+	rec := serveAssetRequestWithRepositories(t, &repository.Repositories{
+		Assets: assets,
+		Media:  media,
+		Orgs:   &fakeOrganizationScopeRepository{scope: &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}},
+	}, tenantID, accountID, http.MethodGet, "/api/assets/"+assetID.String())
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	data := body["data"].(map[string]any)
+	boundDevices := data["bound_devices"].([]any)
+	device := boundDevices[0].(map[string]any)["device"].(map[string]any)
+	channels := device["media_channels"].([]any)
+	if len(channels) != 1 {
+		t.Fatalf("expected one media channel, got %#v", channels)
+	}
+	channel := channels[0].(map[string]any)
+	if channel["id"] != channelID.String() || channel["channel_no"] != "CH1" || channel["channel_type"] != "front_camera" {
+		t.Fatalf("unexpected media channel payload: %#v", channel)
+	}
+	if media.gotChannelTenantID != tenantID || media.gotChannelDeviceID != deviceID {
+		t.Fatalf("unexpected media channel query tenant=%s device=%s", media.gotChannelTenantID, media.gotChannelDeviceID)
+	}
+}
+
 func TestAssetHandlerGetDetailReturnsInternalErrorForRepositoryFailure(t *testing.T) {
 	tenantID := uuid.New()
 	accountID := uuid.New()
@@ -438,12 +512,17 @@ func serveAssetRequest(t *testing.T, assets repository.AssetRepository, telemetr
 
 func serveAssetRequestWithScope(t *testing.T, assets repository.AssetRepository, telemetry repository.TelemetryRepository, scope *repository.AccountScope, tenantID uuid.UUID, accountID uuid.UUID, method string, path string) *httptest.ResponseRecorder {
 	t.Helper()
+	return serveAssetRequestWithRepositories(t, &repository.Repositories{Assets: assets, Telemetry: telemetry, Orgs: &fakeOrganizationScopeRepository{scope: scope}}, tenantID, accountID, method, path)
+}
+
+func serveAssetRequestWithRepositories(t *testing.T, repos *repository.Repositories, tenantID uuid.UUID, accountID uuid.UUID, method string, path string) *httptest.ResponseRecorder {
+	t.Helper()
 	jwtSvc := auth.NewJWTService("test-secret")
 	token, err := jwtSvc.GenerateAccessToken(accountID.String(), "asset-user", tenantID.String(), []string{"admin"})
 	if err != nil {
 		t.Fatalf("generate token: %v", err)
 	}
-	h := NewAssetHandler(&repository.Repositories{Assets: assets, Telemetry: telemetry, Orgs: &fakeOrganizationScopeRepository{scope: scope}}, nil)
+	h := NewAssetHandler(repos, nil)
 	req := httptest.NewRequest(method, path, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("X-Request-ID", "asset-test-request-id")

@@ -685,14 +685,16 @@ func (r *pgCommandRepository) createLiveStreamForCommand(ctx context.Context, te
 	}
 	var channelID *uuid.UUID
 	var found uuid.UUID
+	channelName := ""
+	channelType := ""
 	if err := r.db.QueryRowContext(ctx, `
-		SELECT id
+		SELECT id, COALESCE(name, ''), COALESCE(channel_type, '')
 		FROM media_channels
 		WHERE tenant_id = $1
 		  AND device_id = $2
 		  AND channel_no = $3
 		  AND status = 'active'
-		LIMIT 1`, tenantID, deviceID, channelNo).Scan(&found); err == nil {
+		LIMIT 1`, tenantID, deviceID, channelNo).Scan(&found, &channelName, &channelType); err == nil {
 		channelID = &found
 	} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("resolve live stream channel: %w", err)
@@ -703,7 +705,11 @@ func (r *pgCommandRepository) createLiveStreamForCommand(ctx context.Context, te
 		"protocol":        "jtt1078",
 		"protocol_params": params,
 		"channel_no":      channelNo,
+		"channel_name":    channelName,
+		"channel_type":    channelType,
+		"channel_bound":   channelID != nil,
 		"placeholder":     true,
+		"interop_level":   "control_signal",
 	}
 	metadataJSON, err := json.Marshal(metadata)
 	if err != nil {

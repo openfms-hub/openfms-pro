@@ -6,7 +6,7 @@ import { FieldHint } from '../components/FieldHint'
 import { useAuth } from '../hooks/useAuth'
 import { organizationsWithinActiveScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { selectDisplayPoint } from '../utils/coordinates'
-import type { Alert, AssetCommandRecord, AssetDetail as AssetDetailType, AssetState, AvailableAssetCommand, Device, DriverAssignmentRecord, GeoJSONPoint, OrganizationScopeNode, RuntimeSummary, VehicleAsset } from '../types'
+import type { Alert, AssetCommandRecord, AssetDetail as AssetDetailType, AssetState, AvailableAssetCommand, Device, DriverAssignmentRecord, GeoJSONPoint, MediaChannel, OrganizationScopeNode, RuntimeSummary, VehicleAsset } from '../types'
 
 type AssetProfileFormState = {
   plate_no: string
@@ -76,6 +76,16 @@ function formatCommandParams(command: AssetCommandRecord) {
     return `${command.params?.channel_no || 'CH1'} / channel_id=${command.params?.channel_id || 1}`
   }
   return '-'
+}
+
+function mediaChannelNumericID(channelNo: string) {
+  const digits = channelNo.match(/\d+/)?.[0]
+  const value = digits ? Number(digits) : 1
+  return Number.isFinite(value) && value > 0 ? value : 1
+}
+
+function preferredCommandDeviceID(available: AvailableAssetCommand[]) {
+  return available.find(item => item.command_type === 'start_live_video')?.device_id || available[0]?.device_id || ''
 }
 
 function waitMs(ms: number) {
@@ -223,6 +233,9 @@ function AssetCommandPanel({
   onDeviceChange,
   intervalSeconds,
   onIntervalChange,
+  liveVideoChannels,
+  selectedLiveChannelNo,
+  onLiveChannelChange,
   onRequestLocation,
   onSetInterval,
   onStartLiveVideo,
@@ -238,6 +251,9 @@ function AssetCommandPanel({
   onDeviceChange: (deviceID: string) => void
   intervalSeconds: number
   onIntervalChange: (seconds: number) => void
+  liveVideoChannels: MediaChannel[]
+  selectedLiveChannelNo: string
+  onLiveChannelChange: (channelNo: string) => void
   onRequestLocation: () => void
   onSetInterval: () => void
   onStartLiveVideo: () => void
@@ -292,6 +308,21 @@ function AssetCommandPanel({
       ) : (
         <p className="empty-block">{loading ? t('common.loading') : t('asset_detail.no_available_commands')}</p>
       )}
+      {(canStartLiveVideo || canStopLiveVideo) ? (
+        <label className="modal-field command-device-select">
+          <span>{t('asset_detail.live_video_channel')}</span>
+          <select value={selectedLiveChannelNo} onChange={event => onLiveChannelChange(event.target.value)} disabled={busy}>
+            {liveVideoChannels.length ? liveVideoChannels.map(channel => (
+              <option key={channel.id || channel.channel_no} value={channel.channel_no}>
+                {[channel.channel_no, channel.name, channel.channel_type].filter(Boolean).join(' · ')}
+              </option>
+            )) : (
+              <option value="CH1">{t('asset_detail.live_video_channel_fallback')}</option>
+            )}
+          </select>
+          {!liveVideoChannels.length ? <small>{t('asset_detail.live_video_channel_fallback_help')}</small> : null}
+        </label>
+      ) : null}
       {error ? <p className="error-banner">{error}</p> : null}
       {history.length ? (
         <table className="data-table compact-table">
@@ -406,6 +437,7 @@ export default function AssetDetail() {
   const [availableCommands, setAvailableCommands] = useState<AvailableAssetCommand[]>([])
   const [commandHistory, setCommandHistory] = useState<AssetCommandRecord[]>([])
   const [selectedCommandDeviceID, setSelectedCommandDeviceID] = useState('')
+  const [selectedLiveChannelNo, setSelectedLiveChannelNo] = useState('CH1')
   const [positionReportIntervalSeconds, setPositionReportIntervalSeconds] = useState(10)
   const [commandsLoading, setCommandsLoading] = useState(false)
   const [commandError, setCommandError] = useState('')
@@ -441,7 +473,10 @@ export default function AssetDetail() {
       .then(([available, history]) => {
         setAvailableCommands(available)
         setCommandHistory(history.items)
-        setSelectedCommandDeviceID(current => current || available[0]?.device_id || '')
+        setSelectedCommandDeviceID(current => {
+          if (current && available.some(item => item.device_id === current)) return current
+          return preferredCommandDeviceID(available)
+        })
       })
       .catch(() => setCommandError(t('asset_detail.command_load_failed')))
       .finally(() => setCommandsLoading(false))
@@ -450,6 +485,20 @@ export default function AssetDetail() {
   useEffect(() => {
     loadCommands()
   }, [loadCommands])
+
+  const selectedCommandDevice = useMemo(
+    () => detail?.bound_devices.find(item => item.device.id === selectedCommandDeviceID)?.device,
+    [detail, selectedCommandDeviceID],
+  )
+  const liveVideoChannels = useMemo(
+    () => (selectedCommandDevice?.media_channels || []).filter(channel => channel.status === 'active'),
+    [selectedCommandDevice],
+  )
+
+  useEffect(() => {
+    const hasSelected = liveVideoChannels.some(channel => channel.channel_no === selectedLiveChannelNo)
+    if (!hasSelected) setSelectedLiveChannelNo(liveVideoChannels[0]?.channel_no || 'CH1')
+  }, [liveVideoChannels, selectedLiveChannelNo])
 
   const openProfileEditor = () => {
     if (!detail) return
@@ -581,13 +630,14 @@ export default function AssetDetail() {
 
   const sendStartLiveVideo = async () => {
     if (!id || !selectedCommandDeviceID) return
+    const channelNo = selectedLiveChannelNo || liveVideoChannels[0]?.channel_no || 'CH1'
     setSendingCommand(true)
     setCommandError('')
     try {
       await createAssetCommand(id, {
         command_type: 'start_live_video',
         device_id: selectedCommandDeviceID,
-        params: { channel_id: 1, channel_no: 'CH1', av_type: 2, stream_type: 0 },
+        params: { channel_id: mediaChannelNumericID(channelNo), channel_no: channelNo, av_type: 2, stream_type: 0 },
       })
       await waitMs(700)
       loadCommands()
@@ -603,13 +653,14 @@ export default function AssetDetail() {
 
   const sendStopLiveVideo = async () => {
     if (!id || !selectedCommandDeviceID) return
+    const channelNo = selectedLiveChannelNo || liveVideoChannels[0]?.channel_no || 'CH1'
     setSendingCommand(true)
     setCommandError('')
     try {
       await createAssetCommand(id, {
         command_type: 'stop_live_video',
         device_id: selectedCommandDeviceID,
-        params: { channel_id: 1, channel_no: 'CH1', stream_type: 0 },
+        params: { channel_id: mediaChannelNumericID(channelNo), channel_no: channelNo, stream_type: 0 },
       })
       await waitMs(700)
       loadCommands()
@@ -744,6 +795,9 @@ export default function AssetDetail() {
         onDeviceChange={setSelectedCommandDeviceID}
         intervalSeconds={positionReportIntervalSeconds}
         onIntervalChange={setPositionReportIntervalSeconds}
+        liveVideoChannels={liveVideoChannels}
+        selectedLiveChannelNo={selectedLiveChannelNo}
+        onLiveChannelChange={setSelectedLiveChannelNo}
         onRequestLocation={sendRequestLocationOnce}
         onSetInterval={sendSetPositionReportInterval}
         onStartLiveVideo={sendStartLiveVideo}

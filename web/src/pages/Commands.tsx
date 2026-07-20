@@ -55,6 +55,12 @@ function compactID(value?: string | null) {
   return value.length > 18 ? `${value.slice(0, 8)}...${value.slice(-6)}` : value
 }
 
+function displayMetadataValue(value: unknown) {
+  if (value === undefined || value === null || value === '') return '-'
+  if (typeof value === 'boolean') return value ? 'true' : 'false'
+  return String(value)
+}
+
 function isoFromDateTimeLocal(value: string) {
   return value ? new Date(value).toISOString() : undefined
 }
@@ -216,6 +222,10 @@ export default function Commands() {
       <div className="detail-grid">
         <div><span>{t('command.stream_status')}</span><strong>{shown.live_stream.status}</strong></div>
         <div><span>{t('command.stream_channel')}</span><strong>{shown.live_stream.channel_no || '-'}</strong></div>
+        <div><span>{t('command.stream_channel_name')}</span><strong>{displayMetadataValue(shown.live_stream.metadata?.channel_name)}</strong></div>
+        <div><span>{t('command.stream_channel_type')}</span><strong>{displayMetadataValue(shown.live_stream.metadata?.channel_type)}</strong></div>
+        <div><span>{t('command.stream_channel_bound')}</span><strong>{displayMetadataValue(shown.live_stream.metadata?.channel_bound)}</strong></div>
+        <div><span>{t('command.stream_interop_level')}</span><strong>{displayMetadataValue(shown.live_stream.metadata?.interop_level)}</strong></div>
         <div><span>{t('command.stream_url')}</span><strong>{shown.live_stream.stream_url || t('command.stream_placeholder')}</strong></div>
         <div><span>{t('command.expires_at')}</span><strong>{formatDateTime(shown.live_stream.expires_at)}</strong></div>
         <div><span>{t('command.failure_reason')}</span><strong>{shown.live_stream.failure_reason || '-'}</strong></div>
