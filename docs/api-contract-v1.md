@@ -3103,6 +3103,28 @@ Rules:
 - `provider_type`, `style_url`, `tile_url_template`, `attribution`, and `requires_coordinate_correction` may be resolved from the provider, default layer, tenant map settings, or metadata.
 - `secret_config` is write-only. API responses must not expose secret values in plain text.
 - Existing secret values are not returned to the Web; only `credential_status` and `credential_mask` are returned.
+
+### 23.4 System Settings Runtime View
+
+Product Runtime v1.72 adds `/system-settings` as a Web module. It does not introduce a separate backend aggregate endpoint yet. The page composes existing configuration APIs so self-hosted deployments have one place to inspect core runtime parameters.
+
+Current API usage:
+
+| Area | Endpoint | Permission | P0 Behavior |
+|---|---|---|---|
+| Device Catalog / Vendors | `GET /device-vendors?status=active` | `dictionary:read` | Read-only list |
+| Device Catalog / Models | `GET /device-models?status=active` | `dictionary:read` | Read-only list with local filtering |
+| Map Providers | `GET /map-settings`, `GET /map-providers` | `dictionary:read` | Summary cards and link to `/map-settings` |
+| Marker Rules | UI contract placeholder | `dictionary:read` | Static P0 model, not persisted |
+| Dictionary Overview | UI contract placeholder | `dictionary:read` | Canonical state groups, not editable |
+
+Rules:
+
+- System Settings is the preferred navigation entry for tenant-level configuration.
+- P0 write affordances require both `dictionary:write` and tenant-wide scope. Organization-scoped users may view only what their permissions allow.
+- Device Catalog remains the source for device vendor, model, supported protocols, and model-level capabilities. Devices should reference the catalog instead of duplicating device type semantics.
+- Asset marker rules are not a database contract in v1.72. Future persistence should use an explicit marker-rule model rather than overloading dictionaries or map provider metadata.
+- Dictionary Overview in v1.72 documents canonical platform states. Tenant-level display overrides should not change the canonical state machine semantics.
 - Empty secret input means “keep existing value”; explicit deletion uses `clear_secret_keys`.
 - A disabled provider cannot be selected as default.
 - A provider that requires credentials cannot be enabled without all required credentials.

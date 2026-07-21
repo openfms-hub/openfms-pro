@@ -20,6 +20,7 @@ import Geofences from './pages/Geofences'
 import UnknownDevices from './pages/UnknownDevices'
 import TrackHistory from './pages/TrackHistory'
 import MapSettings from './pages/MapSettings'
+import SystemSettings from './pages/SystemSettings'
 import Notifications from './pages/Notifications'
 import Drivers from './pages/Drivers'
 import AuditLogs from './pages/AuditLogs'
@@ -67,6 +68,7 @@ export default function App() {
               <Route path="/unknown-devices" element={<UnknownDevices />} />
               <Route path="/tracks" element={<TrackHistory />} />
               <Route path="/map-settings" element={<MapSettings />} />
+              <Route path="/system-settings" element={<SystemSettings />} />
               <Route path="/notifications" element={<Notifications />} />
               <Route path="/audit-logs" element={<AuditLogs />} />
               <Route path="/reports" element={<Reports />} />
