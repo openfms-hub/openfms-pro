@@ -55,6 +55,7 @@ function LayoutContent() {
     { to: '/', label: t('nav.dashboard'), icon: '⌂' },
     { to: '/map', label: t('nav.map'), icon: '🗺' },
     { to: '/devices', label: t('nav.devices'), icon: '📡' },
+    { to: '/ingestion-diagnostics', label: t('nav.ingestion_diagnostics'), icon: '◫', permission: 'device:read' },
     { to: '/vehicles', label: t('nav.vehicles'), icon: '🚛' },
     { to: '/drivers', label: t('nav.drivers'), icon: '♟' },
     { to: '/fleets', label: t('nav.fleets'), icon: '🚗' },

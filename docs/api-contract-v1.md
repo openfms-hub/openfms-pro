@@ -2902,6 +2902,95 @@ Rules:
 
 ---
 
+## 22.5 Ingestion Diagnostics
+
+设备接入诊断中心。用于真实设备、模拟器、Gateway、后台处理链路联调时，聚合查看正式设备与未知设备的最近接入状态。
+
+### 22.5.1 Endpoints
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/ingestion-diagnostics` | `device:read` | 设备接入诊断列表 |
+
+### 22.5.2 GET /ingestion-diagnostics
+
+Query:
+
+| 参数 | 说明 |
+|---|---|
+| `keyword` | 搜索设备名、序列号、协议身份、Unknown identity |
+| `protocol` | 协议筛选，例如 `jtt808`、`jtt1078`、`teltonika_fmb` |
+| `status` | 诊断状态筛选 |
+| `organization_id` | 当前全局组织范围内的子组织筛选，仅作用于正式设备绑定资产子树 |
+| `page` / `page_size` | 标准分页 |
+| `sort` | `last_seen_at:desc`、`last_seen_at:asc`、`protocol:asc`、`status:asc` |
+
+Response:
+
+```json
+{
+  "items": [
+    {
+      "kind": "device",
+      "device_id": "device-uuid",
+      "device_name": "沪A1002 主定位器",
+      "asset_id": "asset-uuid",
+      "asset_name": "沪A1002",
+      "asset_code": "A1002",
+      "protocol": "jtt808",
+      "protocol_identity": "013800001002",
+      "identity_type": "phone",
+      "connection_status": "online",
+      "diagnostic_status": "connected",
+      "diagnostic_statuses": ["connected"],
+      "last_seen_at": "2026-07-21T08:00:00Z",
+      "last_telemetry_at": "2026-07-21T07:59:58Z",
+      "last_received_at": "2026-07-21T08:00:00Z",
+      "last_command_type": "request_location_once",
+      "last_command_status": "succeeded",
+      "last_alert_type": "overspeed",
+      "last_alert_status": "active",
+      "open_alert_count": 1,
+      "media_channel_count": 4,
+      "live_stream_status": "active"
+    },
+    {
+      "kind": "unknown_device",
+      "unknown_device_id": "unknown-device-uuid",
+      "protocol": "jtt808",
+      "protocol_identity": "013899990001",
+      "identity_type": "phone",
+      "connection_status": "unknown",
+      "diagnostic_status": "unknown",
+      "diagnostic_statuses": ["unknown"],
+      "first_seen_at": "2026-07-21T07:00:00Z",
+      "last_seen_at": "2026-07-21T07:30:00Z",
+      "seen_count": 3,
+      "sample_payload": {
+        "msg_id": "0x0200"
+      }
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "total": 2,
+    "total_pages": 1
+  }
+}
+```
+
+Rules:
+
+- P0 权限复用 `device:read`；后续可细分为 `diagnostics:read`。
+- 正式设备遵守当前账号的业务 scope；组织筛选按组织子树解释。
+- Unknown Devices 只在租户级 scope 可见；指定 `organization_id` 时不返回 unknown device 行。
+- 诊断状态优先级为 `command_failed > unknown > alerting > stale > no_telemetry > connected > identified`。
+- `stale` 的 P0 阈值为 15 分钟。
+- 诊断中心是只读聚合入口，不承担设备编辑、Unknown Claim、告警处置或命令重试。
+
+---
+
 ## 23. Dictionaries And Settings
 
 ### 23.1 Endpoints

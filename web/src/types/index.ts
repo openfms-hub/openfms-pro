@@ -938,6 +938,37 @@ export interface AssetCommandCreateInput {
   client_request_id?: string
 }
 
+export interface IngestionDiagnosticItem {
+  kind: 'device' | 'unknown_device'
+  device_id?: string
+  unknown_device_id?: string
+  device_name?: string
+  asset_id?: string
+  asset_name?: string
+  asset_code?: string
+  protocol?: string
+  protocol_identity?: string
+  identity_type?: string
+  connection_status?: string
+  diagnostic_status: string
+  diagnostic_statuses?: string[]
+  last_seen_at?: string
+  last_telemetry_at?: string
+  last_received_at?: string
+  last_command_type?: string
+  last_command_status?: string
+  last_command_failure?: string
+  last_command_at?: string
+  last_alert_type?: string
+  last_alert_status?: string
+  open_alert_count?: number
+  media_channel_count?: number
+  live_stream_status?: string
+  first_seen_at?: string
+  seen_count?: number
+  sample_payload?: Record<string, any>
+}
+
 export interface MediaStreamSession {
   id: string
   asset_id?: string | null

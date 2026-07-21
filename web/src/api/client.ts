@@ -39,6 +39,7 @@ import type {
   Geofence,
   GlobalSearchParams,
   GlobalSearchResponse,
+  IngestionDiagnosticItem,
   LoginResponse,
   MapProvider,
   MapProviderConfigInput,
@@ -251,6 +252,9 @@ export function getDevicesPage(params?: ResourceListParams) {
 export function getDevices(params?: Record<string, any>) {
   return api.get<any, { data: { data: Device[] | PaginatedResponse<Device> } }>('/devices', { params })
     .then(r => normalizePage(r.data.data).items)
+}
+export function getIngestionDiagnosticsPage(params?: ResourceListParams) {
+  return api.get<any, { data: { data: PaginatedResponse<IngestionDiagnosticItem> } }>('/ingestion-diagnostics', { params }).then(r => r.data.data)
 }
 export function getDevice(id: string) {
   return api.get<any, { data: { data: Device } }>(`/devices/${id}`).then(r => r.data.data)

@@ -7,6 +7,7 @@ import Dashboard from './pages/Dashboard'
 import MapPage from './pages/MapPage'
 import Devices from './pages/Devices'
 import DeviceDetail from './pages/DeviceDetail'
+import IngestionDiagnostics from './pages/IngestionDiagnostics'
 import Vehicles from './pages/Vehicles'
 import AssetDetail from './pages/AssetDetail'
 import Fleets from './pages/Fleets'
@@ -52,6 +53,7 @@ export default function App() {
               <Route path="/map" element={<MapPage />} />
               <Route path="/devices" element={<Devices />} />
               <Route path="/devices/:id" element={<DeviceDetail />} />
+              <Route path="/ingestion-diagnostics" element={<IngestionDiagnostics />} />
               <Route path="/vehicles" element={<Vehicles />} />
               <Route path="/drivers" element={<Drivers />} />
               <Route path="/assets/:id" element={<AssetDetail />} />
