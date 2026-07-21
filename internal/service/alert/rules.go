@@ -170,6 +170,10 @@ func terminalAlarmType(alarmType protocol.AlarmType) (string, bool) {
 		return AlertPowerOff, true
 	case protocol.AlarmVibration:
 		return AlertVibration, true
+	case protocol.AlarmFatigueDriving:
+		return AlertFatigueDriving, true
+	case protocol.AlarmPositioningFault:
+		return AlertPositioningFault, true
 	default:
 		return "", false
 	}

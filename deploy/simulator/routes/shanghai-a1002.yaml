@@ -2,10 +2,10 @@ points:
   - {lat: 31.2085, lng: 121.4262, speed: 0, heading: 72, altitude: 8, ignition: true, odometer: 12030.0, fuel_level: 72, temperature: 23, satellites: 10}
   - {lat: 31.2098, lng: 121.4304, speed: 18, heading: 78, altitude: 8, ignition: true, odometer: 12030.8, fuel_level: 72, temperature: 23, satellites: 11}
   - {lat: 31.2112, lng: 121.4348, speed: 32, heading: 83, altitude: 8, ignition: true, odometer: 12031.6, fuel_level: 71, temperature: 24, satellites: 11, alarms: [vibration]}
-  - {lat: 31.2126, lng: 121.4391, speed: 45, heading: 96, altitude: 9, ignition: true, odometer: 12032.4, fuel_level: 71, temperature: 24, satellites: 12}
+  - {lat: 31.2126, lng: 121.4391, speed: 45, heading: 96, altitude: 9, ignition: true, odometer: 12032.4, fuel_level: 71, temperature: 24, satellites: 12, alarms: [fatigue_driving]}
   - {lat: 31.2138, lng: 121.4430, speed: 58, heading: 108, altitude: 9, ignition: true, odometer: 12033.1, fuel_level: 70, temperature: 25, satellites: 12, alarms: [overspeed]}
   - {lat: 31.2149, lng: 121.4488, speed: 64, heading: 118, altitude: 9, ignition: true, odometer: 12034.0, fuel_level: 70, temperature: 25, satellites: 12, alarms: [sos, overspeed]}
   - {lat: 31.2164, lng: 121.4521, speed: 48, heading: 126, altitude: 9, ignition: true, odometer: 12034.7, fuel_level: 69, temperature: 25, satellites: 11, alarms: [power_off]}
-  - {lat: 31.2182, lng: 121.4550, speed: 35, heading: 142, altitude: 10, ignition: true, odometer: 12035.3, fuel_level: 69, temperature: 24, satellites: 11}
+  - {lat: 31.2182, lng: 121.4550, speed: 35, heading: 142, altitude: 10, ignition: true, odometer: 12035.3, fuel_level: 69, temperature: 24, satellites: 11, alarms: [positioning_fault]}
   - {lat: 31.2201, lng: 121.4574, speed: 20, heading: 155, altitude: 10, ignition: true, odometer: 12035.9, fuel_level: 68, temperature: 24, satellites: 10}
   - {lat: 31.2220, lng: 121.4593, speed: 0, heading: 160, altitude: 10, ignition: false, odometer: 12036.2, fuel_level: 68, temperature: 23, satellites: 10}

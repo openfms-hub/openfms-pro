@@ -391,7 +391,10 @@ export default function DeviceDetail() {
       <RuntimeSection runtime={device.runtime} t={t} />
 
       <section className="detail-section">
-        <h3>{t('device_detail.diagnostics')}</h3>
+        <div className="section-header-inline">
+          <h3>{t('device_detail.diagnostics')}</h3>
+          <Link className="text-link" to={`/alerts?device_id=${device.id}`}>{t('device_detail.view_alerts')}</Link>
+        </div>
         <div className="detail-grid">
           <div><span>{t('device_detail.platform_device_id')}</span><strong>{device.diagnostics?.platform_device_id || device.id}</strong></div>
           <div><span>{t('device_detail.preferred_protocol')}</span><strong>{device.diagnostics?.preferred_protocol || device.protocol_hint || device.protocol || '-'}</strong></div>

@@ -229,6 +229,7 @@ func targetAlertFromRuleAlert(alert *Alert) (*repository.Event, *repository.Aler
 	if parsed, err := uuid.Parse(alert.AssetID); err == nil {
 		assetID = &parsed
 	}
+	metadata := alertMetadata(alert)
 	event := &repository.Event{
 		ID:          uuid.New(),
 		TenantID:    tenantID,
@@ -249,6 +250,10 @@ func targetAlertFromRuleAlert(alert *Alert) (*repository.Event, *repository.Aler
 			"raw":                alert.Raw,
 		},
 	}
+	metadataJSON, err := json.Marshal(metadata)
+	if err != nil {
+		metadataJSON = []byte(`{}`)
+	}
 	targetAlert := &repository.Alert{
 		ID:          uuid.New(),
 		TenantUUID:  tenantID,
@@ -263,8 +268,26 @@ func targetAlertFromRuleAlert(alert *Alert) (*repository.Event, *repository.Aler
 		Detail:      alert.Detail,
 		Ts:          ts,
 		Fingerprint: fmt.Sprintf("%s:%s:%s", firstNonEmptyString(alert.TenantID, tenantID.String()), firstNonEmptyString(alert.AssetID, alert.DeviceID), eventType),
+		Metadata:    metadataJSON,
 	}
 	return event, targetAlert
+}
+
+func alertMetadata(alert *Alert) map[string]any {
+	values := map[string]any{
+		"source":             firstNonEmptyString(alert.Source, "rule"),
+		"protocol":           alert.Protocol,
+		"observed_device_id": firstNonEmptyString(alert.ObservedDeviceID, alert.DeviceID),
+		"speed":              alert.Speed,
+		"raw_alarm":          alert.Raw,
+	}
+	if alert.Lat != nil && alert.Lng != nil {
+		values["position"] = map[string]any{
+			"lat": *alert.Lat,
+			"lng": *alert.Lng,
+		}
+	}
+	return values
 }
 
 func eventTypeFromAlert(alertType string) string {
@@ -283,6 +306,10 @@ func eventTypeFromAlert(alertType string) string {
 		return repository.EventTypePowerOff
 	case AlertVibration:
 		return repository.EventTypeVibration
+	case AlertFatigueDriving:
+		return repository.EventTypeFatigueDriving
+	case AlertPositioningFault:
+		return repository.EventTypePositioningFault
 	default:
 		return repository.EventTypeDeviceFault
 	}
@@ -315,6 +342,10 @@ func alertTitle(alertType string) string {
 		return "Power Off"
 	case repository.EventTypeVibration:
 		return "Vibration"
+	case repository.EventTypeFatigueDriving:
+		return "Fatigue Driving"
+	case repository.EventTypePositioningFault:
+		return "Positioning Fault"
 	default:
 		return alertType
 	}

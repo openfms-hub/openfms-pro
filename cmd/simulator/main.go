@@ -584,6 +584,10 @@ func jtt808AlarmFlag(alarms []string) uint32 {
 			flag |= 0x01
 		case "overspeed":
 			flag |= 0x02
+		case "fatigue_driving":
+			flag |= 0x04
+		case "positioning_fault":
+			flag |= 0x08
 		case "vibration":
 			flag |= 0x20000000
 		case "power_off":

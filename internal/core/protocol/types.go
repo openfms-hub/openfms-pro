@@ -53,6 +53,8 @@ const (
 	AlarmLowPower
 	AlarmPowerOff
 	AlarmVibration
+	AlarmFatigueDriving
+	AlarmPositioningFault
 	AlarmCustom
 )
 

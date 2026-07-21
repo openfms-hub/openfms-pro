@@ -110,7 +110,7 @@ func TestValidateJTT808ScenarioFields(t *testing.T) {
 		FuelLevel:   &fuel,
 		Temperature: &temperature,
 		Satellites:  &satellites,
-		Alarms:      []string{"sos", "overspeed"},
+		Alarms:      []string{"sos", "overspeed", "fatigue_driving", "positioning_fault"},
 	}
 	cfg.Scenarios[0].Devices[0].Route = append(cfg.Scenarios[0].Devices[0].Route, Point{Latitude: 31.3, Longitude: 121.5, Heading: 91})
 	cfg.Scenarios[0].Devices[0].ReconnectAfter = []int{1}

@@ -82,6 +82,7 @@
 - [Product Runtime v1.66 Plan](../product-runtime-v1.66-plan.md) / [Status](../product-runtime-v1.66-status.md)
 - [Product Runtime v1.67 Plan](../product-runtime-v1.67-plan.md) / [Status](../product-runtime-v1.67-status.md)
 - [Product Runtime v1.68 Plan](../product-runtime-v1.68-plan.md) / [Status](../product-runtime-v1.68-status.md)
+- [Product Runtime v1.69 Plan](v1.69/plan.md) / [Status](v1.69/status.md)
 
 ## New Release Structure
 

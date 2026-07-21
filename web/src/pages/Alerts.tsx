@@ -47,6 +47,8 @@ const TYPE_LABELS: Record<string, string> = {
   overspeed: 'alert.types.overspeed',
   power_off: 'alert.types.power_off',
   vibration: 'alert.types.vibration',
+  fatigue_driving: 'alert.types.fatigue_driving',
+  positioning_fault: 'alert.types.positioning_fault',
   geofence_enter: 'alert.types.geofence_enter',
   geofence_exit: 'alert.types.geofence_exit',
   offline: 'alert.types.offline',
@@ -105,6 +107,19 @@ function runtimeStatusLabel(runtime?: RuntimeSummary | null) {
 function runtimeSourceDevice(runtime?: RuntimeSummary | null) {
   if (!runtime) return '-'
   return runtime.source_device_name || runtime.source_device_id || '-'
+}
+
+function alertMetadataValue(metadata: Record<string, any> | undefined, key: string) {
+  const value = metadata?.[key]
+  if (value === undefined || value === null || value === '') return '-'
+  if (typeof value === 'number') return Number.isFinite(value) ? value.toString() : '-'
+  if (typeof value === 'string') return value
+  if (key === 'position' && typeof value === 'object') {
+    const lat = Number(value.lat)
+    const lng = Number(value.lng)
+    if (Number.isFinite(lat) && Number.isFinite(lng)) return `${lat.toFixed(6)}, ${lng.toFixed(6)}`
+  }
+  return JSON.stringify(value)
 }
 
 function isRuntimeFresh(runtime?: RuntimeSummary | null) {
@@ -569,6 +584,17 @@ export default function Alerts() {
                 ) : null}
               </div>
             ) : null}
+          </section>
+
+          <section className="alert-detail-section">
+            <h4>{t('alert.source_context')}</h4>
+            <div className="detail-grid">
+              <div><span>{t('alert.source')}</span><strong>{alertMetadataValue(selectedAlert.metadata, 'source')}</strong></div>
+              <div><span>{t('alert.protocol')}</span><strong>{alertMetadataValue(selectedAlert.metadata, 'protocol')}</strong></div>
+              <div><span>{t('alert.observed_device_id')}</span><strong>{alertMetadataValue(selectedAlert.metadata, 'observed_device_id')}</strong></div>
+              <div><span>{t('alert.speed')}</span><strong>{alertMetadataValue(selectedAlert.metadata, 'speed')}</strong></div>
+              <div><span>{t('alert.position')}</span><strong>{alertMetadataValue(selectedAlert.metadata, 'position')}</strong></div>
+            </div>
           </section>
 
           <section className="alert-detail-section">

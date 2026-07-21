@@ -625,6 +625,7 @@ export interface Alert {
   ts?: string
   triggered_at?: string
   last_seen_at?: string
+  metadata?: Record<string, any>
   tenant_id?: string
   created_at: string
 }

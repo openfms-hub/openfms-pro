@@ -197,6 +197,8 @@ func TestEnginePersistsTerminalAlarmHints(t *testing.T) {
 			{Type: protocol.AlarmOverspeed, Severity: protocol.SeverityWarning},
 			{Type: protocol.AlarmPowerOff, Severity: protocol.SeverityCritical},
 			{Type: protocol.AlarmVibration, Severity: protocol.SeverityWarning},
+			{Type: protocol.AlarmFatigueDriving, Severity: protocol.SeverityWarning},
+			{Type: protocol.AlarmPositioningFault, Severity: protocol.SeverityWarning},
 		},
 	})
 	if err != nil {
@@ -205,17 +207,19 @@ func TestEnginePersistsTerminalAlarmHints(t *testing.T) {
 
 	engine.handleTelemetry(context.Background(), "telemetry:013800001002", payload)
 
-	if len(events.created) != 4 {
-		t.Fatalf("expected 4 events, got %d", len(events.created))
+	if len(events.created) != 6 {
+		t.Fatalf("expected 6 events, got %d", len(events.created))
 	}
-	if len(alerts.created) != 4 {
-		t.Fatalf("expected 4 alerts, got %d", len(alerts.created))
+	if len(alerts.created) != 6 {
+		t.Fatalf("expected 6 alerts, got %d", len(alerts.created))
 	}
 	wantTypes := map[string]string{
-		repository.EventTypeSOS:       repository.SeverityCritical,
-		repository.EventTypeOverspeed: repository.SeverityWarning,
-		repository.EventTypePowerOff:  repository.SeverityCritical,
-		repository.EventTypeVibration: repository.SeverityWarning,
+		repository.EventTypeSOS:              repository.SeverityCritical,
+		repository.EventTypeOverspeed:        repository.SeverityWarning,
+		repository.EventTypePowerOff:         repository.SeverityCritical,
+		repository.EventTypeVibration:        repository.SeverityWarning,
+		repository.EventTypeFatigueDriving:   repository.SeverityWarning,
+		repository.EventTypePositioningFault: repository.SeverityWarning,
 	}
 	for _, event := range events.created {
 		wantSeverity, ok := wantTypes[event.EventType]
@@ -232,5 +236,14 @@ func TestEnginePersistsTerminalAlarmHints(t *testing.T) {
 	}
 	if len(wantTypes) != 0 {
 		t.Fatalf("missing event types: %#v", wantTypes)
+	}
+	for _, alert := range alerts.created {
+		var metadata map[string]any
+		if err := json.Unmarshal(alert.Metadata, &metadata); err != nil {
+			t.Fatalf("expected alert metadata json, got %s: %v", string(alert.Metadata), err)
+		}
+		if metadata["source"] != "telemetry" || metadata["protocol"] != "jtt808" || metadata["observed_device_id"] != "13800001002" {
+			t.Fatalf("unexpected alert metadata: %#v", metadata)
+		}
 	}
 }

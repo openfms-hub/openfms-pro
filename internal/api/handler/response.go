@@ -348,21 +348,22 @@ func newVehicleResponses(vehicles []*repository.Vehicle) []vehicleResponse {
 }
 
 type alertResponse struct {
-	ID             string     `json:"id"`
-	AssetID        *string    `json:"asset_id,omitempty"`
-	EventID        *string    `json:"event_id,omitempty"`
-	DeviceID       string     `json:"device_id"`
-	Type           string     `json:"type"`
-	Severity       string     `json:"severity"`
-	Status         string     `json:"status"`
-	Title          string     `json:"title"`
-	Detail         string     `json:"detail"`
-	Ts             time.Time  `json:"ts"`
-	Acknowledged   bool       `json:"acknowledged"`
-	AcknowledgedBy *string    `json:"acknowledged_by"`
-	AcknowledgedAt *time.Time `json:"acknowledged_at"`
-	TenantID       string     `json:"tenant_id"`
-	CreatedAt      time.Time  `json:"created_at"`
+	ID             string         `json:"id"`
+	AssetID        *string        `json:"asset_id,omitempty"`
+	EventID        *string        `json:"event_id,omitempty"`
+	DeviceID       string         `json:"device_id"`
+	Type           string         `json:"type"`
+	Severity       string         `json:"severity"`
+	Status         string         `json:"status"`
+	Title          string         `json:"title"`
+	Detail         string         `json:"detail"`
+	Ts             time.Time      `json:"ts"`
+	Acknowledged   bool           `json:"acknowledged"`
+	AcknowledgedBy *string        `json:"acknowledged_by"`
+	AcknowledgedAt *time.Time     `json:"acknowledged_at"`
+	Metadata       map[string]any `json:"metadata"`
+	TenantID       string         `json:"tenant_id"`
+	CreatedAt      time.Time      `json:"created_at"`
 }
 
 func newAlertResponse(a *repository.Alert) alertResponse {
@@ -395,9 +396,19 @@ func newAlertResponse(a *repository.Alert) alertResponse {
 		Acknowledged:   a.Acknowledged || a.Status == "acknowledged",
 		AcknowledgedBy: acknowledgedBy,
 		AcknowledgedAt: a.AcknowledgedAt,
+		Metadata:       jsonRawMessageMap(a.Metadata),
 		TenantID:       a.TenantID,
 		CreatedAt:      a.CreatedAt,
 	}
+}
+
+func jsonRawMessageMap(raw json.RawMessage) map[string]any {
+	values := map[string]any{}
+	if len(raw) == 0 {
+		return values
+	}
+	_ = json.Unmarshal(raw, &values)
+	return values
 }
 
 func newAlertResponses(alerts []*repository.Alert) []alertResponse {

@@ -30,6 +30,7 @@ type Alert struct {
 	Acknowledged   bool
 	AcknowledgedBy *uuid.UUID
 	AcknowledgedAt *time.Time
+	Metadata       json.RawMessage
 	TenantID       string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
@@ -216,6 +217,9 @@ func (r *pgAlertRepository) Create(ctx context.Context, a *Alert) error {
 	}
 	a.CreatedAt = time.Now().UTC()
 	a.UpdatedAt = a.CreatedAt
+	if len(a.Metadata) == 0 {
+		a.Metadata = json.RawMessage(`{}`)
+	}
 
 	var existingID uuid.UUID
 	err = r.db.QueryRowContext(ctx, `
@@ -239,8 +243,9 @@ func (r *pgAlertRepository) Create(ctx context.Context, a *Alert) error {
 			    title = $6,
 			    description = NULLIF($7, ''),
 			    last_seen_at = $8,
-			    updated_at = $9
-			WHERE tenant_id = $1 AND id = $10`,
+			    updated_at = $9,
+			    metadata = COALESCE(alerts.metadata, '{}'::jsonb) || $10::jsonb
+			WHERE tenant_id = $1 AND id = $11`,
 			tenantID,
 			a.AssetID,
 			deviceID,
@@ -250,6 +255,7 @@ func (r *pgAlertRepository) Create(ctx context.Context, a *Alert) error {
 			a.Detail,
 			a.Ts,
 			a.UpdatedAt,
+			string(a.Metadata),
 			existingID,
 		)
 		if err != nil {
@@ -275,7 +281,7 @@ func (r *pgAlertRepository) Create(ctx context.Context, a *Alert) error {
 		VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $8, $9,
 			$10, $11, NULLIF($12, ''), $13, $13,
-			$14, $15, '{}'::jsonb, $16, $17
+			$14, $15, $16::jsonb, $17, $18
 		)
 		ON CONFLICT (id) DO UPDATE
 		SET asset_id = EXCLUDED.asset_id,
@@ -289,6 +295,7 @@ func (r *pgAlertRepository) Create(ctx context.Context, a *Alert) error {
 		    title = EXCLUDED.title,
 		    description = EXCLUDED.description,
 		    last_seen_at = EXCLUDED.last_seen_at,
+		    metadata = COALESCE(alerts.metadata, '{}'::jsonb) || EXCLUDED.metadata,
 		    updated_at = EXCLUDED.updated_at`,
 		a.ID,
 		tenantID,
@@ -305,6 +312,7 @@ func (r *pgAlertRepository) Create(ctx context.Context, a *Alert) error {
 		a.Ts,
 		a.AcknowledgedAt,
 		a.AcknowledgedBy,
+		string(a.Metadata),
 		a.CreatedAt,
 		a.UpdatedAt,
 	)
@@ -1289,6 +1297,10 @@ func scanAlertListItemRow(scanner interface {
 			}
 		}
 	}
+	item.Metadata = json.RawMessage(metadata)
+	if len(item.Metadata) == 0 {
+		item.Metadata = json.RawMessage(`{}`)
+	}
 	return &item, nil
 }
 
@@ -1551,6 +1563,10 @@ func scanAlertRow(scanner interface {
 				a.DeviceID = observed
 			}
 		}
+	}
+	a.Metadata = json.RawMessage(metadata)
+	if len(a.Metadata) == 0 {
+		a.Metadata = json.RawMessage(`{}`)
 	}
 	return &a, nil
 }

@@ -432,7 +432,7 @@ func isSupportedMediaStatus(status string) bool {
 
 func isSupportedAlarm(alarm string) bool {
 	switch alarm {
-	case "sos", "overspeed", "vibration", "power_off":
+	case "sos", "overspeed", "fatigue_driving", "positioning_fault", "vibration", "power_off":
 		return true
 	default:
 		return false

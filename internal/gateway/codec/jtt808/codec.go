@@ -459,6 +459,12 @@ func parseAlarms(alarmFlag uint32) []protocol.AlarmEvent {
 	if alarmFlag&0x02 != 0 {
 		alarms = append(alarms, protocol.AlarmEvent{Type: protocol.AlarmOverspeed, Severity: protocol.SeverityWarning})
 	}
+	if alarmFlag&0x04 != 0 {
+		alarms = append(alarms, protocol.AlarmEvent{Type: protocol.AlarmFatigueDriving, Severity: protocol.SeverityWarning})
+	}
+	if alarmFlag&0x08 != 0 {
+		alarms = append(alarms, protocol.AlarmEvent{Type: protocol.AlarmPositioningFault, Severity: protocol.SeverityWarning})
+	}
 	if alarmFlag&0x20000000 != 0 {
 		alarms = append(alarms, protocol.AlarmEvent{Type: protocol.AlarmVibration, Severity: protocol.SeverityWarning})
 	}

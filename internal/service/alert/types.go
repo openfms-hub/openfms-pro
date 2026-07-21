@@ -23,13 +23,15 @@ type Alert struct {
 }
 
 const (
-	AlertOverspeed     = "overspeed"
-	AlertGeofenceEnter = "geofence_enter"
-	AlertGeofenceExit  = "geofence_exit"
-	AlertOffline       = "offline"
-	AlertSOS           = "sos"
-	AlertPowerOff      = "power_off"
-	AlertVibration     = "vibration"
+	AlertOverspeed        = "overspeed"
+	AlertGeofenceEnter    = "geofence_enter"
+	AlertGeofenceExit     = "geofence_exit"
+	AlertOffline          = "offline"
+	AlertSOS              = "sos"
+	AlertPowerOff         = "power_off"
+	AlertVibration        = "vibration"
+	AlertFatigueDriving   = "fatigue_driving"
+	AlertPositioningFault = "positioning_fault"
 )
 
 const (

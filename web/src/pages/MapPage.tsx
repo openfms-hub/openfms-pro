@@ -167,10 +167,15 @@ export default function MapPage() {
 
   const buildPopupHtml = useCallback((pos: DevicePosition) => {
     const device = findDeviceForPosition(pos)
+    const relatedAsset = assets.find(asset => asset.id === pos.asset_id)
     const assetName = pos.asset_name || device?.bound_asset?.name || device?.bound_asset?.code || pos.asset_id || '-'
     const deviceName = pos.device_name || device?.name || device?.device_id || pos.device_id
+    const openAlertCount = relatedAsset?.open_alert_count ?? 0
     const assetLinks = pos.asset_id
       ? `<div class="map-popup-actions"><a href="/assets/${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('map.asset_detail'))}</a><a href="/tracks?asset_id=${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('map.view_track'))}</a><a href="/alerts?asset_id=${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('nav.alerts'))}</a></div>`
+      : ''
+    const alertLine = openAlertCount > 0
+      ? `<div><span>${escapeHtml(t('resource.open_alerts'))}</span><b class="map-popup-alert">${openAlertCount}</b></div>`
       : ''
     return [
       `<div class="map-popup">`,
@@ -179,11 +184,12 @@ export default function MapPage() {
       `<div><span>${escapeHtml(t('map.device'))}</span><b>${escapeHtml(deviceName)}</b></div>`,
       `<div><span>${escapeHtml(t('map.speed'))}</span><b>${pos.speed.toFixed(1)} km/h</b></div>`,
       `<div><span>${escapeHtml(t('map.status'))}</span><b>${escapeHtml(pos.status)}</b></div>`,
+      alertLine,
       `<div><span>${escapeHtml(t('map.last_seen'))}</span><b>${escapeHtml(formatDate(pos.ts))}</b></div>`,
       assetLinks,
       `</div>`,
     ].join('')
-  }, [findDeviceForPosition, t])
+  }, [assets, findDeviceForPosition, t])
 
   const onPositions = useCallback((ps: DevicePosition[]) => {
     const positionsByAsset = ps.reduce((items, pos) => {

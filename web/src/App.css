@@ -658,6 +658,7 @@
 .map-popup div { display: flex; justify-content: space-between; gap: 0.75rem; font-size: 0.8rem; }
 .map-popup span { color: #6b7280; }
 .map-popup b { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.map-popup .map-popup-alert { color: #dc2626; }
 .map-popup-actions { border-top: 1px solid #e5e7eb; margin-top: 0.25rem; padding-top: 0.45rem; justify-content: flex-start !important; gap: 0.75rem !important; }
 .map-popup-actions a { color: #2563eb; text-decoration: none; font-weight: 600; }
 .map-popup-actions a:hover { text-decoration: underline; }

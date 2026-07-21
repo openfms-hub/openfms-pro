@@ -435,6 +435,16 @@ func TestParseAlarms(t *testing.T) {
 		t.Fatalf("expected 2 alarms, got %d", len(alarms))
 	}
 
+	alarms = parseAlarms(0x04)
+	if len(alarms) != 1 || alarms[0].Type != protocol.AlarmFatigueDriving {
+		t.Fatalf("expected fatigue driving alarm, got %v", alarms)
+	}
+
+	alarms = parseAlarms(0x08)
+	if len(alarms) != 1 || alarms[0].Type != protocol.AlarmPositioningFault {
+		t.Fatalf("expected positioning fault alarm, got %v", alarms)
+	}
+
 	alarms = parseAlarms(0)
 	if len(alarms) != 0 {
 		t.Fatalf("expected 0 alarms, got %d", len(alarms))

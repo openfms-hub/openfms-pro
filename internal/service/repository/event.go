@@ -29,14 +29,16 @@ type Event struct {
 }
 
 const (
-	EventTypeOverspeed     = "overspeed"
-	EventTypeOffline       = "offline"
-	EventTypeGeofenceEnter = "geofence_enter"
-	EventTypeGeofenceExit  = "geofence_exit"
-	EventTypeDeviceFault   = "device_fault"
-	EventTypeSOS           = "sos"
-	EventTypePowerOff      = "power_off"
-	EventTypeVibration     = "vibration"
+	EventTypeOverspeed        = "overspeed"
+	EventTypeOffline          = "offline"
+	EventTypeGeofenceEnter    = "geofence_enter"
+	EventTypeGeofenceExit     = "geofence_exit"
+	EventTypeDeviceFault      = "device_fault"
+	EventTypeSOS              = "sos"
+	EventTypePowerOff         = "power_off"
+	EventTypeVibration        = "vibration"
+	EventTypeFatigueDriving   = "fatigue_driving"
+	EventTypePositioningFault = "positioning_fault"
 )
 
 const (

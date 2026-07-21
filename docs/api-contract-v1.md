@@ -2307,7 +2307,13 @@ Response:
       "description": "Speed exceeded 80 km/h",
       "triggered_at": "2026-07-05T10:30:00+08:00",
       "last_seen_at": "2026-07-05T10:32:00+08:00",
-      "metadata": {}
+      "metadata": {
+        "source": "telemetry",
+        "protocol": "jtt808",
+        "observed_device_id": "13800001002",
+        "speed": 86.5,
+        "position": { "lat": 31.2149, "lng": 121.4488 }
+      }
     }
   ],
   "pagination": {
@@ -2331,7 +2337,15 @@ Response:
     "severity": "warning",
     "status": "active",
     "title": "Vehicle overspeed",
-    "description": "Speed exceeded 80 km/h"
+    "description": "Speed exceeded 80 km/h",
+    "metadata": {
+      "source": "telemetry",
+      "protocol": "jtt808",
+      "observed_device_id": "13800001002",
+      "speed": 86.5,
+      "position": { "lat": 31.2149, "lng": 121.4488 },
+      "raw_alarm": { "type": "overspeed", "severity": "warning" }
+    }
   },
   "asset": { "id": "asset-uuid", "name": "沪A1002", "asset_type": "vehicle" },
   "device": { "id": "device-uuid", "name": "MDVR-1002", "device_type": "mdvr" },
@@ -2404,6 +2418,13 @@ v1.8 media evidence notes:
 - `preview.status` is `available`, `unavailable`, or `unsupported`; `preview.kind` is `image`, `video`, `audio`, or `none`.
 - The Web should prefer `media_evidence`. `media_hints` remains temporarily for compatibility and may be removed in a later version.
 - Only safe display metadata is returned. `storage_uri`, internal preview references, credentials, and arbitrary metadata are never serialized.
+
+v1.69 protocol alarm context notes:
+
+- Device/protocol-originated alerts should populate `alert.metadata` with source context for operations and real-device debugging.
+- Recommended keys are `source`, `protocol`, `observed_device_id`, `speed`, `position`, and `raw_alarm`.
+- `metadata.position` is a lightweight display context for the alert. Spatial queries and asset current position still rely on telemetry/runtime tables, not this JSON field.
+- Web may show selected metadata fields as “来源上下文”; it should not depend on full raw protocol payload shape.
 
 ### 17.4 GET /alerts/{id}/events
 
