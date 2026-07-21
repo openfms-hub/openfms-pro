@@ -818,6 +818,35 @@ export interface MapProviderConfigInput {
   clear_secret_keys?: string[]
 }
 
+export type AssetMarkerStateKey = 'alert_active' | 'stale' | 'offline' | 'online_moving' | 'online_stopped' | 'unknown'
+
+export interface AssetMarkerRule {
+  id: string
+  tenant_id?: string
+  asset_type: string
+  state_key: AssetMarkerStateKey
+  icon_key: string
+  color: string
+  priority: number
+  label: string
+  description: string
+  enabled: boolean
+  created_at?: string
+  updated_at?: string
+}
+
+export interface AssetMarkerRuleInput {
+  id?: string
+  asset_type: string
+  state_key: AssetMarkerStateKey
+  icon_key: string
+  color: string
+  priority: number
+  label: string
+  description: string
+  enabled: boolean
+}
+
 export interface TelemetryObservation {
   device_id: string
   asset_id?: string | null
@@ -943,6 +972,9 @@ export interface IngestionDiagnosticItem {
   device_id?: string
   unknown_device_id?: string
   device_name?: string
+  model_code?: string
+  device_type?: string
+  capability_summary?: string[]
   asset_id?: string
   asset_name?: string
   asset_code?: string

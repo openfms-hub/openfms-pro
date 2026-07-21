@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useWebSocket, useRealtimePositions } from '../hooks/useWebSocket'
-import { getAssetsPage, getDeviceLocation, getDevices, getMapSettings } from '../api/client'
+import { getAssetMarkerRules, getAssetsPage, getDeviceLocation, getDevices, getMapSettings } from '../api/client'
 import { DockableOrganizationTreePanel } from '../components/organization'
 import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
@@ -11,14 +11,9 @@ import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeD
 import { createMapAdapter } from '../map/adapterFactory'
 import { FALLBACK_RASTER_MAP_SETTINGS } from '../map/mapLibreAdapter'
 import type { MapAdapter, MapMarkerHandle, MapPoint } from '../map/types'
+import { assetHasOpenAlert, assetTypeCode, defaultMarkerRules, findAssetMarkerRule, markerLabel, resolveAssetMarkerState, toMarkerRuleInputs } from '../utils/assetMarkerRules'
 import { geoPositionToPoint, selectDisplayPoint } from '../utils/coordinates'
-import type { BoundAsset, Device, DevicePosition, MapSettings, TelemetryRecord, VehicleAsset } from '../types'
-
-const STATUS_COLORS: Record<string, string> = {
-  online: '#22c55e',
-  offline: '#6b7280',
-  alert: '#ef4444',
-}
+import type { AssetMarkerRuleInput, BoundAsset, Device, DevicePosition, MapSettings, TelemetryRecord, VehicleAsset } from '../types'
 
 const FALLBACK_MAP_SETTINGS: MapSettings = FALLBACK_RASTER_MAP_SETTINGS
 
@@ -49,50 +44,32 @@ function isNewerPosition(next: DevicePosition, current?: DevicePosition) {
   return new Date(next.ts).getTime() >= new Date(current.ts).getTime()
 }
 
-function mapAssetStatus(row: MapAssetRow): DevicePosition['status'] | 'no_position' {
-  const asset = row.asset as VehicleAsset
-  if (asset.open_alert_count && asset.open_alert_count > 0) return 'alert'
-  if (row.position?.status) return row.position.status
-  if (asset.online_status === 'online' || asset.online_status === 'offline' || asset.online_status === 'alert') return asset.online_status
+function mapAssetStatus(row: MapAssetRow): DevicePosition['status'] | 'stale' | 'no_position' {
+  const stateKey = resolveAssetMarkerState(row.asset, row.position)
+  if (stateKey === 'alert_active') return 'alert'
+  if (stateKey === 'offline') return 'offline'
+  if (stateKey === 'stale') return 'stale'
+  if (stateKey === 'online_moving' || stateKey === 'online_stopped') return 'online'
   return 'no_position'
 }
 
-function assetHasOpenAlert(asset?: VehicleAsset | BoundAsset) {
-  return Boolean((asset as VehicleAsset | undefined)?.open_alert_count && (asset as VehicleAsset).open_alert_count! > 0)
-}
-
-function assetTypeCode(asset?: VehicleAsset | BoundAsset) {
-  return ((asset as VehicleAsset | undefined)?.asset_type || (asset as BoundAsset | undefined)?.asset_type || 'vehicle').toLowerCase()
-}
-
-function markerLabel(assetType: string) {
-  const labels: Record<string, string> = {
-    vehicle: 'V',
-    truck: 'T',
-    bus: 'B',
-    ship: 'S',
-    drone: 'D',
-    person: 'P',
-    pet: 'P',
-  }
-  return labels[assetType] || assetType.slice(0, 1).toUpperCase() || 'A'
-}
-
-function buildAssetMarkerVisual(pos: DevicePosition, asset?: VehicleAsset | BoundAsset) {
-  const status = assetHasOpenAlert(asset) ? 'alert' : pos.status || 'online'
+function buildAssetMarkerVisual(pos: DevicePosition, asset: VehicleAsset | BoundAsset | undefined, rules: AssetMarkerRuleInput[]) {
   const assetType = assetTypeCode(asset)
+  const stateKey = resolveAssetMarkerState(asset, pos)
+  const rule = findAssetMarkerRule(rules, assetType, stateKey)
   return {
     assetType,
-    status,
-    label: markerLabel(assetType),
-    color: STATUS_COLORS[status] || STATUS_COLORS.online,
+    stateKey,
+    label: markerLabel(rule.icon_key, assetType),
+    ruleLabel: rule.label,
+    color: rule.color,
   }
 }
 
 function applyAssetMarkerVisual(element: HTMLElement, visual: ReturnType<typeof buildAssetMarkerVisual>, title: string) {
   element.className = 'asset-marker'
   element.dataset.assetType = visual.assetType
-  element.dataset.status = visual.status
+  element.dataset.status = visual.stateKey
   element.style.setProperty('--marker-color', visual.color)
   element.title = title
   let label = element.querySelector('.asset-marker-label')
@@ -144,6 +121,7 @@ export default function MapPage() {
   const [assetKeyword, setAssetKeyword] = useState('')
   const [assetStatusFilter, setAssetStatusFilter] = useState('')
   const [mapSettings, setMapSettings] = useState<MapSettings>(FALLBACK_MAP_SETTINGS)
+  const [markerRules, setMarkerRules] = useState<AssetMarkerRuleInput[]>(defaultMarkerRules)
   const [mapReady, setMapReady] = useState(false)
   const hasFitBoundsRef = useRef(false)
   const fitFocusRef = useRef<string | null>(null)
@@ -171,6 +149,7 @@ export default function MapPage() {
     const assetName = pos.asset_name || device?.bound_asset?.name || device?.bound_asset?.code || pos.asset_id || '-'
     const deviceName = pos.device_name || device?.name || device?.device_id || pos.device_id
     const openAlertCount = relatedAsset?.open_alert_count ?? 0
+    const markerVisual = buildAssetMarkerVisual(pos, relatedAsset, markerRules)
     const assetLinks = pos.asset_id
       ? `<div class="map-popup-actions"><a href="/assets/${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('map.asset_detail'))}</a><a href="/tracks?asset_id=${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('map.view_track'))}</a><a href="/alerts?asset_id=${encodeURIComponent(pos.asset_id)}">${escapeHtml(t('nav.alerts'))}</a></div>`
       : ''
@@ -184,12 +163,13 @@ export default function MapPage() {
       `<div><span>${escapeHtml(t('map.device'))}</span><b>${escapeHtml(deviceName)}</b></div>`,
       `<div><span>${escapeHtml(t('map.speed'))}</span><b>${pos.speed.toFixed(1)} km/h</b></div>`,
       `<div><span>${escapeHtml(t('map.status'))}</span><b>${escapeHtml(pos.status)}</b></div>`,
+      `<div><span>${escapeHtml(t('map.marker_state'))}</span><b style="color:${escapeHtml(markerVisual.color)}">${escapeHtml(markerVisual.ruleLabel)}</b></div>`,
       alertLine,
       `<div><span>${escapeHtml(t('map.last_seen'))}</span><b>${escapeHtml(formatDate(pos.ts))}</b></div>`,
       assetLinks,
       `</div>`,
     ].join('')
-  }, [assets, findDeviceForPosition, t])
+  }, [assets, findDeviceForPosition, markerRules, t])
 
   const onPositions = useCallback((ps: DevicePosition[]) => {
     const positionsByAsset = ps.reduce((items, pos) => {
@@ -303,7 +283,7 @@ export default function MapPage() {
       const markerKey = pos.asset_id ?? pos.device_id
       const existing = markersRef.current.get(markerKey)
       const relatedAsset = assets.find(asset => asset.id === pos.asset_id)
-      const visual = buildAssetMarkerVisual(pos, relatedAsset)
+      const visual = buildAssetMarkerVisual(pos, relatedAsset, markerRules)
       const popupHtml = buildPopupHtml(pos)
       const markerTitle = `${markerKey} - ${pos.speed.toFixed(1)} km/h`
       if (existing) {
@@ -344,16 +324,22 @@ export default function MapPage() {
         hasFitBoundsRef.current = !focusAssetId || matchedFocus
       }
     }
-  }, [assets, buildPopupHtml, devices, focusAssetId, mapReady, mapSettings.display_coord_system, positions])
+  }, [assets, buildPopupHtml, devices, focusAssetId, mapReady, mapSettings.display_coord_system, markerRules, positions])
 
   useEffect(() => {
     let cancelled = false
-    getMapSettings()
-      .then(settings => {
-        if (!cancelled) setMapSettings(settings)
+    Promise.all([getMapSettings(), getAssetMarkerRules()])
+      .then(([settings, rules]) => {
+        if (!cancelled) {
+          setMapSettings(settings)
+          setMarkerRules(toMarkerRuleInputs(rules))
+        }
       })
       .catch(() => {
-        if (!cancelled) setMapSettings(FALLBACK_MAP_SETTINGS)
+        if (!cancelled) {
+          setMapSettings(FALLBACK_MAP_SETTINGS)
+          setMarkerRules(defaultMarkerRules)
+        }
       })
     return () => { cancelled = true }
   }, [])
@@ -563,6 +549,7 @@ export default function MapPage() {
                   <option value="online">{t('status.online')}</option>
                   <option value="offline">{t('status.offline')}</option>
                   <option value="alert">{t('status.alert')}</option>
+                  <option value="stale">{t('dashboard.stale')}</option>
                   <option value="no_position">{t('map.no_position')}</option>
                 </select>
                 <button className="btn-secondary" type="button" disabled={!focusedAssetKey && !focusAssetId} onClick={fitAllPositions}>{t('map.clear_focus')}</button>
@@ -587,8 +574,8 @@ export default function MapPage() {
                         <strong>{assetTitle}</strong>
                         <span>{assetCode}</span>
                         <span className="map-asset-list-meta">{t('map.last_seen')}: {formatDate(lastSeen)}</span>
-                        <em className={`badge badge-${status === 'no_position' ? 'offline' : status}`}>
-                          {status === 'no_position' ? t('map.no_position') : t(`status.${status}`)}
+                        <em className={`badge badge-${status === 'no_position' ? 'offline' : status}`} style={position ? { color: buildAssetMarkerVisual(position, row.asset, markerRules).color } : undefined}>
+                          {status === 'no_position' ? t('map.no_position') : status === 'stale' ? t('dashboard.stale') : t(`status.${status}`)}
                         </em>
                       </button>
                     )
@@ -597,7 +584,15 @@ export default function MapPage() {
               )}
             </section>
           </aside>
-          <div ref={mapContainer} className="map-container" />
+          <div className="map-canvas-wrap">
+            <div ref={mapContainer} className="map-container" />
+            <div className="map-marker-legend" aria-label={t('map.marker_legend')}>
+              <strong>{t('map.marker_legend')}</strong>
+              {markerRules.filter(rule => rule.enabled).map(rule => (
+                <span key={`${rule.asset_type}-${rule.state_key}`}><i style={{ backgroundColor: rule.color }} />{rule.label}</span>
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </div>

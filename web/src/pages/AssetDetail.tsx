@@ -6,7 +6,7 @@ import { FieldHint } from '../components/FieldHint'
 import { useAuth } from '../hooks/useAuth'
 import { organizationsWithinActiveScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { selectDisplayPoint } from '../utils/coordinates'
-import type { Alert, AssetCommandRecord, AssetDetail as AssetDetailType, AssetState, AvailableAssetCommand, Device, DriverAssignmentRecord, GeoJSONPoint, MediaChannel, OrganizationScopeNode, RuntimeSummary, VehicleAsset } from '../types'
+import type { Alert, AssetCommandRecord, AssetCommandType, AssetDetail as AssetDetailType, AssetState, AvailableAssetCommand, BoundDeviceDetail, Device, DriverAssignmentRecord, GeoJSONPoint, MediaChannel, OrganizationScopeNode, RuntimeSummary, VehicleAsset } from '../types'
 
 type AssetProfileFormState = {
   plate_no: string
@@ -241,9 +241,11 @@ function AssetCommandPanel({
   onStartLiveVideo,
   onStopLiveVideo,
   t,
+  boundDevices,
 }: {
   available: AvailableAssetCommand[]
   history: AssetCommandRecord[]
+  boundDevices: BoundDeviceDetail[]
   selectedDeviceId: string
   busy: boolean
   loading: boolean
@@ -262,6 +264,19 @@ function AssetCommandPanel({
 }) {
   const availableDevices = Array.from(new Map(available.map(item => [item.device_id, item])).values())
   const selectedCommands = available.filter(item => item.device_id === selectedDeviceId)
+  const selectedBoundDevice = boundDevices.find(item => item.device.id === selectedDeviceId)?.device
+  const activeMediaChannels = (selectedBoundDevice?.media_channels || []).filter(channel => channel.status === 'active')
+  const commandTypes: AssetCommandType[] = ['request_location_once', 'set_position_report_interval', 'start_live_video', 'stop_live_video']
+  const commandReadiness = commandTypes.map(commandType => {
+    const availableCommand = selectedCommands.find(item => item.command_type === commandType)
+    let reasonKey = availableCommand ? 'asset_detail.command_ready' : 'asset_detail.command_unavailable_runtime'
+    if (!boundDevices.length) reasonKey = 'asset_detail.command_unavailable_no_device'
+    if (!selectedDeviceId) reasonKey = 'asset_detail.command_unavailable_no_device'
+    if ((commandType === 'start_live_video' || commandType === 'stop_live_video') && selectedBoundDevice && !activeMediaChannels.length) {
+      reasonKey = availableCommand ? 'asset_detail.command_ready_with_channel_fallback' : 'asset_detail.command_unavailable_no_media_channel'
+    }
+    return { commandType, ready: Boolean(availableCommand), reasonKey }
+  })
   const canRequestLocation = selectedCommands.some(item => item.command_type === 'request_location_once') && !busy
   const canSetInterval = selectedCommands.some(item => item.command_type === 'set_position_report_interval') && !busy
   const canStartLiveVideo = selectedCommands.some(item => item.command_type === 'start_live_video') && !busy
@@ -324,6 +339,15 @@ function AssetCommandPanel({
         </label>
       ) : null}
       {error ? <p className="error-banner">{error}</p> : null}
+      <div className="command-readiness-list" aria-label={t('asset_detail.command_readiness')}>
+        {commandReadiness.map(item => (
+          <div className="command-readiness-item" key={item.commandType}>
+            <span className={`badge ${item.ready ? 'badge-online' : 'badge-warning'}`}>{item.ready ? t('asset_detail.command_available') : t('asset_detail.command_unavailable')}</span>
+            <strong>{t(`asset_detail.command_types.${item.commandType}`)}</strong>
+            <span>{t(item.reasonKey)}</span>
+          </div>
+        ))}
+      </div>
       {history.length ? (
         <table className="data-table compact-table">
           <thead>
@@ -796,6 +820,7 @@ export default function AssetDetail() {
         intervalSeconds={positionReportIntervalSeconds}
         onIntervalChange={setPositionReportIntervalSeconds}
         liveVideoChannels={liveVideoChannels}
+        boundDevices={detail.bound_devices}
         selectedLiveChannelNo={selectedLiveChannelNo}
         onLiveChannelChange={setSelectedLiveChannelNo}
         onRequestLocation={sendRequestLocationOnce}

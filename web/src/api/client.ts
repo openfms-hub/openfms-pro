@@ -9,6 +9,8 @@ import type {
   AlertTimelineEvent,
   AssetCommandCreateInput,
   AssetCommandRecord,
+  AssetMarkerRule,
+  AssetMarkerRuleInput,
 	AccountCreateInput,
 	AccountRecord,
 	AccountRoleBinding,
@@ -233,6 +235,12 @@ export function setDefaultMapProvider(id: string) {
 }
 export function updateMapProviderConfig(id: string, input: MapProviderConfigInput) {
   return api.put<any, { data: { data: MapProvider } }>(`/map-providers/${id}/config`, input).then(r => r.data.data)
+}
+export function getAssetMarkerRules() {
+  return api.get<any, { data: { data: AssetMarkerRule[] } }>('/asset-marker-rules').then(r => r.data.data)
+}
+export function replaceAssetMarkerRules(rules: AssetMarkerRuleInput[]) {
+  return api.put<any, { data: { data: AssetMarkerRule[] } }>('/asset-marker-rules', { rules }).then(r => r.data.data)
 }
 
 // Devices

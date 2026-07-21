@@ -86,6 +86,9 @@
 - [Product Runtime v1.70 Plan](v1.70/plan.md) / [Status](v1.70/status.md)
 - [Product Runtime v1.71 Plan](v1.71/plan.md) / [Status](v1.71/status.md)
 - [Product Runtime v1.72 Plan](v1.72/plan.md) / [Status](v1.72/status.md)
+- [Product Runtime v1.73 Plan](v1.73/plan.md) / [Status](v1.73/status.md)
+- [Product Runtime v1.74 Plan](v1.74/plan.md) / [Status](v1.74/status.md)
+- [Product Runtime v1.75 Plan](v1.75/plan.md) / [Status](v1.75/status.md)
 
 ## New Release Structure
 
@@ -103,6 +106,15 @@ docs/releases/
   v1.72/
     plan.md
     status.md
+  v1.73/
+    plan.md
+    status.md
+  v1.74/
+    plan.md
+    status.md
+  v1.75/
+    plan.md
+    status.md
 ```
 
 ## Release Document Checklist
@@ -116,6 +128,12 @@ docs/releases/
 - Docker 更新要求
 - 人工验收点
 - 实际实现状态
+
+## Demo Acceptance Center Rule
+
+`Demo 验收中心` 的产品定位是 **开发与交付验收入口**。
+
+后续版本可以增强它的场景验收、前置条件检查、失败定位、排查入口和自动化 smoke test 结果展示；但不应把它作为普通业务 CRUD 模块扩展，也不应替代 Dashboard、资产工作台、命令中心或报表中心。
 
 ## Historical Detailed Plans
 

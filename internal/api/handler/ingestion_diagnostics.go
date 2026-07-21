@@ -25,6 +25,9 @@ type ingestionDiagnosticResponse struct {
 	DeviceID           *uuid.UUID     `json:"device_id,omitempty"`
 	UnknownDeviceID    *uuid.UUID     `json:"unknown_device_id,omitempty"`
 	DeviceName         string         `json:"device_name"`
+	ModelCode          string         `json:"model_code,omitempty"`
+	DeviceType         string         `json:"device_type,omitempty"`
+	CapabilitySummary  []string       `json:"capability_summary,omitempty"`
 	AssetID            *uuid.UUID     `json:"asset_id,omitempty"`
 	AssetName          string         `json:"asset_name"`
 	AssetCode          string         `json:"asset_code"`
@@ -101,6 +104,9 @@ func newIngestionDiagnosticResponses(items []*repository.IngestionDiagnosticItem
 			DeviceID:           item.DeviceID,
 			UnknownDeviceID:    item.UnknownDeviceID,
 			DeviceName:         item.DeviceName,
+			ModelCode:          item.ModelCode,
+			DeviceType:         item.DeviceType,
+			CapabilitySummary:  item.CapabilitySummary,
 			AssetID:            item.AssetID,
 			AssetName:          item.AssetName,
 			AssetCode:          item.AssetCode,

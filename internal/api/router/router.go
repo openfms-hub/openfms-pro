@@ -95,6 +95,11 @@ func New(deps *Deps) http.Handler {
 				Put("/map-providers/{id}/config", mapSettingsH.UpdateProviderConfig)
 			r.With(auth.RequirePermission("dictionary:write")).
 				Post("/map-providers/{id}/set-default", mapSettingsH.SetDefaultProvider)
+			markerRuleH := handler.NewAssetMarkerRuleHandler(deps.Repos)
+			r.With(auth.RequirePermission("dictionary:read")).
+				Get("/asset-marker-rules", markerRuleH.List)
+			r.With(auth.RequirePermission("dictionary:write")).
+				Put("/asset-marker-rules", markerRuleH.Replace)
 
 			assetH := handler.NewAssetHandler(deps.Repos, deps.Msgs)
 			commandH := handler.NewCommandHandler(deps.Repos, deps.Msgs, deps.Redis)

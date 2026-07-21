@@ -29,6 +29,9 @@ type IngestionDiagnosticItem struct {
 	DeviceID           *uuid.UUID
 	UnknownDeviceID    *uuid.UUID
 	DeviceName         string
+	ModelCode          string
+	DeviceType         string
+	CapabilitySummary  []string
 	AssetID            *uuid.UUID
 	AssetName          string
 	AssetCode          string
@@ -362,6 +365,9 @@ func ingestionFormalSelect() string {
 			d.id AS device_id,
 			NULL::uuid AS unknown_device_id,
 			COALESCE(d.name, '') AS device_name,
+			COALESCE(m.model_code, '') AS model_code,
+			COALESCE(m.device_type, '') AS device_type,
+			COALESCE(m.capabilities, '{}'::jsonb) AS capabilities,
 			bound_asset.asset_id,
 			COALESCE(bound_asset.asset_name, '') AS asset_name,
 			COALESCE(bound_asset.asset_code, '') AS asset_code,
@@ -466,6 +472,9 @@ func ingestionUnknownSelect() string {
 			NULL::uuid AS device_id,
 			unknown_device.id AS unknown_device_id,
 			''::text AS device_name,
+			''::text AS model_code,
+			''::text AS device_type,
+			'{}'::jsonb AS capabilities,
 			NULL::uuid AS asset_id,
 			''::text AS asset_name,
 			''::text AS asset_code,
@@ -505,12 +514,15 @@ func scanIngestionDiagnosticRow(scanner interface {
 	var deviceID, unknownDeviceID, assetID uuid.NullUUID
 	var lastSeenAt, lastTelemetryAt, lastReceivedAt, lastCommandAt, firstSeenAt sql.NullTime
 	var lastCommandType, lastCommandStatus, lastCommandFailure, lastAlertType, lastAlertStatus sql.NullString
-	var samplePayload []byte
+	var samplePayload, capabilities []byte
 	if err := scanner.Scan(
 		&item.Kind,
 		&deviceID,
 		&unknownDeviceID,
 		&item.DeviceName,
+		&item.ModelCode,
+		&item.DeviceType,
+		&capabilities,
 		&assetID,
 		&item.AssetName,
 		&item.AssetCode,
@@ -580,7 +592,60 @@ func scanIngestionDiagnosticRow(scanner interface {
 	} else {
 		item.SamplePayload = json.RawMessage(`{}`)
 	}
+	item.CapabilitySummary = ingestionCapabilitySummary(capabilities)
 	return &item, nil
+}
+
+func ingestionCapabilitySummary(raw []byte) []string {
+	if len(raw) == 0 {
+		return []string{}
+	}
+	var caps map[string]any
+	if err := json.Unmarshal(raw, &caps); err != nil {
+		return []string{}
+	}
+	commands := []string{}
+	if values, ok := caps["commands"].([]any); ok {
+		for _, value := range values {
+			if text, ok := value.(string); ok {
+				commands = append(commands, text)
+			}
+		}
+	}
+	media := map[string]any{}
+	if value, ok := caps["media"].(map[string]any); ok {
+		media = value
+	}
+	items := []string{}
+	if _, ok := caps["positioning"].([]any); ok || caps["position"] == true || stringSliceContains(commands, "position_query") {
+		items = append(items, "position")
+	}
+	if media["video"] == true || caps["video_live"] == true || stringSliceContains(commands, "start_video_stream") {
+		items = append(items, "video_live")
+	}
+	if media["channels"] != nil || caps["media_channels"] == true {
+		items = append(items, "media_channels")
+	}
+	if len(commands) > 0 || caps["remote_command"] == true {
+		items = append(items, "remote_command")
+	}
+	if _, ok := caps["sensors"].([]any); ok || caps["io"] == true {
+		items = append(items, "sensor_io")
+	}
+	return uniqueStrings(items)
+}
+
+func uniqueStrings(values []string) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, value := range values {
+		if value == "" || seen[value] {
+			continue
+		}
+		seen[value] = true
+		out = append(out, value)
+	}
+	return out
 }
 
 func ingestionDiagnosticStatuses(item *IngestionDiagnosticItem, now time.Time) []string {

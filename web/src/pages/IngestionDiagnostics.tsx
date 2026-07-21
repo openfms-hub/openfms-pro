@@ -96,6 +96,7 @@ export default function IngestionDiagnostics() {
   const columns = useMemo<ResourceColumn<IngestionDiagnosticItem>[]>(() => [
     { key: 'kind', header: t('ingestion_diagnostics.kind'), render: row => t(`ingestion_diagnostics.kinds.${row.kind}`) },
     { key: 'device', header: t('ingestion_diagnostics.device'), render: row => row.kind === 'device' ? <Link className="text-link" to={`/devices/${row.device_id}`}>{row.device_name || compactID(row.device_id)}</Link> : compactID(row.unknown_device_id) },
+    { key: 'model', header: t('ingestion_diagnostics.model'), render: row => row.model_code || '-' },
     { key: 'asset', header: t('ingestion_diagnostics.asset'), render: row => row.asset_id ? <Link className="text-link" to={`/assets/${row.asset_id}`}>{row.asset_name || row.asset_code || compactID(row.asset_id)}</Link> : '-' },
     { key: 'protocol', header: t('ingestion_diagnostics.protocol'), render: row => row.protocol || '-' },
     { key: 'identity', header: t('ingestion_diagnostics.identity'), render: row => row.protocol_identity || '-' },
@@ -120,6 +121,8 @@ export default function IngestionDiagnostics() {
   const drawer = selected ? <ResourceDrawer title={selected.device_name || selected.protocol_identity || compactID(selected.device_id || selected.unknown_device_id)} onClose={() => setSelected(null)}>
     <div className="detail-grid">
       <div><span>{t('ingestion_diagnostics.kind')}</span><strong>{t(`ingestion_diagnostics.kinds.${selected.kind}`)}</strong></div>
+      <div><span>{t('ingestion_diagnostics.model')}</span><strong>{selected.kind === 'device' ? selected.model_code || '-' : t('ingestion_diagnostics.unknown_model')}</strong></div>
+      <div><span>{t('ingestion_diagnostics.device_type')}</span><strong>{selected.kind === 'device' ? selected.device_type || '-' : '-'}</strong></div>
       <div><span>{t('ingestion_diagnostics.diagnostic_status')}</span><strong>{selected.diagnostic_statuses?.map(status => t(`ingestion_diagnostics.statuses.${status}`)).join(', ') || '-'}</strong></div>
       <div><span>{t('ingestion_diagnostics.protocol')}</span><strong>{selected.protocol || '-'}</strong></div>
       <div><span>{t('ingestion_diagnostics.identity_type')}</span><strong>{selected.identity_type || '-'}</strong></div>
@@ -135,6 +138,17 @@ export default function IngestionDiagnostics() {
       <div><span>{t('ingestion_diagnostics.first_seen_at')}</span><strong>{formatDateTime(selected.first_seen_at)}</strong></div>
       <div><span>{t('ingestion_diagnostics.seen_count')}</span><strong>{selected.seen_count || 0}</strong></div>
     </div>
+    <section className="detail-section">
+      <h4>{t('ingestion_diagnostics.model_capabilities')}</h4>
+      {selected.kind === 'device' && selected.capability_summary?.length ? (
+        <div className="tag-row">
+          {selected.capability_summary.map(capability => <span className="badge badge-active" key={capability}>{t(`device.capabilities.${capability}`)}</span>)}
+        </div>
+      ) : (
+        <p className="empty-block">{selected.kind === 'unknown_device' ? t('ingestion_diagnostics.unknown_capabilities') : t('ingestion_diagnostics.no_model_capabilities')}</p>
+      )}
+      <p className="section-helper">{selected.kind === 'unknown_device' ? t('ingestion_diagnostics.unknown_capabilities_help') : t('ingestion_diagnostics.model_capabilities_help')}</p>
+    </section>
     <section className="detail-section">
       <h4>{t('ingestion_diagnostics.next_actions')}</h4>
       <div className="drawer-actions">

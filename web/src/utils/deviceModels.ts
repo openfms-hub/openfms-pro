@@ -1,5 +1,16 @@
 import type { DeviceModel } from '../types'
 
+export const deviceCapabilityKeys = ['position', 'video_live', 'media_channels', 'remote_command', 'sensor_io'] as const
+
+export type DeviceCapabilityKey = typeof deviceCapabilityKeys[number]
+
+export type DeviceCapabilityReadiness = {
+  capability: DeviceCapabilityKey
+  supported: boolean
+  ready: boolean
+  reasonKey: string
+}
+
 export const fallbackDeviceModels: DeviceModel[] = [
   {
     id: 'fallback-demo-jtt808-tracker',
@@ -63,7 +74,7 @@ export function capabilitySummary(model?: DeviceModel | null) {
   const caps = model.capabilities
   const commands = Array.isArray(caps.commands) ? caps.commands : []
   const media = typeof caps.media === 'object' && caps.media !== null ? caps.media as Record<string, any> : {}
-  const items: string[] = []
+  const items: DeviceCapabilityKey[] = []
 
   if (Array.isArray(caps.positioning) || caps.position === true || commands.includes('position_query')) {
     items.push('position')
@@ -81,4 +92,42 @@ export function capabilitySummary(model?: DeviceModel | null) {
     items.push('sensor_io')
   }
   return Array.from(new Set(items))
+}
+
+export function hasCapability(model: DeviceModel | undefined | null, capability: DeviceCapabilityKey) {
+  return capabilitySummary(model).includes(capability)
+}
+
+export function buildCapabilityReadiness(
+  model: DeviceModel | undefined | null,
+  runtime: {
+    hasIdentity?: boolean
+    hasAssetBinding?: boolean
+    hasTelemetry?: boolean
+    activeMediaChannelCount?: number
+    commandRuntimeAvailable?: boolean
+  },
+): DeviceCapabilityReadiness[] {
+  return deviceCapabilityKeys.map(capability => {
+    const supported = hasCapability(model, capability)
+    if (!supported) {
+      return { capability, supported, ready: false, reasonKey: 'capability_readiness.not_supported' }
+    }
+    if ((capability === 'position' || capability === 'remote_command') && !runtime.hasIdentity) {
+      return { capability, supported, ready: false, reasonKey: 'capability_readiness.missing_identity' }
+    }
+    if ((capability === 'position' || capability === 'remote_command' || capability === 'video_live') && !runtime.hasAssetBinding) {
+      return { capability, supported, ready: false, reasonKey: 'capability_readiness.missing_asset_binding' }
+    }
+    if (capability === 'position' && !runtime.hasTelemetry) {
+      return { capability, supported, ready: false, reasonKey: 'capability_readiness.missing_telemetry' }
+    }
+    if ((capability === 'video_live' || capability === 'media_channels') && !runtime.activeMediaChannelCount) {
+      return { capability, supported, ready: false, reasonKey: 'capability_readiness.missing_media_channel' }
+    }
+    if (capability === 'remote_command' && runtime.commandRuntimeAvailable === false) {
+      return { capability, supported, ready: false, reasonKey: 'capability_readiness.command_runtime_unavailable' }
+    }
+    return { capability, supported, ready: true, reasonKey: 'capability_readiness.ready' }
+  })
 }

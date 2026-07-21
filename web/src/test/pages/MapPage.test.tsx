@@ -84,6 +84,14 @@ vi.mock('../../hooks/useWebSocket', () => ({
 }))
 
 vi.mock('../../api/client', () => ({
+  getAssetMarkerRules: vi.fn().mockResolvedValue([
+    { id: 'rule-alert', asset_type: 'vehicle', state_key: 'alert_active', icon_key: 'vehicle', color: '#dc2626', priority: 10, label: 'Active alert', description: '', enabled: true },
+    { id: 'rule-moving', asset_type: 'vehicle', state_key: 'online_moving', icon_key: 'vehicle', color: '#16a34a', priority: 40, label: 'Moving', description: '', enabled: true },
+    { id: 'rule-stopped', asset_type: 'vehicle', state_key: 'online_stopped', icon_key: 'vehicle', color: '#2563eb', priority: 50, label: 'Stopped', description: '', enabled: true },
+    { id: 'rule-offline', asset_type: 'vehicle', state_key: 'offline', icon_key: 'vehicle', color: '#64748b', priority: 30, label: 'Offline', description: '', enabled: true },
+    { id: 'rule-stale', asset_type: 'vehicle', state_key: 'stale', icon_key: 'vehicle', color: '#f59e0b', priority: 20, label: 'Data stale', description: '', enabled: true },
+    { id: 'rule-unknown', asset_type: 'vehicle', state_key: 'unknown', icon_key: 'vehicle', color: '#475569', priority: 60, label: 'Unknown', description: '', enabled: true },
+  ]),
   getOrganizationScope: vi.fn().mockResolvedValue({
     tenant_id: 'tenant-1',
     has_tenant_scope: true,
@@ -110,7 +118,7 @@ vi.mock('../../api/client', () => ({
 vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}))
 
 import MapPage from '../../pages/MapPage'
-import { getAssetsPage, getDeviceLocation, getDevices, getMapSettings, getOrganizationScope } from '../../api/client'
+import { getAssetMarkerRules, getAssetsPage, getDeviceLocation, getDevices, getMapSettings, getOrganizationScope } from '../../api/client'
 import { useWebSocket } from '../../hooks/useWebSocket'
 
 describe('MapPage', () => {
@@ -136,6 +144,14 @@ describe('MapPage', () => {
       attribution: 'OpenStreetMap contributors',
       requires_coordinate_correction: false,
     })
+    vi.mocked(getAssetMarkerRules).mockResolvedValue([
+      { id: 'rule-alert', asset_type: 'vehicle', state_key: 'alert_active', icon_key: 'vehicle', color: '#dc2626', priority: 10, label: 'Active alert', description: '', enabled: true },
+      { id: 'rule-moving', asset_type: 'vehicle', state_key: 'online_moving', icon_key: 'vehicle', color: '#16a34a', priority: 40, label: 'Moving', description: '', enabled: true },
+      { id: 'rule-stopped', asset_type: 'vehicle', state_key: 'online_stopped', icon_key: 'vehicle', color: '#2563eb', priority: 50, label: 'Stopped', description: '', enabled: true },
+      { id: 'rule-offline', asset_type: 'vehicle', state_key: 'offline', icon_key: 'vehicle', color: '#64748b', priority: 30, label: 'Offline', description: '', enabled: true },
+      { id: 'rule-stale', asset_type: 'vehicle', state_key: 'stale', icon_key: 'vehicle', color: '#f59e0b', priority: 20, label: 'Data stale', description: '', enabled: true },
+      { id: 'rule-unknown', asset_type: 'vehicle', state_key: 'unknown', icon_key: 'vehicle', color: '#475569', priority: 60, label: 'Unknown', description: '', enabled: true },
+    ] as any)
     vi.mocked(getAssetsPage).mockResolvedValue({
       items: [],
       pagination: { page: 1, page_size: 200, total_items: 0, total_pages: 0 },
@@ -256,7 +272,7 @@ describe('MapPage', () => {
     await waitFor(() => expect(maplibreMocks.Marker).toHaveBeenCalledTimes(1))
     expect(maplibreMocks.markerElements[0]).toHaveClass('asset-marker')
     expect(maplibreMocks.markerElements[0].dataset.assetType).toBe('vehicle')
-    expect(maplibreMocks.markerElements[0].dataset.status).toBe('alert')
+    expect(maplibreMocks.markerElements[0].dataset.status).toBe('alert_active')
     expect(maplibreMocks.markerElements[0].textContent).toBe('V')
     fireEvent.click(maplibreMocks.markerElements[0])
 

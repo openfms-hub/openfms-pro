@@ -20,6 +20,7 @@ type Repositories struct {
 	Users         UserRepository
 	Roles         RoleRepository
 	MapSettings   MapSettingsRepository
+	MarkerRules   AssetMarkerRuleRepository
 	Notifications NotificationRepository
 	Media         MediaRepository
 	Drivers       DriverRepository
@@ -51,6 +52,7 @@ func NewRepositories(db *sql.DB) *Repositories {
 		Users:         NewUserRepository(db),
 		Roles:         NewRoleRepository(db),
 		MapSettings:   NewMapSettingsRepository(db),
+		MarkerRules:   NewAssetMarkerRuleRepository(db),
 		Notifications: NewNotificationRepository(db),
 		Media:         NewMediaRepository(db),
 		Drivers:       NewDriverRepository(db),

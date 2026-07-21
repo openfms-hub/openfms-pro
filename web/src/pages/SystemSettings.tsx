@@ -1,19 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { getDeviceModels, getDeviceVendors, getMapProviders, getMapSettings } from '../api/client'
+import { getAssetMarkerRules, getDeviceModels, getDeviceVendors, getMapProviders, getMapSettings, replaceAssetMarkerRules } from '../api/client'
 import { ResourceDrawer, ResourceEmptyState, ResourceErrorState, ResourceTable, type ResourceColumn } from '../components/resource'
 import { useAuth } from '../hooks/useAuth'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
-import type { DeviceModel, DeviceVendor, MapProvider, MapSettings as MapSettingsType } from '../types'
+import type { AssetMarkerRuleInput, DeviceModel, DeviceVendor, MapProvider, MapSettings as MapSettingsType } from '../types'
+import { defaultMarkerRules, markerIconOptions, toMarkerRuleInputs } from '../utils/assetMarkerRules'
 import { capabilitySummary, fallbackDeviceModels, modelLabel } from '../utils/deviceModels'
-
-const markerRules = [
-  { asset_type: 'vehicle', status: 'online', icon_key: 'vehicle-truck', color: '#16a34a', priority: 20, description_key: 'system_settings.marker_online' },
-  { asset_type: 'vehicle', status: 'offline', icon_key: 'vehicle-truck', color: '#64748b', priority: 10, description_key: 'system_settings.marker_offline' },
-  { asset_type: 'vehicle', status: 'alerting', icon_key: 'vehicle-alert', color: '#dc2626', priority: 40, description_key: 'system_settings.marker_alerting' },
-  { asset_type: 'vehicle', status: 'stale', icon_key: 'vehicle-stale', color: '#f59e0b', priority: 30, description_key: 'system_settings.marker_stale' },
-]
 
 const dictionaryGroups = [
   { code: 'device.status', canonical: ['active', 'inactive', 'suspended', 'retired'], configurable: false },
@@ -52,6 +46,10 @@ export default function SystemSettings() {
   const [vendorFilter, setVendorFilter] = useState('')
   const [protocolFilter, setProtocolFilter] = useState('')
   const [typeFilter, setTypeFilter] = useState('')
+  const [markerRules, setMarkerRules] = useState<AssetMarkerRuleInput[]>([])
+  const [markerSaveError, setMarkerSaveError] = useState('')
+  const [markerSaved, setMarkerSaved] = useState(false)
+  const [markerSaving, setMarkerSaving] = useState(false)
 
   const canRead = Boolean(user?.permissions.includes('dictionary:read'))
   const canWrite = Boolean(user?.permissions.includes('dictionary:write') && hasTenantScope)
@@ -77,19 +75,50 @@ export default function SystemSettings() {
       getDeviceModels({ status: 'active' }),
       getMapSettings(),
       getMapProviders(),
-    ]).then(([vendorRows, modelRows, settings, providers]) => {
+      getAssetMarkerRules(),
+    ]).then(([vendorRows, modelRows, settings, providers, ruleRows]) => {
       setVendors(vendorRows)
       setModels(modelRows.length ? modelRows : fallbackDeviceModels)
       setMapSettings(settings)
       setMapProviders(providers)
+      setMarkerRules(toMarkerRuleInputs(ruleRows))
     }).catch(() => {
       setVendors([])
       setModels(fallbackDeviceModels)
       setMapSettings(null)
       setMapProviders([])
+      setMarkerRules(defaultMarkerRules)
       setFailed(true)
     }).finally(() => setLoading(false))
   }, [canRead])
+
+  const updateMarkerRule = (index: number, patch: Partial<AssetMarkerRuleInput>) => {
+    setMarkerSaved(false)
+    setMarkerSaveError('')
+    setMarkerRules(rules => rules.map((rule, currentIndex) => currentIndex === index ? { ...rule, ...patch } : rule))
+  }
+
+  const saveMarkerRules = async () => {
+    if (!canWrite) return
+    setMarkerSaving(true)
+    setMarkerSaved(false)
+    setMarkerSaveError('')
+    try {
+      const saved = await replaceAssetMarkerRules(markerRules)
+      setMarkerRules(toMarkerRuleInputs(saved))
+      setMarkerSaved(true)
+    } catch {
+      setMarkerSaveError(t('system_settings.marker_rules_save_failed'))
+    } finally {
+      setMarkerSaving(false)
+    }
+  }
+
+  const resetMarkerRules = () => {
+    setMarkerRules(defaultMarkerRules)
+    setMarkerSaved(false)
+    setMarkerSaveError('')
+  }
 
   const modelColumns = useMemo<ResourceColumn<DeviceModel>[]>(() => [
     { key: 'model', header: t('system_settings.model'), render: model => <strong>{model.name || model.model_code}</strong> },
@@ -185,18 +214,42 @@ export default function SystemSettings() {
       </section>
 
       <section className="settings-section">
-        <h3>{t('system_settings.marker_rules')}</h3>
-        <p className="section-helper">{t('system_settings.marker_rules_help')}</p>
-        <div className="provider-grid">
-          {markerRules.map(rule => <article className="provider-card" key={`${rule.asset_type}-${rule.status}`}>
-            <div className="provider-card-header">
-              <div><h4>{rule.asset_type} / {rule.status}</h4><span>{rule.icon_key}</span></div>
-              <span className="provider-status enabled" style={{ borderColor: rule.color, color: rule.color }}>{rule.priority}</span>
-            </div>
-            <div className="tag-row"><span className="badge badge-active" style={{ backgroundColor: rule.color }}>{rule.color}</span></div>
-            <p className="section-helper">{t(rule.description_key)}</p>
-          </article>)}
+        <div className="section-header-inline">
+          <div>
+            <h3>{t('system_settings.marker_rules')}</h3>
+            <p className="section-helper">{t('system_settings.marker_rules_help')}</p>
+          </div>
+          <div className="toolbar-actions">
+            <button className="btn-secondary" type="button" onClick={resetMarkerRules} disabled={!canWrite || markerSaving}>{t('system_settings.restore_marker_defaults')}</button>
+            <button className="btn-primary" type="button" onClick={saveMarkerRules} disabled={!canWrite || markerSaving}>{markerSaving ? t('common.loading') : t('common.save')}</button>
+          </div>
         </div>
+        {markerSaveError ? <p className="error-banner">{markerSaveError}</p> : null}
+        {markerSaved ? <p className="success-banner">{t('system_settings.marker_rules_saved')}</p> : null}
+        <table className="data-table compact-table marker-rules-table">
+          <thead>
+            <tr>
+              <th>{t('system_settings.marker_state')}</th>
+              <th>{t('system_settings.marker_icon')}</th>
+              <th>{t('system_settings.marker_color')}</th>
+              <th>{t('system_settings.marker_priority')}</th>
+              <th>{t('system_settings.marker_label')}</th>
+              <th>{t('system_settings.marker_enabled')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {markerRules.map((rule, index) => (
+              <tr key={`${rule.asset_type}-${rule.state_key}`}>
+                <td><strong>{t(`system_settings.marker_states.${rule.state_key}`)}</strong><span className="muted-count">{rule.asset_type}</span></td>
+                <td><select value={rule.icon_key} disabled={!canWrite} onChange={event => updateMarkerRule(index, { icon_key: event.target.value })}>{markerIconOptions.map(icon => <option value={icon} key={icon}>{icon}</option>)}</select></td>
+                <td><label className="marker-color-input"><span style={{ backgroundColor: rule.color }} /><input value={rule.color} disabled={!canWrite} onChange={event => updateMarkerRule(index, { color: event.target.value })} /></label></td>
+                <td><input type="number" min={1} value={rule.priority} disabled={!canWrite} onChange={event => updateMarkerRule(index, { priority: Number(event.target.value) })} /></td>
+                <td><input value={rule.label} disabled={!canWrite} onChange={event => updateMarkerRule(index, { label: event.target.value })} /></td>
+                <td><input type="checkbox" checked={rule.enabled} disabled={!canWrite} onChange={event => updateMarkerRule(index, { enabled: event.target.checked })} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </section>
 
       <section className="settings-section">

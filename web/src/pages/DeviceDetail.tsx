@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { bindDeviceAsset, createDeviceComponent, createDeviceIdentity, createDeviceMediaChannel, getAssetsPage, getDevice, getDeviceLocation, getDeviceModels, updateDevice } from '../api/client'
 import { FieldHint } from '../components/FieldHint'
 import type { Device, DeviceComponentInput, DeviceIdentityInput, DeviceModel, DeviceUpdateInput, MediaChannelInput, RuntimeSummary, TelemetryObservation, VehicleAsset } from '../types'
-import { capabilitySummary, fallbackDeviceModels, findModelByCode, modelLabel } from '../utils/deviceModels'
+import { buildCapabilityReadiness, capabilitySummary, fallbackDeviceModels, findModelByCode, modelLabel } from '../utils/deviceModels'
 
 function valueOrDash(value: unknown) {
   if (value === null || value === undefined || value === '') return '-'
@@ -234,6 +234,13 @@ export default function DeviceDetail() {
 
   const selectedDeviceModel = useMemo(() => findModelByCode(deviceModels, device?.model_code), [deviceModels, device])
   const modelCapabilities = useMemo(() => capabilitySummary(selectedDeviceModel), [selectedDeviceModel])
+  const capabilityReadiness = useMemo(() => buildCapabilityReadiness(selectedDeviceModel, {
+    hasIdentity: Boolean(device?.identities?.length),
+    hasAssetBinding: Boolean(device?.bound_asset),
+    hasTelemetry: Boolean(latest || device?.runtime),
+    activeMediaChannelCount: (device?.media_channels || []).filter(channel => channel.status === 'active').length,
+    commandRuntimeAvailable: Boolean(device?.diagnostics?.last_command_status || device?.identities?.length),
+  }), [selectedDeviceModel, device, latest])
   const diagnosticKeyword = device ? deviceDiagnosticKeyword(device) : ''
 
   const openRecommendationAction = (action?: OperationRecommendation['action']) => {
@@ -327,6 +334,15 @@ export default function DeviceDetail() {
               {modelCapabilities.length ? modelCapabilities.map(capability => <span key={capability} className="badge badge-active">{t(`device.capabilities.${capability}`)}</span>) : <span className="muted-count">{t('device_detail.no_model_capabilities')}</span>}
             </div>
             <p className="section-helper">{t('device_detail.model_capabilities_source')}</p>
+            <div className="capability-readiness-list">
+              {capabilityReadiness.map(item => (
+                <div className="capability-readiness-item" key={item.capability}>
+                  <span className={`badge ${item.ready ? 'badge-online' : item.supported ? 'badge-warning' : 'badge-inactive'}`}>{item.ready ? t('capability_readiness.ready_status') : item.supported ? t('capability_readiness.needs_context') : t('capability_readiness.unsupported_status')}</span>
+                  <strong>{t(`device.capabilities.${item.capability}`)}</strong>
+                  <span>{t(item.reasonKey)}</span>
+                </div>
+              ))}
+            </div>
           </>
         ) : (
           <p className="empty-block">{modelLoadFailed ? t('device.model_fallback_notice') : t('device_detail.no_model_capabilities')}</p>

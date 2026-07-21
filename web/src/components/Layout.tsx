@@ -53,6 +53,7 @@ function LayoutContent() {
 
   const navItems: NavItem[] = [
     { to: '/', label: t('nav.dashboard'), icon: '⌂' },
+    { to: '/demo-scenarios', label: t('nav.demo_scenarios'), icon: '☑' },
     { to: '/map', label: t('nav.map'), icon: '🗺' },
     { to: '/devices', label: t('nav.devices'), icon: '📡' },
     { to: '/ingestion-diagnostics', label: t('nav.ingestion_diagnostics'), icon: '◫', permission: 'device:read' },

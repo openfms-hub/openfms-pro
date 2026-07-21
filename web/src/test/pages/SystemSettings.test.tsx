@@ -4,11 +4,13 @@ import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
+  getAssetMarkerRules: vi.fn(),
   getDeviceVendors: vi.fn(),
   getDeviceModels: vi.fn(),
   getMapProviders: vi.fn(),
   getMapSettings: vi.fn(),
   getOrganizationScope: vi.fn(),
+  replaceAssetMarkerRules: vi.fn(),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -19,7 +21,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import SystemSettings from '../../pages/SystemSettings'
-import { getDeviceModels, getDeviceVendors, getMapProviders, getMapSettings, getOrganizationScope } from '../../api/client'
+import { getAssetMarkerRules, getDeviceModels, getDeviceVendors, getMapProviders, getMapSettings, getOrganizationScope, replaceAssetMarkerRules } from '../../api/client'
 
 const vendors = [
   { id: 'vendor-1', code: 'openfms-demo', name: 'OpenFMS Demo', status: 'active', metadata: {} },
@@ -83,6 +85,11 @@ const mapProviders = [
   },
 ]
 
+const markerRules = [
+  { id: 'rule-alert', asset_type: 'vehicle', state_key: 'alert_active', icon_key: 'vehicle', color: '#dc2626', priority: 10, label: 'Active alert', description: 'Asset has open alerts', enabled: true },
+  { id: 'rule-offline', asset_type: 'vehicle', state_key: 'offline', icon_key: 'vehicle', color: '#64748b', priority: 30, label: 'Offline', description: 'Asset is offline', enabled: true },
+]
+
 describe('SystemSettings', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -106,6 +113,8 @@ describe('SystemSettings', () => {
     vi.mocked(getDeviceModels).mockResolvedValue(models)
     vi.mocked(getMapSettings).mockResolvedValue(mapSettings)
     vi.mocked(getMapProviders).mockResolvedValue(mapProviders)
+    vi.mocked(getAssetMarkerRules).mockResolvedValue(markerRules as any)
+    vi.mocked(replaceAssetMarkerRules).mockResolvedValue(markerRules as any)
   })
 
   afterEach(() => {
@@ -119,6 +128,7 @@ describe('SystemSettings', () => {
     expect(screen.getByText('system_settings.device_catalog')).toBeInTheDocument()
     expect(screen.getByText('system_settings.map_providers')).toBeInTheDocument()
     expect(screen.getByText('system_settings.marker_rules')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Active alert')).toBeInTheDocument()
     expect(screen.getByText('system_settings.dictionary_overview')).toBeInTheDocument()
     expect(screen.getByText('OpenFMS 4CH MDVR')).toBeInTheDocument()
     expect(screen.getAllByText('OpenStreetMap').length).toBeGreaterThan(0)
@@ -152,6 +162,20 @@ describe('SystemSettings', () => {
 
     expect(await screen.findByText('system_settings.tenant_scope_required')).toBeInTheDocument()
     expect(screen.getByText('system_settings.readonly')).toBeInTheDocument()
+  })
+
+  it('saves marker rule edits', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<SystemSettings />)
+
+    await screen.findByDisplayValue('Active alert')
+    const alertColorInput = screen.getByDisplayValue('#dc2626')
+    await user.clear(alertColorInput)
+    await user.type(alertColorInput, '#ff0000')
+    await user.click(screen.getByRole('button', { name: 'common.save' }))
+
+    expect(replaceAssetMarkerRules).toHaveBeenCalled()
+    expect(await screen.findByText('system_settings.marker_rules_saved')).toBeInTheDocument()
   })
 
   it('blocks users without dictionary read permission', async () => {

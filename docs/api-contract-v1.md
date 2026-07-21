@@ -2934,6 +2934,9 @@ Response:
       "kind": "device",
       "device_id": "device-uuid",
       "device_name": "沪A1002 主定位器",
+      "model_code": "demo-mdvr",
+      "device_type": "mdvr",
+      "capability_summary": ["position", "video_live", "media_channels", "remote_command", "sensor_io"],
       "asset_id": "asset-uuid",
       "asset_name": "沪A1002",
       "asset_code": "A1002",
@@ -2957,6 +2960,9 @@ Response:
     {
       "kind": "unknown_device",
       "unknown_device_id": "unknown-device-uuid",
+      "model_code": "",
+      "device_type": "",
+      "capability_summary": [],
       "protocol": "jtt808",
       "protocol_identity": "013899990001",
       "identity_type": "phone",
@@ -2985,6 +2991,9 @@ Rules:
 - P0 权限复用 `device:read`；后续可细分为 `diagnostics:read`。
 - 正式设备遵守当前账号的业务 scope；组织筛选按组织子树解释。
 - Unknown Devices 只在租户级 scope 可见；指定 `organization_id` 时不返回 unknown device 行。
+- `model_code`、`device_type`、`capability_summary` 仅对正式设备表达型号上下文。
+- Unknown Device 在认领并建档前不能被视为具备型号能力；其 `capability_summary` 必须为空。
+- `capability_summary` 表示型号模板能力摘要，不等价于设备实例当前一定可用。实例可用性还要结合协议身份、资产绑定、遥测新鲜度、媒体通道和命令运行时。
 - 诊断状态优先级为 `command_failed > unknown > alerting > stale > no_telemetry > connected > identified`。
 - `stale` 的 P0 阈值为 15 分钟。
 - 诊断中心是只读聚合入口，不承担设备编辑、Unknown Claim、告警处置或命令重试。
@@ -3011,6 +3020,8 @@ Rules:
 | GET | `/map-providers` | `dictionary:read` | 地图供应商配置列表 |
 | PUT | `/map-providers/{id}/config` | `dictionary:write` | 更新租户级地图供应商配置和凭据状态 |
 | POST | `/map-providers/{id}/set-default` | `dictionary:write` | 设置默认地图供应商 |
+| GET | `/asset-marker-rules` | `dictionary:read` | 当前租户资产 marker 规则 |
+| PUT | `/asset-marker-rules` | `dictionary:write` | 批量保存当前租户资产 marker 规则 |
 
 Rules:
 
@@ -3115,7 +3126,7 @@ Current API usage:
 | Device Catalog / Vendors | `GET /device-vendors?status=active` | `dictionary:read` | Read-only list |
 | Device Catalog / Models | `GET /device-models?status=active` | `dictionary:read` | Read-only list with local filtering |
 | Map Providers | `GET /map-settings`, `GET /map-providers` | `dictionary:read` | Summary cards and link to `/map-settings` |
-| Marker Rules | UI contract placeholder | `dictionary:read` | Static P0 model, not persisted |
+| Marker Rules | `GET /asset-marker-rules`, `PUT /asset-marker-rules` | `dictionary:read` / `dictionary:write` | Tenant-level marker runtime rules |
 | Dictionary Overview | UI contract placeholder | `dictionary:read` | Canonical state groups, not editable |
 
 Rules:
@@ -3123,7 +3134,8 @@ Rules:
 - System Settings is the preferred navigation entry for tenant-level configuration.
 - P0 write affordances require both `dictionary:write` and tenant-wide scope. Organization-scoped users may view only what their permissions allow.
 - Device Catalog remains the source for device vendor, model, supported protocols, and model-level capabilities. Devices should reference the catalog instead of duplicating device type semantics.
-- Asset marker rules are not a database contract in v1.72. Future persistence should use an explicit marker-rule model rather than overloading dictionaries or map provider metadata.
+- Model-level capabilities describe theoretical support. Runtime readiness must be explained separately at device or asset level. For example, a model can support live video while a specific device still cannot start a live stream because no media channel is registered or no executable protocol identity is available.
+- Product Runtime v1.74 persists asset marker rules in `asset_marker_rules`. Marker rules must not be overloaded into dictionaries or map provider metadata.
 - Dictionary Overview in v1.72 documents canonical platform states. Tenant-level display overrides should not change the canonical state machine semantics.
 - Empty secret input means “keep existing value”; explicit deletion uses `clear_secret_keys`.
 - A disabled provider cannot be selected as default.
@@ -3132,6 +3144,62 @@ Rules:
 - Product Runtime v1.65 allows configured Google/AMap/Baidu/Mapbox providers to enter a `placeholder` render mode before native SDKs are connected. In this mode the active provider and coordinate system are preserved, while the map canvas uses the OSM fallback raster layer to avoid a blank map.
 - If a provider requires corrected display coordinates and the selected asset only has raw WGS84, the Web should show a coordinate warning rather than silently drawing incorrect points.
 - v1.3 does not require SDK-backed AMap/Tencent/Baidu integration.
+
+### 23.5 Asset Marker Rules
+
+Product Runtime v1.74 adds tenant-level marker rules for map rendering. Marker rules apply to assets, not devices. Devices remain data sources for position, status, alerts, media, and sensors.
+
+`GET /asset-marker-rules` response:
+
+```json
+{
+  "data": [
+    {
+      "id": "rule-uuid",
+      "tenant_id": "tenant-uuid",
+      "asset_type": "vehicle",
+      "state_key": "alert_active",
+      "icon_key": "vehicle",
+      "color": "#dc2626",
+      "priority": 10,
+      "label": "Active alert",
+      "description": "Asset has open alerts",
+      "enabled": true,
+      "created_at": "2026-07-21T08:00:00Z",
+      "updated_at": "2026-07-21T08:00:00Z"
+    }
+  ]
+}
+```
+
+`PUT /asset-marker-rules` request:
+
+```json
+{
+  "rules": [
+    {
+      "asset_type": "vehicle",
+      "state_key": "alert_active",
+      "icon_key": "vehicle",
+      "color": "#dc2626",
+      "priority": 10,
+      "label": "Active alert",
+      "description": "Asset has open alerts",
+      "enabled": true
+    }
+  ]
+}
+```
+
+Rules:
+
+- P0 write access requires `dictionary:write` and tenant-wide scope.
+- P0 supported `state_key` values are `alert_active`, `stale`, `offline`, `online_moving`, `online_stopped`, and `unknown`.
+- P0 supported `icon_key` values are built-in keys: `vehicle`, `truck`, `bus`, `van`, `ship`, `person`, `pet`, `drone`, and `default_asset`.
+- `priority` is a positive integer. Lower numbers take precedence.
+- `color` must be a six-digit hex color such as `#dc2626`.
+- Saving marker rules writes audit action `asset_marker_rules.replaced`.
+- Map runtime must resolve marker state at asset level. Multiple devices bound to one asset must not create multiple asset markers.
 
 ---
 

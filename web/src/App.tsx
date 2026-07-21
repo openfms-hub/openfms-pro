@@ -26,6 +26,7 @@ import Drivers from './pages/Drivers'
 import AuditLogs from './pages/AuditLogs'
 import Reports from './pages/Reports'
 import Commands from './pages/Commands'
+import DemoScenarios from './pages/DemoScenarios'
 import './App.css'
 
 const queryClient = new QueryClient()
@@ -73,6 +74,7 @@ export default function App() {
               <Route path="/audit-logs" element={<AuditLogs />} />
               <Route path="/reports" element={<Reports />} />
               <Route path="/commands" element={<Commands />} />
+              <Route path="/demo-scenarios" element={<DemoScenarios />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
