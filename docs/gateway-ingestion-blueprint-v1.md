@@ -21,6 +21,20 @@
 
 本文档不替代具体协议规范，也不替代后续 Telemetry/Event Pipeline 蓝图。它定义网关接入层的边界、职责、数据流、协议扩展方式和治理策略。
 
+端到端数据链路的完整职责矩阵以 [Telemetry / Event Pipeline 蓝图 v1](telemetry-event-pipeline-blueprint-v1.md) 为准：
+
+```text
+模拟器 / 真实设备
+  -> Gateway 接入层
+  -> Protocol Codec / Adapter
+  -> Canonical Ingestion Event
+  -> Pipeline / Service
+  -> Storage
+  -> API / Web / App / AI Agent
+```
+
+本网关蓝图只定义其中的 Gateway 接入层与 Protocol Codec / Adapter 边界。
+
 ---
 
 ## 2. 网关层定位

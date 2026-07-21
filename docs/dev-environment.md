@@ -175,10 +175,13 @@ openfms-pro/
 │   └── docker/          # Dockerfiles + nginx config
 ├── docs/
 │   ├── README.md
-│   ├── data-model-blueprint-v1.md
-│   ├── target-model-runtime-closure-v1.md
-│   ├── architecture.md
-│   └── protocol-abstraction.md
+│   ├── documentation-governance-v1.md
+│   ├── blueprints/     # Long-term product and architecture blueprints
+│   ├── contracts/      # API, data model, DDL, and protocol contracts
+│   ├── releases/       # Release plans, status files, and roadmaps
+│   ├── operations/     # Runtime, testing, simulator, and troubleshooting docs
+│   ├── process/        # Human and AI Agent collaboration rules
+│   └── archive/        # Historical documents
 ├── .github/workflows/   # CI
 ├── .env.example
 ├── go.mod

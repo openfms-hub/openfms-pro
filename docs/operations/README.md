@@ -1,0 +1,26 @@
+# OpenFMS Operations
+
+运行、部署、测试、联调和排障文档入口。
+
+## Development And Runtime
+
+- [Development Environment](../dev-environment.md)
+- [Testing Guide](../testing.md)
+- [Test Coverage](../test-coverage.md)
+- [MVP Quality Snapshot](../mvp-quality-snapshot.md)
+
+## Simulator
+
+- [OpenFMS Simulator v1 Status](../openfms-simulator-v1-status.md)
+
+## Cleanup And Runtime Readiness
+
+- [Legacy Cleanup Readiness v1](../legacy-cleanup-readiness-v1.md)
+- [Target Model Runtime Closure v1](../target-model-runtime-closure-v1.md)
+
+## Rules
+
+- Docker、测试、模拟器、部署方式变化时更新 Operations。
+- 手工验收发现的稳定复用步骤应沉淀到 Operations。
+- 不把长期架构原则写进 Operations，长期原则应进入 Blueprints。
+

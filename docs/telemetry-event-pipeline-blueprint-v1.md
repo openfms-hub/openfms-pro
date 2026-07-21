@@ -69,6 +69,35 @@ P0/P1 不要求，也不应默认引入：
 
 ## 4. 职责边界
 
+OpenFMS 对模拟器或真实设备的数据处理，应按“接入、解析、处理、存储、应用”分层负责。任何一层都不应越界承担其它层的核心职责，否则后续接入多协议、多厂家设备时会快速失控。
+
+推荐总边界：
+
+```text
+模拟器 / 真实设备
+  -> Gateway 接入层
+  -> Protocol Codec / Adapter
+  -> Canonical Ingestion Event
+  -> Pipeline / Service
+  -> Storage
+  -> API / Web / App / AI Agent
+```
+
+### 4.0 总体职责矩阵
+
+| 环节 | 核心职责 | 不应承担 |
+| --- | --- | --- |
+| 模拟器 / 真实设备 | 按真实设备行为连接网关、发送协议报文、接收下行指令 | 不直接写数据库，不绕过网关调用业务 API 模拟 telemetry |
+| Gateway 接入层 | 连接管理、会话、心跳、收包、发包、基础 ack、下行命令写回在线设备 | 不判断资产归属、组织权限、告警处置、报表统计 |
+| Protocol Codec / Adapter | 协议 framing、decode、encode、厂家字段解析、转换为 canonical event | 不直接写业务表，不把协议字段硬编码成 Web 展示模型 |
+| Pipeline / Service | 身份匹配、未知设备治理、资产绑定解析、telemetry 写入、状态快照、事件/告警生成、命令状态推进 | 不处理 TCP 连接，不承担播放器、转码或复杂 BI |
+| Storage | 保存 raw/canonical facts、telemetry、状态快照、事件、告警、命令、媒体对象和查询索引 | 不做复杂业务决策 |
+| API / Web / App / AI Agent | 按权限查询、展示、操作、处置、辅助分析 | 不解析协议，不直接处理原始设备报文，不绕过 pipeline 写状态 |
+
+这条边界可以压缩成一句平台规则：
+
+> Gateway 负责接入和协议适配，Pipeline 负责把标准事件处理成业务状态，Storage 负责保存事实和状态，API/Web/App/AI Agent 负责面向用户呈现和操作。
+
 ### 4.1 Gateway 职责
 
 Gateway 负责：
@@ -105,6 +134,31 @@ API/Web 负责：
 - 展示地图、轨迹、告警、设备和 unknown device 治理。
 - 调用告警处置 API。
 - 不直接参与 telemetry 写入和状态融合。
+
+### 4.4 Simulator 职责
+
+Simulator 应像真实设备一样工作：
+
+- 通过 JT/T 808、JT/T 1078、Teltonika FMB 或其它协议连接 Gateway。
+- 按协议上报位置、状态、报警、媒体会话相关数据。
+- 接收并响应平台下发的协议命令。
+- 用 demo 场景和 demo 设备身份服务验收目标。
+
+Simulator 不应通过内部 API 直接伪造资产状态、告警或命令结果。只有在测试工具明确标记为 fixture / seed 的情况下，才允许直接初始化数据库数据。
+
+### 4.5 Storage 职责
+
+Storage 层保存事实、状态和索引，但不承担业务解释：
+
+- `telemetry_raw_messages` 或对象存储保存原始报文、大报文和解析元数据。
+- `telemetry_observations` 保存标准 telemetry fact。
+- `asset_state_snapshots` 和 `device_state_snapshots` 保存当前状态。
+- `events` 和 `alerts` 保存业务事件和告警。
+- `asset_commands`、`command_attempts`、`command_responses` 保存命令生命周期。
+- `media_channels`、`media_streams`、`media_objects` 保存媒体通道、直播会话和媒体对象引用。
+- `unknown_devices` 保存未识别设备治理状态。
+
+业务判断应由 Pipeline / Service 层完成，再以明确结果写入 Storage。
 
 ---
 

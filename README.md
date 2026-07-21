@@ -202,27 +202,15 @@ Start here:
 - [Documentation Index](docs/README.md)
 - [Project Charter](charter.md)
 - [Contributing Guide](CONTRIBUTING.md)
-- [Development Environment](docs/dev-environment.md)
-- [Testing Guide](docs/testing.md)
+- [Documentation Governance v1](docs/documentation-governance-v1.md)
 
-Current data model and runtime:
+Document categories:
 
-- [Data Model Blueprint v1](docs/data-model-blueprint-v1.md)
-- [Data Model ERD v1](docs/data-model-erd-v1.md)
-- [Data Model Schema v1](docs/data-model-schema-v1.md)
-- [DDL Migration Status v1](docs/ddl-migration-status-v1.md)
-- [Target Model Runtime Closure v1](docs/target-model-runtime-closure-v1.md)
-
-API and architecture:
-
-- [API Documentation](docs/api.md)
-- [API Contract v1](docs/api-contract-v1.md)
-- [Architecture](docs/architecture.md)
-- [Protocol Abstraction](docs/protocol-abstraction.md)
-
-Next phase:
-
-- [Product Runtime v1 Implementation Plan](docs/superpowers/plans/2026-07-07-product-runtime-v1.md)
+- [Blueprints](docs/blueprints/README.md)
+- [Contracts](docs/contracts/README.md)
+- [Releases](docs/releases/README.md)
+- [Operations](docs/operations/README.md)
+- [Process](docs/process/README.md)
 
 Historical documents:
 
