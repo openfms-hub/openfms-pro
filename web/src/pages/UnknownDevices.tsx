@@ -26,6 +26,7 @@ import {
 } from '../components/resource'
 import { FieldHint } from '../components/FieldHint'
 import { PermissionDeniedState } from '../components/ScopeState'
+import { useAuth } from '../hooks/useAuth'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
 import type { DeviceModel, Pagination, ResourceListParams, UnknownDevice, UnknownDeviceDetail, VehicleAsset } from '../types'
 import { defaultProtocolForModel, fallbackDeviceModels, findModelByCode, modelLabel } from '../utils/deviceModels'
@@ -80,8 +81,19 @@ function apiErrorCode(error: unknown): string | undefined {
   return response?.data?.error?.code
 }
 
+function appendQuery(path: string, params: Record<string, string | undefined>) {
+  const [base, existing] = path.split('?')
+  const search = new URLSearchParams(existing || '')
+  Object.entries(params).forEach(([key, value]) => {
+    if (value) search.set(key, value)
+  })
+  const query = search.toString()
+  return query ? `${base}?${query}` : base
+}
+
 export default function UnknownDevices() {
   const { t } = useTranslation()
+  const { user } = useAuth()
   const { loading: scopeLoading, hasTenantScope } = useOrganizationScope()
   const [searchParams, setSearchParams] = useSearchParams()
   const query = useMemo(
@@ -98,6 +110,8 @@ export default function UnknownDevices() {
   const [modelLoadFailed, setModelLoadFailed] = useState(false)
   const [claimError, setClaimError] = useState('')
   const [lastClaimedDeviceId, setLastClaimedDeviceId] = useState<string | null>(null)
+  const [lastClaimedIdentity, setLastClaimedIdentity] = useState('')
+  const [autoClaimOpened, setAutoClaimOpened] = useState('')
 
   const stringParam = (key: string) => {
     const value = query[key]
@@ -106,6 +120,10 @@ export default function UnknownDevices() {
 
   const currentPage = typeof query.page === 'number' ? query.page : 1
   const currentPageSize = typeof query.page_size === 'number' ? query.page_size : defaultPageSize
+  const canWriteUnknown = Boolean(user?.permissions.includes('unknown_device:write'))
+  const returnTo = stringParam('return_to')
+  const returnKeyword = stringParam('return_keyword')
+  const returnHref = returnTo ? appendQuery(returnTo, { keyword: lastClaimedIdentity || returnKeyword || stringParam('keyword') }) : ''
 
   const updateQuery = useCallback((nextQuery: ResourceListParams) => {
     setSearchParams(buildResourceSearchParams(nextQuery))
@@ -166,6 +184,15 @@ export default function UnknownDevices() {
   useEffect(() => {
     setSelectedKeys(keys => keys.filter(key => devices.some(device => device.id === key)))
   }, [devices])
+
+  useEffect(() => {
+    const claimID = stringParam('claim_id')
+    if (!claimID || autoClaimOpened === claimID || !devices.length || !canWriteUnknown) return
+    const target = devices.find(device => device.id === claimID)
+    if (!target) return
+    setAutoClaimOpened(claimID)
+    void openClaim(target)
+  }, [devices, autoClaimOpened, canWriteUnknown, query])
 
   const updateRow = (updated?: UnknownDevice) => {
     if (!updated?.id) {
@@ -244,6 +271,7 @@ export default function UnknownDevices() {
         })
         updateRow(updated)
         setLastClaimedDeviceId(updated.claimed_device_id || null)
+        setLastClaimedIdentity(claimDraft.unknown.normalized_value || claimDraft.unknown.raw_value)
       } else {
         const deviceId = claimDraft.existingDeviceId.trim()
         if (!deviceId) {
@@ -258,6 +286,7 @@ export default function UnknownDevices() {
         })
         updateRow(updated)
         setLastClaimedDeviceId(updated.claimed_device_id || deviceId)
+        setLastClaimedIdentity(claimDraft.unknown.normalized_value || claimDraft.unknown.raw_value)
       }
       setClaimDraft(null)
     } catch (error) {
@@ -291,13 +320,13 @@ export default function UnknownDevices() {
       header: t('common.action'),
       render: device => (
         <div className="table-actions">
-          <button className="btn-secondary" onClick={() => openClaim(device)}>{t('unknown_device.claim')}</button>
-          <button className="btn-secondary" onClick={() => handleIgnore(device.id)}>{t('unknown_device.ignore')}</button>
-          <button className="btn-danger" onClick={() => handleBlock(device.id)}>{t('unknown_device.block')}</button>
+          {canWriteUnknown ? <button className="btn-secondary" onClick={() => openClaim(device)}>{t('unknown_device.claim')}</button> : null}
+          {canWriteUnknown ? <button className="btn-secondary" onClick={() => handleIgnore(device.id)}>{t('unknown_device.ignore')}</button> : null}
+          {canWriteUnknown ? <button className="btn-danger" onClick={() => handleBlock(device.id)}>{t('unknown_device.block')}</button> : null}
         </div>
       ),
     },
-  ], [t])
+  ], [t, canWriteUnknown])
 
   const filters = (
     <form className="resource-filter-form" onSubmit={event => { event.preventDefault(); submitFilters() }}>
@@ -346,6 +375,7 @@ export default function UnknownDevices() {
             <h3>{t('unknown_device.claim')}</h3>
             {modelLoadFailed ? <p className="section-helper">{t('device.model_fallback_notice')}</p> : null}
             <p className="modal-context">{claimDraft.unknown.protocol} / {claimDraft.unknown.normalized_value || claimDraft.unknown.raw_value}</p>
+            <p className="section-helper">{t('unknown_device.identity_readonly_help')}</p>
             <div className="detail-grid">
               <div><span>{t('unknown_device.raw_value')}</span><strong>{claimDraft.unknown.raw_value}</strong></div>
               <div><span>{t('unknown_device.normalized_value')}</span><strong>{claimDraft.unknown.normalized_value || '-'}</strong></div>
@@ -521,6 +551,7 @@ export default function UnknownDevices() {
           {lastClaimedDeviceId ? (
             <p className="success-banner">
               {t('unknown_device.claim_success')} <Link className="text-link" to={`/devices/${lastClaimedDeviceId}`}>{t('device.detail')}</Link>
+              {returnHref ? <> · <Link className="text-link" to={returnHref}>{t('unknown_device.return_to_diagnostics')}</Link></> : null}
             </p>
           ) : null}
           <ResourceWorkspace

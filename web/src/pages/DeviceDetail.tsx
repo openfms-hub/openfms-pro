@@ -29,6 +29,10 @@ function runtimeSourceDevice(runtime?: RuntimeSummary | null) {
   return runtime?.source_device_name || runtime?.source_device_id || '-'
 }
 
+function deviceDiagnosticKeyword(device: Device) {
+  return device.diagnostics?.protocol_identity || device.identities?.[0]?.normalized_value || device.identities?.[0]?.raw_value || device.device_id || device.id
+}
+
 function RuntimeSection({ runtime, t }: { runtime?: RuntimeSummary | null; t: (key: string) => string }) {
   if (!runtime) return null
   return (
@@ -230,6 +234,7 @@ export default function DeviceDetail() {
 
   const selectedDeviceModel = useMemo(() => findModelByCode(deviceModels, device?.model_code), [deviceModels, device])
   const modelCapabilities = useMemo(() => capabilitySummary(selectedDeviceModel), [selectedDeviceModel])
+  const diagnosticKeyword = device ? deviceDiagnosticKeyword(device) : ''
 
   const openRecommendationAction = (action?: OperationRecommendation['action']) => {
     if (!device) return
@@ -389,6 +394,22 @@ export default function DeviceDetail() {
       </section>
 
       <RuntimeSection runtime={device.runtime} t={t} />
+
+      <section className="detail-section">
+        <div className="section-header-inline">
+          <h3>{t('device_detail.ingestion_governance')}</h3>
+          <Link className="text-link" to={`/ingestion-diagnostics?keyword=${encodeURIComponent(diagnosticKeyword)}`}>{t('device_detail.review_ingestion_diagnostics')}</Link>
+        </div>
+        <div className="detail-grid">
+          <div><span>{t('device_detail.identity_count')}</span><strong>{device.identities?.length || 0}</strong></div>
+          <div><span>{t('device_detail.primary_identity')}</span><strong>{diagnosticKeyword || '-'}</strong></div>
+          <div><span>{t('device_detail.bound_asset')}</span><strong>{device.bound_asset?.name || device.bound_asset?.code || '-'}</strong></div>
+          <div><span>{t('device_detail.telemetry_status')}</span><strong>{latest ? t('device_detail.telemetry_present') : t('device_detail.telemetry_missing')}</strong></div>
+          <div><span>{t('device_detail.media_channels')}</span><strong>{device.media_channels?.length || 0}</strong></div>
+          <div><span>{t('device_detail.online_status')}</span><strong>{device.diagnostics?.online_status || '-'}</strong></div>
+        </div>
+        <p className="section-helper">{t('device_detail.ingestion_governance_help')}</p>
+      </section>
 
       <section className="detail-section">
         <div className="section-header-inline">

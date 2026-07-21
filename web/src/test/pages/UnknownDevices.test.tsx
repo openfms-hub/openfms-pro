@@ -111,12 +111,13 @@ describe('UnknownDevices', () => {
     })
     localStorage.setItem('access_token', 'fake-token')
     localStorage.setItem('user', JSON.stringify({
-      id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: [],
+      id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: ['unknown_device:write'],
     }))
   })
 
   afterEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
   })
 
   it('renders unknown device table and status filter', async () => {
@@ -307,6 +308,18 @@ describe('UnknownDevices', () => {
         binding_role: 'auxiliary_tracker',
       },
     })
+  })
+
+  it('opens guided claim from diagnostics return context and links back after claim', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<UnknownDevices />, { initialEntries: ['/unknown-devices?keyword=013800009999&claim_id=unknown-1&return_to=%2Fingestion-diagnostics&return_keyword=013800009999'] })
+
+    expect(await screen.findByRole('heading', { name: 'unknown_device.claim' })).toBeInTheDocument()
+    expect(screen.getByText('unknown_device.identity_readonly_help')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('unknown_device.device_name'), 'Claimed From Diagnostics')
+    await user.click(screen.getByRole('button', { name: 'common.save' }))
+
+    expect(await screen.findByRole('link', { name: 'unknown_device.return_to_diagnostics' })).toHaveAttribute('href', '/ingestion-diagnostics?keyword=013800009999')
   })
 
   it('shows claim errors instead of failing silently', async () => {

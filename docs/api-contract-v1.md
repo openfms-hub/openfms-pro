@@ -2988,6 +2988,13 @@ Rules:
 - 诊断状态优先级为 `command_failed > unknown > alerting > stale > no_telemetry > connected > identified`。
 - `stale` 的 P0 阈值为 15 分钟。
 - 诊断中心是只读聚合入口，不承担设备编辑、Unknown Claim、告警处置或命令重试。
+- v1.71 起，前端可根据 `diagnostic_status` 生成下一步动作入口：
+  - `unknown`：跳转 `/unknown-devices?keyword=<identity>&claim_id=<unknown_device_id>&return_to=/ingestion-diagnostics&return_keyword=<identity>`。
+  - `no_telemetry`：跳转设备详情检查身份、型号、绑定和 telemetry。
+  - `stale`：跳转资产详情或命令中心发起复查动作。
+  - `command_failed`：跳转命令中心查看最近失败原因。
+  - `alerting`：跳转告警列表处理未关闭告警。
+- v1.71 起，Unknown Claim 成功后可通过 `return_to` 和 `return_keyword` 返回接入诊断中心复查；该约定为前端导航契约，不新增后端字段。
 
 ---
 

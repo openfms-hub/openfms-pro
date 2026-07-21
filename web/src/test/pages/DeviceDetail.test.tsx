@@ -193,6 +193,8 @@ describe('DeviceDetail', () => {
     expect(screen.getByText('device.capabilities.media_channels')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'device_detail.view_audit_logs' })).toHaveAttribute('href', '/audit-logs?resource_type=device&resource_id=device-1')
     expect(screen.getByText('device_detail.recommend_ready')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'device_detail.ingestion_governance' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'device_detail.review_ingestion_diagnostics' })).toHaveAttribute('href', '/ingestion-diagnostics?keyword=013800001001')
     expect(screen.getByText('36.2 km/h')).toBeInTheDocument()
     expect(screen.getByText('121.473700, 31.230400')).toBeInTheDocument()
     expect(screen.getByText('fresh')).toBeInTheDocument()

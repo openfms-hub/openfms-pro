@@ -57,6 +57,14 @@ const rows = [
 
 describe('IngestionDiagnostics', () => {
   beforeEach(() => {
+    localStorage.setItem('access_token', 'fake-token')
+    localStorage.setItem('user', JSON.stringify({
+      id: '1',
+      username: 'admin',
+      display_name: 'Admin',
+      roles: ['admin'],
+      permissions: ['unknown_device:write'],
+    }))
     vi.mocked(getIngestionDiagnosticsPage).mockResolvedValue({
       items: rows,
       pagination: { page: 1, page_size: 20, total: 2, total_pages: 1 },
@@ -65,6 +73,7 @@ describe('IngestionDiagnostics', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
   })
 
   it('renders device and unknown diagnostic rows with drawer details', async () => {
@@ -80,6 +89,19 @@ describe('IngestionDiagnostics', () => {
     expect(screen.getByText('active')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'ingestion_diagnostics.view_device' })).toHaveAttribute('href', '/devices/device-1')
     expect(screen.getByRole('link', { name: 'ingestion_diagnostics.view_asset' })).toHaveAttribute('href', '/assets/asset-1')
+  })
+
+  it('links unknown diagnostics to guided claim with return context', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<IngestionDiagnostics />)
+
+    await screen.findByText('013899990001')
+    await user.click(screen.getAllByRole('button', { name: 'common.view' })[1])
+
+    const claimLink = screen.getByRole('link', { name: 'ingestion_diagnostics.action_claim_unknown' })
+    expect(claimLink.getAttribute('href')).toContain('/unknown-devices?')
+    expect(claimLink.getAttribute('href')).toContain('claim_id=unknown-1')
+    expect(claimLink.getAttribute('href')).toContain('return_to=%2Fingestion-diagnostics')
   })
 
   it('applies protocol and diagnostic status filters on submit', async () => {

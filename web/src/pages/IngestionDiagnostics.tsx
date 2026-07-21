@@ -16,6 +16,7 @@ import {
   useResourceFilterDraft,
   type ResourceColumn,
 } from '../components/resource'
+import { useAuth } from '../hooks/useAuth'
 import type { IngestionDiagnosticItem, Pagination, ResourceListParams } from '../types'
 
 const defaultPageSize = 20
@@ -38,8 +39,18 @@ function jsonText(value: unknown) {
   return JSON.stringify(value, null, 2)
 }
 
+function diagnosticKeyword(item: IngestionDiagnosticItem) {
+  return item.protocol_identity || item.device_name || item.device_id || item.unknown_device_id || ''
+}
+
+function encodedDiagnosticsReturn(item: IngestionDiagnosticItem) {
+  const keyword = diagnosticKeyword(item)
+  return `/ingestion-diagnostics${keyword ? `?keyword=${encodeURIComponent(keyword)}` : ''}`
+}
+
 export default function IngestionDiagnostics() {
   const { t } = useTranslation()
+  const { user } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const query = useMemo(() => parseResourceQuery(searchParams, { defaultSort, defaultPageSize }), [searchParams])
   const [items, setItems] = useState<IngestionDiagnosticItem[]>([])
@@ -55,6 +66,7 @@ export default function IngestionDiagnostics() {
   const { draftValue, setDraftValue, applyDraft } = useResourceFilterDraft(query, ['keyword', 'protocol', 'status'])
   const submitFilters = () => updateQuery(applyDraft(query))
   const resetFilters = () => updateQuery({ page_size: currentPageSize, sort: defaultSort })
+  const canClaimUnknown = Boolean(user?.permissions.includes('unknown_device:write'))
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -104,6 +116,7 @@ export default function IngestionDiagnostics() {
     <button className="btn-secondary" type="button" onClick={() => void load()}>{t('resource.refresh')}</button>
   </form>
 
+  const selectedKeyword = selected ? diagnosticKeyword(selected) : ''
   const drawer = selected ? <ResourceDrawer title={selected.device_name || selected.protocol_identity || compactID(selected.device_id || selected.unknown_device_id)} onClose={() => setSelected(null)}>
     <div className="detail-grid">
       <div><span>{t('ingestion_diagnostics.kind')}</span><strong>{t(`ingestion_diagnostics.kinds.${selected.kind}`)}</strong></div>
@@ -122,11 +135,27 @@ export default function IngestionDiagnostics() {
       <div><span>{t('ingestion_diagnostics.first_seen_at')}</span><strong>{formatDateTime(selected.first_seen_at)}</strong></div>
       <div><span>{t('ingestion_diagnostics.seen_count')}</span><strong>{selected.seen_count || 0}</strong></div>
     </div>
+    <section className="detail-section">
+      <h4>{t('ingestion_diagnostics.next_actions')}</h4>
+      <div className="drawer-actions">
+        {selected.diagnostic_status === 'unknown' && selected.unknown_device_id ? (
+          <>
+            <Link className="btn-secondary" to={`/unknown-devices?keyword=${encodeURIComponent(selectedKeyword)}&claim_id=${encodeURIComponent(selected.unknown_device_id)}&return_to=${encodeURIComponent('/ingestion-diagnostics')}&return_keyword=${encodeURIComponent(selectedKeyword)}`}>{canClaimUnknown ? t('ingestion_diagnostics.action_claim_unknown') : t('ingestion_diagnostics.view_unknown_device')}</Link>
+          </>
+        ) : null}
+        {selected.diagnostic_status === 'no_telemetry' && selected.device_id ? <Link className="btn-secondary" to={`/devices/${selected.device_id}`}>{t('ingestion_diagnostics.action_check_device')}</Link> : null}
+        {selected.diagnostic_status === 'stale' && selected.asset_id ? <Link className="btn-secondary" to={`/assets/${selected.asset_id}`}>{t('ingestion_diagnostics.action_request_location')}</Link> : null}
+        {selected.diagnostic_status === 'command_failed' && selected.device_id ? <Link className="btn-secondary" to={`/commands?device_id=${selected.device_id}`}>{t('ingestion_diagnostics.action_review_command')}</Link> : null}
+        {selected.diagnostic_status === 'alerting' && selected.device_id ? <Link className="btn-secondary" to={`/alerts?device_id=${selected.device_id}`}>{t('ingestion_diagnostics.action_review_alerts')}</Link> : null}
+        {selected.device_id ? <Link className="btn-secondary" to={`/devices/${selected.device_id}`}>{t('ingestion_diagnostics.view_device')}</Link> : null}
+        {selected.asset_id ? <Link className="btn-secondary" to={`/assets/${selected.asset_id}`}>{t('ingestion_diagnostics.view_asset')}</Link> : null}
+      </div>
+      <p className="section-helper">{t('ingestion_diagnostics.next_actions_help')}</p>
+    </section>
     <div className="drawer-actions">
-      {selected.device_id ? <Link className="btn-secondary" to={`/devices/${selected.device_id}`}>{t('ingestion_diagnostics.view_device')}</Link> : null}
-      {selected.asset_id ? <Link className="btn-secondary" to={`/assets/${selected.asset_id}`}>{t('ingestion_diagnostics.view_asset')}</Link> : null}
-      {selected.unknown_device_id ? <Link className="btn-secondary" to={`/unknown-devices?keyword=${encodeURIComponent(selected.protocol_identity || '')}`}>{t('ingestion_diagnostics.view_unknown_device')}</Link> : null}
+      {selected.unknown_device_id ? <Link className="btn-secondary" to={`/unknown-devices?keyword=${encodeURIComponent(selectedKeyword)}&return_to=${encodeURIComponent('/ingestion-diagnostics')}&return_keyword=${encodeURIComponent(selectedKeyword)}`}>{t('ingestion_diagnostics.view_unknown_device')}</Link> : null}
       {selected.device_id ? <Link className="btn-secondary" to={`/commands?device_id=${selected.device_id}`}>{t('ingestion_diagnostics.view_commands')}</Link> : null}
+      <Link className="btn-secondary" to={encodedDiagnosticsReturn(selected)}>{t('ingestion_diagnostics.review_again')}</Link>
     </div>
     {selected.last_command_failure ? <p className="form-error">{selected.last_command_failure}</p> : null}
     {selected.kind === 'unknown_device' ? <section className="audit-json-section"><h4>{t('ingestion_diagnostics.sample_payload')}</h4><pre>{jsonText(selected.sample_payload)}</pre></section> : null}
