@@ -6,9 +6,11 @@ import (
 	"io"
 	"net"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/openfms-hub/open-fms/internal/core/ingestiondiag"
 	"github.com/openfms-hub/open-fms/internal/core/protocol"
 	"github.com/openfms-hub/open-fms/internal/gateway/session"
 )
@@ -16,6 +18,52 @@ import (
 type testCodec struct {
 	name string
 	port int
+}
+
+type lifecycleCodec struct {
+	decoded    bool
+	receivedAt time.Time
+	decodeErr  error
+}
+
+func (c *lifecycleCodec) Name() string { return "jtt808" }
+func (c *lifecycleCodec) Port() int    { return 7611 }
+func (c *lifecycleCodec) Handshake(conn net.Conn) (*protocol.DeviceSession, error) {
+	return &protocol.DeviceSession{DeviceID: "013800001002", Protocol: "jtt808", Conn: conn, Authenticated: true}, nil
+}
+func (c *lifecycleCodec) Decode(io.Reader) (*protocol.Frame, error) {
+	if c.decoded {
+		return nil, io.EOF
+	}
+	c.decoded = true
+	if c.decodeErr != nil {
+		return nil, c.decodeErr
+	}
+	return &protocol.Frame{MessageID: 0x0200, DeviceID: "013800001002", ReceivedAt: c.receivedAt}, nil
+}
+func (c *lifecycleCodec) Encode(protocol.Command) ([]byte, error) { return nil, nil }
+func (c *lifecycleCodec) Normalize(*protocol.Frame) (any, error) {
+	return &protocol.NormalizedTelemetry{DeviceID: "013800001002", Protocol: "jtt808"}, nil
+}
+func (c *lifecycleCodec) EncodeAck(*protocol.Frame) ([]byte, error) { return nil, nil }
+func (c *lifecycleCodec) HeartbeatInterval() time.Duration          { return time.Second }
+
+type recordingDiagnosticPublisher struct {
+	mu     sync.Mutex
+	events []ingestiondiag.Event
+}
+
+func (p *recordingDiagnosticPublisher) PublishIngestionDiagnostic(_ context.Context, event ingestiondiag.Event) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.events = append(p.events, event)
+	return nil
+}
+
+func (p *recordingDiagnosticPublisher) Events() []ingestiondiag.Event {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]ingestiondiag.Event(nil), p.events...)
 }
 
 func (c testCodec) Name() string { return c.name }
@@ -96,5 +144,68 @@ func TestShutdownIsIdempotent(t *testing.T) {
 	}
 	if err := srv.Shutdown(context.Background()); err != nil {
 		t.Fatalf("second shutdown: %v", err)
+	}
+}
+
+func TestHandleConnectionPublishesDiagnosticLifecycle(t *testing.T) {
+	serverConn, clientConn := net.Pipe()
+	t.Cleanup(func() { _ = clientConn.Close() })
+	receivedAt := time.Now().UTC().Add(time.Second)
+	codec := &lifecycleCodec{receivedAt: receivedAt}
+	diagnostics := &recordingDiagnosticPublisher{}
+	mgr := session.NewManager()
+	srv := &Server{Codec: codec, Manager: mgr, Diagnostics: diagnostics, TenantID: "default"}
+
+	srv.handleConnection(serverConn)
+
+	events := diagnostics.Events()
+	if len(events) != 3 {
+		t.Fatalf("diagnostic event count = %d, want 3: %+v", len(events), events)
+	}
+	want := []string{ingestiondiag.EventConnected, ingestiondiag.EventProtocolMessage, ingestiondiag.EventDisconnected}
+	for i := range want {
+		if events[i].Event != want[i] {
+			t.Fatalf("event[%d] = %q, want %q", i, events[i].Event, want[i])
+		}
+		if events[i].ConnectionID == "" || events[i].ProtocolDeviceID != "013800001002" {
+			t.Fatalf("event[%d] lacks connection context: %+v", i, events[i])
+		}
+	}
+	if events[1].MessageID != "0x0200" || !events[1].OccurredAt.Equal(receivedAt) {
+		t.Fatalf("unexpected protocol event: %+v", events[1])
+	}
+}
+
+func TestPublishDiagnosticCanonicalizesProtocol(t *testing.T) {
+	diagnostics := &recordingDiagnosticPublisher{}
+	srv := &Server{Codec: testCodec{name: "teltonika-fmb"}, Diagnostics: diagnostics, TenantID: "default"}
+
+	srv.publishDiagnostic(ingestiondiag.Event{Event: ingestiondiag.EventConnected, Protocol: "teltonika-fmb", ProtocolDeviceID: "123456789012345"})
+
+	events := diagnostics.Events()
+	if len(events) != 1 || events[0].Protocol != "teltonika_fmb" {
+		t.Fatalf("unexpected events: %+v", events)
+	}
+}
+
+func TestHandleConnectionPublishesDecodeFailure(t *testing.T) {
+	serverConn, clientConn := net.Pipe()
+	t.Cleanup(func() { _ = clientConn.Close() })
+	diagnostics := &recordingDiagnosticPublisher{}
+	srv := &Server{
+		Codec:       &lifecycleCodec{decodeErr: errors.New("invalid checksum")},
+		Manager:     session.NewManager(),
+		Diagnostics: diagnostics,
+		TenantID:    "default",
+	}
+
+	srv.handleConnection(serverConn)
+
+	events := diagnostics.Events()
+	if len(events) != 3 {
+		t.Fatalf("diagnostic event count = %d, want 3: %+v", len(events), events)
+	}
+	if events[1].Event != ingestiondiag.EventError || events[1].ErrorStage != "frame_decode" || events[1].ErrorSummary != "invalid checksum" {
+		t.Fatalf("unexpected decode diagnostic: %+v", events[1])
 	}
 }

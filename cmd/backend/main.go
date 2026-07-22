@@ -81,12 +81,22 @@ func main() {
 		}
 	}()
 
-	telemetryIngest := telemetry.NewIngestServiceWithDevices(repos.Telemetry, repos.Devices, rdb, slog.Default())
+	telemetryIngest := telemetry.NewIngestServiceWithDiagnostics(repos.Telemetry, repos.Devices, repos.Ingestion, rdb, slog.Default())
 	workers.Add(1)
 	go func() {
 		defer workers.Done()
 		if err := telemetryIngest.Run(rootCtx); err != nil && err != context.Canceled {
 			slog.Error("telemetry ingest stopped", "err", err)
+			reportFatal(err)
+		}
+	}()
+
+	diagnosticIngest := telemetry.NewDiagnosticIngestService(repos.Ingestion, rdb, slog.Default())
+	workers.Add(1)
+	go func() {
+		defer workers.Done()
+		if err := diagnosticIngest.Run(rootCtx); err != nil && err != context.Canceled {
+			slog.Error("ingestion diagnostic service stopped", "err", err)
 			reportFatal(err)
 		}
 	}()

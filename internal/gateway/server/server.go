@@ -12,22 +12,29 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/openfms-hub/open-fms/internal/core/ingestiondiag"
 	"github.com/openfms-hub/open-fms/internal/core/protocol"
 	"github.com/openfms-hub/open-fms/internal/gateway/session"
 	"github.com/openfms-hub/open-fms/internal/infra/redis"
 )
 
 type Server struct {
-	Codec    protocol.Codec
-	Manager  *session.Manager
-	Redis    *redis.Client
-	TenantID string
-	Port     int
-	OnEvent  func(deviceID string, evt any)
+	Codec       protocol.Codec
+	Manager     *session.Manager
+	Redis       *redis.Client
+	Diagnostics diagnosticPublisher
+	TenantID    string
+	Port        int
+	OnEvent     func(deviceID string, evt any)
 
 	listener net.Listener
 	done     chan struct{}
 	stopOnce sync.Once
+}
+
+type diagnosticPublisher interface {
+	PublishIngestionDiagnostic(context.Context, ingestiondiag.Event) error
 }
 
 func (s *Server) Listen() error {
@@ -78,69 +85,117 @@ func (s *Server) listenPort() int {
 
 func (s *Server) handleConnection(conn net.Conn) {
 	defer conn.Close()
+	connectionID := uuid.NewString()
+	remoteAddr := conn.RemoteAddr().String()
+	deviceID := ""
+	slog.Debug("gateway connection accepted",
+		"event", "connection_accepted",
+		"connection_id", connectionID,
+		"protocol", s.Codec.Name(),
+		"remote_addr", remoteAddr)
+	defer func() {
+		args := []any{"event", "connection_ended", "connection_id", connectionID, "protocol_device_id", deviceID, "protocol", s.Codec.Name(), "remote_addr", remoteAddr}
+		if deviceID == "" {
+			slog.Debug("gateway connection ended before identity", args...)
+		} else {
+			slog.Info("gateway connection ended", args...)
+		}
+	}()
 
 	sess, err := s.Codec.Handshake(conn)
 	if err != nil {
 		if errors.Is(err, io.EOF) {
-			slog.Debug("handshake closed before data", "event", "handshake_closed", "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote", conn.RemoteAddr())
+			slog.Debug("handshake closed before data", "event", "handshake_closed", "connection_id", connectionID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote_addr", remoteAddr)
 		} else {
-			slog.Warn("handshake failed", "event", "handshake_failed", "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote", conn.RemoteAddr(), "err", err)
+			slog.Warn("handshake failed", "event", "handshake_failed", "connection_id", connectionID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote_addr", remoteAddr, "err", err)
 		}
 		return
 	}
+	deviceID = sess.DeviceID
 	if err := s.Manager.Register(sess); err != nil {
-		slog.Error("register session failed", "event", "session_register_failed", "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "err", err)
+		slog.Error("register session failed", "event", "session_register_failed", "connection_id", connectionID, "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote_addr", remoteAddr, "err", err)
+		s.publishDiagnosticError(connectionID, remoteAddr, sess.DeviceID, "session_register", "", err)
 		return
 	}
-	defer s.Manager.UnregisterSession(sess)
+	defer func() {
+		if s.Manager.UnregisterSession(sess) {
+			s.publishDiagnostic(ingestiondiag.Event{
+				Event:            ingestiondiag.EventDisconnected,
+				ConnectionID:     connectionID,
+				Protocol:         s.Codec.Name(),
+				RemoteAddr:       remoteAddr,
+				ProtocolDeviceID: sess.DeviceID,
+			})
+		}
+	}()
 
 	heartbeat := s.Codec.HeartbeatInterval()
 	readTimeout := heartbeat * 2
 
-	slog.Info("device connected", "event", "device_connected", "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "heartbeat", heartbeat)
+	slog.Info("device connected", "event", "device_connected", "connection_id", connectionID, "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote_addr", remoteAddr, "heartbeat", heartbeat)
+	s.publishDiagnostic(ingestiondiag.Event{
+		Event:            ingestiondiag.EventConnected,
+		ConnectionID:     connectionID,
+		Protocol:         s.Codec.Name(),
+		RemoteAddr:       remoteAddr,
+		ProtocolDeviceID: sess.DeviceID,
+	})
 
 	reader := bufio.NewReader(conn)
 	for {
 		if err := conn.SetReadDeadline(time.Now().Add(readTimeout)); err != nil {
-			slog.Error("set read deadline failed", "event", "read_deadline_failed", "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "err", err)
+			slog.Error("set read deadline failed", "event", "read_deadline_failed", "connection_id", connectionID, "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote_addr", remoteAddr, "err", err)
+			s.publishDiagnosticError(connectionID, remoteAddr, sess.DeviceID, "read_deadline", "", err)
 			return
 		}
 
 		frame, err := s.Codec.Decode(reader)
 		if err != nil {
 			if errors.Is(err, io.EOF) {
-				slog.Info("device disconnected", "event", "device_disconnected", "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name())
+				slog.Info("device disconnected", "event", "device_disconnected", "connection_id", connectionID, "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote_addr", remoteAddr)
 			} else if ne, ok := err.(net.Error); ok && ne.Timeout() {
 				slog.Warn("heartbeat timeout, closing connection",
 					"event", "heartbeat_timeout",
-					"protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(),
+					"connection_id", connectionID, "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote_addr", remoteAddr,
 					"timeout", readTimeout)
+				s.publishDiagnosticError(connectionID, remoteAddr, sess.DeviceID, "heartbeat_timeout", "", err)
 			} else if isConnectionClosed(err) {
-				slog.Info("device connection closed", "event", "device_connection_closed", "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "err", err)
+				slog.Info("device connection closed", "event", "device_connection_closed", "connection_id", connectionID, "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote_addr", remoteAddr, "err", err)
 			} else {
-				slog.Error("decode error", "event", "frame_decode_failed", "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "err", err)
+				slog.Error("decode error", "event", "frame_decode_failed", "connection_id", connectionID, "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote_addr", remoteAddr, "err", err)
+				s.publishDiagnosticError(connectionID, remoteAddr, sess.DeviceID, "frame_decode", "", err)
 			}
 			return
 		}
 		if frame.DeviceID == "" {
 			frame.DeviceID = sess.DeviceID
 		}
+		observedAt := frame.ReceivedAt
+		if observedAt.IsZero() {
+			observedAt = time.Now().UTC()
+		}
+		s.Manager.Touch(sess, observedAt)
+		messageID := fmt.Sprintf("0x%04x", frame.MessageID)
+		slog.Debug("protocol frame decoded", "event", "frame_decoded", "connection_id", connectionID, "protocol_device_id", sess.DeviceID, "protocol", s.Codec.Name(), "remote_addr", remoteAddr, "message_id", messageID)
 
 		if ack, _ := s.Codec.EncodeAck(frame); ack != nil {
 			sess.WriteMu.Lock()
 			if _, err := conn.Write(ack); err != nil {
 				sess.WriteMu.Unlock()
-				slog.Error("write ack failed", "event", "ack_write_failed", "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(),
+				slog.Error("write ack failed", "event", "ack_write_failed", "connection_id", connectionID, "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote_addr", remoteAddr,
 					"msg_id", fmt.Sprintf("0x%04x", frame.MessageID), "err", err)
+				s.publishDiagnosticError(connectionID, remoteAddr, sess.DeviceID, "ack_write", messageID, err)
 				return
 			}
 			sess.WriteMu.Unlock()
 		}
+		s.publishDiagnostic(ingestiondiag.Event{Event: ingestiondiag.EventProtocolMessage, ConnectionID: connectionID, Protocol: s.Codec.Name(), RemoteAddr: remoteAddr, ProtocolDeviceID: sess.DeviceID, MessageID: messageID, OccurredAt: observedAt})
 
 		normalized, err := s.Codec.Normalize(frame)
 		if err != nil {
-			slog.Error("normalize error", "event", "frame_normalize_failed", "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(),
+			slog.Error("normalize error", "event", "frame_normalize_failed", "connection_id", connectionID, "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote_addr", remoteAddr,
 				"msg_id", fmt.Sprintf("0x%04x", frame.MessageID), "err", err)
+			s.publishDiagnosticError(connectionID, remoteAddr, sess.DeviceID, "frame_normalize", messageID, err)
 			continue
 		}
 
@@ -161,7 +216,12 @@ func (s *Server) handleConnection(conn net.Conn) {
 				"boundary", media.Boundary)
 		}
 
-		s.publish(sess.DeviceID, normalized)
+		publishedTelemetry, err := s.publish(sess.DeviceID, normalized)
+		if err != nil {
+			s.publishDiagnosticError(connectionID, remoteAddr, sess.DeviceID, "gateway_publish", messageID, err)
+		} else if publishedTelemetry {
+			s.publishDiagnostic(ingestiondiag.Event{Event: ingestiondiag.EventGatewayPublished, ConnectionID: connectionID, Protocol: s.Codec.Name(), RemoteAddr: remoteAddr, ProtocolDeviceID: sess.DeviceID, MessageID: messageID})
+		}
 
 		if s.OnEvent != nil {
 			s.OnEvent(sess.DeviceID, normalized)
@@ -169,20 +229,23 @@ func (s *Server) handleConnection(conn net.Conn) {
 	}
 }
 
-func (s *Server) publish(deviceID string, evt any) {
+func (s *Server) publish(deviceID string, evt any) (bool, error) {
 	if s.Redis == nil {
-		return
+		return false, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
 	switch e := evt.(type) {
 	case *protocol.NormalizedTelemetry:
-		s.publishSingleTelemetry(ctx, deviceID, e)
+		return true, s.publishSingleTelemetry(ctx, deviceID, e)
 	case []protocol.NormalizedTelemetry:
 		for i := range e {
-			s.publishSingleTelemetry(ctx, deviceID, &e[i])
+			if err := s.publishSingleTelemetry(ctx, deviceID, &e[i]); err != nil {
+				return false, err
+			}
 		}
+		return len(e) > 0, nil
 	case []protocol.AlarmEvent:
 		for i := range e {
 			if err := s.Redis.PublishAlarm(ctx, s.TenantID, &e[i]); err != nil {
@@ -194,17 +257,50 @@ func (s *Server) publish(deviceID string, evt any) {
 			slog.Error("publish alarm failed", "device", deviceID, "err", err)
 		}
 	}
+	return false, nil
 }
 
-func (s *Server) publishSingleTelemetry(ctx context.Context, deviceID string, e *protocol.NormalizedTelemetry) {
+func (s *Server) publishSingleTelemetry(ctx context.Context, deviceID string, e *protocol.NormalizedTelemetry) error {
 	if err := s.Redis.PublishTelemetry(ctx, deviceID, e); err != nil {
 		slog.Error("publish telemetry failed", "device", deviceID, "err", err)
+		return err
 	}
 	for i := range e.Alarms {
 		if err := s.Redis.PublishAlarm(ctx, s.TenantID, &e.Alarms[i]); err != nil {
 			slog.Error("publish alarm failed", "device", deviceID, "err", err)
 		}
 	}
+	return nil
+}
+
+func (s *Server) publishDiagnostic(event ingestiondiag.Event) {
+	if s.Diagnostics == nil {
+		return
+	}
+	event.TenantHint = s.TenantID
+	event.Protocol = strings.ReplaceAll(event.Protocol, "-", "_")
+	event.ApplyDefaults()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := s.Diagnostics.PublishIngestionDiagnostic(ctx, event); err != nil {
+		slog.Warn("publish ingestion diagnostic failed", "event", event.Event, "connection_id", event.ConnectionID, "protocol", event.Protocol, "err", err)
+	}
+}
+
+func (s *Server) publishDiagnosticError(connectionID, remoteAddr, deviceID, stage, messageID string, err error) {
+	if err == nil {
+		return
+	}
+	s.publishDiagnostic(ingestiondiag.Event{
+		Event:            ingestiondiag.EventError,
+		ConnectionID:     connectionID,
+		Protocol:         s.Codec.Name(),
+		RemoteAddr:       remoteAddr,
+		ProtocolDeviceID: deviceID,
+		MessageID:        messageID,
+		ErrorStage:       stage,
+		ErrorSummary:     err.Error(),
+	})
 }
 
 func (s *Server) Shutdown(ctx context.Context) error {

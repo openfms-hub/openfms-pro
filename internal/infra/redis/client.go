@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openfms-hub/open-fms/internal/core/commandbus"
+	"github.com/openfms-hub/open-fms/internal/core/ingestiondiag"
 	"github.com/openfms-hub/open-fms/internal/core/protocol"
 	goredis "github.com/redis/go-redis/v9"
 )
@@ -62,6 +63,15 @@ func (c *Client) PublishDeviceStatus(ctx context.Context, deviceID string, onlin
 		return fmt.Errorf("marshal device status: %w", err)
 	}
 	return c.rdb.Publish(ctx, "device:status", data).Err()
+}
+
+func (c *Client) PublishIngestionDiagnostic(ctx context.Context, event ingestiondiag.Event) error {
+	event.ApplyDefaults()
+	data, err := json.Marshal(event)
+	if err != nil {
+		return fmt.Errorf("marshal ingestion diagnostic: %w", err)
+	}
+	return c.rdb.Publish(ctx, ingestiondiag.Channel, data).Err()
 }
 
 func (c *Client) PublishCommandDispatch(ctx context.Context, msg commandbus.DispatchMessage) error {

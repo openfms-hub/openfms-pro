@@ -31,6 +31,14 @@ const rows = [
     diagnostic_status: 'connected',
     diagnostic_statuses: ['connected'],
     last_seen_at: '2026-07-21T08:00:00Z',
+    last_connected_at: '2026-07-21T07:55:00Z',
+    last_protocol_message_at: '2026-07-21T07:59:57Z',
+    last_gateway_publish_at: '2026-07-21T07:59:58Z',
+    last_telemetry_written_at: '2026-07-21T07:59:59Z',
+    last_remote_addr: '10.0.0.8:51002',
+    last_error_at: '2026-07-21T07:50:00Z',
+    last_error_stage: 'frame_decode',
+    last_error_summary: 'invalid checksum',
     last_telemetry_at: '2026-07-21T07:59:58Z',
     last_received_at: '2026-07-21T08:00:00Z',
     last_command_type: 'request_location_once',
@@ -86,6 +94,9 @@ describe('IngestionDiagnostics', () => {
     await user.click(screen.getAllByRole('button', { name: 'common.view' })[0])
 
     expect(screen.getByText('ingestion_diagnostics.media_channels')).toBeInTheDocument()
+    expect(screen.getByText('ingestion_diagnostics.last_protocol_message_at')).toBeInTheDocument()
+    expect(screen.getByText('10.0.0.8:51002')).toBeInTheDocument()
+    expect(screen.getByText('frame_decode: invalid checksum')).toBeInTheDocument()
     expect(screen.getByText('active')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'ingestion_diagnostics.view_device' })).toHaveAttribute('href', '/devices/device-1')
     expect(screen.getByRole('link', { name: 'ingestion_diagnostics.view_asset' })).toHaveAttribute('href', '/assets/asset-1')

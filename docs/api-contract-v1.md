@@ -2947,6 +2947,15 @@ Response:
       "diagnostic_status": "connected",
       "diagnostic_statuses": ["connected"],
       "last_seen_at": "2026-07-21T08:00:00Z",
+      "last_connected_at": "2026-07-21T07:55:00Z",
+      "last_disconnected_at": null,
+      "last_protocol_message_at": "2026-07-21T07:59:57Z",
+      "last_gateway_publish_at": "2026-07-21T07:59:58Z",
+      "last_telemetry_written_at": "2026-07-21T07:59:59Z",
+      "last_remote_addr": "10.0.0.8:51002",
+      "last_error_at": null,
+      "last_error_stage": "",
+      "last_error_summary": "",
       "last_telemetry_at": "2026-07-21T07:59:58Z",
       "last_received_at": "2026-07-21T08:00:00Z",
       "last_command_type": "request_location_once",
@@ -2993,6 +3002,10 @@ Rules:
 - Unknown Devices 只在租户级 scope 可见；指定 `organization_id` 时不返回 unknown device 行。
 - `model_code`、`device_type`、`capability_summary` 仅对正式设备表达型号上下文。
 - Unknown Device 在认领并建档前不能被视为具备型号能力；其 `capability_summary` 必须为空。
+- `last_connected_at`、`last_disconnected_at` 和 `last_protocol_message_at` 来自 Gateway 接入诊断事件。
+- `last_gateway_publish_at` 仅表示 Gateway 已将标准化 telemetry 发布到 Redis；`last_telemetry_written_at` 才表示 Backend 已完成数据库写入。
+- `last_error_stage` / `last_error_summary` 只返回受限长度的阶段错误摘要，不返回完整原始报文、认证令牌或协议密钥。
+- 尚未解析出身份候选的握手失败无法关联正式设备或 Unknown Device，使用 Gateway 结构化日志中的 `connection_id` 和 `remote_addr` 排查。
 - `capability_summary` 表示型号模板能力摘要，不等价于设备实例当前一定可用。实例可用性还要结合协议身份、资产绑定、遥测新鲜度、媒体通道和命令运行时。
 - 诊断状态优先级为 `command_failed > unknown > alerting > stale > no_telemetry > connected > identified`。
 - `stale` 的 P0 阈值为 15 分钟。

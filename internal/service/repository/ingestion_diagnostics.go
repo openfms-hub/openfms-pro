@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openfms-hub/open-fms/internal/core/ingestiondiag"
 )
 
 const ingestionStaleThreshold = 15 * time.Minute
@@ -42,6 +43,15 @@ type IngestionDiagnosticItem struct {
 	DiagnosticStatus   string
 	DiagnosticStatuses []string
 	LastSeenAt         *time.Time
+	LastConnectedAt    *time.Time
+	LastDisconnectedAt *time.Time
+	LastProtocolAt     *time.Time
+	LastGatewayAt      *time.Time
+	LastTelemetryWrite *time.Time
+	LastRemoteAddr     string
+	LastErrorAt        *time.Time
+	LastErrorStage     string
+	LastErrorSummary   string
 	LastTelemetryAt    *time.Time
 	LastReceivedAt     *time.Time
 	LastCommandType    string
@@ -60,6 +70,7 @@ type IngestionDiagnosticItem struct {
 
 type IngestionDiagnosticRepository interface {
 	List(ctx context.Context, tenantID uuid.UUID, filter IngestionDiagnosticFilter, scope *AccountScope) (*PagedResult[*IngestionDiagnosticItem], error)
+	RecordEvent(ctx context.Context, event ingestiondiag.Event) error
 }
 
 type pgIngestionDiagnosticRepository struct {
@@ -374,8 +385,21 @@ func ingestionFormalSelect() string {
 			COALESCE(identity.protocol, d.protocol_hint, '') AS protocol,
 			COALESCE(identity.raw_value, '') AS protocol_identity,
 			COALESCE(identity.identity_type, '') AS identity_type,
-			COALESCE(state.online_status, 'unknown') AS connection_status,
+			CASE
+			  WHEN ingress.connection_event_at IS NULL THEN COALESCE(state.online_status, 'unknown')
+			  WHEN state.updated_at IS NULL OR ingress.connection_event_at >= state.updated_at THEN ingress.connection_status
+			  ELSE state.online_status
+			END AS connection_status,
 			state.last_seen_at,
+			ingress.last_connected_at,
+			ingress.last_disconnected_at,
+			ingress.last_protocol_message_at,
+			ingress.last_gateway_publish_at,
+			ingress.last_telemetry_written_at,
+			COALESCE(ingress.remote_addr, '') AS last_remote_addr,
+			ingress.last_error_at,
+			COALESCE(ingress.last_error_stage, '') AS last_error_stage,
+			COALESCE(ingress.last_error_summary, '') AS last_error_summary,
 			telemetry.ts AS last_telemetry_at,
 			telemetry.received_at AS last_received_at,
 			command.command_type AS last_command_type,
@@ -407,7 +431,7 @@ func ingestionFormalSelect() string {
 			LIMIT 1
 		) bound_asset ON TRUE
 		LEFT JOIN LATERAL (
-			SELECT identity.protocol, identity.identity_type, identity.raw_value
+			SELECT identity.protocol, identity.identity_type, identity.raw_value, identity.normalized_value
 			FROM device_identities identity
 			WHERE identity.tenant_id = d.tenant_id
 			  AND identity.device_id = d.id
@@ -419,6 +443,19 @@ func ingestionFormalSelect() string {
 			  identity.created_at DESC
 			LIMIT 1
 		) identity ON TRUE
+		LEFT JOIN LATERAL (
+			SELECT snapshot.*
+			FROM ingestion_link_snapshots snapshot
+			WHERE snapshot.tenant_id = d.tenant_id
+			  AND snapshot.protocol = COALESCE(identity.protocol, d.protocol_hint)
+			  AND (
+				snapshot.observed_device_id = identity.raw_value OR
+				snapshot.observed_device_id = identity.normalized_value OR
+				LTRIM(snapshot.observed_device_id, '0') = identity.normalized_value
+			  )
+			ORDER BY snapshot.updated_at DESC
+			LIMIT 1
+		) ingress ON TRUE
 		LEFT JOIN LATERAL (
 			SELECT ts, received_at
 			FROM telemetry_observations telemetry
@@ -481,8 +518,17 @@ func ingestionUnknownSelect() string {
 			unknown_device.protocol,
 			unknown_device.raw_value AS protocol_identity,
 			unknown_device.identity_type,
-			'unknown'::text AS connection_status,
+			COALESCE(ingress.connection_status, 'unknown') AS connection_status,
 			unknown_device.last_seen_at,
+			ingress.last_connected_at,
+			ingress.last_disconnected_at,
+			ingress.last_protocol_message_at,
+			ingress.last_gateway_publish_at,
+			ingress.last_telemetry_written_at,
+			COALESCE(ingress.remote_addr, '') AS last_remote_addr,
+			ingress.last_error_at,
+			COALESCE(ingress.last_error_stage, '') AS last_error_stage,
+			COALESCE(ingress.last_error_summary, '') AS last_error_summary,
 			NULL::timestamptz AS last_telemetry_at,
 			latest.received_at AS last_received_at,
 			''::text AS last_command_type,
@@ -499,6 +545,19 @@ func ingestionUnknownSelect() string {
 			COALESCE(latest.sample_payload, '{}'::jsonb) AS sample_payload
 		FROM unknown_devices unknown_device
 		LEFT JOIN LATERAL (
+			SELECT snapshot.*
+			FROM ingestion_link_snapshots snapshot
+			WHERE snapshot.tenant_id = unknown_device.tenant_hint
+			  AND snapshot.protocol = unknown_device.protocol
+			  AND (
+				snapshot.observed_device_id = unknown_device.raw_value OR
+				snapshot.observed_device_id = unknown_device.normalized_value OR
+				LTRIM(snapshot.observed_device_id, '0') = unknown_device.normalized_value
+			  )
+			ORDER BY snapshot.updated_at DESC
+			LIMIT 1
+		) ingress ON TRUE
+		LEFT JOIN LATERAL (
 			SELECT observation.received_at, observation.sample_payload
 			FROM unknown_device_observations observation
 			WHERE observation.unknown_device_id = unknown_device.id
@@ -512,7 +571,8 @@ func scanIngestionDiagnosticRow(scanner interface {
 }) (*IngestionDiagnosticItem, error) {
 	var item IngestionDiagnosticItem
 	var deviceID, unknownDeviceID, assetID uuid.NullUUID
-	var lastSeenAt, lastTelemetryAt, lastReceivedAt, lastCommandAt, firstSeenAt sql.NullTime
+	var lastSeenAt, lastConnectedAt, lastDisconnectedAt, lastProtocolAt, lastGatewayAt, lastTelemetryWrite, lastErrorAt sql.NullTime
+	var lastTelemetryAt, lastReceivedAt, lastCommandAt, firstSeenAt sql.NullTime
 	var lastCommandType, lastCommandStatus, lastCommandFailure, lastAlertType, lastAlertStatus sql.NullString
 	var samplePayload, capabilities []byte
 	if err := scanner.Scan(
@@ -531,6 +591,15 @@ func scanIngestionDiagnosticRow(scanner interface {
 		&item.IdentityType,
 		&item.ConnectionStatus,
 		&lastSeenAt,
+		&lastConnectedAt,
+		&lastDisconnectedAt,
+		&lastProtocolAt,
+		&lastGatewayAt,
+		&lastTelemetryWrite,
+		&item.LastRemoteAddr,
+		&lastErrorAt,
+		&item.LastErrorStage,
+		&item.LastErrorSummary,
 		&lastTelemetryAt,
 		&lastReceivedAt,
 		&lastCommandType,
@@ -559,6 +628,24 @@ func scanIngestionDiagnosticRow(scanner interface {
 	}
 	if lastSeenAt.Valid {
 		item.LastSeenAt = &lastSeenAt.Time
+	}
+	if lastConnectedAt.Valid {
+		item.LastConnectedAt = &lastConnectedAt.Time
+	}
+	if lastDisconnectedAt.Valid {
+		item.LastDisconnectedAt = &lastDisconnectedAt.Time
+	}
+	if lastProtocolAt.Valid {
+		item.LastProtocolAt = &lastProtocolAt.Time
+	}
+	if lastGatewayAt.Valid {
+		item.LastGatewayAt = &lastGatewayAt.Time
+	}
+	if lastTelemetryWrite.Valid {
+		item.LastTelemetryWrite = &lastTelemetryWrite.Time
+	}
+	if lastErrorAt.Valid {
+		item.LastErrorAt = &lastErrorAt.Time
 	}
 	if lastTelemetryAt.Valid {
 		item.LastTelemetryAt = &lastTelemetryAt.Time
