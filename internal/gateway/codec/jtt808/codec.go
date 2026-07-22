@@ -192,8 +192,8 @@ func (c *Codec) Normalize(frame *protocol.Frame) (any, error) {
 		return parseLocationReport(frame)
 	case 0x0001:
 		return parseUniversalResponse(frame)
-	case 0x0002:
-		return nil, nil // heartbeat
+	case 0x0002, 0x0104:
+		return nil, nil // heartbeat or terminal parameter query response
 	default:
 		return nil, fmt.Errorf("unhandled message ID: 0x%04X", frame.MessageID)
 	}
@@ -521,7 +521,7 @@ func encodeCommandBody(cmd protocol.Command) ([]byte, error) {
 	case protocol.CmdPositionQuery:
 		return nil, nil
 	case protocol.CmdReboot:
-		return []byte{0}, nil
+		return []byte{0x04}, nil
 	case protocol.CmdAlarmConfirm:
 		return []byte{0}, nil
 	case protocol.CmdQueryParams:
@@ -534,6 +534,18 @@ func encodeCommandBody(cmd protocol.Command) ([]byte, error) {
 }
 
 func encodeSetParams(params map[string]any) ([]byte, error) {
+	items, err := encodeParameterItems(params)
+	if err != nil {
+		return nil, err
+	}
+	body := []byte{byte(len(items))}
+	for _, item := range items {
+		body = append(body, item...)
+	}
+	return body, nil
+}
+
+func encodeParameterItems(params map[string]any) ([][]byte, error) {
 	var items [][]byte
 	for key, val := range params {
 		id, ok := paramIDFromName(key)
@@ -583,11 +595,7 @@ func encodeSetParams(params map[string]any) ([]byte, error) {
 	if len(items) == 0 {
 		return nil, fmt.Errorf("no supported params")
 	}
-	body := []byte{byte(len(items))}
-	for _, item := range items {
-		body = append(body, item...)
-	}
-	return body, nil
+	return items, nil
 }
 
 func paramIDFromName(name string) (uint32, bool) {
@@ -625,6 +633,29 @@ func EncodeTerminalUniversalResponse(phone string, seqNum uint16, ackMsgID uint1
 	binary.BigEndian.PutUint16(body[2:4], seqNum)
 	binary.BigEndian.PutUint16(body[4:6], result)
 	header := buildHeader(0x0001, bcd, body, nextSeqNum())
+	frame := append(header, body...)
+	cs := xorChecksum(frame)
+	frame = append(frame, cs)
+	escaped := escape(frame)
+	return append([]byte{flagByte}, append(escaped, flagByte)...), nil
+}
+
+func EncodeTerminalParameterQueryResponse(phone string, seqNum uint16, params map[string]any) ([]byte, error) {
+	bcd, err := stringToBCDPhone(phone)
+	if err != nil {
+		return nil, err
+	}
+	items, err := encodeParameterItems(params)
+	if err != nil {
+		return nil, err
+	}
+	body := make([]byte, 0, 3)
+	body = binary.BigEndian.AppendUint16(body, seqNum)
+	body = append(body, byte(len(items)))
+	for _, item := range items {
+		body = append(body, item...)
+	}
+	header := buildHeader(0x0104, bcd, body, nextSeqNum())
 	frame := append(header, body...)
 	cs := xorChecksum(frame)
 	frame = append(frame, cs)

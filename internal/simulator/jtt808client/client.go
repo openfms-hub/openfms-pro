@@ -47,10 +47,11 @@ type acknowledgment struct {
 }
 
 type Session struct {
-	conn       net.Conn
-	identity   string
-	ackTimeout time.Duration
-	onEvent    func(Event)
+	conn              net.Conn
+	identity          string
+	ackTimeout        time.Duration
+	heartbeatInterval time.Duration
+	onEvent           func(Event)
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -94,16 +95,17 @@ func Dial(parent context.Context, opts Options) (*Session, error) {
 
 	ctx, cancel := context.WithCancel(parent)
 	s := &Session{
-		conn:       conn,
-		identity:   opts.Identity,
-		ackTimeout: opts.AckTimeout,
-		onEvent:    opts.OnEvent,
-		ctx:        ctx,
-		cancel:     cancel,
-		done:       make(chan struct{}),
-		acks:       make(chan acknowledgment, 32),
-		interval:   opts.ReportInterval,
-		point:      defaultPoint(),
+		conn:              conn,
+		identity:          opts.Identity,
+		ackTimeout:        opts.AckTimeout,
+		heartbeatInterval: opts.HeartbeatInterval,
+		onEvent:           opts.OnEvent,
+		ctx:               ctx,
+		cancel:            cancel,
+		done:              make(chan struct{}),
+		acks:              make(chan acknowledgment, 32),
+		interval:          opts.ReportInterval,
+		point:             defaultPoint(),
 	}
 	if err := s.handshake(); err != nil {
 		_ = conn.Close()
@@ -273,6 +275,12 @@ func (s *Session) handleInbound(frame *protocol.Frame) {
 		s.respondPositionQuery()
 	case 0x8103:
 		s.respondSetParameters(frame)
+	case 0x8104:
+		s.respondQueryParameters(frame)
+	case 0x8105:
+		s.respondTerminalControl(frame)
+	case 0x8203:
+		s.respondAlarmConfirm(frame)
 	}
 }
 
@@ -316,6 +324,54 @@ func (s *Session) respondSetParameters(frame *protocol.Frame) {
 		event.Error = err.Error()
 	}
 	s.emit(event)
+}
+
+func (s *Session) respondQueryParameters(frame *protocol.Frame) {
+	intervalSeconds := int(s.ReportInterval().Seconds())
+	heartbeatSeconds := int(s.heartbeatInterval.Seconds())
+	data, err := jtt808.EncodeTerminalParameterQueryResponse(s.identity, frame.SeqNum, map[string]any{
+		"interval_seconds":   intervalSeconds,
+		"heartbeat_interval": heartbeatSeconds,
+	})
+	if err == nil {
+		err = s.write(data)
+	}
+	event := Event{
+		Direction: "device_to_gateway",
+		MessageID: "0x0104",
+		Summary:   fmt.Sprintf("parameter query response interval=%ds heartbeat=%ds", intervalSeconds, heartbeatSeconds),
+		Result:    "sent",
+	}
+	if err != nil {
+		event.Result = "failed"
+		event.Error = err.Error()
+	}
+	s.emit(event)
+}
+
+func (s *Session) respondTerminalControl(frame *protocol.Frame) {
+	event := s.sendTerminalAck(frame, 0x8105, "terminal control acknowledged")
+	if len(frame.Raw) > 0 {
+		event.Summary = "terminal control acknowledged command=" + terminalControlName(frame.Raw[0])
+	}
+	s.emit(event)
+}
+
+func (s *Session) respondAlarmConfirm(frame *protocol.Frame) {
+	s.emit(s.sendTerminalAck(frame, 0x8203, "alarm confirmation acknowledged"))
+}
+
+func (s *Session) sendTerminalAck(frame *protocol.Frame, ackMsgID uint16, summary string) Event {
+	ack, err := jtt808.EncodeTerminalUniversalResponse(s.identity, frame.SeqNum, ackMsgID, 0)
+	if err == nil {
+		err = s.write(ack)
+	}
+	event := Event{Direction: "device_to_gateway", MessageID: "0x0001", Summary: summary, Result: "sent"}
+	if err != nil {
+		event.Result = "failed"
+		event.Error = err.Error()
+	}
+	return event
 }
 
 func (s *Session) heartbeatLoop(interval time.Duration) {
@@ -372,10 +428,37 @@ func inboundSummary(frame *protocol.Frame) string {
 		return "universal ACK"
 	case 0x8103:
 		return "set terminal parameters"
+	case 0x8104:
+		return "query terminal parameters"
+	case 0x8105:
+		return "terminal control"
 	case 0x8201:
 		return "position query"
+	case 0x8203:
+		return "alarm confirmation"
 	default:
 		return "platform message"
+	}
+}
+
+func terminalControlName(command byte) string {
+	switch command {
+	case 0x01:
+		return "wireless_upgrade"
+	case 0x02:
+		return "connect_designated_server"
+	case 0x03:
+		return "shutdown"
+	case 0x04:
+		return "reset"
+	case 0x05:
+		return "factory_reset"
+	case 0x06:
+		return "close_data_communication"
+	case 0x07:
+		return "close_all_communication"
+	default:
+		return fmt.Sprintf("0x%02X", command)
 	}
 }
 
