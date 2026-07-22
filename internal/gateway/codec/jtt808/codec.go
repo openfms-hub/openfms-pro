@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/openfms-hub/open-fms/internal/core/protocol"
@@ -608,11 +609,10 @@ func paramIDFromName(name string) (uint32, bool) {
 	}
 }
 
-var seqCounter uint16
+var seqCounter atomic.Uint32
 
 func nextSeqNum() uint16 {
-	seqCounter++
-	return seqCounter
+	return uint16(seqCounter.Add(1))
 }
 
 func EncodeTerminalUniversalResponse(phone string, seqNum uint16, ackMsgID uint16, result uint16) ([]byte, error) {
@@ -680,6 +680,15 @@ type LocationOptions struct {
 }
 
 func EncodeLocationReportWithOptions(phone string, lat, lng, speed, heading float64, altitude float64, ts time.Time, opts LocationOptions) ([]byte, error) {
+	return encodeLocationMessage(0x0200, phone, lat, lng, speed, heading, altitude, ts, opts)
+}
+
+// EncodePositionQueryResponse encodes a 0x0201 response to a platform 0x8201 query.
+func EncodePositionQueryResponse(phone string, lat, lng, speed, heading float64, altitude float64, ts time.Time, opts LocationOptions) ([]byte, error) {
+	return encodeLocationMessage(0x0201, phone, lat, lng, speed, heading, altitude, ts, opts)
+}
+
+func encodeLocationMessage(messageID uint16, phone string, lat, lng, speed, heading float64, altitude float64, ts time.Time, opts LocationOptions) ([]byte, error) {
 	bcd, err := stringToBCDPhone(phone)
 	if err != nil {
 		return nil, err
@@ -701,7 +710,7 @@ func EncodeLocationReportWithOptions(phone string, lat, lng, speed, heading floa
 	body[27] = bcdByte(ts.Second())
 	body = appendLocationOptionalItems(body, opts)
 
-	header := buildHeader(0x0200, bcd, body, nextSeqNum())
+	header := buildHeader(messageID, bcd, body, nextSeqNum())
 	frame := append(header, body...)
 	cs := xorChecksum(frame)
 	frame = append(frame, cs)

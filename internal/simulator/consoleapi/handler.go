@@ -1,0 +1,184 @@
+package consoleapi
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+	simruntime "github.com/openfms-hub/open-fms/internal/simulator/runtime"
+)
+
+type Handler struct {
+	manager *simruntime.Manager
+	static  fs.FS
+}
+
+func New(manager *simruntime.Manager, static fs.FS) http.Handler {
+	h := &Handler{manager: manager, static: static}
+	r := chi.NewRouter()
+	r.Get("/health", h.health)
+	r.Route("/api", func(r chi.Router) {
+		r.Get("/scenarios", h.scenarios)
+		r.Post("/devices/generate", h.generate)
+		r.Get("/devices", h.devices)
+		r.Get("/devices/{id}", h.device)
+		r.Post("/devices/{id}/connect", h.connect)
+		r.Post("/devices/{id}/disconnect", h.disconnect)
+		r.Post("/devices/{id}/start-reporting", h.startReporting)
+		r.Post("/devices/{id}/stop-reporting", h.stopReporting)
+		r.Post("/devices/{id}/send-location", h.sendLocation)
+		r.Post("/devices/{id}/trigger-alert", h.triggerAlert)
+		r.Get("/devices/{id}/events", h.events)
+		r.Delete("/events", h.clearEvents)
+		r.Get("/events/stream", h.stream)
+	})
+	if static != nil {
+		r.Handle("/*", http.FileServer(http.FS(static)))
+	}
+	return r
+}
+
+func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+func (h *Handler) scenarios(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"items": h.manager.Scenarios()})
+}
+func (h *Handler) devices(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"items": h.manager.Devices()})
+}
+
+func (h *Handler) generate(w http.ResponseWriter, r *http.Request) {
+	var req simruntime.GenerateRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	items, err := h.manager.Generate(req)
+	if err != nil {
+		writeManagerError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"items": items})
+}
+
+func (h *Handler) device(w http.ResponseWriter, r *http.Request) {
+	h.withDeviceAction(w, r, h.manager.Device)
+}
+func (h *Handler) connect(w http.ResponseWriter, r *http.Request) {
+	h.withDeviceAction(w, r, h.manager.Connect)
+}
+func (h *Handler) disconnect(w http.ResponseWriter, r *http.Request) {
+	h.withDeviceAction(w, r, h.manager.Disconnect)
+}
+func (h *Handler) startReporting(w http.ResponseWriter, r *http.Request) {
+	h.withDeviceAction(w, r, h.manager.StartReporting)
+}
+func (h *Handler) stopReporting(w http.ResponseWriter, r *http.Request) {
+	h.withDeviceAction(w, r, h.manager.StopReporting)
+}
+func (h *Handler) sendLocation(w http.ResponseWriter, r *http.Request) {
+	h.withDeviceAction(w, r, h.manager.SendLocation)
+}
+
+func (h *Handler) triggerAlert(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Alert string `json:"alert"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	view, err := h.manager.TriggerAlert(chi.URLParam(r, "id"), strings.TrimSpace(req.Alert))
+	if err != nil {
+		writeManagerError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
+	items, err := h.manager.Events(chi.URLParam(r, "id"))
+	if err != nil {
+		writeManagerError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *Handler) clearEvents(w http.ResponseWriter, _ *http.Request) {
+	h.manager.ClearEvents()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, errors.New("streaming is unavailable"))
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	_, _ = fmt.Fprint(w, ": connected\n\n")
+	flusher.Flush()
+	events, unsubscribe := h.manager.Subscribe()
+	defer unsubscribe()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case event := <-events:
+			payload, _ := json.Marshal(event)
+			_, _ = fmt.Fprintf(w, "id: %d\ndata: %s\n\n", event.ID, payload)
+			flusher.Flush()
+		}
+	}
+}
+
+func (h *Handler) withDeviceAction(w http.ResponseWriter, r *http.Request, action func(string) (simruntime.DeviceView, error)) {
+	view, err := action(chi.URLParam(r, "id"))
+	if err != nil {
+		writeManagerError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func decodeJSON(r *http.Request, target any) error {
+	decoder := json.NewDecoder(io.LimitReader(r.Body, 64<<10))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		return fmt.Errorf("invalid JSON body: %w", err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("invalid JSON body: only one object is allowed")
+	}
+	return nil
+}
+
+func writeManagerError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, simruntime.ErrNotFound):
+		writeError(w, http.StatusNotFound, err)
+	case errors.Is(err, simruntime.ErrConflict):
+		writeError(w, http.StatusConflict, err)
+	default:
+		writeError(w, http.StatusBadRequest, err)
+	}
+}
+
+func writeError(w http.ResponseWriter, status int, err error) {
+	writeJSON(w, status, map[string]any{"error": map[string]string{"message": err.Error()}})
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
