@@ -136,6 +136,28 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Simulator Console (optional) — local-only control plane for simulated devices
+  simulator-console:
+    build:
+      context: ..
+      dockerfile: deploy/docker/simulator-console.Dockerfile
+    profiles:
+      - simulator-console
+    environment:
+      SIMULATOR_CONSOLE_ADDR: ":8090"
+    ports:
+      - "127.0.0.1:${SIMULATOR_CONSOLE_PORT:-8090}:8090"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8090/health >/dev/null"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+    depends_on:
+      gateway:
+        condition: service_healthy
+    restart: unless-stopped
+
   # ============================================================================
   # Simulator smoke (optional) — finite JT/T 808 + unknown-device run for CI/E2E
   # Activate with: docker compose --profile simulator-smoke run --rm simulator-smoke-jtt808

@@ -1,0 +1,131 @@
+# Product Runtime v1.80 Simulator Console P0 状态
+
+**状态:** 已实现，等待主线验收
+**专项分支:** `codex/product-runtime-v1.80-simulator-console`
+
+## 1. 实现范围
+
+- 新增独立 `simulator-console` Go 服务，默认监听 `8090`。
+- Console Web 与 Control API 同源提供，不进入 OpenFMS 主业务导航。
+- 支持配置 Gateway host、port、JT/T 808、设备数量、起始终端 ID、上报间隔和场景。
+- 支持生成最多 50 台进程内模拟设备。
+- 支持单设备和批量连接、断开、开始上报、停止上报。
+- 支持单次位置上报。
+- 支持 SOS、超速、定位故障三类 JT/T 808 报警。
+- 支持展示注册、鉴权、心跳、位置、报警、ACK、平台命令和错误摘要。
+- 新增 SSE 事件流，设备事件环限制为最近 250 条。
+- 支持平台 `0x8201` 点名定位并返回 `0x0201`。
+- 支持平台 `0x8103` 设置上报间隔并返回终端通用应答。
+- JT/T 808 全局消息序列生成改为并发安全。
+
+## 2. 架构边界
+
+```text
+Browser :8090
+  -> Simulator Control API
+  -> Simulator Runtime（进程内状态）
+  -> JT/T 808 TCP :7611
+  -> OpenFMS Gateway
+  -> Backend ingestion
+```
+
+Simulator Console：
+
+- 不引用 OpenFMS `internal/api`、repository 或业务 service。
+- 不连接 PostgreSQL。
+- 不连接 Redis。
+- 不调用 Backend 业务写 API。
+- 不直接构造 telemetry、alert 或 media 业务记录。
+- 唯一正式数据入口是 Gateway wire protocol。
+- 自动化依赖边界测试禁止 Console 和 Simulator 包引用主 API、业务 service/repository、数据库驱动或 Redis client。
+
+Simulator 可以复用无业务状态的协议模型和 codec；这属于编译期代码复用，不会让 Console 在运行时依赖主 API 服务。
+
+`/api/*` 是 `8090` 上的 Simulator Control API，与 `8080` 上的 OpenFMS Backend API 是两个独立服务，不共享路由和状态。
+
+## 3. Docker 运行
+
+启动完整 OpenFMS 与 Simulator Console：
+
+```bash
+docker compose -f deploy/docker-compose.yml --profile simulator-console up -d --build
+```
+
+访问地址：
+
+```text
+http://localhost:8090
+```
+
+端口使用 `127.0.0.1:${SIMULATOR_CONSOLE_PORT:-8090}:8090`，默认不对外网暴露。
+
+现有 CLI Simulator 与 Console 使用相同 terminal ID 时，Gateway 会替换旧连接。人工验收前应停止 CLI Simulator，或使用不同身份。
+
+## 4. API
+
+- `GET /health`
+- `GET /api/scenarios`
+- `POST /api/devices/generate`
+- `GET /api/devices`
+- `GET /api/devices/{id}`
+- `POST /api/devices/{id}/connect`
+- `POST /api/devices/{id}/disconnect`
+- `POST /api/devices/{id}/start-reporting`
+- `POST /api/devices/{id}/stop-reporting`
+- `POST /api/devices/{id}/send-location`
+- `POST /api/devices/{id}/trigger-alert`
+- `GET /api/devices/{id}/events`
+- `DELETE /api/events`
+- `GET /api/events/stream`
+
+Control API 返回模拟器运行状态，不表示 Backend 最终业务处理结果。
+
+## 5. 自动验证
+
+- Docker 全量 Go 回归：`./scripts/test-go.sh -count=1` 通过。
+- JT/T 808 client 真实 TCP fixture：注册、鉴权、定位、ACK、`0x8201 -> 0x0201` 通过。
+- Runtime 状态机、周期上报、报警和重生成冲突测试通过。
+- Control API handler 测试通过。
+- Simulator Control Plane 依赖边界测试通过。
+- Console JavaScript 语法检查通过。
+- Console Docker 镜像构建通过。
+- `simulator-console`、Gateway、Backend、Redis、TimescaleDB 健康检查通过。
+- 浏览器桌面与 `390x844` 移动视口检查通过，无横向溢出或控件文字截断。
+
+## 6. 端到端验证结果
+
+测试身份：`13800001002`
+
+- Console 完成 `0x0100` 注册、`0x8100` 应答、`0x0102` 鉴权和 `0x8001` 应答。
+- 周期上报持续产生 `0x0200`，Console 收到并展示对应 `0x8001` ACK。
+- 最终 smoke 中 `telemetry_observations` 从 `8968` 增至 `8972`。
+- SOS、超速、定位故障均通过 wire protocol 进入 Backend `events`，时间分别为：
+  - `2026-07-22 15:07:41 UTC`
+  - `2026-07-22 15:07:43 UTC`
+  - `2026-07-22 15:07:46 UTC`
+
+## 7. 非目标与限制
+
+- 不支持 JT/T 1078 Console。
+- 不支持 Teltonika Console。
+- JT/T 808 `0x0100` 仍使用当前 demo 子集的固定注册资料；省域、市县域、制造商、终端型号/编号、车牌颜色和车辆标识尚未开放配置，也不作为完整 808 版本兼容声明。
+- 不做复杂路线编辑器。
+- 不做压力测试。
+- 不做生产级认证和权限；服务默认仅用于本机或内网开发验收。
+- 不持久化设备和事件，容器重启后运行态清空。
+- 不展示完整原始二进制 payload。
+- Console 只确认协议发送、接收和 ACK；业务入库结果仍通过 OpenFMS 接入诊断、地图、轨迹和告警页面验收。
+
+## 8. 人工验收
+
+1. 停止可能使用相同身份的 CLI Simulator。
+2. 启动 `simulator-console` profile。
+3. 打开 `http://localhost:8090`。
+4. 确认默认目标为 `gateway:7611`，生成一台设备。
+5. 点击连接，确认注册和鉴权双向记录出现。
+6. 点击开始上报，确认 `0x0200` 与 `0x8001` 持续出现。
+7. 打开 OpenFMS 接入诊断或地图，确认身份与位置更新。
+8. 分别触发 SOS、超速、定位故障，确认协议 ACK 和 Backend 事件。
+9. 点击停止上报和断开，确认运行状态正确收口。
+
+普通位置/报警链路验收无需填写注册扩展资料。进行真实厂家兼容或注册字段验收时，必须先明确 JT/T 808 版本，并使用合法取得的标准、厂家资料和 golden fixture 核对完整 `0x0100` 字节布局；该能力进入后续协议专项。

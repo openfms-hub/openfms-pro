@@ -97,6 +97,21 @@ P0 目标不是做复杂仿真平台，而是把 OpenFMS 的核心业务链路�
 
 复杂场景如大规模压力测试、真实地图路径规划、驾驶行为模型、视频流转码，可放到后续阶段。
 
+### 3.5 控制面、业务面与依赖边界
+
+Simulator Console 的 HTTP API 是模拟器自身的控制面，不是 OpenFMS 主业务 API 的扩展。两者必须保持以下硬边界：
+
+- OpenFMS Backend 继续监听 `8080`，其 `/api/*` 承担正式业务能力。
+- Simulator Console 默认监听 `127.0.0.1:8090`，其 `/api/*` 只管理进程内模拟设备、场景和事件。
+- Simulator Console 路由不得注册到 Backend router、主 API gateway 或主 Web 业务导航。
+- `cmd/simulator-console` 与 `internal/simulator` 不得引用 OpenFMS `internal/api`、业务 `internal/service`、repository、数据库驱动或 Redis client。
+- 允许复用无业务状态的协议模型与 codec，例如 JT/T 808 编解码；复用代码不等于跨服务调用。
+- Simulator Control API 的写操作只能改变模拟器进程内状态，并通过 wire protocol 驱动设备行为。
+- 自动化验收脚本可以只读查询 Backend 或数据库来断言最终结果，但该能力不得编译进 Simulator Console 运行时。
+- 后续新增 Simulator API 时仍应保留独立进程、独立端口和独立路由所有权；如需主 Web 入口，只提供外部跳转。
+
+因此，即使两个独立服务都使用 `/api/*` 路径，也不会发生路由冲突：服务归属由监听地址和端口隔离。部署层不得把 `8090` 的控制路由误挂到 `8080` 的业务 API 下。
+
 ---
 
 ## 4. 推荐界面布局
@@ -534,4 +549,3 @@ Simulator Console 适合作为 `02-网关及模拟器` 专项 worktree 开发，
 - v1.83：命令接收与响应可视化。
 - v1.84：JT/T 1078 / MDVR 控制信令可视化。
 - v1.85：Demo 验收入口联动。
-

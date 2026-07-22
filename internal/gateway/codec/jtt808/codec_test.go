@@ -313,6 +313,20 @@ func TestEncodeTerminalUniversalResponse(t *testing.T) {
 	}
 }
 
+func TestEncodePositionQueryResponse(t *testing.T) {
+	data, err := EncodePositionQueryResponse("13800001002", 31.2, 121.4, 20, 90, 8, time.Now(), LocationOptions{Status: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame, err := (&Codec{}).Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if frame.MessageID != 0x0201 {
+		t.Fatalf("message ID: got 0x%04X, want 0x0201", frame.MessageID)
+	}
+}
+
 func TestEncodeCommandReboot(t *testing.T) {
 	c := &Codec{}
 	cmd := protocol.Command{
