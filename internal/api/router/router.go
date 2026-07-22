@@ -156,10 +156,18 @@ func New(deps *Deps) http.Handler {
 			ingestionDiagnosticsH := handler.NewIngestionDiagnosticsHandler(deps.Repos)
 			r.With(auth.RequirePermission("device:read")).
 				Get("/device-vendors", deviceCatalogH.ListVendors)
+			r.With(auth.RequirePermission("dictionary:write")).
+				Post("/device-vendors", deviceCatalogH.CreateVendor)
+			r.With(auth.RequirePermission("dictionary:write")).
+				Put("/device-vendors/{id}", deviceCatalogH.UpdateVendor)
 			r.With(auth.RequirePermission("device:read")).
 				Get("/device-models", deviceCatalogH.ListModels)
+			r.With(auth.RequirePermission("dictionary:write")).
+				Post("/device-models", deviceCatalogH.CreateModel)
 			r.With(auth.RequirePermission("device:read")).
 				Get("/device-models/{id}", deviceCatalogH.GetModel)
+			r.With(auth.RequirePermission("dictionary:write")).
+				Put("/device-models/{id}", deviceCatalogH.UpdateModel)
 			r.With(auth.RequirePermission("device:read")).
 				Get("/ingestion-diagnostics", ingestionDiagnosticsH.List)
 			r.Route("/devices", func(r chi.Router) {

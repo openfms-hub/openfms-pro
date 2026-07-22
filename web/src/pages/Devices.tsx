@@ -56,6 +56,11 @@ function apiErrorCode(error: unknown): string | undefined {
   return response?.data?.error?.code
 }
 
+function apiErrorMessage(error: unknown): string | undefined {
+  const response = (error as { response?: { data?: { error?: { message?: string } } } })?.response
+  return response?.data?.error?.message
+}
+
 function needsAttention(device: Device) {
   return device.status === 'offline' || device.status === 'inactive' || !device.bound_asset || !device.identities?.length
 }
@@ -221,7 +226,7 @@ export default function Devices() {
       await reloadDevices()
     } catch (error) {
       const code = apiErrorCode(error)
-      setFormError(code ? t(`device.errors.${code}`, { defaultValue: t('device.operation_failed') }) : t('device.operation_failed'))
+      setFormError(code ? t(`device.errors.${code}`, { defaultValue: apiErrorMessage(error) || t('device.operation_failed') }) : apiErrorMessage(error) || t('device.operation_failed'))
     } finally {
       setSaving(false)
     }

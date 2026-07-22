@@ -145,6 +145,10 @@ export default function MapSettings() {
                         <dd>{renderModeLabel(provider.render_mode, t)}</dd>
                       </div>
                       <div>
+                        <dt>{t('map_settings.readiness')}</dt>
+                        <dd>{provider.readiness ? t(`map_settings.readiness_${provider.readiness}`, { defaultValue: provider.readiness }) : '-'}</dd>
+                      </div>
+                      <div>
                         <dt>{t('map_settings.attribution')}</dt>
                         <dd>{provider.attribution || '-'}</dd>
                       </div>
@@ -153,6 +157,9 @@ export default function MapSettings() {
                     {provider.credential_required && (
                       <div className="field-help">{credentialMaskText(provider, t)}</div>
                     )}
+                    {provider.missing_secret_keys?.length ? (
+                      <div className="warning-banner">{t('map_settings.missing_credentials')}: {provider.missing_secret_keys.map(key => secretFieldLabel(key, t)).join(', ')}</div>
+                    ) : null}
 
                     {warning && <div className="warning-banner">{t(warning)}</div>}
                     {provider.runtime_warning && <div className="warning-banner">{t(provider.runtime_warning)}</div>}
@@ -205,7 +212,7 @@ function MapProviderConfigModal({
   onSubmit: (input: MapProviderConfigInput) => void
 }) {
   const { t } = useTranslation()
-  const secretFields = SECRET_FIELDS[provider.code] || []
+  const secretFields = provider.required_secret_keys?.length ? provider.required_secret_keys : SECRET_FIELDS[provider.code] || []
   const [enabled, setEnabled] = useState(provider.enabled)
   const [secrets, setSecrets] = useState<Record<string, string>>({})
   const [clearSecretKeys, setClearSecretKeys] = useState<string[]>([])

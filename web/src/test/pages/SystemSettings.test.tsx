@@ -11,6 +11,10 @@ vi.mock('../../api/client', () => ({
   getMapSettings: vi.fn(),
   getOrganizationScope: vi.fn(),
   replaceAssetMarkerRules: vi.fn(),
+  createDeviceVendor: vi.fn(),
+  updateDeviceVendor: vi.fn(),
+  createDeviceModel: vi.fn(),
+  updateDeviceModel: vi.fn(),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -21,7 +25,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 import SystemSettings from '../../pages/SystemSettings'
-import { getAssetMarkerRules, getDeviceModels, getDeviceVendors, getMapProviders, getMapSettings, getOrganizationScope, replaceAssetMarkerRules } from '../../api/client'
+import { createDeviceVendor, getAssetMarkerRules, getDeviceModels, getDeviceVendors, getMapProviders, getMapSettings, getOrganizationScope, replaceAssetMarkerRules } from '../../api/client'
 
 const vendors = [
   { id: 'vendor-1', code: 'openfms-demo', name: 'OpenFMS Demo', status: 'active', metadata: {} },
@@ -115,6 +119,7 @@ describe('SystemSettings', () => {
     vi.mocked(getMapProviders).mockResolvedValue(mapProviders)
     vi.mocked(getAssetMarkerRules).mockResolvedValue(markerRules as any)
     vi.mocked(replaceAssetMarkerRules).mockResolvedValue(markerRules as any)
+    vi.mocked(createDeviceVendor).mockResolvedValue({ id: 'vendor-new', code: 'new-vendor', name: 'New Vendor', status: 'active', metadata: {} } as any)
   })
 
   afterEach(() => {
@@ -176,6 +181,17 @@ describe('SystemSettings', () => {
 
     expect(replaceAssetMarkerRules).toHaveBeenCalled()
     expect(await screen.findByText('system_settings.marker_rules_saved')).toBeInTheDocument()
+  })
+
+  it('opens vendor catalog form', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<SystemSettings />)
+
+    await screen.findByText('system_settings.device_catalog')
+    await user.click(screen.getByRole('button', { name: 'system_settings.add_vendor' }))
+
+    expect(await screen.findByLabelText(/system_settings.vendor_code/)).toBeInTheDocument()
+    expect(screen.getByLabelText(/system_settings.vendor_name/)).toBeInTheDocument()
   })
 
   it('blocks users without dictionary read permission', async () => {

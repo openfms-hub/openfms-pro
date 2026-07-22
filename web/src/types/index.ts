@@ -333,6 +333,13 @@ export interface DeviceVendor {
   updated_at?: string
 }
 
+export interface DeviceVendorInput {
+  code?: string
+  name: string
+  status?: string
+  metadata?: Record<string, any>
+}
+
 export interface DeviceModel {
   id: string
   vendor: DeviceVendor
@@ -345,6 +352,17 @@ export interface DeviceModel {
   metadata?: Record<string, any>
   created_at?: string
   updated_at?: string
+}
+
+export interface DeviceModelInput {
+  vendor_id: string
+  model_code?: string
+  name: string
+  device_type: string
+  supported_protocols: string[]
+  capabilities: Record<string, any>
+  status?: string
+  metadata?: Record<string, any>
 }
 
 export interface Device {
@@ -801,6 +819,10 @@ export interface MapProvider {
   runtime_warning?: string
   credential_required: boolean
   credential_status: string
+  required_secret_keys?: string[]
+  missing_secret_keys?: string[]
+  readiness?: string
+  readiness_reason?: string
   credential_mask: Record<string, any>
   public_config: Record<string, any>
   style_url?: string | null

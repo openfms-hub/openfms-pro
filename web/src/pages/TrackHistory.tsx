@@ -290,6 +290,11 @@ export default function TrackHistory() {
 
       {scopeLoading || loadingAssets ? <p>{t('common.loading')}</p> : !hasBusinessScope ? <NoScopeState /> : (
       <>
+      {mapSettings.runtime_warning || (mapSettings.render_mode && mapSettings.render_mode !== 'native') ? (
+        <div className="warning-banner">
+          {mapSettings.runtime_warning ? t(mapSettings.runtime_warning) : t('map.adapter_status')}: {mapSettings.provider} / {mapSettings.render_mode}
+        </div>
+      ) : null}
       {isReviewMode ? (
         <section className="detail-section review-context-banner">
           <div>

@@ -341,12 +341,19 @@
 .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 100; }
 .modal { background: #fff; border-radius: 12px; padding: 1.5rem; width: 400px; max-width: 90vw; box-shadow: 0 8px 32px rgba(0,0,0,0.2); }
 .modal-large { width: 680px; }
+.wide-modal { width: 760px; }
+.modal-grid { display: grid; gap: 0 0.75rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .modal-scrollable { max-height: min(86vh, 780px); overflow-y: auto; }
 .modal h3 { margin-bottom: 1rem; }
 .modal input, .modal textarea, .modal select { width: 100%; padding: 0.6rem; margin-bottom: 0.6rem; border: 1px solid #ddd; border-radius: 6px; font-size: 0.85rem; }
 .modal textarea { min-height: 80px; resize: vertical; }
 .modal-field { display: block; color: #6b7280; font-size: 0.8rem; }
 .modal-field > span { display: flex; align-items: center; gap: 0.25rem; margin-bottom: 0.25rem; }
+.protocol-checkbox-group { border: 0; margin: 0; padding: 0; }
+.protocol-checkbox-group legend { color: #6b7280; font-size: 0.8rem; margin-bottom: 0.4rem; }
+.checkbox-row { align-items: center; display: flex; flex-wrap: wrap; gap: 0.45rem 0.8rem; min-height: 38px; }
+.checkbox-row label { align-items: center; color: #374151; display: inline-flex; font-size: 0.8rem; gap: 0.35rem; }
+.checkbox-row input { margin: 0; width: auto; }
 .field-help { color: #6b7280; display: block; font-size: 0.74rem; line-height: 1.35; margin: -0.35rem 0 0.55rem; }
 .required-mark { color: #dc2626; margin-left: 0.2rem; }
 .field-hint { position: relative; display: inline-flex; align-items: center; margin-left: 0.1rem; }

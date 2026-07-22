@@ -70,14 +70,30 @@ function polygonOutlineLayerId(id: string) {
 
 export class MapLibreAdapter implements MapAdapter {
   private readonly map: maplibregl.Map
+  private readonly settings: MapSettings
 
   constructor(options: MapAdapterOptions) {
+    this.settings = options.settings
     this.map = new maplibregl.Map({
       container: options.container,
       style: buildRasterStyle(options.settings),
       center: toLngLat(options.center),
       zoom: options.zoom,
     })
+  }
+
+  getCapabilities() {
+    return {
+      adapterKind: this.settings.adapter_kind || 'maplibre_raster',
+      renderMode: this.settings.render_mode || 'native',
+      supportsMarkers: true,
+      supportsPopups: true,
+      supportsPolylines: true,
+      supportsPolygons: true,
+      supportsFitBounds: true,
+      supportsNavigationControl: true,
+      coordinateCorrectionHint: this.settings.requires_coordinate_correction ? this.settings.display_coord_system : undefined,
+    }
   }
 
   onLoad(callback: () => void) {

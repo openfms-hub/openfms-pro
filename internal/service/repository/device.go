@@ -299,6 +299,10 @@ func (r *pgDeviceRepository) Create(ctx context.Context, d *Device) error {
 		d.ID, tenantID, d.OrgID, d.VendorID, modelID, d.Name, d.SerialNo, protocol, status, lifecycleStatus, d.CreatedAt, d.UpdatedAt,
 	)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "uq_devices_tenant_serial" {
+			return ErrDeviceSerialConflict
+		}
 		return fmt.Errorf("insert device: %w", err)
 	}
 	if d.IMEI != "" {
@@ -946,6 +950,10 @@ func (r *pgDeviceRepository) Update(ctx context.Context, d *Device) error {
 		d.Name, protocol, d.Status, d.SerialNo, d.LifecycleStatus, modelID, d.UpdatedAt, d.ID, tenantID,
 	)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "uq_devices_tenant_serial" {
+			return ErrDeviceSerialConflict
+		}
 		return fmt.Errorf("update device: %w", err)
 	}
 	if err := checkRowsAffected(res); err != nil {

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { getAssetMarkerRules, getDeviceModels, getDeviceVendors, getMapProviders, getMapSettings, replaceAssetMarkerRules } from '../api/client'
+import { createDeviceModel, createDeviceVendor, getAssetMarkerRules, getDeviceModels, getDeviceVendors, getMapProviders, getMapSettings, replaceAssetMarkerRules, updateDeviceModel, updateDeviceVendor } from '../api/client'
 import { ResourceDrawer, ResourceEmptyState, ResourceErrorState, ResourceTable, type ResourceColumn } from '../components/resource'
 import { useAuth } from '../hooks/useAuth'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
-import type { AssetMarkerRuleInput, DeviceModel, DeviceVendor, MapProvider, MapSettings as MapSettingsType } from '../types'
+import type { AssetMarkerRuleInput, DeviceModel, DeviceModelInput, DeviceVendor, DeviceVendorInput, MapProvider, MapSettings as MapSettingsType } from '../types'
 import { defaultMarkerRules, markerIconOptions, toMarkerRuleInputs } from '../utils/assetMarkerRules'
 import { capabilitySummary, fallbackDeviceModels, modelLabel } from '../utils/deviceModels'
 
@@ -32,6 +32,13 @@ function typesFromModels(models: DeviceModel[]) {
   return Array.from(new Set(models.map(model => model.device_type).filter(Boolean))).sort()
 }
 
+type CatalogModalState =
+  | { kind: 'vendor-create' }
+  | { kind: 'vendor-edit'; vendor: DeviceVendor }
+  | { kind: 'model-create' }
+  | { kind: 'model-edit'; model: DeviceModel }
+  | null
+
 export default function SystemSettings() {
   const { t } = useTranslation()
   const { user } = useAuth()
@@ -50,6 +57,9 @@ export default function SystemSettings() {
   const [markerSaveError, setMarkerSaveError] = useState('')
   const [markerSaved, setMarkerSaved] = useState(false)
   const [markerSaving, setMarkerSaving] = useState(false)
+  const [catalogModal, setCatalogModal] = useState<CatalogModalState>(null)
+  const [catalogError, setCatalogError] = useState('')
+  const [catalogSaving, setCatalogSaving] = useState(false)
 
   const canRead = Boolean(user?.permissions.includes('dictionary:read'))
   const canWrite = Boolean(user?.permissions.includes('dictionary:write') && hasTenantScope)
@@ -120,14 +130,61 @@ export default function SystemSettings() {
     setMarkerSaveError('')
   }
 
+  const reloadCatalog = async () => {
+    const [vendorRows, modelRows] = await Promise.all([
+      getDeviceVendors({ status: '' }),
+      getDeviceModels({ status: '' }),
+    ])
+    setVendors(vendorRows)
+    setModels(modelRows.length ? modelRows : fallbackDeviceModels)
+  }
+
+  const saveVendor = async (input: DeviceVendorInput) => {
+    if (!canWrite) return
+    setCatalogSaving(true)
+    setCatalogError('')
+    try {
+      if (catalogModal?.kind === 'vendor-edit') {
+        await updateDeviceVendor(catalogModal.vendor.id, input)
+      } else {
+        await createDeviceVendor(input)
+      }
+      await reloadCatalog()
+      setCatalogModal(null)
+    } catch {
+      setCatalogError(t('system_settings.catalog_save_failed'))
+    } finally {
+      setCatalogSaving(false)
+    }
+  }
+
+  const saveModel = async (input: DeviceModelInput) => {
+    if (!canWrite) return
+    setCatalogSaving(true)
+    setCatalogError('')
+    try {
+      if (catalogModal?.kind === 'model-edit') {
+        await updateDeviceModel(catalogModal.model.id, input)
+      } else {
+        await createDeviceModel(input)
+      }
+      await reloadCatalog()
+      setCatalogModal(null)
+    } catch {
+      setCatalogError(t('system_settings.catalog_save_failed'))
+    } finally {
+      setCatalogSaving(false)
+    }
+  }
+
   const modelColumns = useMemo<ResourceColumn<DeviceModel>[]>(() => [
     { key: 'model', header: t('system_settings.model'), render: model => <strong>{model.name || model.model_code}</strong> },
     { key: 'vendor', header: t('system_settings.vendor'), render: model => model.vendor?.name || model.vendor?.code || '-' },
     { key: 'type', header: t('device.type'), render: model => model.device_type || '-' },
     { key: 'protocols', header: t('system_settings.protocols'), render: model => model.supported_protocols?.join(', ') || '-' },
     { key: 'capabilities', header: t('system_settings.capabilities'), render: model => <div className="tag-row">{capabilitySummary(model).map(item => <span className="badge badge-active" key={item}>{t(`device.capabilities.${item}`)}</span>)}</div> },
-    { key: 'actions', header: t('common.action'), render: model => <button className="btn-secondary" type="button" onClick={() => setSelectedModel(model)}>{t('common.view')}</button> },
-  ], [t])
+    { key: 'actions', header: t('common.action'), render: model => <div className="toolbar-actions"><button className="btn-secondary" type="button" onClick={() => setSelectedModel(model)}>{t('common.view')}</button><button className="btn-secondary" type="button" disabled={!canWrite} onClick={() => setCatalogModal({ kind: 'model-edit', model })}>{t('common.edit')}</button></div> },
+  ], [canWrite, t])
 
   if (scopeLoading || loading) return <div className="page"><p>{t('common.loading')}</p></div>
   if (!canRead) return <div className="page"><ResourceErrorState label={t('scope.permission_denied')} /></div>
@@ -161,7 +218,11 @@ export default function SystemSettings() {
               <h3>{t('system_settings.device_catalog')}</h3>
               <p className="section-helper">{t('system_settings.device_catalog_hint')}</p>
             </div>
-            <Link className="text-link" to="/devices">{t('system_settings.used_by_devices')}</Link>
+            <div className="toolbar-actions">
+              <button className="btn-secondary" type="button" disabled={!canWrite} onClick={() => setCatalogModal({ kind: 'vendor-create' })}>{t('system_settings.add_vendor')}</button>
+              <button className="btn-primary" type="button" disabled={!canWrite || !vendors.length} onClick={() => setCatalogModal({ kind: 'model-create' })}>{t('system_settings.add_model')}</button>
+              <Link className="text-link" to="/devices">{t('system_settings.used_by_devices')}</Link>
+            </div>
           </div>
           <div className="system-settings-filter-bar">
             <form className="resource-filter-form" onSubmit={event => event.preventDefault()}>
@@ -262,6 +323,147 @@ export default function SystemSettings() {
           </tbody>
         </table>
       </section>
+
+      {catalogModal?.kind === 'vendor-create' || catalogModal?.kind === 'vendor-edit' ? (
+        <DeviceVendorModal
+          busy={catalogSaving}
+          error={catalogError}
+          vendor={catalogModal.kind === 'vendor-edit' ? catalogModal.vendor : undefined}
+          onClose={() => { setCatalogModal(null); setCatalogError('') }}
+          onSubmit={saveVendor}
+        />
+      ) : null}
+      {catalogModal?.kind === 'model-create' || catalogModal?.kind === 'model-edit' ? (
+        <DeviceModelModal
+          busy={catalogSaving}
+          error={catalogError}
+          model={catalogModal.kind === 'model-edit' ? catalogModal.model : undefined}
+          vendors={vendors}
+          onClose={() => { setCatalogModal(null); setCatalogError('') }}
+          onSubmit={saveModel}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+const deviceTypeOptions = ['gps_tracker', 'mdvr', 'dashcam', 'obd', 'sensor', 'mobile_app']
+const protocolOptionDefaults = ['jtt808', 'jtt1078', 'teltonika_fmb', 'openfms_demo']
+
+function DeviceVendorModal({
+  vendor,
+  busy,
+  error,
+  onClose,
+  onSubmit,
+}: {
+  vendor?: DeviceVendor
+  busy: boolean
+  error: string
+  onClose: () => void
+  onSubmit: (input: DeviceVendorInput) => void
+}) {
+  const { t } = useTranslation()
+  const [code, setCode] = useState(vendor?.code || '')
+  const [name, setName] = useState(vendor?.name || '')
+  const [status, setStatus] = useState(vendor?.status || 'active')
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <form className="modal" role="dialog" aria-modal="true" aria-label={t('system_settings.vendor')} onClick={event => event.stopPropagation()} onSubmit={event => { event.preventDefault(); onSubmit({ code, name, status }) }}>
+        <h3>{vendor ? t('system_settings.edit_vendor') : t('system_settings.add_vendor')}</h3>
+        {error ? <p className="error-banner">{error}</p> : null}
+        <label className="modal-field"><span>{t('system_settings.vendor_code')} {!vendor ? '*' : ''}</span><input value={code} disabled={Boolean(vendor) || busy} onChange={event => setCode(event.target.value)} required={!vendor} /></label>
+        <label className="modal-field"><span>{t('system_settings.vendor_name')} *</span><input value={name} disabled={busy} onChange={event => setName(event.target.value)} required /></label>
+        <label className="modal-field"><span>{t('device.status')}</span><select value={status} disabled={busy} onChange={event => setStatus(event.target.value)}><option value="active">active</option><option value="inactive">inactive</option></select></label>
+        <div className="modal-actions"><button className="btn-secondary" type="button" onClick={onClose} disabled={busy}>{t('common.cancel')}</button><button className="btn-primary" type="submit" disabled={busy}>{busy ? t('common.loading') : t('common.save')}</button></div>
+      </form>
+    </div>
+  )
+}
+
+function DeviceModelModal({
+  model,
+  vendors,
+  busy,
+  error,
+  onClose,
+  onSubmit,
+}: {
+  model?: DeviceModel
+  vendors: DeviceVendor[]
+  busy: boolean
+  error: string
+  onClose: () => void
+  onSubmit: (input: DeviceModelInput) => void
+}) {
+  const { t } = useTranslation()
+  const [vendorID, setVendorID] = useState(model?.vendor?.id || vendors[0]?.id || '')
+  const [modelCode, setModelCode] = useState(model?.model_code || '')
+  const [name, setName] = useState(model?.name || '')
+  const [deviceType, setDeviceType] = useState(model?.device_type || 'gps_tracker')
+  const [status, setStatus] = useState(model?.status || 'active')
+  const [protocols, setProtocols] = useState<string[]>(model?.supported_protocols?.length ? model.supported_protocols : ['jtt808'])
+  const [capabilitiesText, setCapabilitiesText] = useState(JSON.stringify(model?.capabilities || { position: true, remote_command: true }, null, 2))
+  const [jsonError, setJsonError] = useState('')
+
+  const submit = () => {
+    setJsonError('')
+    let capabilities: Record<string, any>
+    try {
+      capabilities = JSON.parse(capabilitiesText || '{}')
+    } catch {
+      setJsonError(t('system_settings.invalid_capabilities_json'))
+      return
+    }
+    onSubmit({
+      vendor_id: vendorID,
+      model_code: modelCode,
+      name,
+      device_type: deviceType,
+      status,
+      supported_protocols: protocols,
+      capabilities,
+    })
+  }
+
+  const toggleProtocol = (protocol: string) => {
+    setProtocols(current => {
+      if (current.includes(protocol)) {
+        const next = current.filter(item => item !== protocol)
+        return next.length ? next : current
+      }
+      return [...current, protocol]
+    })
+  }
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <form className="modal wide-modal" role="dialog" aria-modal="true" aria-label={t('system_settings.model')} onClick={event => event.stopPropagation()} onSubmit={event => { event.preventDefault(); submit() }}>
+        <h3>{model ? t('system_settings.edit_model') : t('system_settings.add_model')}</h3>
+        {error ? <p className="error-banner">{error}</p> : null}
+        {jsonError ? <p className="error-banner">{jsonError}</p> : null}
+        <div className="modal-grid">
+          <label className="modal-field"><span>{t('system_settings.vendor')} *</span><select value={vendorID} disabled={busy} onChange={event => setVendorID(event.target.value)} required>{vendors.map(vendor => <option key={vendor.id} value={vendor.id}>{vendor.name}</option>)}</select></label>
+          <label className="modal-field"><span>{t('system_settings.model_code')} {!model ? '*' : ''}</span><input value={modelCode} disabled={Boolean(model) || busy} onChange={event => setModelCode(event.target.value)} required={!model} /></label>
+          <label className="modal-field"><span>{t('device.name')} *</span><input value={name} disabled={busy} onChange={event => setName(event.target.value)} required /></label>
+          <label className="modal-field"><span>{t('device.type')}</span><select value={deviceType} disabled={busy} onChange={event => setDeviceType(event.target.value)}>{deviceTypeOptions.map(type => <option key={type} value={type}>{type}</option>)}</select></label>
+          <label className="modal-field"><span>{t('device.status')}</span><select value={status} disabled={busy} onChange={event => setStatus(event.target.value)}><option value="active">active</option><option value="inactive">inactive</option></select></label>
+          <fieldset className="modal-field protocol-checkbox-group">
+            <legend>{t('system_settings.protocols')} *</legend>
+            <div className="checkbox-row">
+              {protocolOptionDefaults.map(protocol => (
+                <label key={protocol}>
+                  <input type="checkbox" checked={protocols.includes(protocol)} disabled={busy || (protocols.length === 1 && protocols.includes(protocol))} onChange={() => toggleProtocol(protocol)} />
+                  <span>{protocol}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </div>
+        <label className="modal-field"><span>{t('system_settings.capabilities')}</span><textarea rows={8} value={capabilitiesText} disabled={busy} onChange={event => setCapabilitiesText(event.target.value)} /></label>
+        <p className="section-helper">{t('system_settings.capabilities_json_help')}</p>
+        <div className="modal-actions"><button className="btn-secondary" type="button" onClick={onClose} disabled={busy}>{t('common.cancel')}</button><button className="btn-primary" type="submit" disabled={busy}>{busy ? t('common.loading') : t('common.save')}</button></div>
+      </form>
     </div>
   )
 }

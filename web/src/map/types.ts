@@ -61,6 +61,7 @@ export type MapAdapterOptions = {
 }
 
 export type MapAdapter = {
+  getCapabilities(): MapAdapterCapabilities
   onLoad(callback: () => void): void
   addNavigationControl(position?: MapControlPosition): void
   fitBounds(points: MapPoint[], options?: MapBoundsOptions): void
@@ -71,4 +72,16 @@ export type MapAdapter = {
   removePolygon(id: string): void
   resize(): void
   destroy(): void
+}
+
+export type MapAdapterCapabilities = {
+  adapterKind: string
+  renderMode: string
+  supportsMarkers: boolean
+  supportsPopups: boolean
+  supportsPolylines: boolean
+  supportsPolygons: boolean
+  supportsFitBounds: boolean
+  supportsNavigationControl: boolean
+  coordinateCorrectionHint?: string
 }

@@ -515,6 +515,11 @@ export default function MapPage() {
       <div className="map-header">
         <h2>{t('nav.map')}</h2>
       </div>
+      {mapSettings.runtime_warning || (mapSettings.render_mode && mapSettings.render_mode !== 'native') ? (
+        <div className="warning-banner">
+          {mapSettings.runtime_warning ? t(mapSettings.runtime_warning) : t('map.adapter_status')}: {mapSettings.provider} / {mapSettings.render_mode}
+        </div>
+      ) : null}
       {!scopeLoading && !hasBusinessScope ? <NoScopeState /> : (
         <div className={`map-workspace map-dock-${mapDockPosition}`}>
           <aside className="map-side-panel" aria-label={t('map.asset_list')}>

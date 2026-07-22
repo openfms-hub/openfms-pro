@@ -29,8 +29,10 @@ import type {
   DeviceIdentity,
   DeviceIdentityInput,
   DeviceModel,
+  DeviceModelInput,
   DeviceUpdateInput,
   DeviceVendor,
+  DeviceVendorInput,
   DriverCreateInput,
 	DriverAssignmentCreateInput,
 	DriverAssignmentEndInput,
@@ -247,11 +249,23 @@ export function replaceAssetMarkerRules(rules: AssetMarkerRuleInput[]) {
 export function getDeviceVendors(params?: { status?: string; keyword?: string }) {
   return api.get<any, { data: { data: DeviceVendor[] } }>('/device-vendors', { params }).then(r => r.data.data)
 }
+export function createDeviceVendor(input: DeviceVendorInput) {
+  return api.post<any, { data: { data: DeviceVendor } }>('/device-vendors', input).then(r => r.data.data)
+}
+export function updateDeviceVendor(id: string, input: DeviceVendorInput) {
+  return api.put<any, { data: { data: DeviceVendor } }>(`/device-vendors/${id}`, input).then(r => r.data.data)
+}
 export function getDeviceModels(params?: { status?: string; device_type?: string; protocol?: string; keyword?: string }) {
   return api.get<any, { data: { data: DeviceModel[] } }>('/device-models', { params }).then(r => r.data.data)
 }
 export function getDeviceModel(id: string) {
   return api.get<any, { data: { data: DeviceModel } }>(`/device-models/${id}`).then(r => r.data.data)
+}
+export function createDeviceModel(input: DeviceModelInput) {
+  return api.post<any, { data: { data: DeviceModel } }>('/device-models', input).then(r => r.data.data)
+}
+export function updateDeviceModel(id: string, input: DeviceModelInput) {
+  return api.put<any, { data: { data: DeviceModel } }>(`/device-models/${id}`, input).then(r => r.data.data)
 }
 export function getDevicesPage(params?: ResourceListParams) {
   return api.get<any, { data: { data: Device[] | PaginatedResponse<Device> } }>('/devices', { params })

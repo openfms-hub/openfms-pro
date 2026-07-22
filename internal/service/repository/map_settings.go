@@ -45,6 +45,10 @@ type MapProvider struct {
 	RuntimeWarning               string                 `json:"runtime_warning,omitempty"`
 	CredentialRequired           bool                   `json:"credential_required"`
 	CredentialStatus             string                 `json:"credential_status"`
+	RequiredSecretKeys           []string               `json:"required_secret_keys"`
+	MissingSecretKeys            []string               `json:"missing_secret_keys"`
+	Readiness                    string                 `json:"readiness"`
+	ReadinessReason              string                 `json:"readiness_reason"`
 	CredentialMask               map[string]interface{} `json:"credential_mask"`
 	PublicConfig                 map[string]interface{} `json:"public_config"`
 	StyleURL                     *string                `json:"style_url"`
@@ -235,6 +239,7 @@ func (r *pgMapSettingsRepository) ListProviders(ctx context.Context, tenantID uu
 			_ = json.Unmarshal(credentialMaskBytes, &provider.CredentialMask)
 		}
 		provider.CredentialRequired = mapProviderCredentialRequired(provider.Code, provider.Metadata)
+		provider.RequiredSecretKeys = mapProviderRequiredSecretKeys(provider.Code)
 		if provider.CredentialStatus == "" {
 			provider.CredentialStatus = mapProviderCredentialStatus(provider.Code, provider.CredentialMask)
 		}
@@ -249,6 +254,8 @@ func (r *pgMapSettingsRepository) ListProviders(ctx context.Context, tenantID uu
 		if provider.CredentialRequired && provider.CredentialStatus != "configured" {
 			provider.Renderable = false
 		}
+		provider.MissingSecretKeys = mapProviderMissingSecretKeys(provider.RequiredSecretKeys, provider.CredentialMask)
+		provider.Readiness, provider.ReadinessReason = mapProviderReadiness(provider)
 		providers = append(providers, provider)
 	}
 	if err := rows.Err(); err != nil {
@@ -463,9 +470,12 @@ func (r *pgMapSettingsRepository) loadProviderConfig(ctx context.Context, tenant
 		_ = json.Unmarshal(credentialMaskBytes, &provider.CredentialMask)
 	}
 	provider.CredentialRequired = mapProviderCredentialRequired(provider.Code, provider.Metadata)
+	provider.RequiredSecretKeys = mapProviderRequiredSecretKeys(provider.Code)
 	if provider.CredentialStatus == "" {
 		provider.CredentialStatus = mapProviderCredentialStatus(provider.Code, provider.CredentialMask)
 	}
+	provider.MissingSecretKeys = mapProviderMissingSecretKeys(provider.RequiredSecretKeys, provider.CredentialMask)
+	provider.Readiness, provider.ReadinessReason = mapProviderReadiness(provider)
 	secrets := map[string]string{}
 	if len(secretConfigBytes) > 0 {
 		_ = json.Unmarshal(secretConfigBytes, &secrets)
@@ -563,6 +573,35 @@ func mapProviderCredentialStatus(code string, mask map[string]interface{}) strin
 		}
 	}
 	return "configured"
+}
+
+func mapProviderMissingSecretKeys(required []string, mask map[string]interface{}) []string {
+	missing := make([]string, 0)
+	for _, key := range required {
+		if strings.TrimSpace(key) == "" {
+			continue
+		}
+		if !credentialMaskConfigured(mask, key) {
+			missing = append(missing, key)
+		}
+	}
+	return missing
+}
+
+func mapProviderReadiness(provider MapProvider) (string, string) {
+	if !provider.Enabled {
+		return "disabled", "map_provider.readiness_disabled"
+	}
+	if provider.CredentialRequired && len(provider.MissingSecretKeys) > 0 {
+		return "missing_credentials", "map_provider.readiness_missing_credentials"
+	}
+	if !provider.Renderable {
+		return "not_renderable", "map_provider.readiness_not_renderable"
+	}
+	if provider.RenderMode == "placeholder" {
+		return "placeholder", "map_provider.readiness_placeholder"
+	}
+	return "ready", "map_provider.readiness_ready"
 }
 
 func credentialMaskConfigured(mask map[string]interface{}, key string) bool {

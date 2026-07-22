@@ -81,6 +81,11 @@ function apiErrorCode(error: unknown): string | undefined {
   return response?.data?.error?.code
 }
 
+function apiErrorMessage(error: unknown): string | undefined {
+  const response = (error as { response?: { data?: { error?: { message?: string } } } })?.response
+  return response?.data?.error?.message
+}
+
 function appendQuery(path: string, params: Record<string, string | undefined>) {
   const [base, existing] = path.split('?')
   const search = new URLSearchParams(existing || '')
@@ -291,7 +296,7 @@ export default function UnknownDevices() {
       setClaimDraft(null)
     } catch (error) {
       const code = apiErrorCode(error)
-      setClaimError(code ? t(`device.errors.${code}`, { defaultValue: t('unknown_device.claim_failed') }) : t('unknown_device.claim_failed'))
+      setClaimError(code ? t(`device.errors.${code}`, { defaultValue: apiErrorMessage(error) || t('unknown_device.claim_failed') }) : apiErrorMessage(error) || t('unknown_device.claim_failed'))
     }
   }
 
