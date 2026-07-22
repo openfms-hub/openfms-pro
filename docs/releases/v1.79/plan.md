@@ -1,6 +1,6 @@
 # Product Runtime v1.79 真实设备联调可观测性计划
 
-**状态:** Planned  
+**状态:** Implemented
 **建议执行方式:** 专项 worktree  
 **建议专项会话:** `05 - 模拟器与网关联调`  
 **范围:** Gateway / Simulator / Backend 接入链路 / Docker 验证  

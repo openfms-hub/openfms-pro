@@ -1007,6 +1007,15 @@ export interface IngestionDiagnosticItem {
   diagnostic_status: string
   diagnostic_statuses?: string[]
   last_seen_at?: string
+  last_connected_at?: string
+  last_disconnected_at?: string
+  last_protocol_message_at?: string
+  last_gateway_publish_at?: string
+  last_telemetry_written_at?: string
+  last_remote_addr?: string
+  last_error_at?: string
+  last_error_stage?: string
+  last_error_summary?: string
   last_telemetry_at?: string
   last_received_at?: string
   last_command_type?: string

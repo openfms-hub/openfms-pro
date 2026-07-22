@@ -38,6 +38,15 @@ type ingestionDiagnosticResponse struct {
 	DiagnosticStatus   string         `json:"diagnostic_status"`
 	DiagnosticStatuses []string       `json:"diagnostic_statuses"`
 	LastSeenAt         any            `json:"last_seen_at,omitempty"`
+	LastConnectedAt    any            `json:"last_connected_at,omitempty"`
+	LastDisconnectedAt any            `json:"last_disconnected_at,omitempty"`
+	LastProtocolAt     any            `json:"last_protocol_message_at,omitempty"`
+	LastGatewayAt      any            `json:"last_gateway_publish_at,omitempty"`
+	LastTelemetryWrite any            `json:"last_telemetry_written_at,omitempty"`
+	LastRemoteAddr     string         `json:"last_remote_addr,omitempty"`
+	LastErrorAt        any            `json:"last_error_at,omitempty"`
+	LastErrorStage     string         `json:"last_error_stage,omitempty"`
+	LastErrorSummary   string         `json:"last_error_summary,omitempty"`
 	LastTelemetryAt    any            `json:"last_telemetry_at,omitempty"`
 	LastReceivedAt     any            `json:"last_received_at,omitempty"`
 	LastCommandType    string         `json:"last_command_type"`
@@ -117,6 +126,15 @@ func newIngestionDiagnosticResponses(items []*repository.IngestionDiagnosticItem
 			DiagnosticStatus:   item.DiagnosticStatus,
 			DiagnosticStatuses: item.DiagnosticStatuses,
 			LastSeenAt:         item.LastSeenAt,
+			LastConnectedAt:    item.LastConnectedAt,
+			LastDisconnectedAt: item.LastDisconnectedAt,
+			LastProtocolAt:     item.LastProtocolAt,
+			LastGatewayAt:      item.LastGatewayAt,
+			LastTelemetryWrite: item.LastTelemetryWrite,
+			LastRemoteAddr:     item.LastRemoteAddr,
+			LastErrorAt:        item.LastErrorAt,
+			LastErrorStage:     item.LastErrorStage,
+			LastErrorSummary:   item.LastErrorSummary,
 			LastTelemetryAt:    item.LastTelemetryAt,
 			LastReceivedAt:     item.LastReceivedAt,
 			LastCommandType:    item.LastCommandType,

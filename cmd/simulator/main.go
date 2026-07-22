@@ -64,7 +64,22 @@ type deviceExecutor struct {
 	timeScale float64
 }
 
-func (e *deviceExecutor) Execute(ctx context.Context, gateway simulatorconfig.Gateway, scenario simulatorconfig.Scenario, device simulatorconfig.Device, cycle int) error {
+func (e *deviceExecutor) Execute(ctx context.Context, gateway simulatorconfig.Gateway, scenario simulatorconfig.Scenario, device simulatorconfig.Device, cycle int) (err error) {
+	identity := device.Identity.TerminalID
+	if device.Protocol == "teltonika_fmb" {
+		identity = device.Identity.IMEI
+	}
+	port := gateway.Ports[device.Protocol]
+	target := net.JoinHostPort(gateway.Host, fmt.Sprintf("%d", port))
+	log.Printf("event=device_starting scenario=%s device=%s protocol=%s protocol_device_id=%s target=%s report_interval=%s cycle=%d", scenario.Name, device.Name, device.Protocol, identity, target, device.Interval.Duration, cycle)
+	defer func() {
+		if err != nil {
+			log.Printf("event=device_failed scenario=%s device=%s protocol=%s protocol_device_id=%s target=%s cycle=%d error=%v", scenario.Name, device.Name, device.Protocol, identity, target, cycle, err)
+			return
+		}
+		log.Printf("event=device_completed scenario=%s device=%s protocol=%s protocol_device_id=%s target=%s cycle=%d", scenario.Name, device.Name, device.Protocol, identity, target, cycle)
+	}()
+
 	if device.Protocol == "jtt808" {
 		return e.executeJTT808(ctx, gateway, scenario, device, cycle)
 	}
@@ -72,8 +87,7 @@ func (e *deviceExecutor) Execute(ctx context.Context, gateway simulatorconfig.Ga
 		return e.executeJTT1078(ctx, gateway, scenario, device, cycle)
 	}
 
-	port := gateway.Ports[device.Protocol]
-	address := net.JoinHostPort(gateway.Host, fmt.Sprintf("%d", port))
+	address := target
 	dialer := net.Dialer{Timeout: gateway.ConnectTimeout.Duration}
 	conn, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
@@ -81,10 +95,8 @@ func (e *deviceExecutor) Execute(ctx context.Context, gateway simulatorconfig.Ga
 	}
 	defer conn.Close()
 
-	identity := device.Identity.TerminalID
 	switch device.Protocol {
 	case "teltonika_fmb":
-		identity = device.Identity.IMEI
 		if err := teltonikaHandshake(conn, identity, gateway.AckTimeout.Duration); err != nil {
 			return err
 		}
@@ -92,7 +104,7 @@ func (e *deviceExecutor) Execute(ctx context.Context, gateway simulatorconfig.Ga
 		return fmt.Errorf("unsupported protocol %q", device.Protocol)
 	}
 
-	log.Printf("event=device_connected scenario=%s device=%s protocol=%s protocol_device_id=%s cycle=%d", scenario.Name, device.Name, device.Protocol, maskIdentity(identity), cycle)
+	log.Printf("event=device_connected scenario=%s device=%s protocol=%s protocol_device_id=%s target=%s report_interval=%s cycle=%d", scenario.Name, device.Name, device.Protocol, identity, target, device.Interval.Duration, cycle)
 	for index, point := range device.Route {
 		if index > 0 {
 			if err := wait(ctx, scaled(device.Interval.Duration, e.timeScale)); err != nil {
@@ -109,7 +121,7 @@ func (e *deviceExecutor) Execute(ctx context.Context, gateway simulatorconfig.Ga
 				return fmt.Errorf("route point %d: %w", index, err)
 			}
 		}
-		log.Printf("event=telemetry_sent scenario=%s device=%s protocol=%s cycle=%d point=%d lat=%.6f lng=%.6f speed=%.1f", scenario.Name, device.Name, device.Protocol, cycle, index+1, point.Latitude, point.Longitude, point.Speed)
+		log.Printf("event=telemetry_sent scenario=%s device=%s protocol=%s protocol_device_id=%s message_type=avl_data codec_id=8 cycle=%d point=%d lat=%.6f lng=%.6f speed=%.1f", scenario.Name, device.Name, device.Protocol, identity, cycle, index+1, point.Latitude, point.Longitude, point.Speed)
 	}
 	return nil
 }
@@ -131,7 +143,7 @@ func (e *deviceExecutor) executeJTT1078(ctx context.Context, gateway simulatorco
 	if err := sendJTT1078Hello(conn, identity); err != nil {
 		return fmt.Errorf("send hello: %w", err)
 	}
-	log.Printf("event=device_connected scenario=%s device=%s protocol=%s protocol_device_id=%s cycle=%d media_sessions=%d", scenario.Name, device.Name, device.Protocol, maskIdentity(identity), cycle, len(device.MediaSessions))
+	log.Printf("event=device_connected scenario=%s device=%s protocol=%s protocol_device_id=%s target=%s report_interval=%s cycle=%d media_sessions=%d", scenario.Name, device.Name, device.Protocol, identity, address, device.Interval.Duration, cycle, len(device.MediaSessions))
 
 	for index, session := range device.MediaSessions {
 		if index > 0 {
@@ -157,7 +169,7 @@ func (e *deviceExecutor) executeJTT1078(ctx context.Context, gateway simulatorco
 		if rtpPackets > 0 {
 			boundary = "rtp_transport_only_no_media_object"
 		}
-		log.Printf("event=media_session_sent scenario=%s device=%s protocol=%s cycle=%d media_session=%s channel=%s request_status=%s control_status=%s placeholder_status=%s rtp_packets=%d boundary=%s", scenario.Name, device.Name, device.Protocol, cycle, session.Name, session.ChannelNo, mediaStatus(session.RequestStatus), mediaStatus(session.ControlStatus), mediaStatus(session.PlaceholderStatus), rtpPackets, boundary)
+		log.Printf("event=media_session_sent scenario=%s device=%s protocol=%s protocol_device_id=%s message_type=media_session_response message_ids=0x9102,0x9202 cycle=%d media_session=%s channel=%s request_status=%s control_status=%s placeholder_status=%s rtp_packets=%d boundary=%s", scenario.Name, device.Name, device.Protocol, identity, cycle, session.Name, session.ChannelNo, mediaStatus(session.RequestStatus), mediaStatus(session.ControlStatus), mediaStatus(session.PlaceholderStatus), rtpPackets, boundary)
 	}
 	if device.KeepaliveDuration.Duration > 0 {
 		log.Printf("event=keepalive_started scenario=%s device=%s protocol=%s cycle=%d keepalive=%s", scenario.Name, device.Name, device.Protocol, cycle, scaled(device.KeepaliveDuration.Duration, e.timeScale))
@@ -350,7 +362,8 @@ func (e *deviceExecutor) executeJTT808(ctx context.Context, gateway simulatorcon
 	if err := sendJTT808Heartbeat(conn, identity, gateway.AckTimeout.Duration); err != nil {
 		return fmt.Errorf("initial heartbeat: %w", err)
 	}
-	log.Printf("event=device_connected scenario=%s device=%s protocol=%s protocol_device_id=%s cycle=%d", scenario.Name, device.Name, device.Protocol, maskIdentity(identity), cycle)
+	address := net.JoinHostPort(gateway.Host, fmt.Sprintf("%d", gateway.Ports["jtt808"]))
+	log.Printf("event=device_connected scenario=%s device=%s protocol=%s protocol_device_id=%s target=%s report_interval=%s cycle=%d", scenario.Name, device.Name, device.Protocol, identity, address, reportInterval, cycle)
 
 	reconnectAfter := make(map[int]struct{}, len(device.ReconnectAfter))
 	for _, point := range device.ReconnectAfter {
@@ -366,7 +379,7 @@ func (e *deviceExecutor) executeJTT808(ctx context.Context, gateway simulatorcon
 		if err := sendJTT808Location(conn, identity, point, gateway.AckTimeout.Duration, &reportInterval); err != nil {
 			return fmt.Errorf("route point %d: %w", index, err)
 		}
-		log.Printf("event=telemetry_sent scenario=%s device=%s protocol=%s cycle=%d point=%d lat=%.6f lng=%.6f speed=%.1f alarms=%v", scenario.Name, device.Name, device.Protocol, cycle, index+1, point.Latitude, point.Longitude, point.Speed, point.Alarms)
+		log.Printf("event=telemetry_sent scenario=%s device=%s protocol=%s protocol_device_id=%s message_type=location_report message_id=0x0200 cycle=%d point=%d lat=%.6f lng=%.6f speed=%.1f alarms=%v", scenario.Name, device.Name, device.Protocol, identity, cycle, index+1, point.Latitude, point.Longitude, point.Speed, point.Alarms)
 
 		if _, ok := reconnectAfter[index+1]; ok {
 			log.Printf("event=device_offline_gap scenario=%s device=%s protocol=%s cycle=%d disconnect_after_point=%d offline_for=%s", scenario.Name, device.Name, device.Protocol, cycle, index+1, device.OfflineDuration.Duration)

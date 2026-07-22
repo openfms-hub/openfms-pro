@@ -129,6 +129,14 @@ export default function IngestionDiagnostics() {
       <div><span>{t('ingestion_diagnostics.identity')}</span><strong>{selected.protocol_identity || '-'}</strong></div>
       <div><span>{t('ingestion_diagnostics.connection_status')}</span><strong>{selected.connection_status || '-'}</strong></div>
       <div><span>{t('ingestion_diagnostics.last_seen_at')}</span><strong>{formatDateTime(selected.last_seen_at)}</strong></div>
+      <div><span>{t('ingestion_diagnostics.last_connected_at')}</span><strong>{formatDateTime(selected.last_connected_at)}</strong></div>
+      <div><span>{t('ingestion_diagnostics.last_disconnected_at')}</span><strong>{formatDateTime(selected.last_disconnected_at)}</strong></div>
+      <div><span>{t('ingestion_diagnostics.last_protocol_message_at')}</span><strong>{formatDateTime(selected.last_protocol_message_at)}</strong></div>
+      <div><span>{t('ingestion_diagnostics.last_gateway_publish_at')}</span><strong>{formatDateTime(selected.last_gateway_publish_at)}</strong></div>
+      <div><span>{t('ingestion_diagnostics.last_telemetry_written_at')}</span><strong>{formatDateTime(selected.last_telemetry_written_at)}</strong></div>
+      <div><span>{t('ingestion_diagnostics.last_remote_addr')}</span><strong>{selected.last_remote_addr || '-'}</strong></div>
+      <div><span>{t('ingestion_diagnostics.last_error')}</span><strong>{selected.last_error_stage ? `${selected.last_error_stage}: ${selected.last_error_summary || '-'}` : '-'}</strong></div>
+      <div><span>{t('ingestion_diagnostics.last_error_at')}</span><strong>{formatDateTime(selected.last_error_at)}</strong></div>
       <div><span>{t('ingestion_diagnostics.last_telemetry_at')}</span><strong>{formatDateTime(selected.last_telemetry_at)}</strong></div>
       <div><span>{t('ingestion_diagnostics.last_received_at')}</span><strong>{formatDateTime(selected.last_received_at)}</strong></div>
       <div><span>{t('ingestion_diagnostics.last_command')}</span><strong>{selected.last_command_type ? `${selected.last_command_type} / ${selected.last_command_status || '-'}` : '-'}</strong></div>

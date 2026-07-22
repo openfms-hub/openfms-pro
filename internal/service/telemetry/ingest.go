@@ -6,7 +6,9 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"time"
 
+	"github.com/openfms-hub/open-fms/internal/core/ingestiondiag"
 	"github.com/openfms-hub/open-fms/internal/core/protocol"
 	"github.com/openfms-hub/open-fms/internal/service/repository"
 	goredis "github.com/redis/go-redis/v9"
@@ -21,10 +23,11 @@ type deviceResolver interface {
 }
 
 type IngestService struct {
-	repo    repository.TelemetryRepository
-	devices deviceResolver
-	rdb     pubSubClient
-	logger  *slog.Logger
+	repo        repository.TelemetryRepository
+	devices     deviceResolver
+	diagnostics diagnosticRecorder
+	rdb         pubSubClient
+	logger      *slog.Logger
 }
 
 func NewIngestService(repo repository.TelemetryRepository, rdb pubSubClient, logger *slog.Logger) *IngestService {
@@ -32,14 +35,19 @@ func NewIngestService(repo repository.TelemetryRepository, rdb pubSubClient, log
 }
 
 func NewIngestServiceWithDevices(repo repository.TelemetryRepository, devices deviceResolver, rdb pubSubClient, logger *slog.Logger) *IngestService {
+	return NewIngestServiceWithDiagnostics(repo, devices, nil, rdb, logger)
+}
+
+func NewIngestServiceWithDiagnostics(repo repository.TelemetryRepository, devices deviceResolver, diagnostics diagnosticRecorder, rdb pubSubClient, logger *slog.Logger) *IngestService {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	return &IngestService{
-		repo:    repo,
-		devices: devices,
-		rdb:     rdb,
-		logger:  logger,
+		repo:        repo,
+		devices:     devices,
+		diagnostics: diagnostics,
+		rdb:         rdb,
+		logger:      logger,
 	}
 }
 
@@ -91,8 +99,31 @@ func (s *IngestService) handleMessage(ctx context.Context, channel string, paylo
 	s.normalizeDeviceID(ctx, &tel)
 
 	if err := s.repo.Insert(ctx, &tel); err != nil {
+		s.recordDiagnostic(ctx, ingestiondiag.Event{
+			Event:            ingestiondiag.EventError,
+			Protocol:         tel.Protocol,
+			ProtocolDeviceID: tel.ObservedDeviceID,
+			OccurredAt:       time.Now().UTC(),
+			ErrorStage:       "telemetry_persist",
+			ErrorSummary:     err.Error(),
+		})
 		s.logger.Error("failed to persist telemetry", "device", tel.DeviceID, "err", err)
 		return
+	}
+	s.recordDiagnostic(ctx, ingestiondiag.Event{
+		Event:            ingestiondiag.EventTelemetryWritten,
+		Protocol:         tel.Protocol,
+		ProtocolDeviceID: tel.ObservedDeviceID,
+		OccurredAt:       time.Now().UTC(),
+	})
+}
+
+func (s *IngestService) recordDiagnostic(ctx context.Context, event ingestiondiag.Event) {
+	if s.diagnostics == nil {
+		return
+	}
+	if err := s.diagnostics.RecordEvent(ctx, event); err != nil {
+		s.logger.Error("failed to record telemetry diagnostic", "event", event.Event, "device", event.ProtocolDeviceID, "err", err)
 	}
 }
 

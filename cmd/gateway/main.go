@@ -58,11 +58,12 @@ func main() {
 	servers := make([]*server.Server, 0, len(codecs))
 	for _, codec := range codecs {
 		s := &server.Server{
-			Codec:    codec,
-			Manager:  mgr,
-			Redis:    rdb,
-			TenantID: tenantID,
-			Port:     gatewayPort(cfg, codec.Name()),
+			Codec:       codec,
+			Manager:     mgr,
+			Redis:       rdb,
+			Diagnostics: rdb,
+			TenantID:    tenantID,
+			Port:        gatewayPort(cfg, codec.Name()),
 		}
 		servers = append(servers, s)
 		workers.Add(1)

@@ -62,9 +62,9 @@ func (m *Manager) Unregister(deviceID string) {
 	}
 }
 
-func (m *Manager) UnregisterSession(s *protocol.DeviceSession) {
+func (m *Manager) UnregisterSession(s *protocol.DeviceSession) bool {
 	if s == nil {
-		return
+		return false
 	}
 
 	m.mu.Lock()
@@ -72,13 +72,14 @@ func (m *Manager) UnregisterSession(s *protocol.DeviceSession) {
 	if !ok || current != s {
 		m.mu.Unlock()
 		slog.Debug("stale device session ignored during unregister", "device", s.DeviceID)
-		return
+		return false
 	}
 	delete(m.sessions, s.DeviceID)
 	m.mu.Unlock()
 
 	slog.Info("device unregistered", "device", s.DeviceID)
 	m.SetOffline(s.DeviceID)
+	return true
 }
 
 func (m *Manager) Get(deviceID string) (*protocol.DeviceSession, bool) {
@@ -86,6 +87,17 @@ func (m *Manager) Get(deviceID string) (*protocol.DeviceSession, bool) {
 	defer m.mu.RUnlock()
 	s, ok := m.sessions[deviceID]
 	return s, ok
+}
+
+func (m *Manager) Touch(s *protocol.DeviceSession, at time.Time) {
+	if s == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if current, ok := m.sessions[s.DeviceID]; ok && current == s && at.After(s.LastSeen) {
+		s.LastSeen = at
+	}
 }
 
 func (m *Manager) SendCommand(cmd protocol.Command) error {

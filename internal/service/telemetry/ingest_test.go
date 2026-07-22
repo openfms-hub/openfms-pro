@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openfms-hub/open-fms/internal/core/ingestiondiag"
 	"github.com/openfms-hub/open-fms/internal/core/protocol"
 	"github.com/openfms-hub/open-fms/internal/service/repository"
 	goredis "github.com/redis/go-redis/v9"
@@ -14,11 +15,24 @@ import (
 
 type mockTelemetryRepo struct {
 	inserted []*protocol.NormalizedTelemetry
+	err      error
 }
 
 func (m *mockTelemetryRepo) Insert(_ context.Context, tel *protocol.NormalizedTelemetry) error {
+	if m.err != nil {
+		return m.err
+	}
 	copied := *tel
 	m.inserted = append(m.inserted, &copied)
+	return nil
+}
+
+type mockDiagnosticRecorder struct {
+	events []ingestiondiag.Event
+}
+
+func (m *mockDiagnosticRecorder) RecordEvent(_ context.Context, event ingestiondiag.Event) error {
+	m.events = append(m.events, event)
 	return nil
 }
 
@@ -129,5 +143,59 @@ func TestIngestServiceSetsProtocolAndObservedDeviceID(t *testing.T) {
 	}
 	if repo.inserted[0].Protocol != "jtt808" {
 		t.Fatalf("expected default protocol jtt808, got %s", repo.inserted[0].Protocol)
+	}
+}
+
+func TestIngestServiceRecordsTelemetryWrittenAfterInsert(t *testing.T) {
+	repo := &mockTelemetryRepo{}
+	diagnostics := &mockDiagnosticRecorder{}
+	svc := NewIngestServiceWithDiagnostics(repo, nil, diagnostics, nil, nil)
+
+	svc.handleMessage(context.Background(), "telemetry:013800001002", []byte(`{"protocol":"jtt808","latitude":31.23,"longitude":121.47}`))
+
+	if len(diagnostics.events) != 1 {
+		t.Fatalf("diagnostic event count = %d, want 1", len(diagnostics.events))
+	}
+	event := diagnostics.events[0]
+	if event.Event != ingestiondiag.EventTelemetryWritten || event.ProtocolDeviceID != "013800001002" {
+		t.Fatalf("unexpected diagnostic event: %+v", event)
+	}
+}
+
+func TestIngestServiceRecordsPersistenceFailure(t *testing.T) {
+	repo := &mockTelemetryRepo{err: errors.New("database unavailable")}
+	diagnostics := &mockDiagnosticRecorder{}
+	svc := NewIngestServiceWithDiagnostics(repo, nil, diagnostics, nil, nil)
+
+	svc.handleMessage(context.Background(), "telemetry:013800001002", []byte(`{"protocol":"jtt808","latitude":31.23,"longitude":121.47}`))
+
+	if len(diagnostics.events) != 1 {
+		t.Fatalf("diagnostic event count = %d, want 1", len(diagnostics.events))
+	}
+	event := diagnostics.events[0]
+	if event.Event != ingestiondiag.EventError || event.ErrorStage != "telemetry_persist" {
+		t.Fatalf("unexpected diagnostic event: %+v", event)
+	}
+}
+
+func TestDiagnosticIngestHandlesGatewayEvent(t *testing.T) {
+	diagnostics := &mockDiagnosticRecorder{}
+	svc := NewDiagnosticIngestService(diagnostics, nil, nil)
+
+	svc.handleDiagnosticMessage(context.Background(), []byte(`{"version":1,"event":"connected","protocol":"jtt808","protocol_device_id":"013800001002"}`))
+
+	if len(diagnostics.events) != 1 || diagnostics.events[0].Event != ingestiondiag.EventConnected {
+		t.Fatalf("unexpected diagnostic events: %+v", diagnostics.events)
+	}
+}
+
+func TestDiagnosticIngestIgnoresMalformedEvent(t *testing.T) {
+	diagnostics := &mockDiagnosticRecorder{}
+	svc := NewDiagnosticIngestService(diagnostics, nil, nil)
+
+	svc.handleDiagnosticMessage(context.Background(), []byte(`not-json`))
+
+	if len(diagnostics.events) != 0 {
+		t.Fatalf("unexpected diagnostic events: %+v", diagnostics.events)
 	}
 }
