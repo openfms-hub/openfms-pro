@@ -48,6 +48,7 @@ OpenFMS 文档采用分类索引管理。`docs/README.md` 只作为总入口，�
 - [Report Center Blueprint v1](report-center-blueprint-v1.md)
 - [Asset Command Blueprint v1](asset-command-blueprint-v1.md)
 - [AI Agent Blueprint v1](ai-agent-blueprint-v1.md)
+- [Simulator Console Blueprint v1](simulator-console-blueprint-v1.md)
 
 ---
 

@@ -13,6 +13,7 @@
 - [报表中心蓝图 v1](../report-center-blueprint-v1.md)
 - [资产指令下发框架蓝图 v1](../asset-command-blueprint-v1.md)
 - [AI Agent 蓝图 v1](../ai-agent-blueprint-v1.md)
+- [Simulator Console 蓝图 v1](../simulator-console-blueprint-v1.md)
 
 ## Supporting Blueprints
 
@@ -26,4 +27,3 @@
 - 长期原则、架构边界、业务模型变化写入 Blueprint。
 - 版本实现细节写入 Release。
 - API、DDL、协议字段写入 Contract。
-
