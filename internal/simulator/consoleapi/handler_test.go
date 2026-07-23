@@ -1,6 +1,8 @@
 package consoleapi
 
 import (
+	"bytes"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -42,5 +44,43 @@ func TestGenerateRejectsUnknownJSONField(t *testing.T) {
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/devices/generate", strings.NewReader(`{"unexpected":true}`)))
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestDeviceSettingsAndCSVRouteUpload(t *testing.T) {
+	manager := simruntime.NewManager()
+	defer manager.Shutdown()
+	handler := New(manager, nil)
+
+	body := `{"gateway_host":"gateway","gateway_port":7611,"protocol":"jtt808","count":1,"identity_start":"13800001002"}`
+	generated := httptest.NewRecorder()
+	handler.ServeHTTP(generated, httptest.NewRequest(http.MethodPost, "/api/devices/generate", strings.NewReader(body)))
+	if generated.Code != http.StatusCreated {
+		t.Fatalf("generate response: %d %s", generated.Code, generated.Body.String())
+	}
+
+	settings := `{"scenario":"stationary","report_interval_seconds":12,"ignition":false,"registration":{"protocol_version":"JT/T 808-2019","province_id":31,"city_id":1,"manufacturer_id":"OPENFMS","terminal_model":"OPENFMS-MDVR-SIM","terminal_id":"T13800001002","plate_color":2,"vehicle_identifier":"SH12345"}}`
+	updated := httptest.NewRecorder()
+	handler.ServeHTTP(updated, httptest.NewRequest(http.MethodPost, "/api/devices/sim-001/settings", strings.NewReader(settings)))
+	if updated.Code != http.StatusOK || !strings.Contains(updated.Body.String(), `"scenario":"stationary"`) || !strings.Contains(updated.Body.String(), `"vehicle_identifier":"SH12345"`) {
+		t.Fatalf("settings response: %d %s", updated.Code, updated.Body.String())
+	}
+
+	var upload bytes.Buffer
+	writer := multipart.NewWriter(&upload)
+	file, err := writer.CreateFormFile("file", "production-route.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = file.Write([]byte("timestamp,latitude,longitude,speed\n2026-07-23T10:00:00Z,31.1,121.1,10\n2026-07-23T10:00:05Z,31.2,121.2,20\n"))
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	uploaded := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/api/devices/sim-001/route-csv", &upload)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	handler.ServeHTTP(uploaded, request)
+	if uploaded.Code != http.StatusOK || !strings.Contains(uploaded.Body.String(), `"route_source":"csv"`) || !strings.Contains(uploaded.Body.String(), `"point_count":2`) {
+		t.Fatalf("upload response: %d %s", uploaded.Code, uploaded.Body.String())
 	}
 }

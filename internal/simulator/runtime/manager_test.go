@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -21,9 +22,18 @@ type fakeSession struct {
 func newFakeSession(interval time.Duration) *fakeSession {
 	return &fakeSession{done: make(chan struct{}), interval: interval}
 }
-func (s *fakeSession) Done() <-chan struct{}         { return s.done }
-func (s *fakeSession) Close() error                  { s.closeOnce.Do(func() { close(s.done) }); return nil }
-func (s *fakeSession) ReportInterval() time.Duration { return s.interval }
+func (s *fakeSession) Done() <-chan struct{} { return s.done }
+func (s *fakeSession) Close() error          { s.closeOnce.Do(func() { close(s.done) }); return nil }
+func (s *fakeSession) ReportInterval() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.interval
+}
+func (s *fakeSession) SetReportInterval(interval time.Duration) {
+	s.mu.Lock()
+	s.interval = interval
+	s.mu.Unlock()
+}
 func (s *fakeSession) SendLocation(_ context.Context, point simulatorconfig.Point) error {
 	s.mu.Lock()
 	s.points = append(s.points, point)
@@ -106,3 +116,69 @@ func TestManagerRejectsRegenerationWhileConnected(t *testing.T) {
 		t.Fatal("expected regeneration conflict")
 	}
 }
+
+func TestManagerAppliesDeviceSettings(t *testing.T) {
+	session := newFakeSession(time.Second)
+	manager := NewManager(WithDialer(func(context.Context, jtt808client.Options) (wireSession, error) { return session, nil }))
+	defer manager.Shutdown()
+	devices, _ := manager.Generate(validGenerateRequest())
+	view, err := manager.ApplySettings(devices[0].ID, DeviceSettingsRequest{
+		ReportIntervalSeconds: 15,
+		Ignition:              boolPtr(false),
+		Registration: RegistrationProfile{
+			ProtocolVersion:   "JT/T 808-2019",
+			ProvinceID:        31,
+			CityID:            1,
+			ManufacturerID:    "OPENFMS",
+			TerminalModel:     "OPENFMS-MDVR-SIM",
+			TerminalID:        "T13800001002",
+			PlateColor:        2,
+			VehicleIdentifier: "SH12345",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.ReportIntervalSeconds != 15 || view.Ignition {
+		t.Fatalf("settings were not applied: %+v", view)
+	}
+	if view.Registration.VehicleIdentifier != "SH12345" {
+		t.Fatalf("registration was not applied: %+v", view.Registration)
+	}
+	_, _ = manager.Connect(devices[0].ID)
+	if _, err := manager.ApplySettings(devices[0].ID, DeviceSettingsRequest{Registration: RegistrationProfile{VehicleIdentifier: "SH67890"}}); err == nil {
+		t.Fatal("expected connected registration change conflict")
+	}
+	updated, err := manager.ApplySettings(devices[0].ID, DeviceSettingsRequest{ReportIntervalSeconds: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.ReportIntervalSeconds != 3 || session.ReportInterval() != 3*time.Second {
+		t.Fatalf("interval was not updated online: view=%+v session=%v", updated, session.ReportInterval())
+	}
+}
+
+func TestManagerAppliesCSVRoute(t *testing.T) {
+	session := newFakeSession(time.Second)
+	manager := NewManager(WithDialer(func(context.Context, jtt808client.Options) (wireSession, error) { return session, nil }))
+	defer manager.Shutdown()
+	devices, _ := manager.Generate(validGenerateRequest())
+	csv := strings.NewReader("timestamp,latitude,longitude,speed,heading,altitude,ignition\n2026-07-23T10:00:00Z,31.1,121.1,10,90,8,true\nbad,row\n2026-07-23T10:00:05Z,31.2,121.2,20,91,9,false\n")
+	view, summary, err := manager.ApplyRouteCSV(devices[0].ID, "production-route.csv", csv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.RouteSource != "csv" || view.RouteSummary.PointCount != 2 || summary.InvalidRows != 1 {
+		t.Fatalf("unexpected CSV route result: view=%+v summary=%+v", view, summary)
+	}
+	_, _ = manager.Connect(devices[0].ID)
+	if _, err := manager.SendLocation(devices[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	point := session.lastPoint()
+	if point.Latitude != 31.1 || point.Longitude != 121.1 || point.Ignition == nil || !*point.Ignition {
+		t.Fatalf("unexpected first CSV point: %+v", point)
+	}
+}
+
+func boolPtr(value bool) *bool { return &value }

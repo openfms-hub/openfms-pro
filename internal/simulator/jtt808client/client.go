@@ -33,6 +33,7 @@ type Options struct {
 	Host              string
 	Port              int
 	Identity          string
+	Registration      jtt808.RegistrationOptions
 	ConnectTimeout    time.Duration
 	AckTimeout        time.Duration
 	HeartbeatInterval time.Duration
@@ -49,6 +50,7 @@ type acknowledgment struct {
 type Session struct {
 	conn              net.Conn
 	identity          string
+	registration      jtt808.RegistrationOptions
 	ackTimeout        time.Duration
 	heartbeatInterval time.Duration
 	onEvent           func(Event)
@@ -97,6 +99,7 @@ func Dial(parent context.Context, opts Options) (*Session, error) {
 	s := &Session{
 		conn:              conn,
 		identity:          opts.Identity,
+		registration:      opts.Registration,
 		ackTimeout:        opts.AckTimeout,
 		heartbeatInterval: opts.HeartbeatInterval,
 		onEvent:           opts.OnEvent,
@@ -134,6 +137,15 @@ func (s *Session) ReportInterval() time.Duration {
 	return s.interval
 }
 
+func (s *Session) SetReportInterval(interval time.Duration) {
+	if interval <= 0 {
+		return
+	}
+	s.stateMu.Lock()
+	s.interval = interval
+	s.stateMu.Unlock()
+}
+
 func (s *Session) SendHeartbeat(ctx context.Context) error {
 	frame, err := jtt808.EncodeHeartbeat(s.identity)
 	if err != nil {
@@ -161,7 +173,7 @@ func (s *Session) SendLocation(ctx context.Context, point simulatorconfig.Point)
 }
 
 func (s *Session) handshake() error {
-	registration, err := jtt808.EncodeRegistration(s.identity)
+	registration, err := jtt808.EncodeRegistrationWithOptions(s.identity, s.registration)
 	if err != nil {
 		return fmt.Errorf("encode registration: %w", err)
 	}

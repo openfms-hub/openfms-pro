@@ -2,14 +2,18 @@ package runtime
 
 import (
 	"context"
+	"encoding/csv"
 	"errors"
 	"fmt"
+	"io"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/openfms-hub/open-fms/internal/gateway/codec/jtt808"
 	simulatorconfig "github.com/openfms-hub/open-fms/internal/simulator/config"
 	"github.com/openfms-hub/open-fms/internal/simulator/jtt808client"
 )
@@ -54,31 +58,74 @@ type GenerateRequest struct {
 	Scenario              string `json:"scenario"`
 }
 
+type DeviceSettingsRequest struct {
+	Scenario              string              `json:"scenario"`
+	ReportIntervalSeconds int                 `json:"report_interval_seconds"`
+	Ignition              *bool               `json:"ignition"`
+	Registration          RegistrationProfile `json:"registration"`
+}
+
+type RegistrationProfile struct {
+	ProtocolVersion   string `json:"protocol_version"`
+	ProvinceID        uint16 `json:"province_id"`
+	CityID            uint16 `json:"city_id"`
+	ManufacturerID    string `json:"manufacturer_id"`
+	TerminalModel     string `json:"terminal_model"`
+	TerminalID        string `json:"terminal_id"`
+	PlateColor        byte   `json:"plate_color"`
+	VehicleIdentifier string `json:"vehicle_identifier"`
+}
+
+type RouteSummary struct {
+	Name         string   `json:"name"`
+	Source       string   `json:"source"`
+	PointCount   int      `json:"point_count"`
+	StartTime    string   `json:"start_time,omitempty"`
+	EndTime      string   `json:"end_time,omitempty"`
+	MinLatitude  float64  `json:"min_latitude,omitempty"`
+	MaxLatitude  float64  `json:"max_latitude,omitempty"`
+	MinLongitude float64  `json:"min_longitude,omitempty"`
+	MaxLongitude float64  `json:"max_longitude,omitempty"`
+	MinSpeed     float64  `json:"min_speed,omitempty"`
+	MaxSpeed     float64  `json:"max_speed,omitempty"`
+	InvalidRows  int      `json:"invalid_rows"`
+	Warnings     []string `json:"warnings,omitempty"`
+}
+
 type DeviceView struct {
-	ID                    string     `json:"id"`
-	Name                  string     `json:"name"`
-	Protocol              string     `json:"protocol"`
-	Identity              string     `json:"identity"`
-	GatewayHost           string     `json:"gateway_host"`
-	GatewayPort           int        `json:"gateway_port"`
-	ConnectionStatus      string     `json:"connection_status"`
-	ReportingStatus       string     `json:"reporting_status"`
-	ReportIntervalSeconds int        `json:"report_interval_seconds"`
-	Scenario              string     `json:"scenario"`
-	RouteIndex            int        `json:"route_index"`
-	Latitude              float64    `json:"latitude"`
-	Longitude             float64    `json:"longitude"`
-	Speed                 float64    `json:"speed"`
-	LastSentAt            *time.Time `json:"last_sent_at,omitempty"`
-	LastReceivedAt        *time.Time `json:"last_received_at,omitempty"`
-	LastError             string     `json:"last_error,omitempty"`
-	EventCount            int        `json:"event_count"`
+	ID                    string              `json:"id"`
+	Name                  string              `json:"name"`
+	DeviceType            string              `json:"device_type"`
+	Protocol              string              `json:"protocol"`
+	SignalingProtocol     string              `json:"signaling_protocol"`
+	MediaProtocol         string              `json:"media_protocol"`
+	MediaGatewayPort      int                 `json:"media_gateway_port"`
+	Identity              string              `json:"identity"`
+	GatewayHost           string              `json:"gateway_host"`
+	GatewayPort           int                 `json:"gateway_port"`
+	ConnectionStatus      string              `json:"connection_status"`
+	ReportingStatus       string              `json:"reporting_status"`
+	ReportIntervalSeconds int                 `json:"report_interval_seconds"`
+	Scenario              string              `json:"scenario"`
+	RouteSource           string              `json:"route_source"`
+	Ignition              bool                `json:"ignition"`
+	Registration          RegistrationProfile `json:"registration"`
+	RouteSummary          RouteSummary        `json:"route_summary"`
+	RouteIndex            int                 `json:"route_index"`
+	Latitude              float64             `json:"latitude"`
+	Longitude             float64             `json:"longitude"`
+	Speed                 float64             `json:"speed"`
+	LastSentAt            *time.Time          `json:"last_sent_at,omitempty"`
+	LastReceivedAt        *time.Time          `json:"last_received_at,omitempty"`
+	LastError             string              `json:"last_error,omitempty"`
+	EventCount            int                 `json:"event_count"`
 }
 
 type wireSession interface {
 	Done() <-chan struct{}
 	Close() error
 	ReportInterval() time.Duration
+	SetReportInterval(time.Duration)
 	SendLocation(context.Context, simulatorconfig.Point) error
 }
 
@@ -136,6 +183,7 @@ func (m *Manager) Scenarios() []Scenario {
 }
 
 func (m *Manager) Generate(req GenerateRequest) ([]DeviceView, error) {
+	req = normalizeGenerateRequest(req)
 	if err := validateGenerate(req, m.scenarios); err != nil {
 		return nil, err
 	}
@@ -158,11 +206,15 @@ func (m *Manager) Generate(req GenerateRequest) ([]DeviceView, error) {
 		identity := fmt.Sprintf("%0*d", width, start+uint64(i))
 		route := append([]simulatorconfig.Point(nil), m.scenarios[req.Scenario]...)
 		point := route[0]
+		registration := defaultRegistrationProfile(identity)
 		device := &Device{view: DeviceView{
-			ID: id, Name: fmt.Sprintf("模拟终端 %03d", i+1), Protocol: req.Protocol,
-			Identity: identity, GatewayHost: req.GatewayHost, GatewayPort: req.GatewayPort,
+			ID: id, Name: fmt.Sprintf("模拟终端 %03d", i+1), DeviceType: "mdvr",
+			Protocol: req.Protocol, SignalingProtocol: "JT/T 808-2019", MediaProtocol: "JT/T 1078",
+			MediaGatewayPort: 1078,
+			Identity:         identity, GatewayHost: req.GatewayHost, GatewayPort: req.GatewayPort,
 			ConnectionStatus: "disconnected", ReportingStatus: "stopped",
-			ReportIntervalSeconds: req.ReportIntervalSeconds, Scenario: req.Scenario,
+			ReportIntervalSeconds: req.ReportIntervalSeconds, Scenario: req.Scenario, RouteSource: "built_in",
+			Ignition: true, Registration: registration, RouteSummary: summarizeRoute(req.Scenario, "built_in", route, 0),
 			Latitude: point.Latitude, Longitude: point.Longitude, Speed: point.Speed,
 		}, route: route}
 		m.devices[id] = device
@@ -207,6 +259,7 @@ func (m *Manager) Connect(id string) (DeviceView, error) {
 	m.appendSystemEvent(id, "connecting to gateway", "pending", "")
 	session, err := m.dial(m.ctx, jtt808client.Options{
 		Host: view.GatewayHost, Port: view.GatewayPort, Identity: view.Identity,
+		Registration:   toWireRegistration(view.Registration),
 		ConnectTimeout: 5 * time.Second, AckTimeout: 3 * time.Second,
 		ReportInterval: time.Duration(view.ReportIntervalSeconds) * time.Second,
 		OnEvent:        func(event jtt808client.Event) { m.handleWireEvent(id, event) },
@@ -330,6 +383,78 @@ func (m *Manager) TriggerAlert(id, alert string) (DeviceView, error) {
 		return snapshot(device), err
 	}
 	return snapshot(device), nil
+}
+
+func (m *Manager) ApplySettings(id string, req DeviceSettingsRequest) (DeviceView, error) {
+	device, err := m.lookup(id)
+	if err != nil {
+		return DeviceView{}, err
+	}
+	device.mu.Lock()
+	defer device.mu.Unlock()
+	if req.ReportIntervalSeconds != 0 {
+		if req.ReportIntervalSeconds < 1 || req.ReportIntervalSeconds > 3600 {
+			return DeviceView{}, errors.New("report_interval_seconds must be between 1 and 3600")
+		}
+		device.view.ReportIntervalSeconds = req.ReportIntervalSeconds
+		if device.session != nil {
+			device.session.SetReportInterval(time.Duration(req.ReportIntervalSeconds) * time.Second)
+		}
+	}
+	if req.Ignition != nil {
+		device.view.Ignition = *req.Ignition
+	}
+	if strings.TrimSpace(req.Scenario) != "" && req.Scenario != device.view.Scenario {
+		if device.view.ReportingStatus == "reporting" {
+			return DeviceView{}, fmt.Errorf("%w: stop reporting before switching scenario", ErrConflict)
+		}
+		route, ok := m.scenarios[req.Scenario]
+		if !ok {
+			return DeviceView{}, errors.New("unknown simulator scenario")
+		}
+		device.route = append([]simulatorconfig.Point(nil), route...)
+		point := device.route[0]
+		device.view.Scenario = req.Scenario
+		device.view.RouteSource = "built_in"
+		device.view.RouteIndex = 0
+		device.view.RouteSummary = summarizeRoute(req.Scenario, "built_in", device.route, 0)
+		device.view.Latitude, device.view.Longitude, device.view.Speed = point.Latitude, point.Longitude, point.Speed
+	}
+	if !isZeroRegistration(req.Registration) {
+		profile, err := normalizeRegistrationProfile(device.view.Identity, req.Registration)
+		if err != nil {
+			return DeviceView{}, err
+		}
+		if device.view.ConnectionStatus == "online" {
+			return DeviceView{}, fmt.Errorf("%w: disconnect before changing registration profile", ErrConflict)
+		}
+		device.view.Registration = profile
+	}
+	return device.view, nil
+}
+
+func (m *Manager) ApplyRouteCSV(id, name string, reader io.Reader) (DeviceView, RouteSummary, error) {
+	device, err := m.lookup(id)
+	if err != nil {
+		return DeviceView{}, RouteSummary{}, err
+	}
+	route, summary, err := parseCSVRoute(name, reader)
+	if err != nil {
+		return DeviceView{}, RouteSummary{}, err
+	}
+	device.mu.Lock()
+	defer device.mu.Unlock()
+	if device.view.ReportingStatus == "reporting" {
+		return DeviceView{}, RouteSummary{}, fmt.Errorf("%w: stop reporting before applying CSV route", ErrConflict)
+	}
+	device.route = route
+	point := route[0]
+	device.view.Scenario = "csv-route"
+	device.view.RouteSource = "csv"
+	device.view.RouteIndex = 0
+	device.view.RouteSummary = summary
+	device.view.Latitude, device.view.Longitude, device.view.Speed = point.Latitude, point.Longitude, point.Speed
+	return device.view, summary, nil
 }
 
 func (m *Manager) Events(id string) ([]Event, error) {
@@ -512,6 +637,10 @@ func currentSessionAndPoint(device *Device, alarms []string) (wireSession, simul
 		return nil, simulatorconfig.Point{}, fmt.Errorf("%w: device is not online", ErrConflict)
 	}
 	point := device.route[device.view.RouteIndex%len(device.route)]
+	if device.view.RouteSource != "csv" || point.Ignition == nil {
+		ignition := device.view.Ignition
+		point.Ignition = &ignition
+	}
 	point.Alarms = append([]string(nil), alarms...)
 	return device.session, point, nil
 }
@@ -521,7 +650,9 @@ func (m *Manager) advanceRoute(device *Device, point simulatorconfig.Point) {
 	defer device.mu.Unlock()
 	device.view.Latitude, device.view.Longitude, device.view.Speed = point.Latitude, point.Longitude, point.Speed
 	device.view.RouteIndex = (device.view.RouteIndex + 1) % len(device.route)
-	device.view.ReportIntervalSeconds = int(device.session.ReportInterval().Seconds())
+	if device.session != nil {
+		device.view.ReportIntervalSeconds = int(device.session.ReportInterval().Seconds())
+	}
 }
 
 func (m *Manager) recordDeviceError(device *Device, id string, err error) {
@@ -542,6 +673,16 @@ func appendEventLocked(device *Device, event Event) {
 		device.events = append([]Event(nil), device.events[len(device.events)-maxEventsPerDevice:]...)
 	}
 	device.view.EventCount = len(device.events)
+}
+
+func normalizeGenerateRequest(req GenerateRequest) GenerateRequest {
+	if req.ReportIntervalSeconds == 0 {
+		req.ReportIntervalSeconds = 5
+	}
+	if strings.TrimSpace(req.Scenario) == "" {
+		req.Scenario = "shanghai-loop"
+	}
+	return req
 }
 
 func validateGenerate(req GenerateRequest, scenarios map[string][]simulatorconfig.Point) error {
@@ -574,6 +715,222 @@ func validateGenerate(req GenerateRequest, scenarios map[string][]simulatorconfi
 		return errors.New("generated identity exceeds 12 digits")
 	}
 	return nil
+}
+
+func defaultRegistrationProfile(identity string) RegistrationProfile {
+	profile, _ := normalizeRegistrationProfile(identity, RegistrationProfile{})
+	return profile
+}
+
+func normalizeRegistrationProfile(identity string, profile RegistrationProfile) (RegistrationProfile, error) {
+	if profile.ProtocolVersion == "" {
+		profile.ProtocolVersion = "JT/T 808-2019"
+	}
+	if profile.ProtocolVersion != "JT/T 808-2019" {
+		return RegistrationProfile{}, errors.New("only JT/T 808-2019 registration profile is supported")
+	}
+	if strings.TrimSpace(profile.ManufacturerID) == "" {
+		profile.ManufacturerID = "OPENFMS"
+	}
+	if strings.TrimSpace(profile.TerminalModel) == "" {
+		profile.TerminalModel = "OPENFMS-MDVR-SIM"
+	}
+	if strings.TrimSpace(profile.TerminalID) == "" {
+		profile.TerminalID = identity
+	}
+	if profile.PlateColor == 0 {
+		profile.PlateColor = 2
+	}
+	if strings.TrimSpace(profile.VehicleIdentifier) == "" {
+		profile.VehicleIdentifier = "SIM-" + identity
+	}
+	if len([]byte(profile.ManufacturerID)) > 11 {
+		return RegistrationProfile{}, errors.New("manufacturer_id must be at most 11 bytes")
+	}
+	if len([]byte(profile.TerminalModel)) > 30 {
+		return RegistrationProfile{}, errors.New("terminal_model must be at most 30 bytes")
+	}
+	if len([]byte(profile.TerminalID)) > 30 {
+		return RegistrationProfile{}, errors.New("terminal_id must be at most 30 bytes")
+	}
+	if len([]byte(profile.VehicleIdentifier)) > 64 {
+		return RegistrationProfile{}, errors.New("vehicle_identifier must be at most 64 bytes")
+	}
+	return profile, nil
+}
+
+func isZeroRegistration(profile RegistrationProfile) bool {
+	return profile.ProtocolVersion == "" && profile.ProvinceID == 0 && profile.CityID == 0 &&
+		profile.ManufacturerID == "" && profile.TerminalModel == "" && profile.TerminalID == "" &&
+		profile.PlateColor == 0 && profile.VehicleIdentifier == ""
+}
+
+func toWireRegistration(profile RegistrationProfile) jtt808.RegistrationOptions {
+	return jtt808.RegistrationOptions{
+		ProvinceID:        profile.ProvinceID,
+		CityID:            profile.CityID,
+		ManufacturerID:    profile.ManufacturerID,
+		TerminalModel:     profile.TerminalModel,
+		TerminalID:        profile.TerminalID,
+		PlateColor:        profile.PlateColor,
+		VehicleIdentifier: profile.VehicleIdentifier,
+	}
+}
+
+func parseCSVRoute(name string, reader io.Reader) ([]simulatorconfig.Point, RouteSummary, error) {
+	if strings.TrimSpace(name) == "" {
+		name = "uploaded-route.csv"
+	}
+	csvReader := csv.NewReader(io.LimitReader(reader, 4<<20))
+	csvReader.TrimLeadingSpace = true
+	csvReader.FieldsPerRecord = -1
+	records, err := csvReader.ReadAll()
+	if err != nil {
+		return nil, RouteSummary{}, fmt.Errorf("parse CSV route: %w", err)
+	}
+	if len(records) < 2 {
+		return nil, RouteSummary{}, errors.New("CSV route requires a header and at least one data row")
+	}
+	header := csvHeaderIndex(records[0])
+	latIndex, hasLat := header["latitude"]
+	lngIndex, hasLng := header["longitude"]
+	if !hasLat || !hasLng {
+		return nil, RouteSummary{}, errors.New("CSV route requires latitude and longitude columns")
+	}
+	var route []simulatorconfig.Point
+	invalidRows := 0
+	var firstTimestamp, lastTimestamp string
+	for rowIndex, record := range records[1:] {
+		if len(route) >= 20000 {
+			invalidRows += len(records) - rowIndex - 1
+			break
+		}
+		lat, errLat := csvFloat(record, latIndex)
+		lng, errLng := csvFloat(record, lngIndex)
+		if errLat != nil || errLng != nil || lat < -90 || lat > 90 || lng < -180 || lng > 180 {
+			invalidRows++
+			continue
+		}
+		point := simulatorconfig.Point{Latitude: lat, Longitude: lng}
+		if value, ok := optionalCSVFloat(record, header, "speed"); ok {
+			point.Speed = value
+		}
+		if value, ok := optionalCSVFloat(record, header, "heading"); ok {
+			point.Heading = value
+		}
+		if value, ok := optionalCSVFloat(record, header, "altitude"); ok {
+			point.Altitude = value
+		}
+		if value, ok := optionalCSVBool(record, header, "ignition"); ok {
+			point.Ignition = &value
+		}
+		if value, ok := optionalCSVFloat(record, header, "odometer"); ok {
+			point.Odometer = &value
+		}
+		if value, ok := optionalCSVFloat(record, header, "fuel_level"); ok {
+			point.FuelLevel = &value
+		}
+		if value, ok := optionalCSVFloat(record, header, "temperature"); ok {
+			point.Temperature = &value
+		}
+		if value, ok := optionalCSVInt(record, header, "satellites"); ok {
+			point.Satellites = &value
+		}
+		if timestamp, ok := optionalCSVString(record, header, "timestamp"); ok {
+			if firstTimestamp == "" {
+				firstTimestamp = timestamp
+			}
+			lastTimestamp = timestamp
+		}
+		route = append(route, point)
+	}
+	if len(route) == 0 {
+		return nil, RouteSummary{}, errors.New("CSV route contains no valid points")
+	}
+	summary := summarizeRoute(name, "csv", route, invalidRows)
+	summary.StartTime = firstTimestamp
+	summary.EndTime = lastTimestamp
+	if invalidRows > 0 {
+		summary.Warnings = append(summary.Warnings, fmt.Sprintf("%d invalid CSV rows were skipped", invalidRows))
+	}
+	return route, summary, nil
+}
+
+func csvHeaderIndex(header []string) map[string]int {
+	index := make(map[string]int, len(header))
+	for i, name := range header {
+		normalized := strings.ToLower(strings.TrimSpace(name))
+		normalized = strings.ReplaceAll(normalized, " ", "_")
+		index[normalized] = i
+	}
+	return index
+}
+
+func csvFloat(record []string, index int) (float64, error) {
+	if index < 0 || index >= len(record) {
+		return 0, errors.New("missing field")
+	}
+	return strconv.ParseFloat(strings.TrimSpace(record[index]), 64)
+}
+
+func optionalCSVString(record []string, header map[string]int, name string) (string, bool) {
+	index, ok := header[name]
+	if !ok || index >= len(record) {
+		return "", false
+	}
+	value := strings.TrimSpace(record[index])
+	return value, value != ""
+}
+
+func optionalCSVFloat(record []string, header map[string]int, name string) (float64, bool) {
+	index, ok := header[name]
+	if !ok {
+		return 0, false
+	}
+	value, err := csvFloat(record, index)
+	return value, err == nil
+}
+
+func optionalCSVInt(record []string, header map[string]int, name string) (int, bool) {
+	index, ok := header[name]
+	if !ok || index >= len(record) {
+		return 0, false
+	}
+	value, err := strconv.Atoi(strings.TrimSpace(record[index]))
+	return value, err == nil
+}
+
+func optionalCSVBool(record []string, header map[string]int, name string) (bool, bool) {
+	value, ok := optionalCSVString(record, header, name)
+	if !ok {
+		return false, false
+	}
+	switch strings.ToLower(value) {
+	case "1", "true", "yes", "on", "ignition":
+		return true, true
+	case "0", "false", "no", "off":
+		return false, true
+	default:
+		return false, false
+	}
+}
+
+func summarizeRoute(name, source string, route []simulatorconfig.Point, invalidRows int) RouteSummary {
+	summary := RouteSummary{Name: name, Source: source, PointCount: len(route), InvalidRows: invalidRows}
+	if len(route) == 0 {
+		return summary
+	}
+	summary.MinLatitude, summary.MinLongitude, summary.MinSpeed = math.MaxFloat64, math.MaxFloat64, math.MaxFloat64
+	summary.MaxLatitude, summary.MaxLongitude = -math.MaxFloat64, -math.MaxFloat64
+	for _, point := range route {
+		summary.MinLatitude = math.Min(summary.MinLatitude, point.Latitude)
+		summary.MaxLatitude = math.Max(summary.MaxLatitude, point.Latitude)
+		summary.MinLongitude = math.Min(summary.MinLongitude, point.Longitude)
+		summary.MaxLongitude = math.Max(summary.MaxLongitude, point.Longitude)
+		summary.MinSpeed = math.Min(summary.MinSpeed, point.Speed)
+		summary.MaxSpeed = math.Max(summary.MaxSpeed, point.Speed)
+	}
+	return summary
 }
 
 func builtInScenarios() map[string][]simulatorconfig.Point {

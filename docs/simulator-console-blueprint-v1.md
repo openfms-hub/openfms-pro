@@ -352,8 +352,10 @@ P0 可提供最小 API：
 | `POST` | `/api/devices/{id}/stop-reporting` | 停止周期上报 |
 | `POST` | `/api/devices/{id}/send-location` | 单次位置上报 |
 | `POST` | `/api/devices/{id}/trigger-alert` | 触发报警 |
-| `POST` | `/api/devices/{id}/set-state` | 设置车辆状态 |
+| `POST` | `/api/devices/{id}/settings` | 修改单设备场景、上报间隔、点火状态和注册资料 |
+| `POST` | `/api/devices/{id}/route-csv` | 上传并应用单设备 CSV 路线 |
 | `GET` | `/api/devices/{id}/events` | 查询设备收发日志 |
+| `DELETE` | `/api/events` | 清空模拟器事件 |
 | `GET` | `/api/events/stream` | 订阅模拟器事件流 |
 
 API 返回的是模拟器自身状态，不代表 OpenFMS 业务数据最终已入库。业务结果仍应通过 OpenFMS Web/API 验收。
@@ -473,6 +475,8 @@ Simulator Console 默认属于开发工具，应遵循：
 - Gateway host / port / protocol 配置。
 - 模拟设备数量和身份规则。
 - 生成设备列表。
+- 选中设备详情中修改场景、上报间隔、点火状态和 JT/T 808-2019 注册资料。
+- 从 CSV 加载外部 GPS 路线并应用到单台设备。
 - 单设备连接、断开、开始/停止周期上报。
 - 单次位置上报。
 - 几类 JT/T 808 报警触发。

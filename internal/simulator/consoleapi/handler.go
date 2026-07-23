@@ -33,6 +33,8 @@ func New(manager *simruntime.Manager, static fs.FS) http.Handler {
 		r.Post("/devices/{id}/stop-reporting", h.stopReporting)
 		r.Post("/devices/{id}/send-location", h.sendLocation)
 		r.Post("/devices/{id}/trigger-alert", h.triggerAlert)
+		r.Post("/devices/{id}/settings", h.applySettings)
+		r.Post("/devices/{id}/route-csv", h.applyRouteCSV)
 		r.Get("/devices/{id}/events", h.events)
 		r.Delete("/events", h.clearEvents)
 		r.Get("/events/stream", h.stream)
@@ -100,6 +102,39 @@ func (h *Handler) triggerAlert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, view)
+}
+
+func (h *Handler) applySettings(w http.ResponseWriter, r *http.Request) {
+	var req simruntime.DeviceSettingsRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	view, err := h.manager.ApplySettings(chi.URLParam(r, "id"), req)
+	if err != nil {
+		writeManagerError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (h *Handler) applyRouteCSV(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseMultipartForm(6 << 20); err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("invalid CSV upload: %w", err))
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, errors.New("CSV file field is required"))
+		return
+	}
+	defer file.Close()
+	view, summary, err := h.manager.ApplyRouteCSV(chi.URLParam(r, "id"), header.Filename, file)
+	if err != nil {
+		writeManagerError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"device": view, "route_summary": summary})
 }
 
 func (h *Handler) events(w http.ResponseWriter, r *http.Request) {

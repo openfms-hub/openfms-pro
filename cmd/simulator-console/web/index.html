@@ -19,8 +19,6 @@
       <label><span>协议</span><select id="protocol"><option value="jtt808">JT/T 808</option></select></label>
       <label><span>设备数量</span><input id="device-count" type="number" value="1" min="1" max="50" required></label>
       <label><span>起始终端 ID</span><input id="identity-start" value="13800001002" inputmode="numeric" maxlength="12" required></label>
-      <label><span>上报间隔</span><select id="report-interval"><option value="5">5 秒</option><option value="10">10 秒</option><option value="30">30 秒</option><option value="60">60 秒</option></select></label>
-      <label><span>场景</span><select id="scenario"></select></label>
       <button class="primary" type="submit">生成设备</button>
     </form>
     <div class="batch-actions" aria-label="批量操作">
@@ -47,8 +45,36 @@
             <div><span>目标</span><strong id="detail-target"></strong></div>
             <div><span>上报</span><strong id="detail-reporting"></strong></div>
             <div><span>当前位置</span><strong id="detail-position"></strong></div>
+            <div><span>设备能力</span><strong id="detail-capability"></strong></div>
+            <div><span>路线</span><strong id="detail-route"></strong></div>
+            <div><span>点火</span><strong id="detail-ignition"></strong></div>
+            <div><span>注册资料</span><strong id="detail-registration"></strong></div>
             <div><span>最近错误</span><strong id="detail-error"></strong></div>
           </div>
+          <section class="settings-panel">
+            <div class="traffic-heading"><h3>设备配置</h3><span>JT/T 808-2019 demo profile</span></div>
+            <div class="settings-grid">
+              <label><span>场景</span><select id="setting-scenario"></select></label>
+              <label><span>上报间隔</span><select id="setting-report-interval"><option value="5">5 秒</option><option value="10">10 秒</option><option value="30">30 秒</option><option value="60">60 秒</option></select></label>
+              <label><span>点火状态</span><select id="setting-ignition"><option value="true">点火</option><option value="false">熄火</option></select></label>
+              <button class="primary" id="apply-settings" type="button">应用配置</button>
+            </div>
+            <div class="csv-row">
+              <label><span>CSV 路线</span><input id="route-csv" type="file" accept=".csv,text/csv"></label>
+              <button id="upload-route" type="button">加载 CSV 路线</button>
+              <small id="route-summary"></small>
+            </div>
+            <div class="registration-grid">
+              <label><span>协议版本</span><input id="reg-version" value="JT/T 808-2019" disabled></label>
+              <label><span>省域 ID</span><input id="reg-province" type="number" min="0" max="65535"></label>
+              <label><span>市县域 ID</span><input id="reg-city" type="number" min="0" max="65535"></label>
+              <label><span>制造商 ID</span><input id="reg-manufacturer" maxlength="11"></label>
+              <label><span>终端型号</span><input id="reg-model" maxlength="30"></label>
+              <label><span>终端 ID</span><input id="reg-terminal" maxlength="30"></label>
+              <label><span>车牌颜色</span><input id="reg-plate-color" type="number" min="1" max="255"></label>
+              <label><span>车辆标识</span><input id="reg-vehicle" maxlength="64"></label>
+            </div>
+          </section>
           <div class="device-actions">
             <button data-action="connect">连接</button><button data-action="disconnect">断开</button>
             <button class="primary" data-action="start-reporting">开始上报</button><button data-action="stop-reporting">停止上报</button>

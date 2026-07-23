@@ -7,7 +7,9 @@
 
 - 新增独立 `simulator-console` Go 服务，默认监听 `8090`。
 - Console Web 与 Control API 同源提供，不进入 OpenFMS 主业务导航。
-- 支持配置 Gateway host、port、JT/T 808、设备数量、起始终端 ID、上报间隔和场景。
+- 支持第一层生成参数：Gateway host、port、协议、设备数量和起始终端 ID。
+- 支持在选中设备详情中修改内置场景、上报间隔、点火状态和 JT/T 808-2019 注册资料。
+- 支持从 CSV 加载外部 GPS 路线，应用到单台模拟设备。
 - 支持生成最多 50 台进程内模拟设备。
 - 支持单设备和批量连接、断开、开始上报、停止上报。
 - 支持单次位置上报。
@@ -77,16 +79,27 @@ http://localhost:8090
 - `POST /api/devices/{id}/stop-reporting`
 - `POST /api/devices/{id}/send-location`
 - `POST /api/devices/{id}/trigger-alert`
+- `POST /api/devices/{id}/settings`
+- `POST /api/devices/{id}/route-csv`
 - `GET /api/devices/{id}/events`
 - `DELETE /api/events`
 - `GET /api/events/stream`
 
 Control API 返回模拟器运行状态，不表示 Backend 最终业务处理结果。
 
+CSV 路线最小要求：
+
+- 必填列：`latitude`、`longitude`。
+- 建议列：`timestamp`、`speed`、`heading`、`altitude`、`ignition`。
+- 可选列：`odometer`、`fuel_level`、`temperature`、`satellites`。
+- CSV 仅进入 Simulator 运行态路线，不写 OpenFMS 业务库，也不绕过 Gateway。
+
 ## 5. 自动验证
 
 - Docker 全量 Go 回归：`./scripts/test-go.sh -count=1` 通过。
 - JT/T 808 client 真实 TCP fixture：注册、鉴权、定位、ACK、`0x8201 -> 0x0201`、`0x8104 -> 0x0104`、`0x8105 -> 0x0001`、`0x8203 -> 0x0001` 通过。
+- JT/T 808 codec 可配置注册体 round-trip 测试通过。
+- Runtime 与 Control API 覆盖设备设置、CSV 路线加载和单设备配置更新。
 - Runtime 状态机、周期上报、报警和重生成冲突测试通过。
 - Control API handler 测试通过。
 - Simulator Control Plane 依赖边界测试通过。
@@ -119,9 +132,9 @@ Control API 返回模拟器运行状态，不表示 Backend 最终业务处理�
 
 ## 7. 非目标与限制
 
-- 不支持 JT/T 1078 Console。
+- 不支持 JT/T 1078 媒体流 Console；设备模型已展示 MDVR 的 `JT/T 808-2019 + JT/T 1078` 能力占位。
 - 不支持 Teltonika Console。
-- JT/T 808 `0x0100` 仍使用当前 demo 子集的固定注册资料；省域、市县域、制造商、终端型号/编号、车牌颜色和车辆标识尚未开放配置，也不作为完整 808 版本兼容声明。
+- JT/T 808 `0x0100` 支持配置省域、市县域、制造商、终端型号/编号、车牌颜色和车辆标识，但当前仍属于 OpenFMS demo profile；消息头、鉴权体和 2019 版完整字段长度仍需 golden tests，不能据此声明完整 JT/T 808-2019 兼容。
 - 不做复杂路线编辑器。
 - 不做压力测试。
 - 不做生产级认证和权限；服务默认仅用于本机或内网开发验收。
@@ -136,12 +149,14 @@ Control API 返回模拟器运行状态，不表示 Backend 最终业务处理�
 2. 启动 `simulator-console` profile。
 3. 本机打开 `http://localhost:8090`，或在同一局域网打开 `http://<电脑局域网IP>:8090`。
 4. 确认默认目标为 `gateway:7611`，生成一台设备。
-5. 点击连接，确认注册和鉴权双向记录出现。
-6. 点击开始上报，确认 `0x0200` 与 `0x8001` 持续出现。
-7. 打开 OpenFMS Web，认领该设备，并绑定到指定资产、司机和车队。
-8. 打开 OpenFMS 接入诊断或地图，确认身份与位置更新。
-9. 分别触发 SOS、超速、定位故障和单次定位，确认协议 ACK、Backend 事件和 Web Map 显示。
-10. 人工不操作一段时间，确认模拟设备心跳仍正常。
-11. 点击停止上报和断开，确认运行状态正确收口。
+5. 在设备详情中确认或修改场景、上报间隔、点火状态和 JT/T 808-2019 注册资料。
+6. 可选：上传包含 `latitude`、`longitude` 的 CSV 路线，确认路线点数和范围摘要。
+7. 点击连接，确认注册和鉴权双向记录出现。
+8. 点击开始上报，确认 `0x0200` 与 `0x8001` 持续出现。
+9. 打开 OpenFMS Web，认领该设备，并绑定到指定资产、司机和车队。
+10. 打开 OpenFMS 接入诊断或地图，确认身份与位置更新。
+11. 分别触发 SOS、超速、定位故障和单次定位，确认协议 ACK、Backend 事件和 Web Map 显示。
+12. 人工不操作一段时间，确认模拟设备心跳仍正常。
+13. 点击停止上报和断开，确认运行状态正确收口。
 
-普通位置/报警链路验收无需填写注册扩展资料。进行真实厂家兼容或注册字段验收时，必须先明确 JT/T 808 版本，并使用合法取得的标准、厂家资料和 golden fixture 核对完整 `0x0100` 字节布局；该能力进入后续协议专项。
+普通位置/报警链路验收无需填写注册扩展资料。进行真实厂家兼容或注册字段验收时，仍需使用合法取得的标准、厂家资料和 golden fixture 核对完整 `0x0100` 字节布局。

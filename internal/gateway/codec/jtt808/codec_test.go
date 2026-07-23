@@ -216,6 +216,38 @@ func TestRegistrationRoundTrip(t *testing.T) {
 	}
 }
 
+func TestRegistrationWithOptions(t *testing.T) {
+	c := &Codec{}
+	reg, err := EncodeRegistrationWithOptions("012345678901", RegistrationOptions{
+		ProvinceID:        31,
+		CityID:            1,
+		ManufacturerID:    "OPENFMS",
+		TerminalModel:     "OPENFMS-MDVR-SIM",
+		TerminalID:        "T012345678901",
+		PlateColor:        2,
+		VehicleIdentifier: "SH12345",
+	})
+	if err != nil {
+		t.Fatalf("EncodeRegistrationWithOptions: %v", err)
+	}
+	frame, err := c.Decode(bytes.NewReader(reg))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if frame.MessageID != 0x0100 {
+		t.Fatalf("message ID: got 0x%04X, want 0x0100", frame.MessageID)
+	}
+	if got := binary.BigEndian.Uint16(frame.Raw[0:2]); got != 31 {
+		t.Fatalf("province: got %d, want 31", got)
+	}
+	if got := binary.BigEndian.Uint16(frame.Raw[2:4]); got != 1 {
+		t.Fatalf("city: got %d, want 1", got)
+	}
+	if !bytes.Contains(frame.Raw, []byte("OPENFMS-MDVR-SIM")) || !bytes.Contains(frame.Raw, []byte("SH12345")) {
+		t.Fatalf("registration body missing configured fields: %q", frame.Raw)
+	}
+}
+
 func TestAuthRoundTrip(t *testing.T) {
 	c := &Codec{}
 	phone := "012345678901"

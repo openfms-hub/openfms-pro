@@ -1,23 +1,62 @@
-const state={devices:[],selected:null,events:new Map()};
+const state={devices:[],selected:null,events:new Map(),scenarios:[]};
 const el=id=>document.getElementById(id);
-async function api(path,options={}){const response=await fetch(path,{headers:{"Content-Type":"application/json"},...options});if(response.status===204)return null;const data=await response.json();if(!response.ok)throw new Error(data?.error?.message||`HTTP ${response.status}`);return data}
+async function api(path,options={}){
+  const response=await fetch(path,{headers:{"Content-Type":"application/json"},...options});
+  if(response.status===204)return null;
+  const data=await response.json();
+  if(!response.ok)throw new Error(data?.error?.message||`HTTP ${response.status}`);
+  return data;
+}
+async function upload(path,formData){
+  const response=await fetch(path,{method:"POST",body:formData});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data?.error?.message||`HTTP ${response.status}`);
+  return data;
+}
 function statusText(value){return({online:"在线",connecting:"连接中",disconnected:"已断开",error:"异常",reporting:"上报中",stopped:"已停止"})[value]||value}
 function escapeHTML(value){return String(value??"").replace(/[&<>'"]/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"})[char])}
-async function loadScenarios(){const data=await api("/api/scenarios");el("scenario").innerHTML=data.items.map(item=>`<option value="${item.id}">${escapeHTML(item.name)}</option>`).join("")}
-async function reloadDevices(){const data=await api("/api/devices");state.devices=data.items;if(state.selected&&!state.devices.some(device=>device.id===state.selected))state.selected=null;if(!state.selected&&state.devices.length)state.selected=state.devices[0].id;render()}
-function render(){el("device-total").textContent=state.devices.length;el("device-list").innerHTML=state.devices.length?state.devices.map(device=>`<button class="device-row ${device.id===state.selected?"selected":""}" data-device="${device.id}"><strong>${escapeHTML(device.name)}</strong><small>${escapeHTML(device.identity)} · JT/T 808</small><span class="row-meta"><span class="dot ${device.connection_status}">${statusText(device.connection_status)}</span><small>${statusText(device.reporting_status)}</small></span></button>`).join(""):'<div class="empty">尚未生成设备</div>';document.querySelectorAll("[data-device]").forEach(button=>button.onclick=async()=>{state.selected=button.dataset.device;render();try{await loadDeviceEvents(state.selected);renderDetail()}catch(error){setOperation(error.message,true)}});renderDetail()}
+function scenarioName(id){return state.scenarios.find(item=>item.id===id)?.name||id}
+async function loadScenarios(){
+  const data=await api("/api/scenarios");
+  state.scenarios=data.items;
+  el("setting-scenario").innerHTML=state.scenarios.map(item=>`<option value="${item.id}">${escapeHTML(item.name)}</option>`).join("");
+}
+async function reloadDevices(){
+  const data=await api("/api/devices");
+  state.devices=data.items;
+  if(state.selected&&!state.devices.some(device=>device.id===state.selected))state.selected=null;
+  if(!state.selected&&state.devices.length)state.selected=state.devices[0].id;
+  render();
+}
+function render(){
+  el("device-total").textContent=state.devices.length;
+  el("device-list").innerHTML=state.devices.length?state.devices.map(device=>`<button class="device-row ${device.id===state.selected?"selected":""}" data-device="${device.id}"><strong>${escapeHTML(device.name)}</strong><small>${escapeHTML(device.identity)} · ${escapeHTML(device.signaling_protocol||"JT/T 808")}</small><span class="row-meta"><span class="dot ${device.connection_status}">${statusText(device.connection_status)}</span><small>${statusText(device.reporting_status)}</small></span></button>`).join(""):'<div class="empty">尚未生成设备</div>';
+  document.querySelectorAll("[data-device]").forEach(button=>button.onclick=async()=>{
+    state.selected=button.dataset.device;
+    render();
+    try{await loadDeviceEvents(state.selected);renderDetail()}catch(error){setOperation(error.message,true)}
+  });
+  renderDetail();
+}
 function renderDetail(){
   const device=state.devices.find(item=>item.id===state.selected);
   el("empty-detail").hidden=!!device;
   el("device-detail").hidden=!device;
   if(!device)return;
-  el("detail-identity").textContent=`${device.identity} · ${device.scenario}`;
+  const summary=device.route_summary||{};
+  const registration=device.registration||{};
+  el("detail-identity").textContent=`${device.identity} · ${device.route_source==="csv"?"CSV 路线":scenarioName(device.scenario)}`;
   el("detail-name").textContent=device.name;
   el("detail-status").textContent=statusText(device.connection_status);
   el("detail-target").textContent=`${device.gateway_host}:${device.gateway_port}`;
   el("detail-reporting").textContent=`${statusText(device.reporting_status)} · ${device.report_interval_seconds}s`;
   el("detail-position").textContent=`${device.latitude.toFixed(5)}, ${device.longitude.toFixed(5)} · ${device.speed.toFixed(1)} km/h`;
+  el("detail-capability").textContent=`${device.device_type||"mdvr"} · ${device.signaling_protocol||"JT/T 808-2019"} + ${device.media_protocol||"JT/T 1078"}:${device.media_gateway_port||1078}`;
+  el("detail-route").textContent=`${summary.name||scenarioName(device.scenario)} · ${summary.point_count||0} 点`;
+  el("detail-ignition").textContent=device.ignition?"点火":"熄火";
+  el("detail-registration").textContent=`${registration.protocol_version||"JT/T 808-2019"} · ${registration.vehicle_identifier||"-"}`;
   el("detail-error").textContent=device.last_error||"-";
+  fillSettings(device);
   const events=state.events.get(device.id)||[];
   renderEvents("inbound-events","inbound-count",events.filter(item=>item.direction==="gateway_to_device"));
   renderEvents("outbound-events","outbound-count",events.filter(item=>item.direction==="device_to_gateway"));
@@ -37,14 +76,167 @@ function renderDetail(){
     button.disabled=device.connection_status!=="online";
     button.onclick=()=>triggerAlert(device.id,button.dataset.alert);
   });
+  el("apply-settings").onclick=()=>applySettings(device);
+  el("upload-route").onclick=()=>uploadRoute(device);
 }
-function renderEvents(target,countTarget,events){el(countTarget).textContent=events.length;const targetEl=el(target);targetEl.innerHTML=events.slice(-100).reverse().map(event=>`<div class="event-item"><time>${new Date(event.occurred_at).toLocaleTimeString("zh-CN",{hour12:false})}</time><code>${escapeHTML(event.message_id||"-")}</code><span class="${event.result==="failed"?"failed":""}">${escapeHTML(event.summary)} · ${escapeHTML(event.result)}</span>${event.error?`<small>${escapeHTML(event.error)}</small>`:""}</div>`).join("")||'<div class="empty" style="padding:12px">暂无记录</div>'}
-function setOperation(text,error=false){el("operation-status").textContent=text;el("operation-status").style.color=error?"#b33a3a":"#66727c"}
-async function runAction(id,action){try{setOperation("执行中…");await api(`/api/devices/${id}/${action}`,{method:"POST"});await loadDeviceEvents(id);await reloadDevices();setOperation("操作完成")}catch(error){setOperation(error.message,true);await reloadDevices()}}
-async function triggerAlert(id,alert){try{setOperation("发送报警…");await api(`/api/devices/${id}/trigger-alert`,{method:"POST",body:JSON.stringify({alert})});await loadDeviceEvents(id);await reloadDevices();setOperation("报警已发送")}catch(error){setOperation(error.message,true)}}
-async function loadDeviceEvents(id){const data=await api(`/api/devices/${id}/events`);state.events.set(id,data.items)}
-el("batch-form").onsubmit=async event=>{event.preventDefault();try{setOperation("生成中…");const data=await api("/api/devices/generate",{method:"POST",body:JSON.stringify({gateway_host:el("gateway-host").value.trim(),gateway_port:Number(el("gateway-port").value),protocol:el("protocol").value,count:Number(el("device-count").value),identity_start:el("identity-start").value.trim(),report_interval_seconds:Number(el("report-interval").value),scenario:el("scenario").value})});state.devices=data.items;state.events.clear();state.selected=state.devices[0]?.id||null;render();setOperation(`已生成 ${state.devices.length} 台设备`)}catch(error){setOperation(error.message,true)}};
-document.querySelectorAll("[data-batch]").forEach(button=>button.onclick=async()=>{try{setOperation("批量操作中…");for(const device of state.devices){try{await api(`/api/devices/${device.id}/${button.dataset.batch}`,{method:"POST"})}catch(error){if(!error.message.includes("state conflict"))throw error}}await reloadDevices();setOperation("批量操作完成")}catch(error){setOperation(error.message,true)}});
-el("clear-events").onclick=async()=>{await api("/api/events",{method:"DELETE"});state.events.clear();renderDetail();setOperation("日志已清空")};
-function connectStream(){const source=new EventSource("/api/events/stream");source.onmessage=event=>{const item=JSON.parse(event.data);const items=state.events.get(item.device_id)||[];items.push(item);if(items.length>250)items.splice(0,items.length-250);state.events.set(item.device_id,items);if(item.device_id===state.selected)renderDetail();window.clearTimeout(connectStream.refresh);connectStream.refresh=window.setTimeout(reloadDevices,200)};source.onerror=()=>{el("service-state").textContent="事件流重连中"};source.onopen=()=>{el("service-state").textContent="Console 在线"}}
-Promise.all([loadScenarios(),reloadDevices()]).then(async()=>{if(state.selected){await loadDeviceEvents(state.selected);renderDetail()}connectStream()}).catch(error=>setOperation(error.message,true));
+function fillSettings(device){
+  const registration=device.registration||{};
+  el("setting-scenario").value=device.scenario==="csv-route"?"shanghai-loop":device.scenario;
+  el("setting-report-interval").value=String(device.report_interval_seconds||5);
+  el("setting-ignition").value=String(!!device.ignition);
+  el("reg-version").value=registration.protocol_version||"JT/T 808-2019";
+  el("reg-province").value=registration.province_id??0;
+  el("reg-city").value=registration.city_id??0;
+  el("reg-manufacturer").value=registration.manufacturer_id||"";
+  el("reg-model").value=registration.terminal_model||"";
+  el("reg-terminal").value=registration.terminal_id||"";
+  el("reg-plate-color").value=registration.plate_color||2;
+  el("reg-vehicle").value=registration.vehicle_identifier||"";
+  const reporting=device.reporting_status==="reporting";
+  const online=device.connection_status==="online";
+  el("setting-scenario").disabled=reporting;
+  el("route-csv").disabled=reporting;
+  el("upload-route").disabled=reporting;
+  ["reg-province","reg-city","reg-manufacturer","reg-model","reg-terminal","reg-plate-color","reg-vehicle"].forEach(id=>el(id).disabled=online);
+  el("route-summary").textContent=routeSummaryText(device.route_summary);
+}
+function routeSummaryText(summary){
+  if(!summary||!summary.point_count)return "尚未加载 CSV 路线";
+  const range=`${summary.min_latitude?.toFixed?.(5)},${summary.min_longitude?.toFixed?.(5)} → ${summary.max_latitude?.toFixed?.(5)},${summary.max_longitude?.toFixed?.(5)}`;
+  const warning=summary.invalid_rows?`，跳过 ${summary.invalid_rows} 行`:"";
+  return `${summary.name} · ${summary.point_count} 点 · ${range}${warning}`;
+}
+function renderEvents(target,countTarget,events){
+  el(countTarget).textContent=events.length;
+  const targetEl=el(target);
+  targetEl.innerHTML=events.slice(-100).reverse().map(event=>`<div class="event-item"><time>${new Date(event.occurred_at).toLocaleTimeString("zh-CN",{hour12:false})}</time><code>${escapeHTML(event.message_id||"-")}</code><span class="${event.result==="failed"?"failed":""}">${escapeHTML(event.summary)} · ${escapeHTML(event.result)}</span>${event.error?`<small>${escapeHTML(event.error)}</small>`:""}</div>`).join("")||'<div class="empty" style="padding:12px">暂无记录</div>';
+}
+function setOperation(text,error=false){
+  el("operation-status").textContent=text;
+  el("operation-status").style.color=error?"#b33a3a":"#66727c";
+}
+async function runAction(id,action){
+  try{
+    setOperation("执行中…");
+    await api(`/api/devices/${id}/${action}`,{method:"POST"});
+    await loadDeviceEvents(id);
+    await reloadDevices();
+    setOperation("操作完成");
+  }catch(error){
+    setOperation(error.message,true);
+    await reloadDevices();
+  }
+}
+async function triggerAlert(id,alert){
+  try{
+    setOperation("发送报警…");
+    await api(`/api/devices/${id}/trigger-alert`,{method:"POST",body:JSON.stringify({alert})});
+    await loadDeviceEvents(id);
+    await reloadDevices();
+    setOperation("报警已发送");
+  }catch(error){
+    setOperation(error.message,true);
+  }
+}
+async function applySettings(device){
+  try{
+    setOperation("应用配置中…");
+    const body={
+      scenario:el("setting-scenario").value,
+      report_interval_seconds:Number(el("setting-report-interval").value),
+      ignition:el("setting-ignition").value==="true",
+      registration:{
+        protocol_version:"JT/T 808-2019",
+        province_id:Number(el("reg-province").value||0),
+        city_id:Number(el("reg-city").value||0),
+        manufacturer_id:el("reg-manufacturer").value.trim(),
+        terminal_model:el("reg-model").value.trim(),
+        terminal_id:el("reg-terminal").value.trim(),
+        plate_color:Number(el("reg-plate-color").value||2),
+        vehicle_identifier:el("reg-vehicle").value.trim()
+      }
+    };
+    await api(`/api/devices/${device.id}/settings`,{method:"POST",body:JSON.stringify(body)});
+    await reloadDevices();
+    setOperation("配置已应用");
+  }catch(error){
+    setOperation(error.message,true);
+  }
+}
+async function uploadRoute(device){
+  try{
+    const input=el("route-csv");
+    if(!input.files.length)throw new Error("请选择 CSV 路线文件");
+    setOperation("加载 CSV 路线…");
+    const form=new FormData();
+    form.append("file",input.files[0]);
+    const data=await upload(`/api/devices/${device.id}/route-csv`,form);
+    state.devices=state.devices.map(item=>item.id===device.id?data.device:item);
+    input.value="";
+    renderDetail();
+    setOperation(`CSV 路线已加载：${data.route_summary.point_count} 点`);
+  }catch(error){
+    setOperation(error.message,true);
+  }
+}
+async function loadDeviceEvents(id){
+  const data=await api(`/api/devices/${id}/events`);
+  state.events.set(id,data.items);
+}
+el("batch-form").onsubmit=async event=>{
+  event.preventDefault();
+  try{
+    setOperation("生成中…");
+    const data=await api("/api/devices/generate",{method:"POST",body:JSON.stringify({
+      gateway_host:el("gateway-host").value.trim(),
+      gateway_port:Number(el("gateway-port").value),
+      protocol:el("protocol").value,
+      count:Number(el("device-count").value),
+      identity_start:el("identity-start").value.trim()
+    })});
+    state.devices=data.items;
+    state.events.clear();
+    state.selected=state.devices[0]?.id||null;
+    render();
+    setOperation(`已生成 ${state.devices.length} 台设备`);
+  }catch(error){
+    setOperation(error.message,true);
+  }
+};
+document.querySelectorAll("[data-batch]").forEach(button=>button.onclick=async()=>{
+  try{
+    setOperation("批量操作中…");
+    for(const device of state.devices){
+      try{await api(`/api/devices/${device.id}/${button.dataset.batch}`,{method:"POST"})}catch(error){if(!error.message.includes("state conflict"))throw error}
+    }
+    await reloadDevices();
+    setOperation("批量操作完成");
+  }catch(error){
+    setOperation(error.message,true);
+  }
+});
+el("clear-events").onclick=async()=>{
+  await api("/api/events",{method:"DELETE"});
+  state.events.clear();
+  renderDetail();
+  setOperation("日志已清空");
+};
+function connectStream(){
+  const source=new EventSource("/api/events/stream");
+  source.onmessage=event=>{
+    const item=JSON.parse(event.data);
+    const items=state.events.get(item.device_id)||[];
+    items.push(item);
+    if(items.length>250)items.splice(0,items.length-250);
+    state.events.set(item.device_id,items);
+    if(item.device_id===state.selected)renderDetail();
+    window.clearTimeout(connectStream.refresh);
+    connectStream.refresh=window.setTimeout(reloadDevices,200);
+  };
+  source.onerror=()=>{el("service-state").textContent="事件流重连中"};
+  source.onopen=()=>{el("service-state").textContent="Console 在线"};
+}
+Promise.all([loadScenarios(),reloadDevices()]).then(async()=>{
+  if(state.selected){await loadDeviceEvents(state.selected);renderDetail()}
+  connectStream();
+}).catch(error=>setOperation(error.message,true));
