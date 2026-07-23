@@ -64,6 +64,7 @@ type Session struct {
 	stateMu   sync.RWMutex
 	point     simulatorconfig.Point
 	interval  time.Duration
+	params    map[string]any
 	acks      chan acknowledgment
 	closeOnce sync.Once
 }
@@ -108,6 +109,7 @@ func Dial(parent context.Context, opts Options) (*Session, error) {
 		done:              make(chan struct{}),
 		acks:              make(chan acknowledgment, 32),
 		interval:          opts.ReportInterval,
+		params:            defaultTerminalParameters(opts.ReportInterval, opts.HeartbeatInterval, opts.Host, opts.Port),
 		point:             defaultPoint(),
 	}
 	if err := s.handshake(); err != nil {
@@ -143,6 +145,7 @@ func (s *Session) SetReportInterval(interval time.Duration) {
 	}
 	s.stateMu.Lock()
 	s.interval = interval
+	s.params["interval_seconds"] = int(interval.Seconds())
 	s.stateMu.Unlock()
 }
 
@@ -289,6 +292,8 @@ func (s *Session) handleInbound(frame *protocol.Frame) {
 		s.respondSetParameters(frame)
 	case 0x8104:
 		s.respondQueryParameters(frame)
+	case 0x8106:
+		s.respondQuerySpecificParameters(frame)
 	case 0x8105:
 		s.respondTerminalControl(frame)
 	case 0x8203:
@@ -316,20 +321,21 @@ func (s *Session) respondPositionQuery() {
 }
 
 func (s *Session) respondSetParameters(frame *protocol.Frame) {
-	intervalSeconds, ok := parseReportInterval(frame.Raw)
-	if ok {
-		s.stateMu.Lock()
-		s.interval = time.Duration(intervalSeconds) * time.Second
-		s.stateMu.Unlock()
-	}
+	updates, skipped := parseTerminalParameters(frame.Raw)
+	s.applyTerminalParameters(updates)
 	ack, err := jtt808.EncodeTerminalUniversalResponse(s.identity, frame.SeqNum, 0x8103, 0)
 	if err == nil {
 		err = s.write(ack)
 	}
 	event := Event{Direction: "device_to_gateway", MessageID: "0x0001", Summary: "set parameters response", Result: "sent"}
-	if ok {
-		event.Summary = fmt.Sprintf("report interval updated to %ds", intervalSeconds)
-		event.ReportIntervalSeconds = intervalSeconds
+	if len(updates) > 0 {
+		event.Summary = fmt.Sprintf("set parameters applied: %s", summarizeParameterUpdates(updates))
+		if intervalSeconds, ok := intParam(updates["interval_seconds"]); ok {
+			event.ReportIntervalSeconds = intervalSeconds
+		}
+	}
+	if skipped > 0 {
+		event.Summary += fmt.Sprintf(" (%d unsupported/skipped)", skipped)
 	}
 	if err != nil {
 		event.Result = "failed"
@@ -339,19 +345,15 @@ func (s *Session) respondSetParameters(frame *protocol.Frame) {
 }
 
 func (s *Session) respondQueryParameters(frame *protocol.Frame) {
-	intervalSeconds := int(s.ReportInterval().Seconds())
-	heartbeatSeconds := int(s.heartbeatInterval.Seconds())
-	data, err := jtt808.EncodeTerminalParameterQueryResponse(s.identity, frame.SeqNum, map[string]any{
-		"interval_seconds":   intervalSeconds,
-		"heartbeat_interval": heartbeatSeconds,
-	})
+	params := s.terminalParameters(nil)
+	data, err := jtt808.EncodeTerminalParameterQueryResponse(s.identity, frame.SeqNum, params)
 	if err == nil {
 		err = s.write(data)
 	}
 	event := Event{
 		Direction: "device_to_gateway",
 		MessageID: "0x0104",
-		Summary:   fmt.Sprintf("parameter query response interval=%ds heartbeat=%ds", intervalSeconds, heartbeatSeconds),
+		Summary:   fmt.Sprintf("parameter query response: %s", summarizeParameterUpdates(params)),
 		Result:    "sent",
 	}
 	if err != nil {
@@ -359,6 +361,56 @@ func (s *Session) respondQueryParameters(frame *protocol.Frame) {
 		event.Error = err.Error()
 	}
 	s.emit(event)
+}
+
+func (s *Session) respondQuerySpecificParameters(frame *protocol.Frame) {
+	ids := parseParameterIDs(frame.Raw)
+	params := s.terminalParameters(ids)
+	data, err := jtt808.EncodeTerminalParameterQueryResponse(s.identity, frame.SeqNum, params)
+	if err == nil {
+		err = s.write(data)
+	}
+	event := Event{Direction: "device_to_gateway", MessageID: "0x0104", Summary: fmt.Sprintf("specific parameter query response: %s", summarizeParameterUpdates(params)), Result: "sent"}
+	if len(params) == 0 {
+		event.Summary = "specific parameter query response: no supported parameters"
+	}
+	if err != nil {
+		event.Result = "failed"
+		event.Error = err.Error()
+	}
+	s.emit(event)
+}
+
+func (s *Session) applyTerminalParameters(updates map[string]any) {
+	if len(updates) == 0 {
+		return
+	}
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	for key, value := range updates {
+		s.params[key] = value
+	}
+	if intervalSeconds, ok := intParam(updates["interval_seconds"]); ok && intervalSeconds > 0 {
+		s.interval = time.Duration(intervalSeconds) * time.Second
+	}
+}
+
+func (s *Session) terminalParameters(ids []uint32) map[string]any {
+	s.stateMu.RLock()
+	defer s.stateMu.RUnlock()
+	source := s.params
+	if len(ids) == 0 {
+		return copyParamMap(source)
+	}
+	result := make(map[string]any)
+	for _, id := range ids {
+		if name, ok := parameterNameFromID(id); ok {
+			if value, exists := source[name]; exists {
+				result[name] = value
+			}
+		}
+	}
+	return result
 }
 
 func (s *Session) respondTerminalControl(frame *protocol.Frame) {
@@ -442,6 +494,8 @@ func inboundSummary(frame *protocol.Frame) string {
 		return "set terminal parameters"
 	case 0x8104:
 		return "query terminal parameters"
+	case 0x8106:
+		return "query specific terminal parameters"
 	case 0x8105:
 		return "terminal control"
 	case 0x8201:
@@ -474,9 +528,22 @@ func terminalControlName(command byte) string {
 	}
 }
 
-func parseReportInterval(raw []byte) (int, bool) {
+func defaultTerminalParameters(reportInterval, heartbeatInterval time.Duration, serverIP string, serverPort int) map[string]any {
+	return map[string]any{
+		"heartbeat_interval": int(heartbeatInterval.Seconds()),
+		"tcp_timeout":        60,
+		"server_ip":          serverIP,
+		"server_port":        serverPort,
+		"apn":                "openfms",
+		"interval_seconds":   int(reportInterval.Seconds()),
+	}
+}
+
+func parseTerminalParameters(raw []byte) (map[string]any, int) {
+	updates := make(map[string]any)
+	skipped := 0
 	if len(raw) < 1 {
-		return 0, false
+		return updates, skipped
 	}
 	count, offset := int(raw[0]), 1
 	for i := 0; i < count && offset+5 <= len(raw); i++ {
@@ -485,16 +552,119 @@ func parseReportInterval(raw []byte) (int, bool) {
 		itemLen := int(raw[offset])
 		offset++
 		if offset+itemLen > len(raw) {
-			return 0, false
+			skipped++
+			break
 		}
 		value := raw[offset : offset+itemLen]
 		offset += itemLen
-		if paramID == 0x0029 && itemLen == 4 {
-			seconds := int(binary.BigEndian.Uint32(value))
-			return seconds, seconds > 0
+		name, ok := parameterNameFromID(paramID)
+		if !ok {
+			skipped++
+			continue
+		}
+		parsed, ok := parseParameterValue(name, value)
+		if !ok {
+			skipped++
+			continue
+		}
+		updates[name] = parsed
+	}
+	return updates, skipped
+}
+
+func parseParameterIDs(raw []byte) []uint32 {
+	if len(raw) < 1 {
+		return nil
+	}
+	count, offset := int(raw[0]), 1
+	ids := make([]uint32, 0, count)
+	for i := 0; i < count && offset+4 <= len(raw); i++ {
+		ids = append(ids, binary.BigEndian.Uint32(raw[offset:offset+4]))
+		offset += 4
+	}
+	return ids
+}
+
+func parameterNameFromID(id uint32) (string, bool) {
+	switch id {
+	case 0x0001:
+		return "heartbeat_interval", true
+	case 0x0002:
+		return "tcp_timeout", true
+	case 0x0003:
+		return "server_ip", true
+	case 0x0004:
+		return "server_port", true
+	case 0x0005:
+		return "apn", true
+	case 0x0029:
+		return "interval_seconds", true
+	default:
+		return "", false
+	}
+}
+
+func parseParameterValue(name string, raw []byte) (any, bool) {
+	switch name {
+	case "server_ip", "apn":
+		return string(raw), true
+	default:
+		value, ok := uintParamValue(raw)
+		if !ok {
+			return nil, false
+		}
+		return value, value > 0
+	}
+}
+
+func uintParamValue(raw []byte) (int, bool) {
+	switch len(raw) {
+	case 1:
+		return int(raw[0]), true
+	case 2:
+		return int(binary.BigEndian.Uint16(raw)), true
+	case 4:
+		return int(binary.BigEndian.Uint32(raw)), true
+	default:
+		return 0, false
+	}
+}
+
+func intParam(value any) (int, bool) {
+	switch v := value.(type) {
+	case int:
+		return v, true
+	case int32:
+		return int(v), true
+	case int64:
+		return int(v), true
+	case uint32:
+		return int(v), true
+	default:
+		return 0, false
+	}
+}
+
+func copyParamMap(source map[string]any) map[string]any {
+	result := make(map[string]any, len(source))
+	for key, value := range source {
+		result[key] = value
+	}
+	return result
+}
+
+func summarizeParameterUpdates(params map[string]any) string {
+	if len(params) == 0 {
+		return "none"
+	}
+	order := []string{"interval_seconds", "heartbeat_interval", "tcp_timeout", "server_ip", "server_port", "apn"}
+	parts := make([]string, 0, len(params))
+	for _, key := range order {
+		if value, ok := params[key]; ok {
+			parts = append(parts, fmt.Sprintf("%s=%v", key, value))
 		}
 	}
-	return 0, false
+	return strings.Join(parts, ", ")
 }
 
 func locationOptions(point simulatorconfig.Point) jtt808.LocationOptions {

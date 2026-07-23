@@ -455,6 +455,25 @@ func TestEncodeTerminalParameterQueryResponse(t *testing.T) {
 	}
 }
 
+func TestEncodeTerminalParameterQueryResponseAllowsEmptyParameterList(t *testing.T) {
+	c := &Codec{}
+	data, err := EncodeTerminalParameterQueryResponse("012345678901", 9, nil)
+	if err != nil {
+		t.Fatalf("EncodeTerminalParameterQueryResponse: %v", err)
+	}
+
+	frame, err := c.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if frame.MessageID != 0x0104 {
+		t.Fatalf("message ID: got 0x%04X, want 0x0104", frame.MessageID)
+	}
+	if len(frame.Raw) != 3 || frame.Raw[2] != 0 {
+		t.Fatalf("empty parameter response body: % x", frame.Raw)
+	}
+}
+
 func TestEncodeAckForLocationReport(t *testing.T) {
 	c := &Codec{}
 	phone := "012345678901"

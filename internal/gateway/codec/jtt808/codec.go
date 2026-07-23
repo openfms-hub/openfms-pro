@@ -645,9 +645,12 @@ func EncodeTerminalParameterQueryResponse(phone string, seqNum uint16, params ma
 	if err != nil {
 		return nil, err
 	}
-	items, err := encodeParameterItems(params)
-	if err != nil {
-		return nil, err
+	var items [][]byte
+	if len(params) > 0 {
+		items, err = encodeParameterItems(params)
+		if err != nil {
+			return nil, err
+		}
 	}
 	body := make([]byte, 0, 3)
 	body = binary.BigEndian.AppendUint16(body, seqNum)
