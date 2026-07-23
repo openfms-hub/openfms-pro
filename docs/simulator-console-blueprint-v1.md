@@ -102,7 +102,7 @@ P0 目标不是做复杂仿真平台，而是把 OpenFMS 的核心业务链路�
 Simulator Console 的 HTTP API 是模拟器自身的控制面，不是 OpenFMS 主业务 API 的扩展。两者必须保持以下硬边界：
 
 - OpenFMS Backend 继续监听 `8080`，其 `/api/*` 承担正式业务能力。
-- Simulator Console 默认监听 `127.0.0.1:8090`，其 `/api/*` 只管理进程内模拟设备、场景和事件。
+- Simulator Console 默认监听 `8090`，Docker demo 默认发布到 `0.0.0.0:8090`，支持本机和局域网访问；其 `/api/*` 只管理进程内模拟设备、场景和事件。
 - Simulator Console 路由不得注册到 Backend router、主 API gateway 或主 Web 业务导航。
 - `cmd/simulator-console` 与 `internal/simulator` 不得引用 OpenFMS `internal/api`、业务 `internal/service`、repository、数据库驱动或 Redis client。
 - 允许复用无业务状态的协议模型与 codec，例如 JT/T 808 编解码；复用代码不等于跨服务调用。
@@ -443,7 +443,7 @@ Simulator Console 启动模拟设备
 
 Simulator Console 默认属于开发工具，应遵循：
 
-- 默认只绑定本机或 Docker 内网。
+- 默认用于本机或可信局域网，不应直接暴露到公网。
 - 不默认公开到公网。
 - 生产部署默认关闭。
 - 不存储真实设备密码、鉴权令牌或厂商密钥。

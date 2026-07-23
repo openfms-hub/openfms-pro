@@ -60,7 +60,7 @@ docker compose -f deploy/docker-compose.yml --profile simulator-console up -d --
 http://localhost:8090
 ```
 
-端口使用 `127.0.0.1:${SIMULATOR_CONSOLE_PORT:-8090}:8090`，默认不对外网暴露。
+端口使用 `${SIMULATOR_CONSOLE_BIND_ADDR:-0.0.0.0}:${SIMULATOR_CONSOLE_PORT:-8090}:8090`，默认支持本机和可信局域网访问。需要只允许本机访问时，可设置 `SIMULATOR_CONSOLE_BIND_ADDR=127.0.0.1`。
 
 现有 CLI Simulator 与 Console 使用相同 terminal ID 时，Gateway 会替换旧连接。人工验收前应停止 CLI Simulator，或使用不同身份。
 
@@ -124,7 +124,7 @@ Control API 返回模拟器运行状态，不表示 Backend 最终业务处理�
 
 1. 停止可能使用相同身份的 CLI Simulator。
 2. 启动 `simulator-console` profile。
-3. 打开 `http://localhost:8090`。
+3. 本机打开 `http://localhost:8090`，或在同一局域网打开 `http://<电脑局域网IP>:8090`。
 4. 确认默认目标为 `gateway:7611`，生成一台设备。
 5. 点击连接，确认注册和鉴权双向记录出现。
 6. 点击开始上报，确认 `0x0200` 与 `0x8001` 持续出现。
