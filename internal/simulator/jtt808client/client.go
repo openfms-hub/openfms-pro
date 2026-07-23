@@ -19,14 +19,15 @@ import (
 const defaultHeartbeatInterval = 20 * time.Second
 
 type Event struct {
-	OccurredAt            time.Time `json:"occurred_at"`
-	Direction             string    `json:"direction"`
-	MessageID             string    `json:"message_id,omitempty"`
-	Summary               string    `json:"summary"`
-	Result                string    `json:"result"`
-	LatencyMS             int64     `json:"latency_ms,omitempty"`
-	Error                 string    `json:"error,omitempty"`
-	ReportIntervalSeconds int       `json:"report_interval_seconds,omitempty"`
+	OccurredAt            time.Time      `json:"occurred_at"`
+	Direction             string         `json:"direction"`
+	MessageID             string         `json:"message_id,omitempty"`
+	Summary               string         `json:"summary"`
+	Result                string         `json:"result"`
+	LatencyMS             int64          `json:"latency_ms,omitempty"`
+	Error                 string         `json:"error,omitempty"`
+	ReportIntervalSeconds int            `json:"report_interval_seconds,omitempty"`
+	TerminalParameters    map[string]any `json:"terminal_parameters,omitempty"`
 }
 
 type Options struct {
@@ -147,6 +148,14 @@ func (s *Session) SetReportInterval(interval time.Duration) {
 	s.interval = interval
 	s.params["interval_seconds"] = int(interval.Seconds())
 	s.stateMu.Unlock()
+}
+
+func (s *Session) TerminalParameters() map[string]any {
+	return s.terminalParameters(nil)
+}
+
+func (s *Session) SetTerminalParameters(params map[string]any) {
+	s.applyTerminalParameters(params)
 }
 
 func (s *Session) SendHeartbeat(ctx context.Context) error {
@@ -330,6 +339,7 @@ func (s *Session) respondSetParameters(frame *protocol.Frame) {
 	event := Event{Direction: "device_to_gateway", MessageID: "0x0001", Summary: "set parameters response", Result: "sent"}
 	if len(updates) > 0 {
 		event.Summary = fmt.Sprintf("set parameters applied: %s", summarizeParameterUpdates(updates))
+		event.TerminalParameters = copyParamMap(updates)
 		if intervalSeconds, ok := intParam(updates["interval_seconds"]); ok {
 			event.ReportIntervalSeconds = intervalSeconds
 		}
@@ -351,10 +361,11 @@ func (s *Session) respondQueryParameters(frame *protocol.Frame) {
 		err = s.write(data)
 	}
 	event := Event{
-		Direction: "device_to_gateway",
-		MessageID: "0x0104",
-		Summary:   fmt.Sprintf("parameter query response: %s", summarizeParameterUpdates(params)),
-		Result:    "sent",
+		Direction:          "device_to_gateway",
+		MessageID:          "0x0104",
+		Summary:            fmt.Sprintf("parameter query response: %s", summarizeParameterUpdates(params)),
+		Result:             "sent",
+		TerminalParameters: params,
 	}
 	if err != nil {
 		event.Result = "failed"
@@ -370,7 +381,7 @@ func (s *Session) respondQuerySpecificParameters(frame *protocol.Frame) {
 	if err == nil {
 		err = s.write(data)
 	}
-	event := Event{Direction: "device_to_gateway", MessageID: "0x0104", Summary: fmt.Sprintf("specific parameter query response: %s", summarizeParameterUpdates(params)), Result: "sent"}
+	event := Event{Direction: "device_to_gateway", MessageID: "0x0104", Summary: fmt.Sprintf("specific parameter query response: %s", summarizeParameterUpdates(params)), Result: "sent", TerminalParameters: params}
 	if len(params) == 0 {
 		event.Summary = "specific parameter query response: no supported parameters"
 	}

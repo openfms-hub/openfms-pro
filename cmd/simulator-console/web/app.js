@@ -77,6 +77,7 @@ function renderDetail(){
     button.onclick=()=>triggerAlert(device.id,button.dataset.alert);
   });
   el("apply-settings").onclick=()=>applySettings(device);
+  el("apply-terminal-params").onclick=()=>applyTerminalParameters(device);
   el("upload-route").onclick=()=>uploadRoute(device);
 }
 function fillSettings(device){
@@ -92,6 +93,7 @@ function fillSettings(device){
   el("reg-terminal").value=registration.terminal_id||"";
   el("reg-plate-color").value=registration.plate_color||2;
   el("reg-vehicle").value=registration.vehicle_identifier||"";
+  fillTerminalParameters(device.terminal_parameters||{});
   const reporting=device.reporting_status==="reporting";
   const online=device.connection_status==="online";
   el("setting-scenario").disabled=reporting;
@@ -99,6 +101,14 @@ function fillSettings(device){
   el("upload-route").disabled=reporting;
   ["reg-province","reg-city","reg-manufacturer","reg-model","reg-terminal","reg-plate-color","reg-vehicle"].forEach(id=>el(id).disabled=online);
   el("route-summary").textContent=routeSummaryText(device.route_summary);
+}
+function fillTerminalParameters(params){
+  el("param-interval").value=params.interval_seconds??"";
+  el("param-heartbeat").value=params.heartbeat_interval??"";
+  el("param-tcp-timeout").value=params.tcp_timeout??"";
+  el("param-server-ip").value=params.server_ip??"";
+  el("param-server-port").value=params.server_port??"";
+  el("param-apn").value=params.apn??"";
 }
 function routeSummaryText(summary){
   if(!summary||!summary.point_count)return "尚未加载 CSV 路线";
@@ -159,6 +169,25 @@ async function applySettings(device){
     await api(`/api/devices/${device.id}/settings`,{method:"POST",body:JSON.stringify(body)});
     await reloadDevices();
     setOperation("配置已应用");
+  }catch(error){
+    setOperation(error.message,true);
+  }
+}
+async function applyTerminalParameters(device){
+  try{
+    setOperation("应用终端参数中…");
+    const body={terminal_parameters:{
+      interval_seconds:Number(el("param-interval").value),
+      heartbeat_interval:Number(el("param-heartbeat").value),
+      tcp_timeout:Number(el("param-tcp-timeout").value),
+      server_ip:el("param-server-ip").value.trim(),
+      server_port:Number(el("param-server-port").value),
+      apn:el("param-apn").value.trim()
+    }};
+    const updated=await api(`/api/devices/${device.id}/settings`,{method:"POST",body:JSON.stringify(body)});
+    state.devices=state.devices.map(item=>item.id===device.id?updated:item);
+    renderDetail();
+    setOperation("终端参数已应用");
   }catch(error){
     setOperation(error.message,true);
   }

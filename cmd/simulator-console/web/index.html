@@ -74,6 +74,17 @@
               <label><span>车牌颜色</span><input id="reg-plate-color" type="number" min="1" max="255"></label>
               <label><span>车辆标识</span><input id="reg-vehicle" maxlength="64"></label>
             </div>
+            <div class="traffic-heading"><h3>终端参数</h3><span>OpenFMS demo 子集</span></div>
+            <div class="terminal-params-grid">
+              <label><span>位置上报间隔</span><input id="param-interval" type="number" min="1" max="3600"></label>
+              <label><span>心跳间隔</span><input id="param-heartbeat" type="number" min="1" max="3600"></label>
+              <label><span>TCP 超时</span><input id="param-tcp-timeout" type="number" min="1" max="3600"></label>
+              <label><span>服务器地址</span><input id="param-server-ip" maxlength="128"></label>
+              <label><span>服务器端口</span><input id="param-server-port" type="number" min="1" max="65535"></label>
+              <label><span>APN</span><input id="param-apn" maxlength="128"></label>
+              <button id="apply-terminal-params" type="button">应用终端参数</button>
+            </div>
+            <small class="params-hint">这里修改的是模拟终端本地参数；Gateway 下发 0x8103 后也会同步刷新此处。</small>
           </section>
           <div class="device-actions">
             <button data-action="connect">连接</button><button data-action="disconnect">断开</button>

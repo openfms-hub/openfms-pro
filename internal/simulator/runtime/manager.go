@@ -21,6 +21,8 @@ import (
 const (
 	maxDevices         = 50
 	maxEventsPerDevice = 250
+	defaultTCPTimeout  = 60
+	defaultAPN         = "openfms"
 )
 
 var (
@@ -63,6 +65,7 @@ type DeviceSettingsRequest struct {
 	ReportIntervalSeconds int                 `json:"report_interval_seconds"`
 	Ignition              *bool               `json:"ignition"`
 	Registration          RegistrationProfile `json:"registration"`
+	TerminalParameters    map[string]any      `json:"terminal_parameters"`
 }
 
 type RegistrationProfile struct {
@@ -110,6 +113,7 @@ type DeviceView struct {
 	RouteSource           string              `json:"route_source"`
 	Ignition              bool                `json:"ignition"`
 	Registration          RegistrationProfile `json:"registration"`
+	TerminalParameters    map[string]any      `json:"terminal_parameters"`
 	RouteSummary          RouteSummary        `json:"route_summary"`
 	RouteIndex            int                 `json:"route_index"`
 	Latitude              float64             `json:"latitude"`
@@ -126,6 +130,8 @@ type wireSession interface {
 	Close() error
 	ReportInterval() time.Duration
 	SetReportInterval(time.Duration)
+	TerminalParameters() map[string]any
+	SetTerminalParameters(map[string]any)
 	SendLocation(context.Context, simulatorconfig.Point) error
 }
 
@@ -214,7 +220,7 @@ func (m *Manager) Generate(req GenerateRequest) ([]DeviceView, error) {
 			Identity:         identity, GatewayHost: req.GatewayHost, GatewayPort: req.GatewayPort,
 			ConnectionStatus: "disconnected", ReportingStatus: "stopped",
 			ReportIntervalSeconds: req.ReportIntervalSeconds, Scenario: req.Scenario, RouteSource: "built_in",
-			Ignition: true, Registration: registration, RouteSummary: summarizeRoute(req.Scenario, "built_in", route, 0),
+			Ignition: true, Registration: registration, TerminalParameters: defaultTerminalParameters(req.ReportIntervalSeconds, req.GatewayHost, req.GatewayPort), RouteSummary: summarizeRoute(req.Scenario, "built_in", route, 0),
 			Latitude: point.Latitude, Longitude: point.Longitude, Speed: point.Speed,
 		}, route: route}
 		m.devices[id] = device
@@ -275,6 +281,7 @@ func (m *Manager) Connect(id string) (DeviceView, error) {
 	}
 	device.session = session
 	device.view.ConnectionStatus = "online"
+	device.view.TerminalParameters = session.TerminalParameters()
 	result := device.view
 	device.mu.Unlock()
 	m.appendSystemEvent(id, "device connected", "succeeded", "")
@@ -397,8 +404,31 @@ func (m *Manager) ApplySettings(id string, req DeviceSettingsRequest) (DeviceVie
 			return DeviceView{}, errors.New("report_interval_seconds must be between 1 and 3600")
 		}
 		device.view.ReportIntervalSeconds = req.ReportIntervalSeconds
+		if device.view.TerminalParameters == nil {
+			device.view.TerminalParameters = defaultTerminalParameters(req.ReportIntervalSeconds, device.view.GatewayHost, device.view.GatewayPort)
+		}
+		mergeTerminalParameters(device.view.TerminalParameters, map[string]any{"interval_seconds": req.ReportIntervalSeconds})
 		if device.session != nil {
 			device.session.SetReportInterval(time.Duration(req.ReportIntervalSeconds) * time.Second)
+			device.view.TerminalParameters = device.session.TerminalParameters()
+		}
+	}
+	if req.TerminalParameters != nil {
+		params, err := normalizeTerminalParameters(req.TerminalParameters)
+		if err != nil {
+			return DeviceView{}, err
+		}
+		if device.view.TerminalParameters == nil {
+			device.view.TerminalParameters = defaultTerminalParameters(device.view.ReportIntervalSeconds, device.view.GatewayHost, device.view.GatewayPort)
+		}
+		mergeTerminalParameters(device.view.TerminalParameters, params)
+		if intervalSeconds, ok := intParam(params["interval_seconds"]); ok {
+			device.view.ReportIntervalSeconds = intervalSeconds
+		}
+		if device.session != nil {
+			device.session.SetTerminalParameters(params)
+			device.view.TerminalParameters = device.session.TerminalParameters()
+			device.view.ReportIntervalSeconds = int(device.session.ReportInterval().Seconds())
 		}
 	}
 	if req.Ignition != nil {
@@ -584,6 +614,15 @@ func (m *Manager) handleWireEvent(id string, wire jtt808client.Event) {
 	if wire.ReportIntervalSeconds > 0 {
 		device.view.ReportIntervalSeconds = wire.ReportIntervalSeconds
 	}
+	if len(wire.TerminalParameters) > 0 {
+		if device.view.TerminalParameters == nil {
+			device.view.TerminalParameters = defaultTerminalParameters(device.view.ReportIntervalSeconds, device.view.GatewayHost, device.view.GatewayPort)
+		}
+		mergeTerminalParameters(device.view.TerminalParameters, wire.TerminalParameters)
+		if intervalSeconds, ok := intParam(wire.TerminalParameters["interval_seconds"]); ok {
+			device.view.ReportIntervalSeconds = intervalSeconds
+		}
+	}
 	appendEventLocked(device, event)
 	device.mu.Unlock()
 	m.publish(event)
@@ -626,6 +665,7 @@ func snapshot(device *Device) DeviceView {
 	device.mu.Lock()
 	defer device.mu.Unlock()
 	view := device.view
+	view.TerminalParameters = copyTerminalParameters(device.view.TerminalParameters)
 	view.EventCount = len(device.events)
 	return view
 }
@@ -652,6 +692,7 @@ func (m *Manager) advanceRoute(device *Device, point simulatorconfig.Point) {
 	device.view.RouteIndex = (device.view.RouteIndex + 1) % len(device.route)
 	if device.session != nil {
 		device.view.ReportIntervalSeconds = int(device.session.ReportInterval().Seconds())
+		device.view.TerminalParameters = device.session.TerminalParameters()
 	}
 }
 
@@ -763,6 +804,84 @@ func isZeroRegistration(profile RegistrationProfile) bool {
 	return profile.ProtocolVersion == "" && profile.ProvinceID == 0 && profile.CityID == 0 &&
 		profile.ManufacturerID == "" && profile.TerminalModel == "" && profile.TerminalID == "" &&
 		profile.PlateColor == 0 && profile.VehicleIdentifier == ""
+}
+
+func defaultTerminalParameters(reportIntervalSeconds int, serverIP string, serverPort int) map[string]any {
+	return map[string]any{
+		"heartbeat_interval": 20,
+		"tcp_timeout":        defaultTCPTimeout,
+		"server_ip":          serverIP,
+		"server_port":        serverPort,
+		"apn":                defaultAPN,
+		"interval_seconds":   reportIntervalSeconds,
+	}
+}
+
+func normalizeTerminalParameters(params map[string]any) (map[string]any, error) {
+	result := make(map[string]any, len(params))
+	for key, value := range params {
+		switch key {
+		case "heartbeat_interval", "tcp_timeout", "interval_seconds":
+			integer, ok := intParam(value)
+			if !ok || integer < 1 || integer > 3600 {
+				return nil, fmt.Errorf("%s must be an integer between 1 and 3600", key)
+			}
+			result[key] = integer
+		case "server_port":
+			integer, ok := intParam(value)
+			if !ok || integer < 1 || integer > 65535 {
+				return nil, errors.New("server_port must be an integer between 1 and 65535")
+			}
+			result[key] = integer
+		case "server_ip", "apn":
+			text, ok := value.(string)
+			if !ok {
+				return nil, fmt.Errorf("%s must be a string", key)
+			}
+			text = strings.TrimSpace(text)
+			if text == "" || len([]byte(text)) > 128 {
+				return nil, fmt.Errorf("%s must be 1 to 128 bytes", key)
+			}
+			result[key] = text
+		default:
+			return nil, fmt.Errorf("unsupported terminal parameter: %s", key)
+		}
+	}
+	return result, nil
+}
+
+func intParam(value any) (int, bool) {
+	switch v := value.(type) {
+	case int:
+		return v, true
+	case int32:
+		return int(v), true
+	case int64:
+		return int(v), true
+	case uint32:
+		return int(v), true
+	case float64:
+		if v != float64(int(v)) {
+			return 0, false
+		}
+		return int(v), true
+	default:
+		return 0, false
+	}
+}
+
+func mergeTerminalParameters(target, source map[string]any) {
+	for key, value := range source {
+		target[key] = value
+	}
+}
+
+func copyTerminalParameters(source map[string]any) map[string]any {
+	result := make(map[string]any, len(source))
+	for key, value := range source {
+		result[key] = value
+	}
+	return result
 }
 
 func toWireRegistration(profile RegistrationProfile) jtt808.RegistrationOptions {

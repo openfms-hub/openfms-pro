@@ -65,6 +65,12 @@ func TestDeviceSettingsAndCSVRouteUpload(t *testing.T) {
 	if updated.Code != http.StatusOK || !strings.Contains(updated.Body.String(), `"scenario":"stationary"`) || !strings.Contains(updated.Body.String(), `"vehicle_identifier":"SH12345"`) {
 		t.Fatalf("settings response: %d %s", updated.Code, updated.Body.String())
 	}
+	params := `{"terminal_parameters":{"interval_seconds":15,"heartbeat_interval":25,"tcp_timeout":45,"server_ip":"gw.local","server_port":7612,"apn":"cmnet"}}`
+	paramUpdate := httptest.NewRecorder()
+	handler.ServeHTTP(paramUpdate, httptest.NewRequest(http.MethodPost, "/api/devices/sim-001/settings", strings.NewReader(params)))
+	if paramUpdate.Code != http.StatusOK || !strings.Contains(paramUpdate.Body.String(), `"server_ip":"gw.local"`) || !strings.Contains(paramUpdate.Body.String(), `"interval_seconds":15`) {
+		t.Fatalf("terminal parameters response: %d %s", paramUpdate.Code, paramUpdate.Body.String())
+	}
 
 	var upload bytes.Buffer
 	writer := multipart.NewWriter(&upload)

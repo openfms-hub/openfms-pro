@@ -10,6 +10,7 @@
 - 支持第一层生成参数：Gateway host、port、协议、设备数量和起始终端 ID。
 - 支持在选中设备详情中修改内置场景、上报间隔、点火状态和 JT/T 808-2019 注册资料。
 - 支持从 CSV 加载外部 GPS 路线，应用到单台模拟设备。
+- 支持在选中设备详情中查看和修改模拟终端参数表的 OpenFMS demo 子集。
 - 支持生成最多 50 台进程内模拟设备。
 - 支持单设备和批量连接、断开、开始上报、停止上报。
 - 支持单次位置上报。
@@ -89,6 +90,15 @@ http://localhost:8090
 
 Control API 返回模拟器运行状态，不表示 Backend 最终业务处理结果。
 
+`POST /api/devices/{id}/settings` 支持 `terminal_parameters`，当前可设置：
+
+- `interval_seconds`
+- `heartbeat_interval`
+- `tcp_timeout`
+- `server_ip`
+- `server_port`
+- `apn`
+
 CSV 路线最小要求：
 
 - 必填列：`latitude`、`longitude`。
@@ -101,7 +111,7 @@ CSV 路线最小要求：
 - Docker 全量 Go 回归：`./scripts/test-go.sh -count=1` 通过。
 - JT/T 808 client 真实 TCP fixture：注册、鉴权、定位、ACK、`0x8201 -> 0x0201`、`0x8103 -> 0x0001`、`0x8104 -> 0x0104`、`0x8106 -> 0x0104`、`0x8105 -> 0x0001`、`0x8203 -> 0x0001` 通过。
 - JT/T 808 codec 可配置注册体 round-trip 测试通过。
-- Runtime 与 Control API 覆盖设备设置、CSV 路线加载和单设备配置更新。
+- Runtime 与 Control API 覆盖设备设置、终端参数表更新、CSV 路线加载和单设备配置更新。
 - Runtime 状态机、周期上报、报警和重生成冲突测试通过。
 - Control API handler 测试通过。
 - Simulator Control Plane 依赖边界测试通过。
@@ -151,7 +161,7 @@ CSV 路线最小要求：
 2. 启动 `simulator-console` profile。
 3. 本机打开 `http://localhost:8090`，或在同一局域网打开 `http://<电脑局域网IP>:8090`。
 4. 确认默认目标为 `gateway:7611`，生成一台设备。
-5. 在设备详情中确认或修改场景、上报间隔、点火状态和 JT/T 808-2019 注册资料。
+5. 在设备详情中确认或修改场景、上报间隔、点火状态、JT/T 808-2019 注册资料和终端参数。
 6. 可选：上传包含 `latitude`、`longitude` 的 CSV 路线，确认路线点数和范围摘要。
 7. 点击连接，确认注册和鉴权双向记录出现。
 8. 点击开始上报，确认 `0x0200` 与 `0x8001` 持续出现。

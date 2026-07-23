@@ -17,10 +17,22 @@ type fakeSession struct {
 	closeOnce sync.Once
 	points    []simulatorconfig.Point
 	interval  time.Duration
+	params    map[string]any
 }
 
 func newFakeSession(interval time.Duration) *fakeSession {
-	return &fakeSession{done: make(chan struct{}), interval: interval}
+	seconds := int(interval.Seconds())
+	if seconds < 1 {
+		seconds = 1
+	}
+	return &fakeSession{done: make(chan struct{}), interval: interval, params: map[string]any{
+		"heartbeat_interval": 20,
+		"tcp_timeout":        60,
+		"server_ip":          "gateway",
+		"server_port":        7611,
+		"apn":                "openfms",
+		"interval_seconds":   seconds,
+	}}
 }
 func (s *fakeSession) Done() <-chan struct{} { return s.done }
 func (s *fakeSession) Close() error          { s.closeOnce.Do(func() { close(s.done) }); return nil }
@@ -32,7 +44,27 @@ func (s *fakeSession) ReportInterval() time.Duration {
 func (s *fakeSession) SetReportInterval(interval time.Duration) {
 	s.mu.Lock()
 	s.interval = interval
+	s.params["interval_seconds"] = int(interval.Seconds())
 	s.mu.Unlock()
+}
+func (s *fakeSession) TerminalParameters() map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	result := make(map[string]any, len(s.params))
+	for key, value := range s.params {
+		result[key] = value
+	}
+	return result
+}
+func (s *fakeSession) SetTerminalParameters(params map[string]any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, value := range params {
+		s.params[key] = value
+	}
+	if seconds, ok := params["interval_seconds"].(int); ok {
+		s.interval = time.Duration(seconds) * time.Second
+	}
 }
 func (s *fakeSession) SendLocation(_ context.Context, point simulatorconfig.Point) error {
 	s.mu.Lock()
@@ -63,9 +95,15 @@ func TestManagerDeviceLifecycleAndReporting(t *testing.T) {
 	if err != nil || len(devices) != 2 || devices[1].Identity != "13800001003" {
 		t.Fatalf("unexpected generated devices: %+v, err=%v", devices, err)
 	}
+	if devices[0].TerminalParameters["server_ip"] != "gateway" || devices[0].TerminalParameters["interval_seconds"] != 1 {
+		t.Fatalf("default terminal parameters were not exposed: %+v", devices[0].TerminalParameters)
+	}
 	device, err := manager.Connect(devices[0].ID)
 	if err != nil || device.ConnectionStatus != "online" {
 		t.Fatalf("connect: %+v, err=%v", device, err)
+	}
+	if device.TerminalParameters["interval_seconds"] != 1 {
+		t.Fatalf("connected terminal parameters were not synced from session: %+v", device.TerminalParameters)
 	}
 	if _, err := manager.StartReporting(device.ID); err != nil {
 		t.Fatal(err)
@@ -155,6 +193,26 @@ func TestManagerAppliesDeviceSettings(t *testing.T) {
 	}
 	if updated.ReportIntervalSeconds != 3 || session.ReportInterval() != 3*time.Second {
 		t.Fatalf("interval was not updated online: view=%+v session=%v", updated, session.ReportInterval())
+	}
+	updated, err = manager.ApplySettings(devices[0].ID, DeviceSettingsRequest{TerminalParameters: map[string]any{
+		"heartbeat_interval": 25,
+		"tcp_timeout":        45,
+		"server_ip":          "gw.local",
+		"server_port":        7612,
+		"apn":                "cmnet",
+		"interval_seconds":   8,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.ReportIntervalSeconds != 8 || session.ReportInterval() != 8*time.Second {
+		t.Fatalf("terminal interval parameter was not applied: view=%+v session=%v", updated, session.ReportInterval())
+	}
+	if updated.TerminalParameters["server_ip"] != "gw.local" || updated.TerminalParameters["apn"] != "cmnet" {
+		t.Fatalf("terminal parameters were not applied: %+v", updated.TerminalParameters)
+	}
+	if _, err := manager.ApplySettings(devices[0].ID, DeviceSettingsRequest{TerminalParameters: map[string]any{"unsupported": 1}}); err == nil {
+		t.Fatal("expected unsupported terminal parameter error")
 	}
 }
 
