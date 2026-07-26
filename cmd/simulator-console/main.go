@@ -19,6 +19,12 @@ import (
 //go:embed web/*
 var webAssets embed.FS
 
+var (
+	buildVersion = "dev"
+	buildCommit  = "dev"
+	buildTime    = "dev"
+)
+
 func main() {
 	assets, err := fs.Sub(webAssets, "web")
 	if err != nil {
@@ -30,7 +36,8 @@ func main() {
 	if addr == "" {
 		addr = ":8090"
 	}
-	server := &http.Server{Addr: addr, Handler: consoleapi.New(manager, assets), ReadHeaderTimeout: 10 * time.Second}
+	buildInfo := consoleapi.BuildInfo{Version: buildVersion, Commit: buildCommit, Time: buildTime}
+	server := &http.Server{Addr: addr, Handler: consoleapi.NewWithBuildInfo(manager, assets, buildInfo), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go func() {

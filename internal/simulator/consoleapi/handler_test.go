@@ -7,9 +7,29 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	simruntime "github.com/openfms-hub/open-fms/internal/simulator/runtime"
 )
+
+func TestBuildInfoAndStaticNoStore(t *testing.T) {
+	manager := simruntime.NewManager()
+	defer manager.Shutdown()
+	static := fstest.MapFS{"index.html": {Data: []byte("<html>ok</html>")}}
+	handler := NewWithBuildInfo(manager, static, BuildInfo{Version: "v1.80", Commit: "abcdef123456", Time: "2026-07-26T08:00:00Z"})
+
+	build := httptest.NewRecorder()
+	handler.ServeHTTP(build, httptest.NewRequest(http.MethodGet, "/api/build-info", nil))
+	if build.Code != http.StatusOK || !strings.Contains(build.Body.String(), `"commit":"abcdef123456"`) || !strings.Contains(build.Body.String(), `"time":"2026-07-26T08:00:00Z"`) {
+		t.Fatalf("build info response: %d %s", build.Code, build.Body.String())
+	}
+
+	page := httptest.NewRecorder()
+	handler.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
+	if page.Code != http.StatusOK || page.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("static response: status=%d cache=%q body=%s", page.Code, page.Header().Get("Cache-Control"), page.Body.String())
+	}
+}
 
 func TestHealthAndDeviceGeneration(t *testing.T) {
 	manager := simruntime.NewManager()

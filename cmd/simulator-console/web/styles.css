@@ -5,6 +5,8 @@ body{margin:0;min-width:320px}
 .app-header>div:first-child{display:flex;gap:10px;align-items:baseline}
 .app-header strong{font-size:18px}
 .app-header span{font-size:13px;color:#cbd3d8}
+.header-meta{display:flex;align-items:center;gap:14px;min-width:0}
+.build-info{font-size:12px;color:#9fb0ba;white-space:nowrap;max-width:360px;overflow:hidden;text-overflow:ellipsis}
 .service-state{display:flex;align-items:center;gap:7px}
 .service-state i{width:8px;height:8px;border-radius:50%;background:#47b88a}
 .service-state span{color:#dce7e2}
@@ -75,4 +77,4 @@ h1,h2,h3,p{margin:0;letter-spacing:0}
 .system-events .event-item code{display:none}
 .system-events .event-item small{grid-column:2}
 @media(max-width:1100px){.control-band{grid-template-columns:repeat(4,minmax(120px,1fr))}.workspace{grid-template-columns:260px minmax(0,1fr)}.summary-grid{grid-template-columns:1fr 1fr}.traffic-grid{grid-template-columns:1fr}.settings-grid,.registration-grid,.terminal-params-grid{grid-template-columns:repeat(2,minmax(120px,1fr))}.csv-row{grid-template-columns:1fr 130px}.csv-row small{grid-column:1 / -1}.event-log{height:230px}}
-@media(max-width:720px){main{padding:8px}.app-header{padding:0 12px}.control-band{grid-template-columns:1fr 1fr;padding:10px}.workspace{grid-template-columns:1fr}.device-pane{border-right:0;border-bottom:1px solid var(--line)}.device-list{max-height:210px}.detail-pane{padding:12px}.summary-grid{grid-template-columns:1fr}.settings-grid,.registration-grid,.terminal-params-grid,.csv-row{grid-template-columns:1fr}.traffic-grid{gap:10px}.batch-actions #operation-status{display:none}}
+@media(max-width:720px){main{padding:8px}.app-header{padding:0 12px}.build-info{display:none}.control-band{grid-template-columns:1fr 1fr;padding:10px}.workspace{grid-template-columns:1fr}.device-pane{border-right:0;border-bottom:1px solid var(--line)}.device-list{max-height:210px}.detail-pane{padding:12px}.summary-grid{grid-template-columns:1fr}.settings-grid,.registration-grid,.terminal-params-grid,.csv-row{grid-template-columns:1fr}.traffic-grid{gap:10px}.batch-actions #operation-status{display:none}}

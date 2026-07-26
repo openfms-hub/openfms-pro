@@ -1,4 +1,4 @@
-const state={devices:[],selected:null,events:new Map(),scenarios:[]};
+const state={devices:[],selected:null,events:new Map(),scenarios:[],buildInfo:null};
 const el=id=>document.getElementById(id);
 async function api(path,options={}){
   const response=await fetch(path,{headers:{"Content-Type":"application/json"},...options});
@@ -16,6 +16,21 @@ async function upload(path,formData){
 function statusText(value){return({online:"在线",connecting:"连接中",disconnected:"已断开",error:"异常",reporting:"上报中",stopped:"已停止"})[value]||value}
 function escapeHTML(value){return String(value??"").replace(/[&<>'"]/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"})[char])}
 function scenarioName(id){return state.scenarios.find(item=>item.id===id)?.name||id}
+async function loadBuildInfo(){
+  try{
+    state.buildInfo=await api("/api/build-info");
+    renderBuildInfo();
+  }catch(error){
+    el("build-info").textContent="Build: unknown";
+    el("build-info").title=error.message;
+  }
+}
+function renderBuildInfo(){
+  const info=state.buildInfo||{};
+  const commit=info.commit&&info.commit!=="unknown"&&info.commit!=="dev"?` · ${info.commit.slice(0,8)}`:"";
+  el("build-info").textContent=`Build: ${info.time||"dev"}${commit}`;
+  el("build-info").title=`version=${info.version||"dev"} commit=${info.commit||"dev"} time=${info.time||"dev"}`;
+}
 async function loadScenarios(){
   const data=await api("/api/scenarios");
   state.scenarios=data.items;
@@ -265,7 +280,7 @@ function connectStream(){
   source.onerror=()=>{el("service-state").textContent="事件流重连中"};
   source.onopen=()=>{el("service-state").textContent="Console 在线"};
 }
-Promise.all([loadScenarios(),reloadDevices()]).then(async()=>{
+Promise.all([loadBuildInfo(),loadScenarios(),reloadDevices()]).then(async()=>{
   if(state.selected){await loadDeviceEvents(state.selected);renderDetail()}
   connectStream();
 }).catch(error=>setOperation(error.message,true));

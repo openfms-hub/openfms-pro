@@ -14,15 +14,27 @@ import (
 )
 
 type Handler struct {
-	manager *simruntime.Manager
-	static  fs.FS
+	manager   *simruntime.Manager
+	static    fs.FS
+	buildInfo BuildInfo
+}
+
+type BuildInfo struct {
+	Version string `json:"version"`
+	Commit  string `json:"commit"`
+	Time    string `json:"time"`
 }
 
 func New(manager *simruntime.Manager, static fs.FS) http.Handler {
-	h := &Handler{manager: manager, static: static}
+	return NewWithBuildInfo(manager, static, BuildInfo{Version: "dev", Commit: "dev", Time: "dev"})
+}
+
+func NewWithBuildInfo(manager *simruntime.Manager, static fs.FS, buildInfo BuildInfo) http.Handler {
+	h := &Handler{manager: manager, static: static, buildInfo: normalizeBuildInfo(buildInfo)}
 	r := chi.NewRouter()
 	r.Get("/health", h.health)
 	r.Route("/api", func(r chi.Router) {
+		r.Get("/build-info", h.buildInfoHandler)
 		r.Get("/scenarios", h.scenarios)
 		r.Post("/devices/generate", h.generate)
 		r.Get("/devices", h.devices)
@@ -40,13 +52,20 @@ func New(manager *simruntime.Manager, static fs.FS) http.Handler {
 		r.Get("/events/stream", h.stream)
 	})
 	if static != nil {
-		r.Handle("/*", http.FileServer(http.FS(static)))
+		fileServer := http.FileServer(http.FS(static))
+		r.Handle("/*", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			fileServer.ServeHTTP(w, r)
+		}))
 	}
 	return r
 }
 
 func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+func (h *Handler) buildInfoHandler(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, h.buildInfo)
 }
 func (h *Handler) scenarios(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": h.manager.Scenarios()})
@@ -195,6 +214,19 @@ func decodeJSON(r *http.Request, target any) error {
 		return errors.New("invalid JSON body: only one object is allowed")
 	}
 	return nil
+}
+
+func normalizeBuildInfo(info BuildInfo) BuildInfo {
+	if strings.TrimSpace(info.Version) == "" {
+		info.Version = "dev"
+	}
+	if strings.TrimSpace(info.Commit) == "" {
+		info.Commit = "dev"
+	}
+	if strings.TrimSpace(info.Time) == "" {
+		info.Time = "dev"
+	}
+	return info
 }
 
 func writeManagerError(w http.ResponseWriter, err error) {

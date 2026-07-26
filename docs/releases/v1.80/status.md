@@ -17,6 +17,8 @@
 - 支持 SOS、超速、定位故障三类 JT/T 808 报警。
 - 支持展示注册、鉴权、心跳、位置、报警、ACK、平台命令和错误摘要。
 - 新增 SSE 事件流，设备事件环限制为最近 250 条。
+- Web Header 显示 Simulator Console 构建信息；`GET /api/build-info` 返回版本、commit 和构建时间。
+- Console 静态资源响应使用 `Cache-Control: no-store`，降低浏览器继续使用旧页面的概率。
 - 支持平台 `0x8201` 点名定位并返回 `0x0201`。
 - 支持平台 `0x8103` 设置上报间隔并返回终端通用应答。
 - 支持平台 `0x8104` 查询终端参数并返回 `0x0104`。
@@ -72,6 +74,7 @@ http://localhost:8090
 ## 4. API
 
 - `GET /health`
+- `GET /api/build-info`
 - `GET /api/scenarios`
 - `POST /api/devices/generate`
 - `GET /api/devices`
@@ -89,6 +92,8 @@ http://localhost:8090
 - `GET /api/events/stream`
 
 Control API 返回模拟器运行状态，不表示 Backend 最终业务处理结果。
+
+`GET /api/build-info` 用于确认当前浏览器看到的 Simulator Console 是否为最新容器构建。Docker 默认注入 UTC 构建时间；如果需要显示具体 commit，可在 build 时设置 `SIMULATOR_CONSOLE_BUILD_COMMIT`。
 
 `POST /api/devices/{id}/settings` 支持 `terminal_parameters`，当前可设置：
 
