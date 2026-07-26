@@ -48,6 +48,7 @@ type Scenario struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	PointCount  int    `json:"point_count"`
+	Template    string `json:"template"`
 }
 
 type GenerateRequest struct {
@@ -68,6 +69,11 @@ type DeviceSettingsRequest struct {
 	TerminalParameters    map[string]any      `json:"terminal_parameters"`
 }
 
+type FaultRequest struct {
+	Fault   string `json:"fault"`
+	Enabled *bool  `json:"enabled"`
+}
+
 type RegistrationProfile struct {
 	ProtocolVersion   string `json:"protocol_version"`
 	ProvinceID        uint16 `json:"province_id"`
@@ -77,6 +83,19 @@ type RegistrationProfile struct {
 	TerminalID        string `json:"terminal_id"`
 	PlateColor        byte   `json:"plate_color"`
 	VehicleIdentifier string `json:"vehicle_identifier"`
+}
+
+type MediaCapability struct {
+	Protocol     string         `json:"protocol"`
+	GatewayPort  int            `json:"gateway_port"`
+	ChannelCount int            `json:"channel_count"`
+	Channels     []MediaChannel `json:"channels"`
+}
+
+type MediaChannel struct {
+	ID     int    `json:"id"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
 }
 
 type RouteSummary struct {
@@ -114,6 +133,8 @@ type DeviceView struct {
 	Ignition              bool                `json:"ignition"`
 	Registration          RegistrationProfile `json:"registration"`
 	TerminalParameters    map[string]any      `json:"terminal_parameters"`
+	MediaCapability       MediaCapability     `json:"media_capability"`
+	Faults                map[string]bool     `json:"faults"`
 	RouteSummary          RouteSummary        `json:"route_summary"`
 	RouteIndex            int                 `json:"route_index"`
 	Latitude              float64             `json:"latitude"`
@@ -132,6 +153,7 @@ type wireSession interface {
 	SetReportInterval(time.Duration)
 	TerminalParameters() map[string]any
 	SetTerminalParameters(map[string]any)
+	SetHeartbeatEnabled(bool)
 	SendLocation(context.Context, simulatorconfig.Point) error
 }
 
@@ -182,9 +204,13 @@ func NewManager(opts ...Option) *Manager {
 
 func (m *Manager) Scenarios() []Scenario {
 	return []Scenario{
-		{ID: "shanghai-loop", Name: "上海城市路线", Description: "确定性城市道路位置序列", PointCount: len(m.scenarios["shanghai-loop"])},
-		{ID: "stationary", Name: "静止设备", Description: "固定位置、速度为零", PointCount: 1},
-		{ID: "unknown-device", Name: "未知设备", Description: "使用未建档身份验证治理链路", PointCount: len(m.scenarios["unknown-device"])},
+		{ID: "normal", Name: "正常在线车辆", Description: "注册、鉴权、心跳和周期定位的标准城市路线", PointCount: len(m.scenarios["normal"]), Template: "normal"},
+		{ID: "unknown-device", Name: "未知设备", Description: "使用未建档身份验证治理链路", PointCount: len(m.scenarios["unknown-device"]), Template: "unknown"},
+		{ID: "disconnect", Name: "断线设备", Description: "连接后可用于验证主动断线和 Gateway session 收口", PointCount: len(m.scenarios["disconnect"]), Template: "disconnect"},
+		{ID: "weak-network", Name: "弱网设备", Description: "周期上报带轻量延迟抖动，观察 ACK 延迟和最近上报时间", PointCount: len(m.scenarios["weak-network"]), Template: "weak_network"},
+		{ID: "parked", Name: "停车熄火", Description: "固定位置、速度为零、点火状态关闭", PointCount: len(m.scenarios["parked"]), Template: "parked"},
+		{ID: "overspeed", Name: "超速行驶", Description: "持续高速度路线，用于验证超速告警策略", PointCount: len(m.scenarios["overspeed"]), Template: "overspeed"},
+		{ID: "sos", Name: "SOS 场景", Description: "位置上报携带 SOS 报警位，用于验证告警链路", PointCount: len(m.scenarios["sos"]), Template: "sos"},
 	}
 }
 
@@ -213,6 +239,7 @@ func (m *Manager) Generate(req GenerateRequest) ([]DeviceView, error) {
 		route := append([]simulatorconfig.Point(nil), m.scenarios[req.Scenario]...)
 		point := route[0]
 		registration := defaultRegistrationProfile(identity)
+		ignition := defaultIgnitionForScenario(req.Scenario)
 		device := &Device{view: DeviceView{
 			ID: id, Name: fmt.Sprintf("模拟终端 %03d", i+1), DeviceType: "mdvr",
 			Protocol: req.Protocol, SignalingProtocol: "JT/T 808-2019", MediaProtocol: "JT/T 1078",
@@ -220,7 +247,8 @@ func (m *Manager) Generate(req GenerateRequest) ([]DeviceView, error) {
 			Identity:         identity, GatewayHost: req.GatewayHost, GatewayPort: req.GatewayPort,
 			ConnectionStatus: "disconnected", ReportingStatus: "stopped",
 			ReportIntervalSeconds: req.ReportIntervalSeconds, Scenario: req.Scenario, RouteSource: "built_in",
-			Ignition: true, Registration: registration, TerminalParameters: defaultTerminalParameters(req.ReportIntervalSeconds, req.GatewayHost, req.GatewayPort), RouteSummary: summarizeRoute(req.Scenario, "built_in", route, 0),
+			Ignition: ignition, Registration: registration, TerminalParameters: defaultTerminalParameters(req.ReportIntervalSeconds, req.GatewayHost, req.GatewayPort),
+			MediaCapability: defaultMediaCapability(), Faults: map[string]bool{}, RouteSummary: summarizeRoute(req.Scenario, "built_in", route, 0),
 			Latitude: point.Latitude, Longitude: point.Longitude, Speed: point.Speed,
 		}, route: route}
 		m.devices[id] = device
@@ -261,11 +289,16 @@ func (m *Manager) Connect(id string) (DeviceView, error) {
 	device.view.ConnectionStatus = "connecting"
 	device.view.LastError = ""
 	view := device.view
+	authToken := "authtoken"
+	if view.Faults != nil && view.Faults["bad_auth"] {
+		authToken = "invalid-token"
+	}
 	device.mu.Unlock()
 	m.appendSystemEvent(id, "connecting to gateway", "pending", "")
 	session, err := m.dial(m.ctx, jtt808client.Options{
 		Host: view.GatewayHost, Port: view.GatewayPort, Identity: view.Identity,
 		Registration:   toWireRegistration(view.Registration),
+		AuthToken:      authToken,
 		ConnectTimeout: 5 * time.Second, AckTimeout: 3 * time.Second,
 		ReportInterval: time.Duration(view.ReportIntervalSeconds) * time.Second,
 		OnEvent:        func(event jtt808client.Event) { m.handleWireEvent(id, event) },
@@ -280,6 +313,9 @@ func (m *Manager) Connect(id string) (DeviceView, error) {
 		return result, err
 	}
 	device.session = session
+	if view.Faults != nil && view.Faults["stop_heartbeat"] {
+		session.SetHeartbeatEnabled(false)
+	}
 	device.view.ConnectionStatus = "online"
 	device.view.TerminalParameters = session.TerminalParameters()
 	result := device.view
@@ -320,6 +356,10 @@ func (m *Manager) StartReporting(id string) (DeviceView, error) {
 	if device.view.ConnectionStatus != "online" || device.session == nil {
 		device.mu.Unlock()
 		return DeviceView{}, fmt.Errorf("%w: device is not online", ErrConflict)
+	}
+	if device.view.Faults != nil && device.view.Faults["stop_positioning"] {
+		device.mu.Unlock()
+		return DeviceView{}, fmt.Errorf("%w: positioning fault is active", ErrConflict)
 	}
 	if device.reportCancel != nil {
 		device.mu.Unlock()
@@ -392,6 +432,93 @@ func (m *Manager) TriggerAlert(id, alert string) (DeviceView, error) {
 	return snapshot(device), nil
 }
 
+func (m *Manager) InjectFault(id string, req FaultRequest) (DeviceView, error) {
+	device, err := m.lookup(id)
+	if err != nil {
+		return DeviceView{}, err
+	}
+	fault := strings.TrimSpace(req.Fault)
+	enabled := true
+	if req.Enabled != nil {
+		enabled = *req.Enabled
+	}
+	switch fault {
+	case "disconnect":
+		if !enabled {
+			return snapshot(device), nil
+		}
+		view, err := m.Disconnect(id)
+		if err != nil {
+			return view, err
+		}
+		m.appendSystemEvent(id, "fault injected: tcp disconnected", "succeeded", "")
+		return view, nil
+	case "stop_heartbeat":
+		device.mu.Lock()
+		if device.view.Faults == nil {
+			device.view.Faults = map[string]bool{}
+		}
+		device.view.Faults[fault] = enabled
+		session := device.session
+		if session != nil {
+			session.SetHeartbeatEnabled(!enabled)
+		}
+		device.mu.Unlock()
+		m.appendSystemEvent(id, fmt.Sprintf("fault injected: heartbeat enabled=%v", !enabled), "succeeded", "")
+		return snapshot(device), nil
+	case "stop_positioning":
+		device.mu.Lock()
+		if device.view.Faults == nil {
+			device.view.Faults = map[string]bool{}
+		}
+		device.view.Faults[fault] = enabled
+		if enabled && device.reportCancel != nil {
+			device.reportCancel()
+			device.reportCancel = nil
+			device.view.ReportingStatus = "stopped"
+		}
+		device.mu.Unlock()
+		m.appendSystemEvent(id, fmt.Sprintf("fault injected: positioning stopped=%v", enabled), "succeeded", "")
+		return snapshot(device), nil
+	case "bad_auth":
+		device.mu.Lock()
+		if device.view.ConnectionStatus == "online" || device.view.ConnectionStatus == "connecting" {
+			device.mu.Unlock()
+			return DeviceView{}, fmt.Errorf("%w: disconnect before toggling bad authentication", ErrConflict)
+		}
+		if device.view.Faults == nil {
+			device.view.Faults = map[string]bool{}
+		}
+		device.view.Faults[fault] = enabled
+		device.mu.Unlock()
+		m.appendSystemEvent(id, fmt.Sprintf("fault injected: bad authentication=%v", enabled), "succeeded", "")
+		return snapshot(device), nil
+	case "abnormal_location":
+		if !enabled {
+			return snapshot(device), nil
+		}
+		session, _, err := currentSessionAndPoint(device, []string{"positioning_fault"})
+		if err != nil {
+			return DeviceView{}, err
+		}
+		point := simulatorconfig.Point{Latitude: 0, Longitude: 0, Speed: 999, Heading: 0, Altitude: 0, Alarms: []string{"positioning_fault"}}
+		ignition := true
+		point.Ignition = &ignition
+		ctx, cancel := context.WithTimeout(m.ctx, 5*time.Second)
+		err = session.SendLocation(ctx, point)
+		cancel()
+		if err != nil {
+			m.recordDeviceError(device, id, err)
+			return snapshot(device), err
+		}
+		m.advanceRoute(device, point)
+		m.appendSystemEvent(id, "fault injected: abnormal location lat=0 lng=0 speed=999", "succeeded", "")
+		return snapshot(device), nil
+	default:
+		return DeviceView{}, fmt.Errorf("unsupported fault: %s", fault)
+	}
+}
+
 func (m *Manager) ApplySettings(id string, req DeviceSettingsRequest) (DeviceView, error) {
 	device, err := m.lookup(id)
 	if err != nil {
@@ -449,6 +576,7 @@ func (m *Manager) ApplySettings(id string, req DeviceSettingsRequest) (DeviceVie
 		device.view.RouteIndex = 0
 		device.view.RouteSummary = summarizeRoute(req.Scenario, "built_in", device.route, 0)
 		device.view.Latitude, device.view.Longitude, device.view.Speed = point.Latitude, point.Longitude, point.Speed
+		device.view.Ignition = defaultIgnitionForScenario(req.Scenario)
 	}
 	if !isZeroRegistration(req.Registration) {
 		profile, err := normalizeRegistrationProfile(device.view.Identity, req.Registration)
@@ -545,6 +673,18 @@ func (m *Manager) reportLoop(ctx context.Context, id string, device *Device) {
 		if err != nil {
 			return
 		}
+		if delay := reportDelay(device); delay > 0 {
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-session.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
+		}
 		sendCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		err = session.SendLocation(sendCtx, point)
 		cancel()
@@ -555,6 +695,11 @@ func (m *Manager) reportLoop(ctx context.Context, id string, device *Device) {
 			return
 		}
 		m.advanceRoute(device, point)
+		if shouldAutoDisconnect(device) {
+			_, _ = m.Disconnect(id)
+			m.appendSystemEvent(id, "scenario action: disconnected after location report", "succeeded", "")
+			return
+		}
 		interval := session.ReportInterval()
 		if interval <= 0 {
 			interval = 5 * time.Second
@@ -666,6 +811,8 @@ func snapshot(device *Device) DeviceView {
 	defer device.mu.Unlock()
 	view := device.view
 	view.TerminalParameters = copyTerminalParameters(device.view.TerminalParameters)
+	view.Faults = copyBoolMap(device.view.Faults)
+	view.MediaCapability.Channels = append([]MediaChannel(nil), device.view.MediaCapability.Channels...)
 	view.EventCount = len(device.events)
 	return view
 }
@@ -681,7 +828,7 @@ func currentSessionAndPoint(device *Device, alarms []string) (wireSession, simul
 		ignition := device.view.Ignition
 		point.Ignition = &ignition
 	}
-	point.Alarms = append([]string(nil), alarms...)
+	point.Alarms = append(append([]string(nil), point.Alarms...), alarms...)
 	return device.session, point, nil
 }
 
@@ -721,7 +868,7 @@ func normalizeGenerateRequest(req GenerateRequest) GenerateRequest {
 		req.ReportIntervalSeconds = 5
 	}
 	if strings.TrimSpace(req.Scenario) == "" {
-		req.Scenario = "shanghai-loop"
+		req.Scenario = "normal"
 	}
 	return req
 }
@@ -756,6 +903,28 @@ func validateGenerate(req GenerateRequest, scenarios map[string][]simulatorconfi
 		return errors.New("generated identity exceeds 12 digits")
 	}
 	return nil
+}
+
+func reportDelay(device *Device) time.Duration {
+	device.mu.Lock()
+	defer device.mu.Unlock()
+	if device.view.Scenario != "weak-network" {
+		return 0
+	}
+	switch device.view.RouteIndex % 3 {
+	case 1:
+		return 800 * time.Millisecond
+	case 2:
+		return 1500 * time.Millisecond
+	default:
+		return 0
+	}
+}
+
+func shouldAutoDisconnect(device *Device) bool {
+	device.mu.Lock()
+	defer device.mu.Unlock()
+	return device.view.Scenario == "disconnect" && device.view.RouteIndex >= 1
 }
 
 func defaultRegistrationProfile(identity string) RegistrationProfile {
@@ -882,6 +1051,32 @@ func copyTerminalParameters(source map[string]any) map[string]any {
 		result[key] = value
 	}
 	return result
+}
+
+func copyBoolMap(source map[string]bool) map[string]bool {
+	result := make(map[string]bool, len(source))
+	for key, value := range source {
+		result[key] = value
+	}
+	return result
+}
+
+func defaultIgnitionForScenario(scenario string) bool {
+	return scenario != "parked"
+}
+
+func defaultMediaCapability() MediaCapability {
+	return MediaCapability{
+		Protocol:     "JT/T 1078",
+		GatewayPort:  1078,
+		ChannelCount: 4,
+		Channels: []MediaChannel{
+			{ID: 1, Name: "CH1 前向", Status: "configured"},
+			{ID: 2, Name: "CH2 车内", Status: "configured"},
+			{ID: 3, Name: "CH3 左侧", Status: "configured"},
+			{ID: 4, Name: "CH4 右侧", Status: "configured"},
+		},
+	}
 }
 
 func toWireRegistration(profile RegistrationProfile) jtt808.RegistrationOptions {
@@ -1054,17 +1249,39 @@ func summarizeRoute(name, source string, route []simulatorconfig.Point, invalidR
 
 func builtInScenarios() map[string][]simulatorconfig.Point {
 	ignition := true
+	off := false
+	normal := []simulatorconfig.Point{
+		{Latitude: 31.2085, Longitude: 121.4262, Speed: 0, Heading: 72, Altitude: 8, Ignition: &ignition},
+		{Latitude: 31.2112, Longitude: 121.4348, Speed: 32, Heading: 83, Altitude: 8, Ignition: &ignition},
+		{Latitude: 31.2149, Longitude: 121.4488, Speed: 64, Heading: 118, Altitude: 9, Ignition: &ignition},
+		{Latitude: 31.2220, Longitude: 121.4593, Speed: 18, Heading: 160, Altitude: 10, Ignition: &ignition},
+	}
 	return map[string][]simulatorconfig.Point{
-		"shanghai-loop": {
-			{Latitude: 31.2085, Longitude: 121.4262, Speed: 0, Heading: 72, Altitude: 8, Ignition: &ignition},
-			{Latitude: 31.2112, Longitude: 121.4348, Speed: 32, Heading: 83, Altitude: 8, Ignition: &ignition},
-			{Latitude: 31.2149, Longitude: 121.4488, Speed: 64, Heading: 118, Altitude: 9, Ignition: &ignition},
-			{Latitude: 31.2220, Longitude: 121.4593, Speed: 18, Heading: 160, Altitude: 10, Ignition: &ignition},
-		},
-		"stationary": {{Latitude: 31.230416, Longitude: 121.473701, Speed: 0, Heading: 0, Altitude: 6, Ignition: &ignition}},
+		"normal":        normal,
+		"shanghai-loop": normal,
+		"stationary":    {{Latitude: 31.230416, Longitude: 121.473701, Speed: 0, Heading: 0, Altitude: 6, Ignition: &ignition}},
 		"unknown-device": {
 			{Latitude: 31.1980, Longitude: 121.4100, Speed: 0, Heading: 45, Altitude: 7, Ignition: &ignition},
 			{Latitude: 31.2005, Longitude: 121.4150, Speed: 28, Heading: 63, Altitude: 8, Ignition: &ignition},
+		},
+		"disconnect": {
+			{Latitude: 31.2085, Longitude: 121.4262, Speed: 18, Heading: 72, Altitude: 8, Ignition: &ignition},
+			{Latitude: 31.2092, Longitude: 121.4291, Speed: 22, Heading: 78, Altitude: 8, Ignition: &ignition},
+		},
+		"weak-network": {
+			{Latitude: 31.2061, Longitude: 121.4250, Speed: 12, Heading: 70, Altitude: 8, Ignition: &ignition},
+			{Latitude: 31.2090, Longitude: 121.4314, Speed: 28, Heading: 82, Altitude: 8, Ignition: &ignition},
+			{Latitude: 31.2130, Longitude: 121.4420, Speed: 46, Heading: 105, Altitude: 9, Ignition: &ignition},
+		},
+		"parked": {{Latitude: 31.230416, Longitude: 121.473701, Speed: 0, Heading: 0, Altitude: 6, Ignition: &off}},
+		"overspeed": {
+			{Latitude: 31.2085, Longitude: 121.4262, Speed: 92, Heading: 72, Altitude: 8, Ignition: &ignition, Alarms: []string{"overspeed"}},
+			{Latitude: 31.2165, Longitude: 121.4480, Speed: 108, Heading: 98, Altitude: 9, Ignition: &ignition, Alarms: []string{"overspeed"}},
+			{Latitude: 31.2290, Longitude: 121.4680, Speed: 118, Heading: 130, Altitude: 10, Ignition: &ignition, Alarms: []string{"overspeed"}},
+		},
+		"sos": {
+			{Latitude: 31.2085, Longitude: 121.4262, Speed: 0, Heading: 72, Altitude: 8, Ignition: &ignition, Alarms: []string{"sos"}},
+			{Latitude: 31.2092, Longitude: 121.4278, Speed: 0, Heading: 72, Altitude: 8, Ignition: &ignition, Alarms: []string{"sos"}},
 		},
 	}
 }

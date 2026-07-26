@@ -35,6 +35,7 @@ type Options struct {
 	Port              int
 	Identity          string
 	Registration      jtt808.RegistrationOptions
+	AuthToken         string
 	ConnectTimeout    time.Duration
 	AckTimeout        time.Duration
 	HeartbeatInterval time.Duration
@@ -66,6 +67,7 @@ type Session struct {
 	point     simulatorconfig.Point
 	interval  time.Duration
 	params    map[string]any
+	heartbeat bool
 	acks      chan acknowledgment
 	closeOnce sync.Once
 }
@@ -89,6 +91,9 @@ func Dial(parent context.Context, opts Options) (*Session, error) {
 	if opts.ReportInterval <= 0 {
 		opts.ReportInterval = 5 * time.Second
 	}
+	if strings.TrimSpace(opts.AuthToken) == "" {
+		opts.AuthToken = "authtoken"
+	}
 
 	address := net.JoinHostPort(opts.Host, fmt.Sprintf("%d", opts.Port))
 	dialer := net.Dialer{Timeout: opts.ConnectTimeout}
@@ -111,9 +116,10 @@ func Dial(parent context.Context, opts Options) (*Session, error) {
 		acks:              make(chan acknowledgment, 32),
 		interval:          opts.ReportInterval,
 		params:            defaultTerminalParameters(opts.ReportInterval, opts.HeartbeatInterval, opts.Host, opts.Port),
+		heartbeat:         true,
 		point:             defaultPoint(),
 	}
-	if err := s.handshake(); err != nil {
+	if err := s.handshake(opts.AuthToken); err != nil {
 		_ = conn.Close()
 		cancel()
 		return nil, err
@@ -158,6 +164,12 @@ func (s *Session) SetTerminalParameters(params map[string]any) {
 	s.applyTerminalParameters(params)
 }
 
+func (s *Session) SetHeartbeatEnabled(enabled bool) {
+	s.stateMu.Lock()
+	s.heartbeat = enabled
+	s.stateMu.Unlock()
+}
+
 func (s *Session) SendHeartbeat(ctx context.Context) error {
 	frame, err := jtt808.EncodeHeartbeat(s.identity)
 	if err != nil {
@@ -184,7 +196,7 @@ func (s *Session) SendLocation(ctx context.Context, point simulatorconfig.Point)
 	return s.sendAndWait(ctx, frame, 0x0200, summary)
 }
 
-func (s *Session) handshake() error {
+func (s *Session) handshake(authToken string) error {
 	registration, err := jtt808.EncodeRegistrationWithOptions(s.identity, s.registration)
 	if err != nil {
 		return fmt.Errorf("encode registration: %w", err)
@@ -195,7 +207,7 @@ func (s *Session) handshake() error {
 	if err := s.readHandshake(0x8100, "registration response"); err != nil {
 		return err
 	}
-	auth, err := jtt808.EncodeAuth(s.identity, "authtoken")
+	auth, err := jtt808.EncodeAuth(s.identity, authToken)
 	if err != nil {
 		return fmt.Errorf("encode authentication: %w", err)
 	}
@@ -457,6 +469,12 @@ func (s *Session) heartbeatLoop(interval time.Duration) {
 		case <-s.done:
 			return
 		case <-ticker.C:
+			s.stateMu.RLock()
+			enabled := s.heartbeat
+			s.stateMu.RUnlock()
+			if !enabled {
+				continue
+			}
 			ctx, cancel := context.WithTimeout(s.ctx, s.ackTimeout+time.Second)
 			_ = s.SendHeartbeat(ctx)
 			cancel()

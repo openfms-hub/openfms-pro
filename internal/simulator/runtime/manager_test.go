@@ -18,6 +18,7 @@ type fakeSession struct {
 	points    []simulatorconfig.Point
 	interval  time.Duration
 	params    map[string]any
+	heartbeat bool
 }
 
 func newFakeSession(interval time.Duration) *fakeSession {
@@ -25,7 +26,7 @@ func newFakeSession(interval time.Duration) *fakeSession {
 	if seconds < 1 {
 		seconds = 1
 	}
-	return &fakeSession{done: make(chan struct{}), interval: interval, params: map[string]any{
+	return &fakeSession{done: make(chan struct{}), interval: interval, heartbeat: true, params: map[string]any{
 		"heartbeat_interval": 20,
 		"tcp_timeout":        60,
 		"server_ip":          "gateway",
@@ -66,6 +67,11 @@ func (s *fakeSession) SetTerminalParameters(params map[string]any) {
 		s.interval = time.Duration(seconds) * time.Second
 	}
 }
+func (s *fakeSession) SetHeartbeatEnabled(enabled bool) {
+	s.mu.Lock()
+	s.heartbeat = enabled
+	s.mu.Unlock()
+}
 func (s *fakeSession) SendLocation(_ context.Context, point simulatorconfig.Point) error {
 	s.mu.Lock()
 	s.points = append(s.points, point)
@@ -78,9 +84,10 @@ func (s *fakeSession) lastPoint() simulatorconfig.Point {
 	defer s.mu.Unlock()
 	return s.points[len(s.points)-1]
 }
+func (s *fakeSession) heartbeatEnabled() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.heartbeat }
 
 func validGenerateRequest() GenerateRequest {
-	return GenerateRequest{GatewayHost: "gateway", GatewayPort: 7611, Protocol: "jtt808", Count: 2, IdentityStart: "13800001002", ReportIntervalSeconds: 1, Scenario: "shanghai-loop"}
+	return GenerateRequest{GatewayHost: "gateway", GatewayPort: 7611, Protocol: "jtt808", Count: 2, IdentityStart: "13800001002", ReportIntervalSeconds: 1, Scenario: "normal"}
 }
 
 func TestManagerDeviceLifecycleAndReporting(t *testing.T) {
@@ -140,6 +147,78 @@ func TestManagerTriggerAlertUsesWireLocation(t *testing.T) {
 	}
 	if _, err := manager.TriggerAlert(devices[0].ID, "unsupported"); err == nil {
 		t.Fatal("expected unsupported alert error")
+	}
+}
+
+func TestManagerScenarioTemplatesExposeExpectedSemantics(t *testing.T) {
+	manager := NewManager()
+	defer manager.Shutdown()
+	scenarios := manager.Scenarios()
+	if len(scenarios) != 7 {
+		t.Fatalf("scenario count=%d, want 7: %+v", len(scenarios), scenarios)
+	}
+
+	parkedReq := validGenerateRequest()
+	parkedReq.Count = 1
+	parkedReq.Scenario = "parked"
+	parked, err := manager.Generate(parkedReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parked[0].Ignition || parked[0].Speed != 0 {
+		t.Fatalf("parked scenario mismatch: %+v", parked[0])
+	}
+	if parked[0].MediaCapability.Protocol != "JT/T 1078" || parked[0].MediaCapability.ChannelCount != 4 {
+		t.Fatalf("media capability mismatch: %+v", parked[0].MediaCapability)
+	}
+
+	sosReq := validGenerateRequest()
+	sosReq.Count = 1
+	sosReq.Scenario = "sos"
+	session := newFakeSession(time.Second)
+	manager = NewManager(WithDialer(func(context.Context, jtt808client.Options) (wireSession, error) { return session, nil }))
+	defer manager.Shutdown()
+	devices, _ := manager.Generate(sosReq)
+	_, _ = manager.Connect(devices[0].ID)
+	if _, err := manager.SendLocation(devices[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	point := session.lastPoint()
+	if len(point.Alarms) != 1 || point.Alarms[0] != "sos" {
+		t.Fatalf("sos scenario did not attach alarm: %+v", point)
+	}
+}
+
+func TestManagerFaultInjection(t *testing.T) {
+	session := newFakeSession(time.Second)
+	manager := NewManager(WithDialer(func(context.Context, jtt808client.Options) (wireSession, error) { return session, nil }))
+	defer manager.Shutdown()
+	devices, _ := manager.Generate(validGenerateRequest())
+	_, _ = manager.Connect(devices[0].ID)
+
+	view, err := manager.InjectFault(devices[0].ID, FaultRequest{Fault: "stop_heartbeat"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !view.Faults["stop_heartbeat"] || session.heartbeatEnabled() {
+		t.Fatalf("heartbeat fault was not applied: view=%+v heartbeat=%v", view.Faults, session.heartbeatEnabled())
+	}
+	if _, err := manager.InjectFault(devices[0].ID, FaultRequest{Fault: "abnormal_location"}); err != nil {
+		t.Fatal(err)
+	}
+	point := session.lastPoint()
+	if point.Latitude != 0 || point.Longitude != 0 || point.Speed != 999 {
+		t.Fatalf("abnormal location was not sent: %+v", point)
+	}
+	view, err = manager.InjectFault(devices[0].ID, FaultRequest{Fault: "stop_positioning"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.ReportingStatus != "stopped" || !view.Faults["stop_positioning"] {
+		t.Fatalf("positioning fault was not applied: %+v", view)
+	}
+	if _, err := manager.InjectFault(devices[0].ID, FaultRequest{Fault: "bad_auth"}); err == nil {
+		t.Fatal("expected bad_auth conflict while online")
 	}
 }
 

@@ -54,6 +54,12 @@ func TestHealthAndDeviceGeneration(t *testing.T) {
 	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), `"sim-002"`) {
 		t.Fatalf("list response: %d %s", listed.Code, listed.Body.String())
 	}
+
+	scenarios := httptest.NewRecorder()
+	handler.ServeHTTP(scenarios, httptest.NewRequest(http.MethodGet, "/api/scenarios", nil))
+	if scenarios.Code != http.StatusOK || !strings.Contains(scenarios.Body.String(), `"id":"normal"`) || !strings.Contains(scenarios.Body.String(), `"id":"weak-network"`) {
+		t.Fatalf("scenarios response: %d %s", scenarios.Code, scenarios.Body.String())
+	}
 }
 
 func TestGenerateRejectsUnknownJSONField(t *testing.T) {
@@ -90,6 +96,11 @@ func TestDeviceSettingsAndCSVRouteUpload(t *testing.T) {
 	handler.ServeHTTP(paramUpdate, httptest.NewRequest(http.MethodPost, "/api/devices/sim-001/settings", strings.NewReader(params)))
 	if paramUpdate.Code != http.StatusOK || !strings.Contains(paramUpdate.Body.String(), `"server_ip":"gw.local"`) || !strings.Contains(paramUpdate.Body.String(), `"interval_seconds":15`) {
 		t.Fatalf("terminal parameters response: %d %s", paramUpdate.Code, paramUpdate.Body.String())
+	}
+	fault := httptest.NewRecorder()
+	handler.ServeHTTP(fault, httptest.NewRequest(http.MethodPost, "/api/devices/sim-001/faults", strings.NewReader(`{"fault":"bad_auth"}`)))
+	if fault.Code != http.StatusOK || !strings.Contains(fault.Body.String(), `"bad_auth":true`) {
+		t.Fatalf("fault response: %d %s", fault.Code, fault.Body.String())
 	}
 
 	var upload bytes.Buffer

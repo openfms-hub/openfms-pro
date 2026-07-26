@@ -34,7 +34,9 @@ function renderBuildInfo(){
 async function loadScenarios(){
   const data=await api("/api/scenarios");
   state.scenarios=data.items;
-  el("setting-scenario").innerHTML=state.scenarios.map(item=>`<option value="${item.id}">${escapeHTML(item.name)}</option>`).join("");
+  const options=state.scenarios.map(item=>`<option value="${item.id}">${escapeHTML(item.name)}</option>`).join("");
+  el("batch-scenario").innerHTML=options;
+  el("setting-scenario").innerHTML=options;
 }
 async function reloadDevices(){
   const data=await api("/api/devices");
@@ -66,7 +68,8 @@ function renderDetail(){
   el("detail-target").textContent=`${device.gateway_host}:${device.gateway_port}`;
   el("detail-reporting").textContent=`${statusText(device.reporting_status)} · ${device.report_interval_seconds}s`;
   el("detail-position").textContent=`${device.latitude.toFixed(5)}, ${device.longitude.toFixed(5)} · ${device.speed.toFixed(1)} km/h`;
-  el("detail-capability").textContent=`${device.device_type||"mdvr"} · ${device.signaling_protocol||"JT/T 808-2019"} + ${device.media_protocol||"JT/T 1078"}:${device.media_gateway_port||1078}`;
+  const media=device.media_capability||{};
+  el("detail-capability").textContent=`${device.device_type||"mdvr"} · ${device.signaling_protocol||"JT/T 808-2019"} + ${media.protocol||device.media_protocol||"JT/T 1078"}:${media.gateway_port||device.media_gateway_port||1078} · ${media.channel_count||0} 通道`;
   el("detail-route").textContent=`${summary.name||scenarioName(device.scenario)} · ${summary.point_count||0} 点`;
   el("detail-ignition").textContent=device.ignition?"点火":"熄火";
   el("detail-registration").textContent=`${registration.protocol_version||"JT/T 808-2019"} · ${registration.vehicle_identifier||"-"}`;
@@ -91,13 +94,28 @@ function renderDetail(){
     button.disabled=device.connection_status!=="online";
     button.onclick=()=>triggerAlert(device.id,button.dataset.alert);
   });
+  document.querySelectorAll("[data-fault]").forEach(button=>{
+    const fault=button.dataset.fault;
+    const online=device.connection_status==="online";
+    const active=!!device.faults?.[fault];
+    if(fault==="stop_heartbeat")button.textContent=active?"恢复心跳":"停止心跳";
+    if(fault==="stop_positioning")button.textContent=active?"恢复定位":"停止定位";
+    if(fault==="bad_auth")button.textContent=active?"恢复鉴权":"错误鉴权";
+    button.disabled=(fault==="disconnect"&&!online)
+      ||(fault==="stop_heartbeat"&&!online)
+      ||(fault==="abnormal_location"&&!online)
+      ||(fault==="bad_auth"&&online);
+    button.onclick=()=>injectFault(device,fault);
+  });
   el("apply-settings").onclick=()=>applySettings(device);
   el("apply-terminal-params").onclick=()=>applyTerminalParameters(device);
   el("upload-route").onclick=()=>uploadRoute(device);
+  renderFaults(device.faults||{});
+  renderMedia(device.media_capability||{});
 }
 function fillSettings(device){
   const registration=device.registration||{};
-  el("setting-scenario").value=device.scenario==="csv-route"?"shanghai-loop":device.scenario;
+  el("setting-scenario").value=device.scenario==="csv-route"?"normal":device.scenario;
   el("setting-report-interval").value=String(device.report_interval_seconds||5);
   el("setting-ignition").value=String(!!device.ignition);
   el("reg-version").value=registration.protocol_version||"JT/T 808-2019";
@@ -136,6 +154,16 @@ function renderEvents(target,countTarget,events){
   const targetEl=el(target);
   targetEl.innerHTML=events.slice(-100).reverse().map(event=>`<div class="event-item"><time>${new Date(event.occurred_at).toLocaleTimeString("zh-CN",{hour12:false})}</time><code>${escapeHTML(event.message_id||"-")}</code><span class="${event.result==="failed"?"failed":""}">${escapeHTML(event.summary)} · ${escapeHTML(event.result)}</span>${event.error?`<small>${escapeHTML(event.error)}</small>`:""}</div>`).join("")||'<div class="empty" style="padding:12px">暂无记录</div>';
 }
+function renderFaults(faults){
+  const labels={bad_auth:"错误鉴权",stop_heartbeat:"停止心跳",stop_positioning:"停止定位"};
+  const active=Object.entries(faults).filter(([,enabled])=>enabled).map(([key])=>labels[key]||key);
+  el("fault-summary").textContent=active.length?`已启用：${active.join("、")}`:"未启用持续故障";
+}
+function renderMedia(media){
+  el("media-summary").textContent=`${media.protocol||"JT/T 1078"}:${media.gateway_port||1078} · ${media.channel_count||0} 通道`;
+  const channels=media.channels||[];
+  el("media-channels").innerHTML=channels.map(channel=>`<span>${escapeHTML(channel.name||`CH${channel.id}`)} · ${escapeHTML(channel.status||"configured")}</span>`).join("")||'<span>暂无通道</span>';
+}
 function setOperation(text,error=false){
   el("operation-status").textContent=text;
   el("operation-status").style.color=error?"#b33a3a":"#66727c";
@@ -161,6 +189,21 @@ async function triggerAlert(id,alert){
     setOperation("报警已发送");
   }catch(error){
     setOperation(error.message,true);
+  }
+}
+async function injectFault(device,fault){
+  try{
+    setOperation("注入故障中…");
+    const persistent=["stop_heartbeat","stop_positioning","bad_auth"].includes(fault);
+    const body=persistent?{fault,enabled:!device.faults?.[fault]}:{fault};
+    const updated=await api(`/api/devices/${device.id}/faults`,{method:"POST",body:JSON.stringify(body)});
+    state.devices=state.devices.map(item=>item.id===device.id?updated:item);
+    await loadDeviceEvents(device.id);
+    renderDetail();
+    setOperation("故障注入已执行");
+  }catch(error){
+    setOperation(error.message,true);
+    await reloadDevices();
   }
 }
 async function applySettings(device){
@@ -235,6 +278,7 @@ el("batch-form").onsubmit=async event=>{
       gateway_host:el("gateway-host").value.trim(),
       gateway_port:Number(el("gateway-port").value),
       protocol:el("protocol").value,
+      scenario:el("batch-scenario").value,
       count:Number(el("device-count").value),
       identity_start:el("identity-start").value.trim()
     })});

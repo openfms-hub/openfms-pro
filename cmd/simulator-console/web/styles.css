@@ -11,7 +11,7 @@ body{margin:0;min-width:320px}
 .service-state i{width:8px;height:8px;border-radius:50%;background:#47b88a}
 .service-state span{color:#dce7e2}
 main{padding:16px;max-width:1680px;margin:0 auto}
-.control-band{display:grid;grid-template-columns:minmax(140px,1.4fr) 90px 110px 100px minmax(150px,1fr) 110px;gap:10px;align-items:end;padding:14px;background:#fff;border:1px solid var(--line);border-radius:6px}
+.control-band{display:grid;grid-template-columns:minmax(140px,1.4fr) 90px 110px minmax(130px,1fr) 100px minmax(150px,1fr) 110px;gap:10px;align-items:end;padding:14px;background:#fff;border:1px solid var(--line);border-radius:6px}
 .control-band label,.settings-grid label,.registration-grid label,.terminal-params-grid label,.csv-row label{display:grid;gap:5px}
 .control-band label span,.summary-grid span,.settings-panel label span{font-size:12px;color:var(--muted)}
 input,select,button{font:inherit;letter-spacing:0}
@@ -58,9 +58,14 @@ h1,h2,h3,p{margin:0;letter-spacing:0}
 .registration-grid{display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:10px}
 .terminal-params-grid{display:grid;grid-template-columns:repeat(6,minmax(110px,1fr)) 140px;gap:10px;align-items:end}
 .params-hint{font-size:12px;color:var(--muted)}
-.device-actions,.alert-actions{display:flex;align-items:center;gap:8px;padding:12px 0;border-bottom:1px solid var(--line);overflow-x:auto}
-.alert-actions span{font-size:12px;color:var(--muted);margin-right:4px}
+.device-actions,.alert-actions,.fault-actions{display:flex;align-items:center;gap:8px;padding:12px 0;border-bottom:1px solid var(--line);overflow-x:auto}
+.alert-actions span,.fault-actions span{font-size:12px;color:var(--muted);margin-right:4px}
 .alert-actions button{border-color:#d7b9a1;color:#7a4710}
+.fault-actions button{border-color:#d7b9a1;color:#7a4710}
+.fault-actions small{font-size:12px;color:var(--muted);white-space:nowrap}
+.media-panel{padding:12px 0;border-bottom:1px solid var(--line)}
+.media-channels{display:flex;flex-wrap:wrap;gap:8px}
+.media-channels span{font-size:12px;color:#31404a;background:#eef4f2;border:1px solid #cddbd6;border-radius:999px;padding:4px 9px}
 .traffic-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding-top:16px}
 .traffic-grid>section,.system-events{min-width:0}
 .traffic-heading{height:32px}

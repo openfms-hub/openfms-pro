@@ -45,6 +45,7 @@ func NewWithBuildInfo(manager *simruntime.Manager, static fs.FS, buildInfo Build
 		r.Post("/devices/{id}/stop-reporting", h.stopReporting)
 		r.Post("/devices/{id}/send-location", h.sendLocation)
 		r.Post("/devices/{id}/trigger-alert", h.triggerAlert)
+		r.Post("/devices/{id}/faults", h.injectFault)
 		r.Post("/devices/{id}/settings", h.applySettings)
 		r.Post("/devices/{id}/route-csv", h.applyRouteCSV)
 		r.Get("/devices/{id}/events", h.events)
@@ -116,6 +117,20 @@ func (h *Handler) triggerAlert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view, err := h.manager.TriggerAlert(chi.URLParam(r, "id"), strings.TrimSpace(req.Alert))
+	if err != nil {
+		writeManagerError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (h *Handler) injectFault(w http.ResponseWriter, r *http.Request) {
+	var req simruntime.FaultRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	view, err := h.manager.InjectFault(chi.URLParam(r, "id"), req)
 	if err != nil {
 		writeManagerError(w, err)
 		return

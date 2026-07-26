@@ -20,6 +20,7 @@
       <label><span>Gateway Host</span><input id="gateway-host" value="gateway" required></label>
       <label><span>Port</span><input id="gateway-port" type="number" value="7611" min="1" max="65535" required></label>
       <label><span>协议</span><select id="protocol"><option value="jtt808">JT/T 808</option></select></label>
+      <label><span>测试模板</span><select id="batch-scenario"></select></label>
       <label><span>设备数量</span><input id="device-count" type="number" value="1" min="1" max="50" required></label>
       <label><span>起始终端 ID</span><input id="identity-start" value="13800001002" inputmode="numeric" maxlength="12" required></label>
       <button class="primary" type="submit">生成设备</button>
@@ -95,6 +96,19 @@
             <button data-action="send-location">单次定位</button>
           </div>
           <div class="alert-actions"><span>报警</span><button data-alert="sos">SOS</button><button data-alert="overspeed">超速</button><button data-alert="positioning_fault">定位故障</button></div>
+          <div class="fault-actions">
+            <span>故障注入</span>
+            <button data-fault="disconnect">主动断线</button>
+            <button data-fault="stop_heartbeat">停止心跳</button>
+            <button data-fault="stop_positioning">停止定位</button>
+            <button data-fault="bad_auth">错误鉴权</button>
+            <button data-fault="abnormal_location">异常经纬度</button>
+            <small id="fault-summary"></small>
+          </div>
+          <section class="media-panel">
+            <div class="traffic-heading"><h3>JT/T 1078 能力模型</h3><span id="media-summary"></span></div>
+            <div id="media-channels" class="media-channels"></div>
+          </section>
           <div class="traffic-grid">
             <section><div class="traffic-heading"><h3>Gateway → Device</h3><span id="inbound-count">0</span></div><div id="inbound-events" class="event-log"></div></section>
             <section><div class="traffic-heading"><h3>Device → Gateway</h3><span id="outbound-count">0</span></div><div id="outbound-events" class="event-log"></div></section>

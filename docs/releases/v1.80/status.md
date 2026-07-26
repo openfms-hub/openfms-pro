@@ -7,10 +7,13 @@
 
 - 新增独立 `simulator-console` Go 服务，默认监听 `8090`。
 - Console Web 与 Control API 同源提供，不进入 OpenFMS 主业务导航。
-- 支持第一层生成参数：Gateway host、port、协议、设备数量和起始终端 ID。
+- 支持第一层生成参数：Gateway host、port、协议、测试模板、设备数量和起始终端 ID。
+- 支持 7 类测试场景模板：正常在线、未知设备、断线设备、弱网设备、停车熄火、超速行驶、SOS 场景。
 - 支持在选中设备详情中修改内置场景、上报间隔、点火状态和 JT/T 808-2019 注册资料。
 - 支持从 CSV 加载外部 GPS 路线，应用到单台模拟设备。
 - 支持在选中设备详情中查看和修改模拟终端参数表的 OpenFMS demo 子集。
+- 支持单设备故障注入 P0：主动断线、停止心跳、停止定位、下一次连接错误鉴权、异常经纬度上报。
+- 支持 JT/T 1078 轻量能力模型：MDVR 默认 4 通道配置展示；当前不产生 1078 媒体流。
 - 支持生成最多 50 台进程内模拟设备。
 - 支持单设备和批量连接、断开、开始上报、停止上报。
 - 支持单次位置上报。
@@ -85,6 +88,7 @@ http://localhost:8090
 - `POST /api/devices/{id}/stop-reporting`
 - `POST /api/devices/{id}/send-location`
 - `POST /api/devices/{id}/trigger-alert`
+- `POST /api/devices/{id}/faults`
 - `POST /api/devices/{id}/settings`
 - `POST /api/devices/{id}/route-csv`
 - `GET /api/devices/{id}/events`
@@ -104,6 +108,14 @@ Control API 返回模拟器运行状态，不表示 Backend 最终业务处理�
 - `server_port`
 - `apn`
 
+`POST /api/devices/{id}/faults` 支持：
+
+- `disconnect`：主动断开模拟终端 TCP 连接。
+- `stop_heartbeat`：保持 TCP 连接但停止终端心跳。
+- `stop_positioning`：停止周期定位上报。
+- `bad_auth`：下一次连接使用错误鉴权 token；需先断开设备。
+- `abnormal_location`：发送一次 `lat=0,lng=0,speed=999` 的异常定位。
+
 CSV 路线最小要求：
 
 - 必填列：`latitude`、`longitude`。
@@ -116,7 +128,7 @@ CSV 路线最小要求：
 - Docker 全量 Go 回归：`./scripts/test-go.sh -count=1` 通过。
 - JT/T 808 client 真实 TCP fixture：注册、鉴权、定位、ACK、`0x8201 -> 0x0201`、`0x8103 -> 0x0001`、`0x8104 -> 0x0104`、`0x8106 -> 0x0104`、`0x8105 -> 0x0001`、`0x8203 -> 0x0001` 通过。
 - JT/T 808 codec 可配置注册体 round-trip 测试通过。
-- Runtime 与 Control API 覆盖设备设置、终端参数表更新、CSV 路线加载和单设备配置更新。
+- Runtime 与 Control API 覆盖测试模板、故障注入、1078 能力模型、设备设置、终端参数表更新、CSV 路线加载和单设备配置更新。
 - Runtime 状态机、周期上报、报警和重生成冲突测试通过。
 - Control API handler 测试通过。
 - Simulator Control Plane 依赖边界测试通过。
@@ -149,7 +161,7 @@ CSV 路线最小要求：
 
 ## 7. 非目标与限制
 
-- 不支持 JT/T 1078 媒体流 Console；设备模型已展示 MDVR 的 `JT/T 808-2019 + JT/T 1078` 能力占位。
+- 不支持 JT/T 1078 媒体流 Console；设备模型只展示 MDVR 的 `JT/T 808-2019 + JT/T 1078` 轻量能力和通道配置占位。
 - 不支持 Teltonika Console。
 - JT/T 808 `0x0100` 支持配置省域、市县域、制造商、终端型号/编号、车牌颜色和车辆标识，但当前仍属于 OpenFMS demo profile；消息头、鉴权体和 2019 版完整字段长度仍需 golden tests，不能据此声明完整 JT/T 808-2019 兼容。
 - 不做复杂路线编辑器。
@@ -165,7 +177,7 @@ CSV 路线最小要求：
 1. 停止可能使用相同身份的 CLI Simulator。
 2. 启动 `simulator-console` profile。
 3. 本机打开 `http://localhost:8090`，或在同一局域网打开 `http://<电脑局域网IP>:8090`。
-4. 确认默认目标为 `gateway:7611`，生成一台设备。
+4. 确认默认目标为 `gateway:7611`，选择测试模板并生成一台设备。
 5. 在设备详情中确认或修改场景、上报间隔、点火状态、JT/T 808-2019 注册资料和终端参数。
 6. 可选：上传包含 `latitude`、`longitude` 的 CSV 路线，确认路线点数和范围摘要。
 7. 点击连接，确认注册和鉴权双向记录出现。
@@ -173,7 +185,8 @@ CSV 路线最小要求：
 9. 打开 OpenFMS Web，认领该设备，并绑定到指定资产、司机和车队。
 10. 打开 OpenFMS 接入诊断或地图，确认身份与位置更新。
 11. 分别触发 SOS、超速、定位故障和单次定位，确认协议 ACK、Backend 事件和 Web Map 显示。
-12. 人工不操作一段时间，确认模拟设备心跳仍正常。
-13. 点击停止上报和断开，确认运行状态正确收口。
+12. 在故障注入区分别验证主动断线、停止心跳、停止定位、错误鉴权和异常经纬度；业务侧结果以 Gateway 诊断、设备在线状态、地图和事件页面为准。
+13. 人工不操作一段时间，确认正常模板下模拟设备心跳仍正常。
+14. 点击停止上报和断开，确认运行状态正确收口。
 
 普通位置/报警链路验收无需填写注册扩展资料。进行真实厂家兼容或注册字段验收时，仍需使用合法取得的标准、厂家资料和 golden fixture 核对完整 `0x0100` 字节布局。
