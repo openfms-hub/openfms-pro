@@ -14,15 +14,27 @@ import (
 )
 
 type Handler struct {
-	manager *simruntime.Manager
-	static  fs.FS
+	manager   *simruntime.Manager
+	static    fs.FS
+	buildInfo BuildInfo
+}
+
+type BuildInfo struct {
+	Version string `json:"version"`
+	Commit  string `json:"commit"`
+	Time    string `json:"time"`
 }
 
 func New(manager *simruntime.Manager, static fs.FS) http.Handler {
-	h := &Handler{manager: manager, static: static}
+	return NewWithBuildInfo(manager, static, BuildInfo{Version: "dev", Commit: "dev", Time: "dev"})
+}
+
+func NewWithBuildInfo(manager *simruntime.Manager, static fs.FS, buildInfo BuildInfo) http.Handler {
+	h := &Handler{manager: manager, static: static, buildInfo: normalizeBuildInfo(buildInfo)}
 	r := chi.NewRouter()
 	r.Get("/health", h.health)
 	r.Route("/api", func(r chi.Router) {
+		r.Get("/build-info", h.buildInfoHandler)
 		r.Get("/scenarios", h.scenarios)
 		r.Post("/devices/generate", h.generate)
 		r.Get("/devices", h.devices)
@@ -33,18 +45,28 @@ func New(manager *simruntime.Manager, static fs.FS) http.Handler {
 		r.Post("/devices/{id}/stop-reporting", h.stopReporting)
 		r.Post("/devices/{id}/send-location", h.sendLocation)
 		r.Post("/devices/{id}/trigger-alert", h.triggerAlert)
+		r.Post("/devices/{id}/faults", h.injectFault)
+		r.Post("/devices/{id}/settings", h.applySettings)
+		r.Post("/devices/{id}/route-csv", h.applyRouteCSV)
 		r.Get("/devices/{id}/events", h.events)
 		r.Delete("/events", h.clearEvents)
 		r.Get("/events/stream", h.stream)
 	})
 	if static != nil {
-		r.Handle("/*", http.FileServer(http.FS(static)))
+		fileServer := http.FileServer(http.FS(static))
+		r.Handle("/*", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			fileServer.ServeHTTP(w, r)
+		}))
 	}
 	return r
 }
 
 func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+func (h *Handler) buildInfoHandler(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, h.buildInfo)
 }
 func (h *Handler) scenarios(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": h.manager.Scenarios()})
@@ -100,6 +122,53 @@ func (h *Handler) triggerAlert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, view)
+}
+
+func (h *Handler) injectFault(w http.ResponseWriter, r *http.Request) {
+	var req simruntime.FaultRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	view, err := h.manager.InjectFault(chi.URLParam(r, "id"), req)
+	if err != nil {
+		writeManagerError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (h *Handler) applySettings(w http.ResponseWriter, r *http.Request) {
+	var req simruntime.DeviceSettingsRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	view, err := h.manager.ApplySettings(chi.URLParam(r, "id"), req)
+	if err != nil {
+		writeManagerError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (h *Handler) applyRouteCSV(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseMultipartForm(6 << 20); err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("invalid CSV upload: %w", err))
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, errors.New("CSV file field is required"))
+		return
+	}
+	defer file.Close()
+	view, summary, err := h.manager.ApplyRouteCSV(chi.URLParam(r, "id"), header.Filename, file)
+	if err != nil {
+		writeManagerError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"device": view, "route_summary": summary})
 }
 
 func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
@@ -160,6 +229,19 @@ func decodeJSON(r *http.Request, target any) error {
 		return errors.New("invalid JSON body: only one object is allowed")
 	}
 	return nil
+}
+
+func normalizeBuildInfo(info BuildInfo) BuildInfo {
+	if strings.TrimSpace(info.Version) == "" {
+		info.Version = "dev"
+	}
+	if strings.TrimSpace(info.Commit) == "" {
+		info.Commit = "dev"
+	}
+	if strings.TrimSpace(info.Time) == "" {
+		info.Time = "dev"
+	}
+	return info
 }
 
 func writeManagerError(w http.ResponseWriter, err error) {

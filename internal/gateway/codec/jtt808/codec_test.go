@@ -216,6 +216,38 @@ func TestRegistrationRoundTrip(t *testing.T) {
 	}
 }
 
+func TestRegistrationWithOptions(t *testing.T) {
+	c := &Codec{}
+	reg, err := EncodeRegistrationWithOptions("012345678901", RegistrationOptions{
+		ProvinceID:        31,
+		CityID:            1,
+		ManufacturerID:    "OPENFMS",
+		TerminalModel:     "OPENFMS-MDVR-SIM",
+		TerminalID:        "T012345678901",
+		PlateColor:        2,
+		VehicleIdentifier: "SH12345",
+	})
+	if err != nil {
+		t.Fatalf("EncodeRegistrationWithOptions: %v", err)
+	}
+	frame, err := c.Decode(bytes.NewReader(reg))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if frame.MessageID != 0x0100 {
+		t.Fatalf("message ID: got 0x%04X, want 0x0100", frame.MessageID)
+	}
+	if got := binary.BigEndian.Uint16(frame.Raw[0:2]); got != 31 {
+		t.Fatalf("province: got %d, want 31", got)
+	}
+	if got := binary.BigEndian.Uint16(frame.Raw[2:4]); got != 1 {
+		t.Fatalf("city: got %d, want 1", got)
+	}
+	if !bytes.Contains(frame.Raw, []byte("OPENFMS-MDVR-SIM")) || !bytes.Contains(frame.Raw, []byte("SH12345")) {
+		t.Fatalf("registration body missing configured fields: %q", frame.Raw)
+	}
+}
+
 func TestAuthRoundTrip(t *testing.T) {
 	c := &Codec{}
 	phone := "012345678901"
@@ -344,6 +376,101 @@ func TestEncodeCommandReboot(t *testing.T) {
 	}
 	if frame.MessageID != 0x8105 {
 		t.Fatalf("message ID: got 0x%04X, want 0x8105", frame.MessageID)
+	}
+	if len(frame.Raw) != 1 || frame.Raw[0] != 0x04 {
+		t.Fatalf("terminal control command word: got % x, want 04", frame.Raw)
+	}
+}
+
+func TestEncodeCommandQueryParams(t *testing.T) {
+	c := &Codec{}
+	data, err := c.Encode(protocol.Command{
+		DeviceID: "012345678901",
+		Type:     protocol.CmdQueryParams,
+	})
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+
+	frame, err := c.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if frame.MessageID != 0x8104 {
+		t.Fatalf("message ID: got 0x%04X, want 0x8104", frame.MessageID)
+	}
+	if len(frame.Raw) != 0 {
+		t.Fatalf("query params body should be empty, got % x", frame.Raw)
+	}
+}
+
+func TestEncodeCommandAlarmConfirm(t *testing.T) {
+	c := &Codec{}
+	data, err := c.Encode(protocol.Command{
+		DeviceID: "012345678901",
+		Type:     protocol.CmdAlarmConfirm,
+	})
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+
+	frame, err := c.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if frame.MessageID != 0x8203 {
+		t.Fatalf("message ID: got 0x%04X, want 0x8203", frame.MessageID)
+	}
+}
+
+func TestEncodeTerminalParameterQueryResponse(t *testing.T) {
+	c := &Codec{}
+	data, err := EncodeTerminalParameterQueryResponse("012345678901", 9, map[string]any{
+		"interval_seconds":   10,
+		"heartbeat_interval": 20,
+	})
+	if err != nil {
+		t.Fatalf("EncodeTerminalParameterQueryResponse: %v", err)
+	}
+
+	frame, err := c.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if frame.MessageID != 0x0104 {
+		t.Fatalf("message ID: got 0x%04X, want 0x0104", frame.MessageID)
+	}
+	if got := binary.BigEndian.Uint16(frame.Raw[0:2]); got != 9 {
+		t.Fatalf("response seq: got %d, want 9", got)
+	}
+	if frame.Raw[2] != 2 {
+		t.Fatalf("param count: got %d, want 2", frame.Raw[2])
+	}
+	normalized, err := c.Normalize(frame)
+	if err != nil {
+		t.Fatalf("Normalize 0x0104: %v", err)
+	}
+	if normalized != nil {
+		t.Fatalf("terminal parameter response should not publish normalized data")
+	}
+}
+
+func TestEncodeTerminalParameterQueryResponseAllowsEmptyParameterList(t *testing.T) {
+	c := &Codec{}
+	data, err := EncodeTerminalParameterQueryResponse("012345678901", 9, nil)
+	if err != nil {
+		t.Fatalf("EncodeTerminalParameterQueryResponse: %v", err)
+	}
+
+	frame, err := c.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if frame.MessageID != 0x0104 {
+		t.Fatalf("message ID: got 0x%04X, want 0x0104", frame.MessageID)
+	}
+	if len(frame.Raw) != 3 || frame.Raw[2] != 0 {
+		t.Fatalf("empty parameter response body: % x", frame.Raw)
 	}
 }
 

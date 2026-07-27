@@ -2,6 +2,7 @@ package jtt808client
 
 import (
 	"context"
+	"encoding/binary"
 	"net"
 	"sync"
 	"testing"
@@ -107,9 +108,275 @@ func TestSessionUsesWireProtocolAndRespondsToPositionQuery(t *testing.T) {
 	}
 }
 
+func TestSessionRespondsToAdditionalPlatformCommands(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	serverDone := make(chan error, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			serverDone <- err
+			return
+		}
+		defer conn.Close()
+		codec := &jtt808.Codec{}
+		if _, err := codec.Handshake(conn); err != nil {
+			serverDone <- err
+			return
+		}
+
+		if err := writeCommand(conn, codec, protocol.Command{DeviceID: "13800001002", Type: protocol.CmdQueryParams}); err != nil {
+			serverDone <- err
+			return
+		}
+		queryResponse, err := codec.Decode(conn)
+		if err != nil {
+			serverDone <- err
+			return
+		}
+		if queryResponse.MessageID != 0x0104 {
+			serverDone <- &unexpectedMessageError{got: queryResponse.MessageID, want: 0x0104}
+			return
+		}
+		if len(queryResponse.Raw) < 3 || binary.BigEndian.Uint16(queryResponse.Raw[0:2]) != 0 || queryResponse.Raw[2] == 0 {
+			serverDone <- &unexpectedBodyError{message: "invalid parameter query response body"}
+			return
+		}
+		initialParams := parseParameterResponse(queryResponse.Raw)
+		if got := uint32Param(initialParams[0x0029]); got != 10 {
+			serverDone <- &unexpectedBodyError{message: "initial interval parameter was not reported"}
+			return
+		}
+
+		if err := writeCommand(conn, codec, protocol.Command{DeviceID: "13800001002", Type: protocol.CmdSetParams, Params: map[string]any{
+			"interval_seconds":   12,
+			"heartbeat_interval": 30,
+			"server_ip":          "gw.local",
+			"server_port":        7611,
+			"apn":                "cmnet",
+		}}); err != nil {
+			serverDone <- err
+			return
+		}
+		if err := expectTerminalAck(conn, codec, 0x8103); err != nil {
+			serverDone <- err
+			return
+		}
+		if err := writeCommand(conn, codec, protocol.Command{DeviceID: "13800001002", Type: protocol.CmdQueryParams}); err != nil {
+			serverDone <- err
+			return
+		}
+		updatedResponse, err := codec.Decode(conn)
+		if err != nil {
+			serverDone <- err
+			return
+		}
+		updatedParams := parseParameterResponse(updatedResponse.Raw)
+		if got := uint32Param(updatedParams[0x0029]); got != 12 {
+			serverDone <- &unexpectedBodyError{message: "updated interval parameter was not reported"}
+			return
+		}
+		if string(updatedParams[0x0003]) != "gw.local" || string(updatedParams[0x0005]) != "cmnet" {
+			serverDone <- &unexpectedBodyError{message: "updated string parameters were not reported"}
+			return
+		}
+
+		querySpecific, err := encodePlatformMessage(0x8106, "13800001002", []byte{2, 0, 0, 0, 0x29, 0, 0, 0, 0x03})
+		if err != nil {
+			serverDone <- err
+			return
+		}
+		if _, err := conn.Write(querySpecific); err != nil {
+			serverDone <- err
+			return
+		}
+		specificResponse, err := codec.Decode(conn)
+		if err != nil {
+			serverDone <- err
+			return
+		}
+		specificParams := parseParameterResponse(specificResponse.Raw)
+		if len(specificParams) != 2 || uint32Param(specificParams[0x0029]) != 12 || string(specificParams[0x0003]) != "gw.local" {
+			serverDone <- &unexpectedBodyError{message: "specific query response did not include expected parameters"}
+			return
+		}
+
+		if err := writeCommand(conn, codec, protocol.Command{DeviceID: "13800001002", Type: protocol.CmdReboot}); err != nil {
+			serverDone <- err
+			return
+		}
+		if err := expectTerminalAck(conn, codec, 0x8105); err != nil {
+			serverDone <- err
+			return
+		}
+
+		if err := writeCommand(conn, codec, protocol.Command{DeviceID: "13800001002", Type: protocol.CmdAlarmConfirm}); err != nil {
+			serverDone <- err
+			return
+		}
+		serverDone <- expectTerminalAck(conn, codec, 0x8203)
+	}()
+
+	port := listener.Addr().(*net.TCPAddr).Port
+	var mu sync.Mutex
+	var events []Event
+	session, err := Dial(context.Background(), Options{
+		Host: "127.0.0.1", Port: port, Identity: "13800001002",
+		AckTimeout: time.Second, HeartbeatInterval: time.Hour, ReportInterval: 10 * time.Second,
+		OnEvent: func(event Event) { mu.Lock(); events = append(events, event); mu.Unlock() },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+
+	select {
+	case err := <-serverDone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("gateway fixture did not complete")
+	}
+
+	eventDeadline := time.Now().Add(time.Second)
+	for {
+		mu.Lock()
+		complete := containsEvent(events, "gateway_to_device", "0x8104") &&
+			containsEvent(events, "device_to_gateway", "0x0104") &&
+			containsEvent(events, "gateway_to_device", "0x8106") &&
+			containsEvent(events, "gateway_to_device", "0x8105") &&
+			containsEvent(events, "gateway_to_device", "0x8203") &&
+			countEvents(events, "device_to_gateway", "0x0001") >= 2
+		observed := append([]Event(nil), events...)
+		mu.Unlock()
+		if complete {
+			break
+		}
+		if time.Now().After(eventDeadline) {
+			t.Fatalf("additional platform command exchanges not recorded: %+v", observed)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 type unexpectedMessageError struct{ got, want uint16 }
 
 func (e *unexpectedMessageError) Error() string { return "unexpected JT/T 808 message" }
+
+type unexpectedBodyError struct{ message string }
+
+func (e *unexpectedBodyError) Error() string { return e.message }
+
+func writeCommand(conn net.Conn, codec *jtt808.Codec, cmd protocol.Command) error {
+	data, err := codec.Encode(cmd)
+	if err != nil {
+		return err
+	}
+	_, err = conn.Write(data)
+	return err
+}
+
+func expectTerminalAck(conn net.Conn, codec *jtt808.Codec, ackMsgID uint16) error {
+	frame, err := codec.Decode(conn)
+	if err != nil {
+		return err
+	}
+	if frame.MessageID != 0x0001 {
+		return &unexpectedMessageError{got: frame.MessageID, want: 0x0001}
+	}
+	if len(frame.Raw) < 6 || binary.BigEndian.Uint16(frame.Raw[0:2]) != ackMsgID {
+		return &unexpectedBodyError{message: "invalid terminal ACK body"}
+	}
+	return nil
+}
+
+func parseParameterResponse(raw []byte) map[uint32][]byte {
+	result := make(map[uint32][]byte)
+	if len(raw) < 3 {
+		return result
+	}
+	count, offset := int(raw[2]), 3
+	for i := 0; i < count && offset+5 <= len(raw); i++ {
+		paramID := binary.BigEndian.Uint32(raw[offset : offset+4])
+		offset += 4
+		itemLen := int(raw[offset])
+		offset++
+		if offset+itemLen > len(raw) {
+			return result
+		}
+		result[paramID] = append([]byte(nil), raw[offset:offset+itemLen]...)
+		offset += itemLen
+	}
+	return result
+}
+
+func uint32Param(raw []byte) uint32 {
+	if len(raw) != 4 {
+		return 0
+	}
+	return binary.BigEndian.Uint32(raw)
+}
+
+func encodePlatformMessage(messageID uint16, phone string, body []byte) ([]byte, error) {
+	bcd, err := bcdPhone(phone)
+	if err != nil {
+		return nil, err
+	}
+	frame := make([]byte, 0, 4+len(bcd)+2+len(body)+1)
+	frame = binary.BigEndian.AppendUint16(frame, messageID)
+	frame = binary.BigEndian.AppendUint16(frame, uint16(len(body)&0x03FF))
+	frame = append(frame, bcd...)
+	frame = binary.BigEndian.AppendUint16(frame, 0)
+	frame = append(frame, body...)
+	frame = append(frame, xor(frame))
+	return append([]byte{0x7e}, append(escapeFrame(frame), 0x7e)...), nil
+}
+
+func bcdPhone(phone string) ([]byte, error) {
+	if len(phone) > 12 {
+		return nil, &unexpectedBodyError{message: "phone too long"}
+	}
+	for len(phone) < 12 {
+		phone = "0" + phone
+	}
+	result := make([]byte, 6)
+	for i := range result {
+		hi := phone[i*2] - '0'
+		lo := phone[i*2+1] - '0'
+		if hi > 9 || lo > 9 {
+			return nil, &unexpectedBodyError{message: "phone must be numeric"}
+		}
+		result[i] = hi<<4 | lo
+	}
+	return result, nil
+}
+
+func xor(data []byte) byte {
+	var result byte
+	for _, b := range data {
+		result ^= b
+	}
+	return result
+}
+
+func escapeFrame(data []byte) []byte {
+	out := make([]byte, 0, len(data))
+	for _, b := range data {
+		switch b {
+		case 0x7e:
+			out = append(out, 0x7d, 0x5e)
+		case 0x7d:
+			out = append(out, 0x7d, 0x5d)
+		default:
+			out = append(out, b)
+		}
+	}
+	return out
+}
 
 func containsEvent(events []Event, direction, messageID string) bool {
 	for _, event := range events {
@@ -118,4 +385,14 @@ func containsEvent(events []Event, direction, messageID string) bool {
 		}
 	}
 	return false
+}
+
+func countEvents(events []Event, direction, messageID string) int {
+	count := 0
+	for _, event := range events {
+		if event.Direction == direction && event.MessageID == messageID {
+			count++
+		}
+	}
+	return count
 }

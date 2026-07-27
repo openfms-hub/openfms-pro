@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -16,14 +17,61 @@ type fakeSession struct {
 	closeOnce sync.Once
 	points    []simulatorconfig.Point
 	interval  time.Duration
+	params    map[string]any
+	heartbeat bool
 }
 
 func newFakeSession(interval time.Duration) *fakeSession {
-	return &fakeSession{done: make(chan struct{}), interval: interval}
+	seconds := int(interval.Seconds())
+	if seconds < 1 {
+		seconds = 1
+	}
+	return &fakeSession{done: make(chan struct{}), interval: interval, heartbeat: true, params: map[string]any{
+		"heartbeat_interval": 20,
+		"tcp_timeout":        60,
+		"server_ip":          "gateway",
+		"server_port":        7611,
+		"apn":                "openfms",
+		"interval_seconds":   seconds,
+	}}
 }
-func (s *fakeSession) Done() <-chan struct{}         { return s.done }
-func (s *fakeSession) Close() error                  { s.closeOnce.Do(func() { close(s.done) }); return nil }
-func (s *fakeSession) ReportInterval() time.Duration { return s.interval }
+func (s *fakeSession) Done() <-chan struct{} { return s.done }
+func (s *fakeSession) Close() error          { s.closeOnce.Do(func() { close(s.done) }); return nil }
+func (s *fakeSession) ReportInterval() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.interval
+}
+func (s *fakeSession) SetReportInterval(interval time.Duration) {
+	s.mu.Lock()
+	s.interval = interval
+	s.params["interval_seconds"] = int(interval.Seconds())
+	s.mu.Unlock()
+}
+func (s *fakeSession) TerminalParameters() map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	result := make(map[string]any, len(s.params))
+	for key, value := range s.params {
+		result[key] = value
+	}
+	return result
+}
+func (s *fakeSession) SetTerminalParameters(params map[string]any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, value := range params {
+		s.params[key] = value
+	}
+	if seconds, ok := params["interval_seconds"].(int); ok {
+		s.interval = time.Duration(seconds) * time.Second
+	}
+}
+func (s *fakeSession) SetHeartbeatEnabled(enabled bool) {
+	s.mu.Lock()
+	s.heartbeat = enabled
+	s.mu.Unlock()
+}
 func (s *fakeSession) SendLocation(_ context.Context, point simulatorconfig.Point) error {
 	s.mu.Lock()
 	s.points = append(s.points, point)
@@ -36,9 +84,10 @@ func (s *fakeSession) lastPoint() simulatorconfig.Point {
 	defer s.mu.Unlock()
 	return s.points[len(s.points)-1]
 }
+func (s *fakeSession) heartbeatEnabled() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.heartbeat }
 
 func validGenerateRequest() GenerateRequest {
-	return GenerateRequest{GatewayHost: "gateway", GatewayPort: 7611, Protocol: "jtt808", Count: 2, IdentityStart: "13800001002", ReportIntervalSeconds: 1, Scenario: "shanghai-loop"}
+	return GenerateRequest{GatewayHost: "gateway", GatewayPort: 7611, Protocol: "jtt808", Count: 2, IdentityStart: "13800001002", ReportIntervalSeconds: 1, Scenario: "normal"}
 }
 
 func TestManagerDeviceLifecycleAndReporting(t *testing.T) {
@@ -53,9 +102,15 @@ func TestManagerDeviceLifecycleAndReporting(t *testing.T) {
 	if err != nil || len(devices) != 2 || devices[1].Identity != "13800001003" {
 		t.Fatalf("unexpected generated devices: %+v, err=%v", devices, err)
 	}
+	if devices[0].TerminalParameters["server_ip"] != "gateway" || devices[0].TerminalParameters["interval_seconds"] != 1 {
+		t.Fatalf("default terminal parameters were not exposed: %+v", devices[0].TerminalParameters)
+	}
 	device, err := manager.Connect(devices[0].ID)
 	if err != nil || device.ConnectionStatus != "online" {
 		t.Fatalf("connect: %+v, err=%v", device, err)
+	}
+	if device.TerminalParameters["interval_seconds"] != 1 {
+		t.Fatalf("connected terminal parameters were not synced from session: %+v", device.TerminalParameters)
 	}
 	if _, err := manager.StartReporting(device.ID); err != nil {
 		t.Fatal(err)
@@ -95,6 +150,78 @@ func TestManagerTriggerAlertUsesWireLocation(t *testing.T) {
 	}
 }
 
+func TestManagerScenarioTemplatesExposeExpectedSemantics(t *testing.T) {
+	manager := NewManager()
+	defer manager.Shutdown()
+	scenarios := manager.Scenarios()
+	if len(scenarios) != 7 {
+		t.Fatalf("scenario count=%d, want 7: %+v", len(scenarios), scenarios)
+	}
+
+	parkedReq := validGenerateRequest()
+	parkedReq.Count = 1
+	parkedReq.Scenario = "parked"
+	parked, err := manager.Generate(parkedReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parked[0].Ignition || parked[0].Speed != 0 {
+		t.Fatalf("parked scenario mismatch: %+v", parked[0])
+	}
+	if parked[0].MediaCapability.Protocol != "JT/T 1078" || parked[0].MediaCapability.ChannelCount != 4 {
+		t.Fatalf("media capability mismatch: %+v", parked[0].MediaCapability)
+	}
+
+	sosReq := validGenerateRequest()
+	sosReq.Count = 1
+	sosReq.Scenario = "sos"
+	session := newFakeSession(time.Second)
+	manager = NewManager(WithDialer(func(context.Context, jtt808client.Options) (wireSession, error) { return session, nil }))
+	defer manager.Shutdown()
+	devices, _ := manager.Generate(sosReq)
+	_, _ = manager.Connect(devices[0].ID)
+	if _, err := manager.SendLocation(devices[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	point := session.lastPoint()
+	if len(point.Alarms) != 1 || point.Alarms[0] != "sos" {
+		t.Fatalf("sos scenario did not attach alarm: %+v", point)
+	}
+}
+
+func TestManagerFaultInjection(t *testing.T) {
+	session := newFakeSession(time.Second)
+	manager := NewManager(WithDialer(func(context.Context, jtt808client.Options) (wireSession, error) { return session, nil }))
+	defer manager.Shutdown()
+	devices, _ := manager.Generate(validGenerateRequest())
+	_, _ = manager.Connect(devices[0].ID)
+
+	view, err := manager.InjectFault(devices[0].ID, FaultRequest{Fault: "stop_heartbeat"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !view.Faults["stop_heartbeat"] || session.heartbeatEnabled() {
+		t.Fatalf("heartbeat fault was not applied: view=%+v heartbeat=%v", view.Faults, session.heartbeatEnabled())
+	}
+	if _, err := manager.InjectFault(devices[0].ID, FaultRequest{Fault: "abnormal_location"}); err != nil {
+		t.Fatal(err)
+	}
+	point := session.lastPoint()
+	if point.Latitude != 0 || point.Longitude != 0 || point.Speed != 999 {
+		t.Fatalf("abnormal location was not sent: %+v", point)
+	}
+	view, err = manager.InjectFault(devices[0].ID, FaultRequest{Fault: "stop_positioning"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.ReportingStatus != "stopped" || !view.Faults["stop_positioning"] {
+		t.Fatalf("positioning fault was not applied: %+v", view)
+	}
+	if _, err := manager.InjectFault(devices[0].ID, FaultRequest{Fault: "bad_auth"}); err == nil {
+		t.Fatal("expected bad_auth conflict while online")
+	}
+}
+
 func TestManagerRejectsRegenerationWhileConnected(t *testing.T) {
 	manager := NewManager(WithDialer(func(context.Context, jtt808client.Options) (wireSession, error) {
 		return newFakeSession(time.Second), nil
@@ -106,3 +233,89 @@ func TestManagerRejectsRegenerationWhileConnected(t *testing.T) {
 		t.Fatal("expected regeneration conflict")
 	}
 }
+
+func TestManagerAppliesDeviceSettings(t *testing.T) {
+	session := newFakeSession(time.Second)
+	manager := NewManager(WithDialer(func(context.Context, jtt808client.Options) (wireSession, error) { return session, nil }))
+	defer manager.Shutdown()
+	devices, _ := manager.Generate(validGenerateRequest())
+	view, err := manager.ApplySettings(devices[0].ID, DeviceSettingsRequest{
+		ReportIntervalSeconds: 15,
+		Ignition:              boolPtr(false),
+		Registration: RegistrationProfile{
+			ProtocolVersion:   "JT/T 808-2019",
+			ProvinceID:        31,
+			CityID:            1,
+			ManufacturerID:    "OPENFMS",
+			TerminalModel:     "OPENFMS-MDVR-SIM",
+			TerminalID:        "T13800001002",
+			PlateColor:        2,
+			VehicleIdentifier: "SH12345",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.ReportIntervalSeconds != 15 || view.Ignition {
+		t.Fatalf("settings were not applied: %+v", view)
+	}
+	if view.Registration.VehicleIdentifier != "SH12345" {
+		t.Fatalf("registration was not applied: %+v", view.Registration)
+	}
+	_, _ = manager.Connect(devices[0].ID)
+	if _, err := manager.ApplySettings(devices[0].ID, DeviceSettingsRequest{Registration: RegistrationProfile{VehicleIdentifier: "SH67890"}}); err == nil {
+		t.Fatal("expected connected registration change conflict")
+	}
+	updated, err := manager.ApplySettings(devices[0].ID, DeviceSettingsRequest{ReportIntervalSeconds: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.ReportIntervalSeconds != 3 || session.ReportInterval() != 3*time.Second {
+		t.Fatalf("interval was not updated online: view=%+v session=%v", updated, session.ReportInterval())
+	}
+	updated, err = manager.ApplySettings(devices[0].ID, DeviceSettingsRequest{TerminalParameters: map[string]any{
+		"heartbeat_interval": 25,
+		"tcp_timeout":        45,
+		"server_ip":          "gw.local",
+		"server_port":        7612,
+		"apn":                "cmnet",
+		"interval_seconds":   8,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.ReportIntervalSeconds != 8 || session.ReportInterval() != 8*time.Second {
+		t.Fatalf("terminal interval parameter was not applied: view=%+v session=%v", updated, session.ReportInterval())
+	}
+	if updated.TerminalParameters["server_ip"] != "gw.local" || updated.TerminalParameters["apn"] != "cmnet" {
+		t.Fatalf("terminal parameters were not applied: %+v", updated.TerminalParameters)
+	}
+	if _, err := manager.ApplySettings(devices[0].ID, DeviceSettingsRequest{TerminalParameters: map[string]any{"unsupported": 1}}); err == nil {
+		t.Fatal("expected unsupported terminal parameter error")
+	}
+}
+
+func TestManagerAppliesCSVRoute(t *testing.T) {
+	session := newFakeSession(time.Second)
+	manager := NewManager(WithDialer(func(context.Context, jtt808client.Options) (wireSession, error) { return session, nil }))
+	defer manager.Shutdown()
+	devices, _ := manager.Generate(validGenerateRequest())
+	csv := strings.NewReader("timestamp,latitude,longitude,speed,heading,altitude,ignition\n2026-07-23T10:00:00Z,31.1,121.1,10,90,8,true\nbad,row\n2026-07-23T10:00:05Z,31.2,121.2,20,91,9,false\n")
+	view, summary, err := manager.ApplyRouteCSV(devices[0].ID, "production-route.csv", csv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.RouteSource != "csv" || view.RouteSummary.PointCount != 2 || summary.InvalidRows != 1 {
+		t.Fatalf("unexpected CSV route result: view=%+v summary=%+v", view, summary)
+	}
+	_, _ = manager.Connect(devices[0].ID)
+	if _, err := manager.SendLocation(devices[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	point := session.lastPoint()
+	if point.Latitude != 31.1 || point.Longitude != 121.1 || point.Ignition == nil || !*point.Ignition {
+		t.Fatalf("unexpected first CSV point: %+v", point)
+	}
+}
+
+func boolPtr(value bool) *bool { return &value }

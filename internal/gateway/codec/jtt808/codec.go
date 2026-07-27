@@ -192,8 +192,8 @@ func (c *Codec) Normalize(frame *protocol.Frame) (any, error) {
 		return parseLocationReport(frame)
 	case 0x0001:
 		return parseUniversalResponse(frame)
-	case 0x0002:
-		return nil, nil // heartbeat
+	case 0x0002, 0x0104:
+		return nil, nil // heartbeat or terminal parameter query response
 	default:
 		return nil, fmt.Errorf("unhandled message ID: 0x%04X", frame.MessageID)
 	}
@@ -521,7 +521,7 @@ func encodeCommandBody(cmd protocol.Command) ([]byte, error) {
 	case protocol.CmdPositionQuery:
 		return nil, nil
 	case protocol.CmdReboot:
-		return []byte{0}, nil
+		return []byte{0x04}, nil
 	case protocol.CmdAlarmConfirm:
 		return []byte{0}, nil
 	case protocol.CmdQueryParams:
@@ -534,6 +534,18 @@ func encodeCommandBody(cmd protocol.Command) ([]byte, error) {
 }
 
 func encodeSetParams(params map[string]any) ([]byte, error) {
+	items, err := encodeParameterItems(params)
+	if err != nil {
+		return nil, err
+	}
+	body := []byte{byte(len(items))}
+	for _, item := range items {
+		body = append(body, item...)
+	}
+	return body, nil
+}
+
+func encodeParameterItems(params map[string]any) ([][]byte, error) {
 	var items [][]byte
 	for key, val := range params {
 		id, ok := paramIDFromName(key)
@@ -583,11 +595,7 @@ func encodeSetParams(params map[string]any) ([]byte, error) {
 	if len(items) == 0 {
 		return nil, fmt.Errorf("no supported params")
 	}
-	body := []byte{byte(len(items))}
-	for _, item := range items {
-		body = append(body, item...)
-	}
-	return body, nil
+	return items, nil
 }
 
 func paramIDFromName(name string) (uint32, bool) {
@@ -632,17 +640,60 @@ func EncodeTerminalUniversalResponse(phone string, seqNum uint16, ackMsgID uint1
 	return append([]byte{flagByte}, append(escaped, flagByte)...), nil
 }
 
-func EncodeRegistration(phone string) ([]byte, error) {
+func EncodeTerminalParameterQueryResponse(phone string, seqNum uint16, params map[string]any) ([]byte, error) {
 	bcd, err := stringToBCDPhone(phone)
 	if err != nil {
 		return nil, err
 	}
-	body := make([]byte, 23)
-	body[0], body[1] = 0x00, 0x00
-	copy(body[2:7], []byte("OPENFM"))
-	copy(body[7:15], []byte("SIMU0001"))
-	copy(body[15:22], []byte(phone[:7]))
-	body[22] = 0
+	var items [][]byte
+	if len(params) > 0 {
+		items, err = encodeParameterItems(params)
+		if err != nil {
+			return nil, err
+		}
+	}
+	body := make([]byte, 0, 3)
+	body = binary.BigEndian.AppendUint16(body, seqNum)
+	body = append(body, byte(len(items)))
+	for _, item := range items {
+		body = append(body, item...)
+	}
+	header := buildHeader(0x0104, bcd, body, nextSeqNum())
+	frame := append(header, body...)
+	cs := xorChecksum(frame)
+	frame = append(frame, cs)
+	escaped := escape(frame)
+	return append([]byte{flagByte}, append(escaped, flagByte)...), nil
+}
+
+type RegistrationOptions struct {
+	ProvinceID        uint16
+	CityID            uint16
+	ManufacturerID    string
+	TerminalModel     string
+	TerminalID        string
+	PlateColor        byte
+	VehicleIdentifier string
+}
+
+func EncodeRegistration(phone string) ([]byte, error) {
+	return EncodeRegistrationWithOptions(phone, RegistrationOptions{})
+}
+
+func EncodeRegistrationWithOptions(phone string, opts RegistrationOptions) ([]byte, error) {
+	bcd, err := stringToBCDPhone(phone)
+	if err != nil {
+		return nil, err
+	}
+	opts = applyRegistrationDefaults(phone, opts)
+	body := make([]byte, 0, 76)
+	body = binary.BigEndian.AppendUint16(body, opts.ProvinceID)
+	body = binary.BigEndian.AppendUint16(body, opts.CityID)
+	body = appendFixedASCII(body, opts.ManufacturerID, 11)
+	body = appendFixedASCII(body, opts.TerminalModel, 30)
+	body = appendFixedASCII(body, opts.TerminalID, 30)
+	body = append(body, opts.PlateColor)
+	body = append(body, []byte(opts.VehicleIdentifier)...)
 
 	header := buildHeader(0x0100, bcd, body, nextSeqNum())
 	frame := append(header, body...)
@@ -650,6 +701,32 @@ func EncodeRegistration(phone string) ([]byte, error) {
 	frame = append(frame, cs)
 	escaped := escape(frame)
 	return append([]byte{flagByte}, append(escaped, flagByte)...), nil
+}
+
+func applyRegistrationDefaults(phone string, opts RegistrationOptions) RegistrationOptions {
+	if opts.ManufacturerID == "" {
+		opts.ManufacturerID = "OPENFMS"
+	}
+	if opts.TerminalModel == "" {
+		opts.TerminalModel = "OPENFMS-MDVR-SIM"
+	}
+	if opts.TerminalID == "" {
+		opts.TerminalID = phone
+	}
+	if opts.PlateColor == 0 {
+		opts.PlateColor = 2
+	}
+	if opts.VehicleIdentifier == "" {
+		opts.VehicleIdentifier = "SIM-" + phone
+	}
+	return opts
+}
+
+func appendFixedASCII(dst []byte, value string, size int) []byte {
+	start := len(dst)
+	dst = append(dst, make([]byte, size)...)
+	copy(dst[start:start+size], []byte(value))
+	return dst
 }
 
 func EncodeAuth(phone, authToken string) ([]byte, error) {

@@ -102,7 +102,7 @@ P0 目标不是做复杂仿真平台，而是把 OpenFMS 的核心业务链路�
 Simulator Console 的 HTTP API 是模拟器自身的控制面，不是 OpenFMS 主业务 API 的扩展。两者必须保持以下硬边界：
 
 - OpenFMS Backend 继续监听 `8080`，其 `/api/*` 承担正式业务能力。
-- Simulator Console 默认监听 `127.0.0.1:8090`，其 `/api/*` 只管理进程内模拟设备、场景和事件。
+- Simulator Console 默认监听 `8090`，Docker demo 默认发布到 `0.0.0.0:8090`，支持本机和局域网访问；其 `/api/*` 只管理进程内模拟设备、场景和事件。
 - Simulator Console 路由不得注册到 Backend router、主 API gateway 或主 Web 业务导航。
 - `cmd/simulator-console` 与 `internal/simulator` 不得引用 OpenFMS `internal/api`、业务 `internal/service`、repository、数据库驱动或 Redis client。
 - 允许复用无业务状态的协议模型与 codec，例如 JT/T 808 编解码；复用代码不等于跨服务调用。
@@ -352,8 +352,10 @@ P0 可提供最小 API：
 | `POST` | `/api/devices/{id}/stop-reporting` | 停止周期上报 |
 | `POST` | `/api/devices/{id}/send-location` | 单次位置上报 |
 | `POST` | `/api/devices/{id}/trigger-alert` | 触发报警 |
-| `POST` | `/api/devices/{id}/set-state` | 设置车辆状态 |
+| `POST` | `/api/devices/{id}/settings` | 修改单设备场景、上报间隔、点火状态和注册资料 |
+| `POST` | `/api/devices/{id}/route-csv` | 上传并应用单设备 CSV 路线 |
 | `GET` | `/api/devices/{id}/events` | 查询设备收发日志 |
+| `DELETE` | `/api/events` | 清空模拟器事件 |
 | `GET` | `/api/events/stream` | 订阅模拟器事件流 |
 
 API 返回的是模拟器自身状态，不代表 OpenFMS 业务数据最终已入库。业务结果仍应通过 OpenFMS Web/API 验收。
@@ -443,7 +445,7 @@ Simulator Console 启动模拟设备
 
 Simulator Console 默认属于开发工具，应遵循：
 
-- 默认只绑定本机或 Docker 内网。
+- 默认用于本机或可信局域网，不应直接暴露到公网。
 - 不默认公开到公网。
 - 生产部署默认关闭。
 - 不存储真实设备密码、鉴权令牌或厂商密钥。
@@ -473,6 +475,8 @@ Simulator Console 默认属于开发工具，应遵循：
 - Gateway host / port / protocol 配置。
 - 模拟设备数量和身份规则。
 - 生成设备列表。
+- 选中设备详情中修改场景、上报间隔、点火状态和 JT/T 808-2019 注册资料。
+- 从 CSV 加载外部 GPS 路线并应用到单台设备。
 - 单设备连接、断开、开始/停止周期上报。
 - 单次位置上报。
 - 几类 JT/T 808 报警触发。
