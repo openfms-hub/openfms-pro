@@ -9,6 +9,7 @@ import {
   getDashboardOverview,
   getIngestionDiagnosticsPage,
   getMapSettings,
+  getUnknownDevicesPage,
 } from '../api/client'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
 import type {
@@ -18,6 +19,7 @@ import type {
   DashboardOverview,
   IngestionDiagnosticItem,
   MapSettings,
+  UnknownDevice,
   VehicleAsset,
 } from '../types'
 
@@ -29,6 +31,7 @@ interface DemoScenarioData {
   diagnostics: IngestionDiagnosticItem[]
   alerts: AlertListItem[]
   commands: AssetCommandRecord[]
+  unknownDevices: UnknownDevice[]
   mapSettings?: MapSettings
   markerRules: AssetMarkerRule[]
   generatedAt: string
@@ -65,12 +68,13 @@ export default function DemoScenarios() {
     setLoading(true)
     setFailed(false)
     try {
-      const [dashboard, assets, diagnostics, alerts, commands, mapSettings, markerRules] = await Promise.all([
+      const [dashboard, assets, diagnostics, alerts, commands, unknownDevices, mapSettings, markerRules] = await Promise.all([
         getDashboardOverview({ organization_id: organizationId, recent_limit: 5 }),
         getAssetsPage({ page: 1, page_size: 20, organization_id: organizationId, sort: 'last_seen_at:desc' }),
         getIngestionDiagnosticsPage({ page: 1, page_size: 8, organization_id: organizationId, sort: 'last_seen_at:desc' }),
         getAlertsPage({ page: 1, page_size: 8, organization_id: organizationId, sort: 'last_seen_at:desc' }),
         getCommandsPage({ page: 1, page_size: 8, organization_id: organizationId, sort: 'created_at:desc' }),
+        getUnknownDevicesPage({ page: 1, page_size: 8, status: 'new', sort: 'last_seen_at:desc' }),
         getMapSettings(),
         getAssetMarkerRules(),
       ])
@@ -80,6 +84,7 @@ export default function DemoScenarios() {
         diagnostics: diagnostics.items,
         alerts: alerts.items,
         commands: commands.items,
+        unknownDevices: unknownDevices.items,
         mapSettings,
         markerRules,
         generatedAt: new Date().toISOString(),
@@ -107,6 +112,7 @@ export default function DemoScenarios() {
     const openAlerts = data.dashboard?.sections.alerts.open ?? data.alerts.filter(alert => alert.status !== 'closed').length
     const liveCommands = data.commands.filter(command => command.command_type === 'start_live_video' || command.live_stream).length
     const activeMarkerRules = data.markerRules.filter(rule => rule.enabled).length
+    const openUnknownDevices = data.dashboard?.sections.unknown_devices.open ?? data.unknownDevices.length
     return [
       {
         key: 'assets',
@@ -134,6 +140,15 @@ export default function DemoScenarios() {
         metric: t('demo_scenarios.metrics.diagnostics', { count: data.diagnostics.length }),
         link: '/ingestion-diagnostics',
         action: t('demo_scenarios.actions.open_diagnostics'),
+      },
+      {
+        key: 'unknown_devices',
+        title: t('demo_scenarios.cards.unknown_devices.title'),
+        description: t('demo_scenarios.cards.unknown_devices.description'),
+        status: openUnknownDevices > 0 ? 'ready' : 'warning',
+        metric: t('demo_scenarios.metrics.unknown_devices', { count: openUnknownDevices }),
+        link: '/unknown-devices?status=new',
+        action: t('demo_scenarios.actions.open_unknown_devices'),
       },
       {
         key: 'alerts',
@@ -256,9 +271,10 @@ function acceptanceSteps(assetId?: string) {
     { key: 'map', order: '01', href: assetId ? `/map?asset_id=${assetId}` : '/map' },
     { key: 'asset', order: '02', href: assetId ? `/assets/${assetId}` : '/vehicles' },
     { key: 'diagnostics', order: '03', href: '/ingestion-diagnostics' },
-    { key: 'alerts', order: '04', href: '/alerts' },
-    { key: 'commands', order: '05', href: '/commands' },
-    { key: 'reports', order: '06', href: '/reports' },
-    { key: 'settings', order: '07', href: '/system-settings' },
+    { key: 'unknown_devices', order: '04', href: '/unknown-devices?status=new' },
+    { key: 'alerts', order: '05', href: '/alerts' },
+    { key: 'commands', order: '06', href: '/commands' },
+    { key: 'reports', order: '07', href: '/reports' },
+    { key: 'settings', order: '08', href: '/system-settings' },
   ]
 }

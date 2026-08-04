@@ -13,6 +13,7 @@ vi.mock('../../api/client', () => ({
   getAlertsPage: vi.fn(),
   getCommandsPage: vi.fn(),
   getMapSettings: vi.fn(),
+  getUnknownDevicesPage: vi.fn(),
   getAssetMarkerRules: vi.fn(),
 }))
 
@@ -26,6 +27,7 @@ import {
   getDashboardOverview,
   getIngestionDiagnosticsPage,
   getMapSettings,
+  getUnknownDevicesPage,
 } from '../../api/client'
 
 describe('DemoScenarios', () => {
@@ -77,6 +79,10 @@ describe('DemoScenarios', () => {
       items: [{ id: 'cmd-1', asset_id: 'asset-1', device_id: 'device-1', command_type: 'start_live_video', status: 'succeeded', created_at: '2026-07-21T08:00:00Z' }],
       pagination: { page: 1, page_size: 8, total: 1, total_pages: 1 },
     } as any)
+    vi.mocked(getUnknownDevicesPage).mockResolvedValue({
+      items: [{ id: 'unknown-1', protocol: 'jtt808', identity_type: 'terminal_phone_number', raw_value: '13999990001', status: 'new', first_seen_at: '2026-07-21T08:00:00Z', last_seen_at: '2026-07-21T08:00:00Z' }],
+      pagination: { page: 1, page_size: 8, total: 1, total_pages: 1 },
+    } as any)
     vi.mocked(getMapSettings).mockResolvedValue({ provider: 'osm' } as any)
     vi.mocked(getAssetMarkerRules).mockResolvedValue([{ id: 'rule-1', enabled: true, state_key: 'alert_active' }] as any)
   })
@@ -90,10 +96,12 @@ describe('DemoScenarios', () => {
 
     expect(await screen.findByText('demo_scenarios.title')).toBeInTheDocument()
     expect(screen.getByText('demo_scenarios.cards.map.title')).toBeInTheDocument()
+    expect(screen.getByText('demo_scenarios.cards.unknown_devices.title')).toBeInTheDocument()
     expect(screen.getByText('demo_scenarios.cards.commands.title')).toBeInTheDocument()
     expect(screen.getByText('demo_scenarios.acceptance_path')).toBeInTheDocument()
     await waitFor(() => expect(getDashboardOverview).toHaveBeenCalled())
     expect(getAssetsPage).toHaveBeenCalledWith(expect.objectContaining({ sort: 'last_seen_at:desc' }))
+    expect(getUnknownDevicesPage).toHaveBeenCalledWith(expect.objectContaining({ status: 'new', sort: 'last_seen_at:desc' }))
   })
 
   it('does not call readiness APIs without business scope', async () => {
@@ -114,5 +122,6 @@ describe('DemoScenarios', () => {
 
     expect(await screen.findByText('dashboard.no_scope')).toBeInTheDocument()
     expect(getDashboardOverview).not.toHaveBeenCalled()
+    expect(getUnknownDevicesPage).not.toHaveBeenCalled()
   })
 })
