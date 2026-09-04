@@ -1,0 +1,29 @@
+version: 1
+
+gateway:
+  host: gateway
+  connect_timeout: 5s
+  ack_timeout: 3s
+  ports:
+    jtt808: 7611
+
+runtime:
+  mode: ci-once
+  time_scale: 1
+  cycle_delay: 1s
+  max_cycles: 1
+  random_seed: 20260830
+  shutdown_timeout: 5s
+
+scenarios:
+  - name: formal-jtt808-a1002
+    devices:
+      - name: sh-a1002-primary-tracker-formal
+        protocol: jtt808
+        identity:
+          terminal_id: "13800001002"
+          seed_identity_type: phone
+          seed_normalized_value: "13800001002"
+        interval: 1s
+        heartbeat_interval: 30s
+        route_file: routes/shanghai-a1002.yaml

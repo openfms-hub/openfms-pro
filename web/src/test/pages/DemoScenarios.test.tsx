@@ -68,7 +68,7 @@ describe('DemoScenarios', () => {
       pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
     } as any)
     vi.mocked(getIngestionDiagnosticsPage).mockResolvedValue({
-      items: [{ kind: 'device', device_id: 'device-1', diagnostic_status: 'connected' }],
+      items: [{ kind: 'device', device_id: 'device-1', protocol_identity: '13800001002', diagnostic_status: 'connected' }],
       pagination: { page: 1, page_size: 8, total: 1, total_pages: 1 },
     } as any)
     vi.mocked(getAlertsPage).mockResolvedValue({
@@ -96,12 +96,14 @@ describe('DemoScenarios', () => {
 
     expect(await screen.findByText('demo_scenarios.title')).toBeInTheDocument()
     expect(screen.getByText('demo_scenarios.cards.map.title')).toBeInTheDocument()
+    expect(screen.getByText('demo_scenarios.cards.formal_ingestion.title')).toBeInTheDocument()
     expect(screen.getByText('demo_scenarios.cards.unknown_devices.title')).toBeInTheDocument()
     expect(screen.getByText('demo_scenarios.cards.commands.title')).toBeInTheDocument()
     expect(screen.getByText('demo_scenarios.acceptance_path')).toBeInTheDocument()
     await waitFor(() => expect(getDashboardOverview).toHaveBeenCalled())
     expect(getAssetsPage).toHaveBeenCalledWith(expect.objectContaining({ sort: 'last_seen_at:desc' }))
     expect(getUnknownDevicesPage).toHaveBeenCalledWith(expect.objectContaining({ status: 'new', sort: 'last_seen_at:desc' }))
+    expect(screen.getByRole('link', { name: /demo_scenarios.cards.formal_ingestion.title/i })).toHaveAttribute('href', '/ingestion-diagnostics?keyword=13800001002')
   })
 
   it('does not call readiness APIs without business scope', async () => {

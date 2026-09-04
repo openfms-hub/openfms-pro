@@ -142,6 +142,15 @@ export default function DemoScenarios() {
         action: t('demo_scenarios.actions.open_diagnostics'),
       },
       {
+        key: 'formal_ingestion',
+        title: t('demo_scenarios.cards.formal_ingestion.title'),
+        description: t('demo_scenarios.cards.formal_ingestion.description'),
+        status: data.diagnostics.some(item => item.kind === 'device' && item.protocol_identity === '13800001002') ? 'ready' : 'warning',
+        metric: t('demo_scenarios.metrics.formal_identity', { identity: '13800001002' }),
+        link: '/ingestion-diagnostics?keyword=13800001002',
+        action: t('demo_scenarios.actions.open_formal_ingestion'),
+      },
+      {
         key: 'unknown_devices',
         title: t('demo_scenarios.cards.unknown_devices.title'),
         description: t('demo_scenarios.cards.unknown_devices.description'),
@@ -271,10 +280,11 @@ function acceptanceSteps(assetId?: string) {
     { key: 'map', order: '01', href: assetId ? `/map?asset_id=${assetId}` : '/map' },
     { key: 'asset', order: '02', href: assetId ? `/assets/${assetId}` : '/vehicles' },
     { key: 'diagnostics', order: '03', href: '/ingestion-diagnostics' },
-    { key: 'unknown_devices', order: '04', href: '/unknown-devices?status=new' },
-    { key: 'alerts', order: '05', href: '/alerts' },
-    { key: 'commands', order: '06', href: '/commands' },
-    { key: 'reports', order: '07', href: '/reports' },
-    { key: 'settings', order: '08', href: '/system-settings' },
+    { key: 'formal_ingestion', order: '04', href: '/ingestion-diagnostics?keyword=13800001002' },
+    { key: 'unknown_devices', order: '05', href: '/unknown-devices?status=new' },
+    { key: 'alerts', order: '06', href: '/alerts' },
+    { key: 'commands', order: '07', href: '/commands' },
+    { key: 'reports', order: '08', href: '/reports' },
+    { key: 'settings', order: '09', href: '/system-settings' },
   ]
 }
