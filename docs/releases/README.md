@@ -96,6 +96,7 @@
 - [Product Runtime v1.80 Plan](v1.80/plan.md)
 - [Product Runtime v1.81 Plan](v1.81/plan.md) / [Status](v1.81/status.md)
 - [Product Runtime v1.82 Plan](v1.82/plan.md) / [Status](v1.82/status.md)
+- [Product Runtime v1.83 Plan](v1.83/plan.md) / [Status](v1.83/status.md)
 
 ## New Release Structure
 
@@ -141,6 +142,9 @@ docs/releases/
     plan.md
     status.md
   v1.82/
+    plan.md
+    status.md
+  v1.83/
     plan.md
     status.md
 ```

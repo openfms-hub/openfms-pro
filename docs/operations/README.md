@@ -9,6 +9,10 @@
 - [Test Coverage](../test-coverage.md)
 - [MVP Quality Snapshot](../mvp-quality-snapshot.md)
 
+## Device Ingestion And Interop
+
+- [Real Device Ingestion Guide v1](real-device-ingestion-guide-v1.md)
+
 ## Simulator
 
 - [OpenFMS Simulator v1 Status](../openfms-simulator-v1-status.md)
@@ -23,4 +27,3 @@
 - Docker、测试、模拟器、部署方式变化时更新 Operations。
 - 手工验收发现的稳定复用步骤应沉淀到 Operations。
 - 不把长期架构原则写进 Operations，长期原则应进入 Blueprints。
-
