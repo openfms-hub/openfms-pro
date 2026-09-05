@@ -89,12 +89,16 @@ describe('IngestionDiagnostics', () => {
     renderWithProviders(<IngestionDiagnostics />)
 
     expect(await screen.findByText('MDVR-001')).toBeInTheDocument()
+    expect(screen.getByText('ingestion_diagnostics.readiness_statuses.ready')).toBeInTheDocument()
+    expect(screen.getByText('ingestion_diagnostics.readiness_statuses.unknown_device')).toBeInTheDocument()
     expect(screen.getByText('013899990001')).toBeInTheDocument()
 
     await user.click(screen.getAllByRole('button', { name: 'common.view' })[0])
 
     expect(screen.getByText('ingestion_diagnostics.media_channels')).toBeInTheDocument()
     expect(screen.getByText('ingestion_diagnostics.last_protocol_message_at')).toBeInTheDocument()
+    expect(screen.getByText('ingestion_diagnostics.readiness_checks')).toBeInTheDocument()
+    expect(screen.getByText('ingestion_diagnostics.readiness_help.ready')).toBeInTheDocument()
     expect(screen.getByText('10.0.0.8:51002')).toBeInTheDocument()
     expect(screen.getByText('frame_decode: invalid checksum')).toBeInTheDocument()
     expect(screen.getByText('active')).toBeInTheDocument()

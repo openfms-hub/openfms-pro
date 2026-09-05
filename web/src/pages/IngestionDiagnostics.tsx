@@ -24,6 +24,7 @@ const defaultSort = 'last_seen_at:desc'
 const emptyPagination: Pagination = { page: 1, page_size: defaultPageSize, total: 0, total_pages: 0 }
 const protocolOptions = ['jtt808', 'jtt1078', 'teltonika_fmb']
 const statusOptions = ['command_failed', 'unknown', 'alerting', 'stale', 'no_telemetry', 'connected', 'identified']
+type IngestionReadinessStatus = 'ready' | 'unknown_device' | 'missing_asset_binding' | 'missing_telemetry' | 'link_incomplete' | 'has_error'
 
 function formatDateTime(value?: string | null) {
   return value ? new Date(value).toLocaleString() : '-'
@@ -46,6 +47,31 @@ function diagnosticKeyword(item: IngestionDiagnosticItem) {
 function encodedDiagnosticsReturn(item: IngestionDiagnosticItem) {
   const keyword = diagnosticKeyword(item)
   return `/ingestion-diagnostics${keyword ? `?keyword=${encodeURIComponent(keyword)}` : ''}`
+}
+
+function parseTime(value?: string | null) {
+  if (!value) return 0
+  const ts = new Date(value).getTime()
+  return Number.isFinite(ts) ? ts : 0
+}
+
+function ingestionReadinessStatus(item: IngestionDiagnosticItem): IngestionReadinessStatus {
+  if (item.kind === 'unknown_device') return 'unknown_device'
+  if (!item.asset_id) return 'missing_asset_binding'
+  if (!item.last_telemetry_written_at && !item.last_telemetry_at) return 'missing_telemetry'
+  if (item.last_error_stage && parseTime(item.last_error_at) > parseTime(item.last_telemetry_written_at || item.last_telemetry_at)) return 'has_error'
+  if (!item.last_protocol_message_at || !item.last_gateway_publish_at || !item.last_telemetry_written_at) return 'link_incomplete'
+  return 'ready'
+}
+
+function readinessChecks(item: IngestionDiagnosticItem) {
+  return [
+    { key: 'formal_or_unknown', ok: item.kind === 'device' },
+    { key: 'protocol_identity', ok: Boolean(item.protocol && item.protocol_identity && item.identity_type) },
+    { key: 'asset_binding', ok: Boolean(item.asset_id) },
+    { key: 'telemetry_written', ok: Boolean(item.last_telemetry_written_at || item.last_telemetry_at) },
+    { key: 'link_stages', ok: Boolean(item.last_protocol_message_at && item.last_gateway_publish_at && item.last_telemetry_written_at) },
+  ]
 }
 
 export default function IngestionDiagnostics() {
@@ -100,6 +126,10 @@ export default function IngestionDiagnostics() {
     { key: 'asset', header: t('ingestion_diagnostics.asset'), render: row => row.asset_id ? <Link className="text-link" to={`/assets/${row.asset_id}`}>{row.asset_name || row.asset_code || compactID(row.asset_id)}</Link> : '-' },
     { key: 'protocol', header: t('ingestion_diagnostics.protocol'), render: row => row.protocol || '-' },
     { key: 'identity', header: t('ingestion_diagnostics.identity'), render: row => row.protocol_identity || '-' },
+    { key: 'readiness', header: t('ingestion_diagnostics.readiness'), render: row => {
+      const readiness = ingestionReadinessStatus(row)
+      return <span className={`badge badge-${readiness}`}>{t(`ingestion_diagnostics.readiness_statuses.${readiness}`)}</span>
+    } },
     { key: 'diagnostic_status', header: t('ingestion_diagnostics.diagnostic_status'), render: row => <span className={`badge badge-${row.diagnostic_status}`}>{t(`ingestion_diagnostics.statuses.${row.diagnostic_status}`)}</span> },
     { key: 'connection_status', header: t('ingestion_diagnostics.connection_status'), render: row => row.connection_status || '-' },
     { key: 'last_seen_at', header: t('ingestion_diagnostics.last_seen_at'), render: row => formatDateTime(row.last_seen_at) },
@@ -118,6 +148,7 @@ export default function IngestionDiagnostics() {
   </form>
 
   const selectedKeyword = selected ? diagnosticKeyword(selected) : ''
+  const selectedReadiness = selected ? ingestionReadinessStatus(selected) : null
   const drawer = selected ? <ResourceDrawer title={selected.device_name || selected.protocol_identity || compactID(selected.device_id || selected.unknown_device_id)} onClose={() => setSelected(null)}>
     <div className="detail-grid">
       <div><span>{t('ingestion_diagnostics.kind')}</span><strong>{t(`ingestion_diagnostics.kinds.${selected.kind}`)}</strong></div>
@@ -128,6 +159,7 @@ export default function IngestionDiagnostics() {
       <div><span>{t('ingestion_diagnostics.identity_type')}</span><strong>{selected.identity_type || '-'}</strong></div>
       <div><span>{t('ingestion_diagnostics.identity')}</span><strong>{selected.protocol_identity || '-'}</strong></div>
       <div><span>{t('ingestion_diagnostics.connection_status')}</span><strong>{selected.connection_status || '-'}</strong></div>
+      <div><span>{t('ingestion_diagnostics.readiness')}</span><strong>{selectedReadiness ? t(`ingestion_diagnostics.readiness_statuses.${selectedReadiness}`) : '-'}</strong></div>
       <div><span>{t('ingestion_diagnostics.last_seen_at')}</span><strong>{formatDateTime(selected.last_seen_at)}</strong></div>
       <div><span>{t('ingestion_diagnostics.last_connected_at')}</span><strong>{formatDateTime(selected.last_connected_at)}</strong></div>
       <div><span>{t('ingestion_diagnostics.last_disconnected_at')}</span><strong>{formatDateTime(selected.last_disconnected_at)}</strong></div>
@@ -156,6 +188,18 @@ export default function IngestionDiagnostics() {
         <p className="empty-block">{selected.kind === 'unknown_device' ? t('ingestion_diagnostics.unknown_capabilities') : t('ingestion_diagnostics.no_model_capabilities')}</p>
       )}
       <p className="section-helper">{selected.kind === 'unknown_device' ? t('ingestion_diagnostics.unknown_capabilities_help') : t('ingestion_diagnostics.model_capabilities_help')}</p>
+    </section>
+    <section className="detail-section">
+      <h4>{t('ingestion_diagnostics.readiness_checks')}</h4>
+      <div className="detail-grid">
+        {readinessChecks(selected).map(check => (
+          <div key={check.key}>
+            <span>{t(`ingestion_diagnostics.readiness_check_items.${check.key}`)}</span>
+            <strong>{check.ok ? t('common.yes') : t('common.no')}</strong>
+          </div>
+        ))}
+      </div>
+      {selectedReadiness ? <p className="section-helper">{t(`ingestion_diagnostics.readiness_help.${selectedReadiness}`)}</p> : null}
     </section>
     <section className="detail-section">
       <h4>{t('ingestion_diagnostics.next_actions')}</h4>

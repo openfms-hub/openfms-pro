@@ -214,6 +214,12 @@
 .badge-info { background: #dbeafe; color: #2563eb; }
 .badge-warning { background: #fef3c7; color: #d97706; }
 .badge-critical { background: #fef2f2; color: #dc2626; }
+.badge-ready { background: #dcfce7; color: #166534; }
+.badge-unknown_device { background: #fef3c7; color: #92400e; }
+.badge-missing_asset_binding,
+.badge-missing_telemetry,
+.badge-link_incomplete { background: #fff7ed; color: #c2410c; }
+.badge-has_error { background: #fee2e2; color: #b91c1c; }
 
 /* === Search === */
 .search-input { padding: 0.5rem 0.75rem; border: 1px solid #ddd; border-radius: 6px; font-size: 0.85rem; width: 280px; }
