@@ -1,6 +1,6 @@
 # Product Runtime v1.80 Simulator Console P0 状态
 
-**状态:** 已实现，等待主线验收
+**状态:** 已验收，已合并 main，已推送远程
 **专项分支:** `codex/product-runtime-v1.80-simulator-console`
 
 ## 1. 实现范围

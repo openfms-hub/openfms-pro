@@ -1,6 +1,6 @@
 # Product Runtime v1.79 状态
 
-**状态:** Implemented
+**状态:** 已验收，已合并 main，已推送远程
 **主题:** 真实设备联调可观测性
 **范围:** Gateway / Simulator / Backend ingestion diagnostics / Web 最小观察入口 / Docker 验证
 
