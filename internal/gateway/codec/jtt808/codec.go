@@ -14,11 +14,17 @@ import (
 )
 
 const (
-	portJTT808    = 7611
-	heartbeatSec  = 60
-	flagByte      = 0x7e
-	escapeByte    = 0x7d
-	escapeFlipXor = 0x20
+	portJTT808           = 7611
+	heartbeatSec         = 60
+	flagByte             = 0x7e
+	escapeByte           = 0x7d
+	bodyLengthMask       = 0x03ff
+	encryptionMask       = 0x1c00
+	subpackageFlag       = 0x2000
+	versionFlag          = 0x4000
+	legacyPhoneBytes     = 6
+	versionedPhoneBytes  = 10
+	maxEscapedFrameBytes = 4096
 )
 
 func init() {
@@ -27,6 +33,16 @@ func init() {
 
 // Codec implements protocol.Codec for JT/T 808.
 type Codec struct{}
+
+// HeaderMetadata records wire-header details that are not part of the shared
+// protocol.Frame fields. A versioned header can be decoded for diagnostics,
+// while the 2019 registration/authentication handshake remains unsupported.
+type HeaderMetadata struct {
+	BodyProperties  uint16
+	ProtocolVersion byte
+	Versioned       bool
+	Packetized      bool
+}
 
 func (c *Codec) Name() string                     { return "jtt808" }
 func (c *Codec) Port() int                        { return portJTT808 }
@@ -45,6 +61,9 @@ func (c *Codec) Handshake(conn net.Conn) (*protocol.DeviceSession, error) {
 	if regFrame.MessageID != 0x0100 {
 		return nil, fmt.Errorf("expected 0x0100, got 0x%04X", regFrame.MessageID)
 	}
+	if headerMetadata(regFrame).Versioned {
+		return nil, fmt.Errorf("JT/T 808-2019 registration handshake is not supported")
+	}
 
 	imei, phone := parseRegistration(regFrame)
 
@@ -61,6 +80,12 @@ func (c *Codec) Handshake(conn net.Conn) (*protocol.DeviceSession, error) {
 	}
 	if authFrame.MessageID != 0x0102 {
 		return nil, fmt.Errorf("expected 0x0102, got 0x%04X", authFrame.MessageID)
+	}
+	if headerMetadata(authFrame).Versioned {
+		return nil, fmt.Errorf("JT/T 808-2019 authentication handshake is not supported")
+	}
+	if authFrame.DeviceID != regFrame.DeviceID {
+		return nil, fmt.Errorf("authentication identity mismatch: registration=%s authentication=%s", regFrame.DeviceID, authFrame.DeviceID)
 	}
 
 	// Respond to auth with 0x8001
@@ -87,46 +112,58 @@ func (c *Codec) Decode(reader io.Reader) (*protocol.Frame, error) {
 	if err != nil {
 		return nil, err
 	}
-	unescaped := unescape(raw)
-	if len(unescaped) < 1 {
-		return nil, fmt.Errorf("frame too short")
+	body, err := unescape(raw)
+	if err != nil {
+		return nil, err
 	}
-
-	// Remove trailing 0x7e; the leading 0x7e was consumed by readFrame.
-	body := unescaped
-	if body[len(body)-1] == flagByte {
-		body = body[:len(body)-1]
-	}
-
-	if len(body) < 12 {
+	if len(body) < 13 {
 		return nil, fmt.Errorf("frame too short for header: %d bytes", len(body))
 	}
 
 	msgID := binary.BigEndian.Uint16(body[0:2])
 	bodyProps := binary.BigEndian.Uint16(body[2:4])
-	bodyLen := int(bodyProps & 0x03FF)
-	isPacketized := bodyProps&0x2000 != 0
-
-	// Terminal phone: 6 or 12 BCD digits depending on bit 10
-	phoneLen := 6
-	if bodyProps&0x0400 != 0 {
-		phoneLen = 12
+	bodyLen := int(bodyProps & bodyLengthMask)
+	encryptionType := (bodyProps & encryptionMask) >> 10
+	if encryptionType != 0 {
+		return nil, fmt.Errorf("encrypted frame is unsupported: encryption type %d", encryptionType)
 	}
+
+	metadata := HeaderMetadata{BodyProperties: bodyProps}
 	phoneStart := 4
+	phoneLen := legacyPhoneBytes
+	if bodyProps&versionFlag != 0 {
+		metadata.Versioned = true
+		metadata.ProtocolVersion = body[4]
+		phoneStart = 5
+		phoneLen = versionedPhoneBytes
+	}
 	phoneEnd := phoneStart + phoneLen
-	phone := bcdPhoneToString(body[phoneStart:phoneEnd])
+	headerEnd := phoneEnd + 2
+	if len(body) < headerEnd+1 {
+		return nil, fmt.Errorf("frame too short for %s header: %d bytes", headerVariant(metadata), len(body))
+	}
+	phone, err := bcdPhoneToString(body[phoneStart:phoneEnd])
+	if err != nil {
+		return nil, fmt.Errorf("invalid terminal identity BCD: %w", err)
+	}
 
 	seqStart := phoneEnd
 	seqNum := binary.BigEndian.Uint16(body[seqStart : seqStart+2])
 
-	payloadStart := seqStart + 2
-	if isPacketized {
-		payloadStart += 4 // skip total packages + package number
+	payloadStart := headerEnd
+	if bodyProps&subpackageFlag != 0 {
+		metadata.Packetized = true
+		if len(body) < payloadStart+4+1 {
+			return nil, fmt.Errorf("packetized frame missing package metadata")
+		}
+		totalPackages := binary.BigEndian.Uint16(body[payloadStart : payloadStart+2])
+		packageNumber := binary.BigEndian.Uint16(body[payloadStart+2 : payloadStart+4])
+		return nil, fmt.Errorf("packetized frame is unsupported: package %d of %d", packageNumber, totalPackages)
 	}
 
 	payloadEnd := payloadStart + bodyLen
-	if payloadEnd+1 > len(body) {
-		return nil, fmt.Errorf("body length mismatch: expected %d, have %d", payloadEnd+1, len(body))
+	if payloadEnd+1 != len(body) {
+		return nil, fmt.Errorf("body length mismatch: declared %d bytes, frame contains %d", bodyLen, len(body)-payloadStart-1)
 	}
 
 	// Verify checksum (XOR of all bytes from msgID to last body byte)
@@ -145,8 +182,21 @@ func (c *Codec) Decode(reader io.Reader) (*protocol.Frame, error) {
 		SeqNum:     seqNum,
 		DeviceID:   phone,
 		Raw:        payload,
+		Payload:    metadata,
 		ReceivedAt: time.Now(),
 	}, nil
+}
+
+func headerMetadata(frame *protocol.Frame) HeaderMetadata {
+	metadata, _ := frame.Payload.(HeaderMetadata)
+	return metadata
+}
+
+func headerVariant(metadata HeaderMetadata) string {
+	if metadata.Versioned {
+		return "2019 versioned"
+	}
+	return "legacy"
 }
 
 // Encode serializes a command into JT/T 808 wire format.
@@ -203,6 +253,9 @@ func (c *Codec) Normalize(frame *protocol.Frame) (any, error) {
 func (c *Codec) EncodeAck(frame *protocol.Frame) ([]byte, error) {
 	switch frame.MessageID {
 	case 0x0200, 0x0201, 0x0002:
+		if headerMetadata(frame).Versioned {
+			return nil, fmt.Errorf("JT/T 808-2019 acknowledgment encoding is not supported")
+		}
 		return buildUniversalAck(frame.SeqNum, frame.DeviceID, frame.MessageID, 0), nil
 	default:
 		return nil, nil
@@ -230,34 +283,47 @@ func readFrame(reader io.Reader) ([]byte, error) {
 			if len(buf) == 0 {
 				continue // empty frame, skip
 			}
-			return append(buf, flagByte), nil
+			return buf, nil
 		}
 		if started {
 			buf = append(buf, one[0])
+			if len(buf) > maxEscapedFrameBytes {
+				return nil, fmt.Errorf("frame exceeds %d escaped bytes", maxEscapedFrameBytes)
+			}
 		}
 	}
 }
 
-func unescape(data []byte) []byte {
+func unescape(data []byte) ([]byte, error) {
 	out := make([]byte, 0, len(data))
 	for i := 0; i < len(data); i++ {
-		if data[i] == escapeByte && i+1 < len(data) {
-			out = append(out, data[i+1]^escapeFlipXor)
-			i++
-		} else {
+		if data[i] != escapeByte {
 			out = append(out, data[i])
+			continue
 		}
+		if i+1 >= len(data) {
+			return nil, fmt.Errorf("truncated escape sequence")
+		}
+		switch data[i+1] {
+		case 0x01:
+			out = append(out, escapeByte)
+		case 0x02:
+			out = append(out, flagByte)
+		default:
+			return nil, fmt.Errorf("invalid escape sequence: 0x%02X 0x%02X", escapeByte, data[i+1])
+		}
+		i++
 	}
-	return out
+	return out, nil
 }
 
 func escape(data []byte) []byte {
 	out := make([]byte, 0, len(data))
 	for _, b := range data {
 		if b == flagByte {
-			out = append(out, escapeByte, flagByte^escapeFlipXor)
+			out = append(out, escapeByte, 0x02)
 		} else if b == escapeByte {
-			out = append(out, escapeByte, escapeByte^escapeFlipXor)
+			out = append(out, escapeByte, 0x01)
 		} else {
 			out = append(out, b)
 		}
@@ -286,10 +352,10 @@ func buildHeader(msgID uint16, phone []byte, body []byte, seqNum uint16) []byte 
 
 func buildUniversalAck(seqNum uint16, phone string, ackMsgID uint16, result uint16) []byte {
 	bcd, _ := stringToBCDPhone(phone)
-	body := make([]byte, 6)
-	binary.BigEndian.PutUint16(body[0:2], ackMsgID)
-	binary.BigEndian.PutUint16(body[2:4], seqNum)
-	binary.BigEndian.PutUint16(body[4:6], result)
+	body := make([]byte, 5)
+	binary.BigEndian.PutUint16(body[0:2], seqNum)
+	binary.BigEndian.PutUint16(body[2:4], ackMsgID)
+	body[4] = byte(result)
 	header := buildHeader(0x8001, bcd, body, 0)
 	frame := append(header, body...)
 	cs := xorChecksum(frame)
@@ -300,12 +366,11 @@ func buildUniversalAck(seqNum uint16, phone string, ackMsgID uint16, result uint
 
 func buildRegistrationAck(seqNum uint16, phone string) []byte {
 	bcd, _ := stringToBCDPhone(phone)
-	// 0x8100: response to 0x0100
-	// body: terminal phone (6 bytes) + result (1 byte)
-	body := make([]byte, 7)
-	copy(body[0:6], bcd)
-	body[6] = 0 // success
-	header := buildHeader(0x8100, bcd, body, seqNum)
+	// 0x8100 body: response sequence + result + authentication code on success.
+	body := binary.BigEndian.AppendUint16(nil, seqNum)
+	body = append(body, 0)
+	body = append(body, []byte("openfms")...)
+	header := buildHeader(0x8100, bcd, body, nextSeqNum())
 	frame := append(header, body...)
 	cs := xorChecksum(frame)
 	frame = append(frame, cs)
@@ -323,8 +388,16 @@ func parseRegistration(frame *protocol.Frame) (imei, phone string) {
 }
 
 func stringToBCDPhone(s string) ([]byte, error) {
+	if s == "" {
+		return nil, fmt.Errorf("phone is empty")
+	}
 	if len(s) > 12 {
 		return nil, fmt.Errorf("phone too long: %s", s)
+	}
+	for _, digit := range s {
+		if digit < '0' || digit > '9' {
+			return nil, fmt.Errorf("phone contains non-decimal digit: %q", digit)
+		}
 	}
 	padded := s
 	for len(padded) < 12 {
@@ -339,15 +412,18 @@ func stringToBCDPhone(s string) ([]byte, error) {
 	return bcd, nil
 }
 
-func bcdPhoneToString(bcd []byte) string {
+func bcdPhoneToString(bcd []byte) (string, error) {
 	digits := make([]byte, len(bcd)*2)
 	for i, b := range bcd {
 		hi := (b >> 4) & 0x0F
 		lo := b & 0x0F
+		if hi > 9 || lo > 9 {
+			return "", fmt.Errorf("byte %d contains non-decimal nibble 0x%02X", i, b)
+		}
 		digits[i*2] = hi + '0'
 		digits[i*2+1] = lo + '0'
 	}
-	return string(digits)
+	return string(digits), nil
 }
 
 func parseLocationReport(frame *protocol.Frame) (*protocol.NormalizedTelemetry, error) {
@@ -425,12 +501,12 @@ func normalizeObservedDeviceID(deviceID string) string {
 }
 
 func parseUniversalResponse(frame *protocol.Frame) (*protocol.Ack, error) {
-	if len(frame.Raw) < 6 {
+	if len(frame.Raw) < 5 {
 		return nil, fmt.Errorf("ack body too short: %d", len(frame.Raw))
 	}
-	ackMsgID := binary.BigEndian.Uint16(frame.Raw[0:2])
-	seqNum := binary.BigEndian.Uint16(frame.Raw[2:4])
-	result := binary.BigEndian.Uint16(frame.Raw[4:6])
+	seqNum := binary.BigEndian.Uint16(frame.Raw[0:2])
+	ackMsgID := binary.BigEndian.Uint16(frame.Raw[2:4])
+	result := uint16(frame.Raw[4])
 
 	return &protocol.Ack{
 		DeviceID:  frame.DeviceID,
@@ -443,13 +519,25 @@ func parseUniversalResponse(frame *protocol.Frame) (*protocol.Ack, error) {
 
 func parseBCDTime(bcd [6]byte) (time.Time, error) {
 	// BCD: YY MM DD hh mm ss
+	for i, value := range bcd {
+		if value>>4 > 9 || value&0x0f > 9 {
+			return time.Time{}, fmt.Errorf("invalid BCD time byte %d: 0x%02X", i, value)
+		}
+	}
 	year := int(bcd[0]>>4)*10 + int(bcd[0]&0x0f) + 2000
 	month := int(bcd[1]>>4)*10 + int(bcd[1]&0x0f)
 	day := int(bcd[2]>>4)*10 + int(bcd[2]&0x0f)
 	hour := int(bcd[3]>>4)*10 + int(bcd[3]&0x0f)
 	minute := int(bcd[4]>>4)*10 + int(bcd[4]&0x0f)
 	second := int(bcd[5]>>4)*10 + int(bcd[5]&0x0f)
-	return time.Date(year, time.Month(month), day, hour, minute, second, 0, time.UTC), nil
+	if month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59 {
+		return time.Time{}, fmt.Errorf("invalid BCD timestamp: %02d-%02d %02d:%02d:%02d", month, day, hour, minute, second)
+	}
+	ts := time.Date(year, time.Month(month), day, hour, minute, second, 0, time.UTC)
+	if int(ts.Month()) != month || ts.Day() != day {
+		return time.Time{}, fmt.Errorf("invalid BCD calendar date: %04d-%02d-%02d", year, month, day)
+	}
+	return ts, nil
 }
 
 func parseAlarms(alarmFlag uint32) []protocol.AlarmEvent {
@@ -628,10 +716,13 @@ func EncodeTerminalUniversalResponse(phone string, seqNum uint16, ackMsgID uint1
 	if err != nil {
 		return nil, err
 	}
-	body := make([]byte, 6)
-	binary.BigEndian.PutUint16(body[0:2], ackMsgID)
-	binary.BigEndian.PutUint16(body[2:4], seqNum)
-	binary.BigEndian.PutUint16(body[4:6], result)
+	if result > 0xff {
+		return nil, fmt.Errorf("terminal response result out of range: %d", result)
+	}
+	body := make([]byte, 5)
+	binary.BigEndian.PutUint16(body[0:2], seqNum)
+	binary.BigEndian.PutUint16(body[2:4], ackMsgID)
+	body[4] = byte(result)
 	header := buildHeader(0x0001, bcd, body, nextSeqNum())
 	frame := append(header, body...)
 	cs := xorChecksum(frame)

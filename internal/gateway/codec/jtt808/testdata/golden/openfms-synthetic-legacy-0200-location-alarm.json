@@ -1,0 +1,17 @@
+{
+  "name": "openfms-synthetic-legacy-0200-location-alarm",
+  "origin": "openfms_synthetic",
+  "profile": "legacy_demo",
+  "direction": "terminal_to_platform",
+  "redaction": "The identity, coordinates, timestamp, and alarm state are synthetic.",
+  "wire_hex": "7e0200001c0138000010020004000000030000000101dc89c0073d8aa4000f01a900b4260905123456fa7e",
+  "message_id": 512,
+  "sequence": 4,
+  "device_id": "013800001002",
+  "payload_hex": "000000030000000101dc89c0073d8aa4000f01a900b4260905123456",
+  "expect_normalized": "telemetry",
+  "latitude": 31.2304,
+  "longitude": 121.4737,
+  "speed": 42.5,
+  "alarm_count": 2
+}

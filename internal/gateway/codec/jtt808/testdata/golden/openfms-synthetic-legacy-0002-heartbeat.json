@@ -1,0 +1,13 @@
+{
+  "name": "openfms-synthetic-legacy-0002-heartbeat",
+  "origin": "openfms_synthetic",
+  "profile": "legacy_demo",
+  "direction": "terminal_to_platform",
+  "redaction": "The terminal identity is synthetic.",
+  "wire_hex": "7e0002000001380000100200032a7e",
+  "message_id": 2,
+  "sequence": 3,
+  "device_id": "013800001002",
+  "payload_hex": "",
+  "expect_normalized": "nil"
+}

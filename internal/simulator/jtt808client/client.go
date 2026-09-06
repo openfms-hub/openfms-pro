@@ -293,13 +293,13 @@ func (s *Session) readLoop() {
 func (s *Session) handleInbound(frame *protocol.Frame) {
 	switch frame.MessageID {
 	case 0x8001:
-		if len(frame.Raw) < 6 {
-			s.emit(Event{Direction: "system", MessageID: "0x8001", Summary: "invalid ACK", Result: "failed", Error: "ACK body is shorter than 6 bytes"})
+		if len(frame.Raw) < 5 {
+			s.emit(Event{Direction: "system", MessageID: "0x8001", Summary: "invalid ACK", Result: "failed", Error: "ACK body is shorter than 5 bytes"})
 			return
 		}
 		ack := acknowledgment{
-			messageID: binary.BigEndian.Uint16(frame.Raw[0:2]),
-			result:    binary.BigEndian.Uint16(frame.Raw[4:6]),
+			messageID: binary.BigEndian.Uint16(frame.Raw[2:4]),
+			result:    uint16(frame.Raw[4]),
 		}
 		ack.success = ack.result == 0
 		select {

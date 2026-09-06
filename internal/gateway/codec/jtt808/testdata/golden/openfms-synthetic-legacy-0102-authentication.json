@@ -1,0 +1,13 @@
+{
+  "name": "openfms-synthetic-legacy-0102-authentication",
+  "origin": "openfms_synthetic",
+  "profile": "legacy_demo",
+  "direction": "terminal_to_platform",
+  "redaction": "The authentication token and terminal identity are synthetic.",
+  "wire_hex": "7e0102000f0138000010020002666978747572652d746f6b656e7d027d01117e",
+  "message_id": 258,
+  "sequence": 2,
+  "device_id": "013800001002",
+  "payload_hex": "666978747572652d746f6b656e7e7d",
+  "expect_normalized": "skip"
+}

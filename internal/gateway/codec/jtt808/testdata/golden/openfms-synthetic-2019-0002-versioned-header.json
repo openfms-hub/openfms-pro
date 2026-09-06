@@ -1,0 +1,15 @@
+{
+  "name": "openfms-synthetic-2019-0002-versioned-header",
+  "origin": "openfms_synthetic",
+  "profile": "2019_header_only",
+  "direction": "terminal_to_platform",
+  "redaction": "The 20-digit terminal identity is synthetic.",
+  "wire_hex": "7e0002400001001380000100200000010006f67e",
+  "message_id": 2,
+  "sequence": 6,
+  "device_id": "00138000010020000001",
+  "payload_hex": "",
+  "expect_normalized": "nil",
+  "versioned": true,
+  "protocol_version": 1
+}

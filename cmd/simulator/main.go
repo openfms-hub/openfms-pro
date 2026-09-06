@@ -491,11 +491,11 @@ func readJTT808Ack(conn net.Conn, phone string, currentPoint *simulatorconfig.Po
 				if frame.MessageID != 0x8001 {
 					return nil
 				}
-				if len(frame.Raw) < 6 {
+				if len(frame.Raw) < 5 {
 					return fmt.Errorf("ack body too short: %d", len(frame.Raw))
 				}
-				ackMsgID := binary.BigEndian.Uint16(frame.Raw[0:2])
-				result := binary.BigEndian.Uint16(frame.Raw[4:6])
+				ackMsgID := binary.BigEndian.Uint16(frame.Raw[2:4])
+				result := uint16(frame.Raw[4])
 				if ackMsgID == 0x0201 {
 					continue
 				}

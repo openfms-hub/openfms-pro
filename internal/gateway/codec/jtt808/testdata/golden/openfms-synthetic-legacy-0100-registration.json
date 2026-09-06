@@ -1,0 +1,13 @@
+{
+  "name": "openfms-synthetic-legacy-0100-registration",
+  "origin": "openfms_synthetic",
+  "profile": "legacy_2013_shaped",
+  "direction": "terminal_to_platform",
+  "redaction": "All identifiers and registration fields are synthetic.",
+  "wire_hex": "7e0100002d0138000010020001001f00654f464d53314f50454e464d532d4c4547414359000000000000543030303030310252454441435445447d017e",
+  "message_id": 256,
+  "sequence": 1,
+  "device_id": "013800001002",
+  "payload_hex": "001f00654f464d53314f50454e464d532d4c454741435900000000000054303030303031025245444143544544",
+  "expect_normalized": "skip"
+}

@@ -1,0 +1,13 @@
+{
+  "name": "openfms-synthetic-legacy-0001-terminal-ack",
+  "origin": "openfms_synthetic",
+  "profile": "legacy_demo",
+  "direction": "terminal_to_platform",
+  "redaction": "The terminal identity and response sequence are synthetic.",
+  "wire_hex": "7e00010005013800001002000500040200002c7e",
+  "message_id": 1,
+  "sequence": 5,
+  "device_id": "013800001002",
+  "payload_hex": "0004020000",
+  "expect_normalized": "ack"
+}

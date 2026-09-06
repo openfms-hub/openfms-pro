@@ -13,10 +13,16 @@ import (
 func TestEscapeUnescape(t *testing.T) {
 	original := []byte{0x7e, 0x01, 0x7d, 0x02, 0x7e}
 	escaped := escape(original)
-	if !bytes.Contains(escaped, []byte{0x7d, 0x7e ^ 0x20}) {
+	if !bytes.Contains(escaped, []byte{0x7d, 0x02}) {
 		t.Fatalf("escape did not escape 0x7e: % x", escaped)
 	}
-	unescaped := unescape(escaped)
+	if !bytes.Contains(escaped, []byte{0x7d, 0x01}) {
+		t.Fatalf("escape did not escape 0x7d: % x", escaped)
+	}
+	unescaped, err := unescape(escaped)
+	if err != nil {
+		t.Fatalf("unescape: %v", err)
+	}
 	if !bytes.Equal(unescaped, original) {
 		t.Fatalf("round-trip failed: got % x, want % x", unescaped, original)
 	}

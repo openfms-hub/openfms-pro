@@ -288,7 +288,7 @@ func expectTerminalAck(conn net.Conn, codec *jtt808.Codec, ackMsgID uint16) erro
 	if frame.MessageID != 0x0001 {
 		return &unexpectedMessageError{got: frame.MessageID, want: 0x0001}
 	}
-	if len(frame.Raw) < 6 || binary.BigEndian.Uint16(frame.Raw[0:2]) != ackMsgID {
+	if len(frame.Raw) < 5 || binary.BigEndian.Uint16(frame.Raw[2:4]) != ackMsgID || frame.Raw[4] != 0 {
 		return &unexpectedBodyError{message: "invalid terminal ACK body"}
 	}
 	return nil
