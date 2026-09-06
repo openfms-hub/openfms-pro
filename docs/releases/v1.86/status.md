@@ -1,10 +1,14 @@
 # Product Runtime v1.86 状态
 
-**状态:** 已实现，等待主线验收
+**状态:** 已通过主线验收，已合并本地 main
 
 **主题:** JT/T 808 协议兼容测试基线与真实设备接入前加固
 
 **分支:** `codex/v1.86-jtt808-hardening`
+
+**主线验收结论:** 通过，可合并 main
+
+**主线合并提交:** `95c87511af6c85c424911487c2f1df4534b8c3f3`
 
 ## 1. 完成内容
 
@@ -49,6 +53,15 @@ docker run --rm -v "$PWD:/workspace" -w /workspace golang:1.26-alpine \
 ```
 
 结果：通过，包含 Gateway codec、Simulator JT/T 808 client 和 integration packages。
+
+主线补充验收测试：
+
+```bash
+docker run --rm -v "$PWD:/workspace" -w /workspace golang:1.26-alpine \
+  sh -lc '/usr/local/go/bin/go test ./internal/gateway/codec/jtt808 ./internal/simulator/jtt808client'
+```
+
+结果：通过。
 
 Docker Compose 已重建并更新：
 
