@@ -57,3 +57,21 @@
 - 主线结论：**不通过，需修订**。该提交不能作为版本完成或人工验收通过的证据。
 - 已通知专项继续完成 Task 1-6，先提交设计供主线复核，再交付实现、测试和 Docker 证据。
 - 用户正式开发授权保持有效；本次退回不需要用户重复授权。
+
+### 2026-09-10 设计复核与独立失败基线
+
+- 已审阅专项 `df50157` 设计，要求修订：保留 808 注册结果码标准含义；不改造用户 Redis 持久化；共享凭据文件加入跨进程保护；客户端不硬编码 43 字节凭据；限定跨协议在线聚合的当前边界。
+- 结果码参考 [交通运输部公开协议附件表 8](https://xxgk.mot.gov.cn/2020/jigou/ysfws/202006/P020241212582302654708.pdf)：不能把车辆已注册解释为通用内部失败。
+- 主线新增 `scripts/verify-jtt808-auth-wire.mjs`，仅使用 Node 内置 TCP/Buffer 独立构造报文，不复用项目 codec。
+- 在隔离 `openfms-v187-mainprobe` project 使用当前 `deploy-gateway:latest` 镜像及独立 Redis，无业务数据库、无用户运行栈写入。
+- 失败基线：终端 `13908246414` 注册后发送故意错误的凭据，网关仍返回成功；脚本以 `unexpected ACK result` 失败退出。证明该场景能检出旧行为，尚未证明 v1.87 修复通过。
+- 脚本输出不包含凭据；每次默认采用新的合成身份，测试不清空 Redis。
+
+修复后在新镜像运行同一脚本，要求全部场景通过。运行示例（网络名按隔离栈设置）：
+
+```sh
+docker run --rm --network openfms-v187-mainprobe_default \
+  -e JTT808_PROBE_HOST=gateway -e JTT808_PROBE_PORT=7611 \
+  -v "$PWD/scripts/verify-jtt808-auth-wire.mjs:/probe.mjs:ro" \
+  node:22-alpine node /probe.mjs
+```
