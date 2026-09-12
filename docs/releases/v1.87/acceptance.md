@@ -77,3 +77,23 @@ docker run --rm --network openfms-v187-mainprobe_default \
   -v "$PWD/scripts/verify-jtt808-auth-wire.mjs:/probe.mjs:ro" \
   node:22-alpine node /probe.mjs
 ```
+
+### 2026-09-12 候选镜像独立复核
+
+- 候选镜像：`openfms-gateway:v1.87-candidate`，镜像标识前缀 `e832784ae908`；专项报告完整 manifest 为 `sha256:e832784ae9086040dbe2c33b353c8028c1fb2a5fb6d383e83fe784f445e6fbc8`。
+- 主线使用独立 `openfms-v187-mainprobe` project、独立 Redis 和测试身份 `13902075461` 重跑上述 wire probe。
+- 六项通过：注册后错误鉴权拒绝、正确鉴权、错误连接不驱逐合法会话、重复注册不泄露/替换凭据、直接鉴权重连、会话内身份变化拒绝。
+- 专项此时实现尚未提交，HEAD 仍是设计提交 `df50157`，工作树存在代码变更；该镜像通过不代表最终提交验证通过。
+
+主线新增并发复现发现：`session.Manager` 在释放会话锁后发布状态，旧连接的 offline 发布延迟时，新连接可能先发布 online，随后旧 offline 覆盖新状态。
+
+独立测试通过 Go overlay 挂载至 session 包，在旧 offline 发布阶段设置屏障，再注册新连接并放行旧发布。Docker 结果：
+
+```text
+TestMainlineReconnectStatusPublicationOrder: FAIL
+live reconnected session exists but last published status is offline: [true true false]
+```
+
+主线结论：**不通过，需修订**。已通知专项增加正式并发回归，修复状态发布顺序；不得用跨设备全局锁长时间等待 Redis 的方式制造新的阻塞。客户端应答身份检查、并发首次注册的缓存行为也需补齐。专项继续完成 Simulator/Console smoke、状态文档和实现提交，主线收到修订后再次复核。
+
+本次未更新用户 `deploy-*` 运行栈，未合并 main，未推送远程。
