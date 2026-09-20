@@ -21,7 +21,7 @@ type DeviceSession struct {
 // SessionManager tracks active device connections.
 type SessionManager interface {
 	Register(session *DeviceSession) error
-	Unregister(deviceID string)
-	Get(deviceID string) (*DeviceSession, bool)
+	Unregister(protocolName, deviceID string)
+	Get(protocolName, deviceID string) (*DeviceSession, bool)
 	SendCommand(cmd Command) error
 }

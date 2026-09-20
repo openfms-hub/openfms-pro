@@ -24,6 +24,10 @@ import (
 func main() {
 	cfg := config.Load()
 	logging.Setup(cfg.LogLevel)
+	if err := cfg.ValidateGateway(); err != nil {
+		slog.Error("invalid gateway configuration", "err", err)
+		os.Exit(1)
+	}
 
 	_ = jtt808.Codec{}
 	_ = jtt1078.Codec{}
@@ -55,15 +59,21 @@ func main() {
 	}
 
 	codecs := protocol.All()
+	for i, codec := range codecs {
+		if codec.Name() == "jtt808" {
+			codecs[i] = &jtt808.Codec{CredentialStore: rdb, TenantID: tenantID, RegistrationMode: cfg.GatewayJTT808RegistrationMode, CredentialTTL: cfg.GatewayJTT808CredentialTTL, CredentialCapacity: cfg.GatewayJTT808CredentialCapacity}
+		}
+	}
 	servers := make([]*server.Server, 0, len(codecs))
 	for _, codec := range codecs {
 		s := &server.Server{
-			Codec:       codec,
-			Manager:     mgr,
-			Redis:       rdb,
-			Diagnostics: rdb,
-			TenantID:    tenantID,
-			Port:        gatewayPort(cfg, codec.Name()),
+			Codec:            codec,
+			Manager:          mgr,
+			Redis:            rdb,
+			Diagnostics:      rdb,
+			TenantID:         tenantID,
+			Port:             gatewayPort(cfg, codec.Name()),
+			HandshakeTimeout: cfg.GatewayHandshakeTimeout,
 		}
 		servers = append(servers, s)
 		workers.Add(1)

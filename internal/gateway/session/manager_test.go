@@ -58,7 +58,7 @@ func TestRegisterPublishesOnlineAndStoresSession(t *testing.T) {
 	if got := mgr.OnlineCount(); got != 1 {
 		t.Fatalf("OnlineCount = %d, want 1", got)
 	}
-	if got, ok := mgr.Get("device-001"); !ok || got != sess {
+	if got, ok := mgr.Get("test", "device-001"); !ok || got != sess {
 		t.Fatalf("Get returned %v, %v; want current session", got, ok)
 	}
 	if sess.ConnectedAt.IsZero() || sess.LastSeen.IsZero() {
@@ -80,7 +80,7 @@ func TestUnregisterSessionPublishesOfflineForCurrentSession(t *testing.T) {
 	if got := mgr.OnlineCount(); got != 0 {
 		t.Fatalf("OnlineCount = %d, want 0", got)
 	}
-	if _, ok := mgr.Get("device-001"); ok {
+	if _, ok := mgr.Get("test", "device-001"); ok {
 		t.Fatal("expected session to be removed")
 	}
 	assertStatusEvents(t, pub.events, []statusEvent{
@@ -111,7 +111,7 @@ func TestUnregisterSessionIgnoresStaleSessionAfterReplacement(t *testing.T) {
 	if got := mgr.OnlineCount(); got != 1 {
 		t.Fatalf("OnlineCount = %d, want 1", got)
 	}
-	if got, ok := mgr.Get("device-001"); !ok || got != newSession {
+	if got, ok := mgr.Get("test", "device-001"); !ok || got != newSession {
 		t.Fatalf("Get returned %v, %v; want replacement session", got, ok)
 	}
 	assertStatusEvents(t, pub.events, []statusEvent{
@@ -125,7 +125,7 @@ func TestUnregisterByDeviceIDPublishesOfflineOnlyWhenSessionExists(t *testing.T)
 	mgr := NewManager().WithRedis(pub)
 	sess := newSession("device-001", &closableConn{})
 
-	mgr.Unregister("device-001")
+	mgr.Unregister("test", "device-001")
 	if len(pub.events) != 0 {
 		t.Fatalf("expected no status events for unknown device, got %+v", pub.events)
 	}
@@ -133,7 +133,7 @@ func TestUnregisterByDeviceIDPublishesOfflineOnlyWhenSessionExists(t *testing.T)
 	if err := mgr.Register(sess); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	mgr.Unregister("device-001")
+	mgr.Unregister("test", "device-001")
 
 	assertStatusEvents(t, pub.events, []statusEvent{
 		{deviceID: "device-001", online: true},

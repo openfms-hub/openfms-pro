@@ -20,13 +20,14 @@ import (
 )
 
 type Server struct {
-	Codec       protocol.Codec
-	Manager     *session.Manager
-	Redis       *redis.Client
-	Diagnostics diagnosticPublisher
-	TenantID    string
-	Port        int
-	OnEvent     func(deviceID string, evt any)
+	Codec            protocol.Codec
+	Manager          *session.Manager
+	Redis            *redis.Client
+	Diagnostics      diagnosticPublisher
+	TenantID         string
+	Port             int
+	HandshakeTimeout time.Duration
+	OnEvent          func(deviceID string, evt any)
 
 	listener net.Listener
 	done     chan struct{}
@@ -102,13 +103,34 @@ func (s *Server) handleConnection(conn net.Conn) {
 		}
 	}()
 
-	sess, err := s.Codec.Handshake(conn)
+	timeout := s.HandshakeTimeout
+	if timeout <= 0 {
+		timeout = 5 * time.Second
+	}
+	deadline := time.Now().Add(timeout)
+	if err := conn.SetDeadline(deadline); err != nil {
+		return
+	}
+	handshakeCtx, cancelHandshake := context.WithDeadline(context.Background(), deadline)
+	defer cancelHandshake()
+	var sess *protocol.DeviceSession
+	var err error
+	if contextual, ok := s.Codec.(interface {
+		HandshakeContext(context.Context, net.Conn) (*protocol.DeviceSession, error)
+	}); ok {
+		sess, err = contextual.HandshakeContext(handshakeCtx, conn)
+	} else {
+		sess, err = s.Codec.Handshake(conn)
+	}
 	if err != nil {
 		if errors.Is(err, io.EOF) {
 			slog.Debug("handshake closed before data", "event", "handshake_closed", "connection_id", connectionID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote_addr", remoteAddr)
 		} else {
 			slog.Warn("handshake failed", "event", "handshake_failed", "connection_id", connectionID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote_addr", remoteAddr, "err", err)
 		}
+		return
+	}
+	if err := conn.SetDeadline(time.Time{}); err != nil {
 		return
 	}
 	deviceID = sess.DeviceID
@@ -169,6 +191,15 @@ func (s *Server) handleConnection(conn net.Conn) {
 		}
 		if frame.DeviceID == "" {
 			frame.DeviceID = sess.DeviceID
+		} else {
+			observed := frame.DeviceID
+			if normalizer, ok := s.Codec.(interface{ NormalizeIdentity(string) string }); ok {
+				observed = normalizer.NormalizeIdentity(observed)
+			}
+			if observed != sess.DeviceID {
+				slog.Warn("session identity mismatch", "event", "session_identity_mismatch", "connection_id", connectionID, "protocol_device_id", sess.DeviceID, "observed_device_id", observed, "protocol", s.Codec.Name())
+				return
+			}
 		}
 		observedAt := frame.ReceivedAt
 		if observedAt.IsZero() {
@@ -319,7 +350,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 }
 
 func (s *Server) SendCommand(cmd protocol.Command) error {
-	sess, ok := s.Manager.Get(cmd.DeviceID)
+	sess, ok := s.Manager.Get(s.Codec.Name(), cmd.DeviceID)
 	if !ok {
 		return fmt.Errorf("device not connected: %s", cmd.DeviceID)
 	}

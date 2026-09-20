@@ -48,6 +48,7 @@ services:
       GATEWAY_JTT808_PORT: "7611"
       GATEWAY_JTT1078_PORT: "1078"
       GATEWAY_TELTONIKA_PORT: "8201"
+      GATEWAY_JTT808_REGISTRATION_MODE: "open"
     ports:
       - "7611:7611"
       - "1078:1078"
