@@ -118,3 +118,10 @@ live reconnected session exists but last published status is offline: [true true
 主线承担此前使用 `/private/tmp` 安排长期开发的责任，已更新工程协作准则，要求专项先保存本地阶段提交，再迁移到持久工作树目录。目标路径为 `/Users/honsen/Documents/works/openfms-v2-worktrees/v187-gateway-lifecycle`，实际迁移完成前仍以专项确认的现有目录为准。不得覆盖既有目录，不得在专项写入时由主线并行搬移。
 
 本轮仅运行编译检查，未启动或更新用户 Docker 服务，未合并 main，未推送远程。主线等待新的实现提交、clean 状态、镜像摘要及对应复跑证据后进入正式验收。
+
+### 2026-09-20 持久工作树迁移核验
+
+- `git worktree list` 已确认专项路径为 `/Users/honsen/Documents/works/openfms-v2-worktrees/v187-gateway-lifecycle`，旧临时路径不再作为该分支工作树。
+- 分支为 `codex/v1.87-gateway-lifecycle`，HEAD 为 `11eb9bc WIP: checkpoint v1.87 lifecycle recovery`，主线检查时工作树 clean。
+- 该提交保存了当前恢复成果，完成防丢失措施，不代表实现完成或测试通过。
+- 前次预审修订项保持待完成；专项继续在持久目录恢复实现、修订并分阶段提交。正式验收仍需新的完整交付与对应验证证据。
