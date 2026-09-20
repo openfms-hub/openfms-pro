@@ -36,12 +36,15 @@ type Config struct {
 	GatewayJTT808CredentialCapacity int
 	GatewayHandshakeTimeout         time.Duration
 
+	gatewayJTT808CredentialCapacityErr error
+
 	APIHTTPPort int
 	JWTSecret   string
 }
 
 // Load reads configuration from environment variables with sensible defaults.
 func Load() *Config {
+	credentialCapacity, credentialCapacityErr := envIntStrict("GATEWAY_JTT808_CREDENTIAL_CAPACITY", 10000)
 	return &Config{
 		Env:        envStr("OPENFMS_ENV", "development"),
 		TenantMode: envStr("OPENFMS_TENANT_MODE", "single"),
@@ -65,8 +68,10 @@ func Load() *Config {
 		GatewayTeltonikaPort:            envInt("GATEWAY_TELTONIKA_PORT", 8201),
 		GatewayJTT808RegistrationMode:   strings.ToLower(strings.TrimSpace(envStr("GATEWAY_JTT808_REGISTRATION_MODE", "disabled"))),
 		GatewayJTT808CredentialTTL:      envDuration("GATEWAY_JTT808_CREDENTIAL_TTL", 720*time.Hour),
-		GatewayJTT808CredentialCapacity: envInt("GATEWAY_JTT808_CREDENTIAL_CAPACITY", 10000),
+		GatewayJTT808CredentialCapacity: credentialCapacity,
 		GatewayHandshakeTimeout:         envDuration("GATEWAY_HANDSHAKE_TIMEOUT", 5*time.Second),
+
+		gatewayJTT808CredentialCapacityErr: credentialCapacityErr,
 
 		APIHTTPPort: envInt("API_HTTP_PORT", 8080),
 		JWTSecret:   envStr("JWT_SECRET", "changeme"),
@@ -75,6 +80,9 @@ func Load() *Config {
 
 func (c *Config) ValidateGateway() error {
 	var errs []error
+	if c.gatewayJTT808CredentialCapacityErr != nil {
+		errs = append(errs, c.gatewayJTT808CredentialCapacityErr)
+	}
 	if c.GatewayJTT808RegistrationMode != "disabled" && c.GatewayJTT808RegistrationMode != "open" {
 		errs = append(errs, errors.New("GATEWAY_JTT808_REGISTRATION_MODE must be disabled or open"))
 	}
@@ -144,6 +152,18 @@ func envInt(key string, fallback int) int {
 		}
 	}
 	return fallback
+}
+
+func envIntStrict(key string, fallback int) (int, error) {
+	value, ok := os.LookupEnv(key)
+	if !ok || strings.TrimSpace(value) == "" {
+		return fallback, nil
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be an integer: %w", key, err)
+	}
+	return parsed, nil
 }
 
 func envDuration(key string, fallback time.Duration) time.Duration {

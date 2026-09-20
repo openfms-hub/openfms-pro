@@ -15,18 +15,24 @@ type statusPublisher interface {
 }
 
 type Manager struct {
-	mu            sync.RWMutex
-	sessions      map[sessionKey]*protocol.DeviceSession
-	statusVersion map[string]uint64
-	statusLocks   sync.Map
-	redis         statusPublisher
+	mu       sync.RWMutex
+	sessions map[sessionKey]*protocol.DeviceSession
+	statuses map[string]*identityStatus
+	redis    statusPublisher
 }
 
 type sessionKey struct{ protocol, deviceID string }
 
+type identityStatus struct {
+	publishMu sync.Mutex
+	version   uint64
+	inFlight  int
+}
+
 func NewManager() *Manager {
 	return &Manager{
-		sessions: make(map[sessionKey]*protocol.DeviceSession), statusVersion: make(map[string]uint64),
+		sessions: make(map[sessionKey]*protocol.DeviceSession),
+		statuses: make(map[string]*identityStatus),
 	}
 }
 
@@ -46,10 +52,10 @@ func (m *Manager) Register(s *protocol.DeviceSession) error {
 	s.ConnectedAt = time.Now()
 	s.LastSeen = time.Now()
 	m.sessions[key] = s
+	var status *identityStatus
 	var version uint64
 	if !wasOnline {
-		m.statusVersion[s.DeviceID]++
-		version = m.statusVersion[s.DeviceID]
+		status, version = m.beginStatusPublishLocked(s.DeviceID)
 	}
 	slog.Info("device registered", "device", s.DeviceID, "protocol", s.Protocol)
 	m.mu.Unlock()
@@ -57,7 +63,7 @@ func (m *Manager) Register(s *protocol.DeviceSession) error {
 		_ = existing.Conn.Close()
 	}
 	if !wasOnline {
-		m.publishStatusIfCurrent(s.DeviceID, true, version)
+		m.publishStatusIfCurrent(s.DeviceID, true, status, version)
 	}
 	return nil
 }
@@ -65,18 +71,18 @@ func (m *Manager) Register(s *protocol.DeviceSession) error {
 func (m *Manager) Unregister(protocolName, deviceID string) {
 	m.mu.Lock()
 	last, version := false, uint64(0)
+	var status *identityStatus
 	if s, ok := m.sessions[sessionKey{protocolName, deviceID}]; ok {
 		_ = s.Conn.Close()
 		delete(m.sessions, sessionKey{protocolName, deviceID})
 		last = !m.hasIdentityLocked(deviceID)
 		if last {
-			m.statusVersion[deviceID]++
-			version = m.statusVersion[deviceID]
+			status, version = m.beginStatusPublishLocked(deviceID)
 		}
 	}
 	m.mu.Unlock()
 	if last {
-		m.publishStatusIfCurrent(deviceID, false, version)
+		m.publishStatusIfCurrent(deviceID, false, status, version)
 	}
 }
 
@@ -96,15 +102,15 @@ func (m *Manager) UnregisterSession(s *protocol.DeviceSession) bool {
 	delete(m.sessions, key)
 	last := !m.hasIdentityLocked(s.DeviceID)
 	var version uint64
+	var status *identityStatus
 	if last {
-		m.statusVersion[s.DeviceID]++
-		version = m.statusVersion[s.DeviceID]
+		status, version = m.beginStatusPublishLocked(s.DeviceID)
 	}
 	m.mu.Unlock()
 
 	slog.Info("device unregistered", "device", s.DeviceID)
 	if last {
-		m.publishStatusIfCurrent(s.DeviceID, false, version)
+		m.publishStatusIfCurrent(s.DeviceID, false, status, version)
 	}
 	return true
 }
@@ -174,23 +180,40 @@ func (m *Manager) hasIdentityLocked(deviceID string) bool {
 	return false
 }
 
-func (m *Manager) publishStatusIfCurrent(deviceID string, online bool, version uint64) {
-	value, _ := m.statusLocks.LoadOrStore(deviceID, &sync.Mutex{})
-	lock := value.(*sync.Mutex)
-	lock.Lock()
-	defer lock.Unlock()
+func (m *Manager) beginStatusPublishLocked(deviceID string) (*identityStatus, uint64) {
+	status := m.statuses[deviceID]
+	if status == nil {
+		status = &identityStatus{}
+		m.statuses[deviceID] = status
+	}
+	status.version++
+	status.inFlight++
+	return status, status.version
+}
+
+func (m *Manager) publishStatusIfCurrent(deviceID string, online bool, status *identityStatus, version uint64) {
+	status.publishMu.Lock()
+	defer status.publishMu.Unlock()
+
 	m.mu.RLock()
-	currentVersion := m.statusVersion[deviceID]
+	currentStatus := m.statuses[deviceID]
+	currentVersion := status.version
 	currentOnline := m.hasIdentityLocked(deviceID)
 	m.mu.RUnlock()
-	if currentVersion != version || currentOnline != online {
-		return
+	if currentStatus == status && currentVersion == version && currentOnline == online {
+		if online {
+			m.SetOnline(deviceID)
+		} else {
+			m.SetOffline(deviceID)
+		}
 	}
-	if online {
-		m.SetOnline(deviceID)
-	} else {
-		m.SetOffline(deviceID)
+
+	m.mu.Lock()
+	status.inFlight--
+	if m.statuses[deviceID] == status && status.inFlight == 0 && !m.hasIdentityLocked(deviceID) {
+		delete(m.statuses, deviceID)
 	}
+	m.mu.Unlock()
 }
 
 func (m *Manager) SetOnline(deviceID string) {

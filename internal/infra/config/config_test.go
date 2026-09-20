@@ -5,6 +5,44 @@ import (
 	"testing"
 )
 
+func TestGatewayCredentialCapacityParsing(t *testing.T) {
+	tests := []struct {
+		name      string
+		value     string
+		want      int
+		wantError bool
+	}{
+		{name: "unset", want: 10000},
+		{name: "empty", value: "", want: 10000},
+		{name: "valid", value: "25000", want: 25000},
+		{name: "invalid", value: "abc", wantError: true},
+		{name: "overflow", value: "999999999999999999999999", wantError: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.name == "unset" {
+				t.Setenv("GATEWAY_JTT808_CREDENTIAL_CAPACITY", "")
+			} else {
+				t.Setenv("GATEWAY_JTT808_CREDENTIAL_CAPACITY", tc.value)
+			}
+			cfg := Load()
+			err := cfg.ValidateGateway()
+			if tc.wantError {
+				if err == nil || !strings.Contains(err.Error(), "GATEWAY_JTT808_CREDENTIAL_CAPACITY must be an integer") {
+					t.Fatalf("ValidateGateway error = %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ValidateGateway: %v", err)
+			}
+			if cfg.GatewayJTT808CredentialCapacity != tc.want {
+				t.Fatalf("capacity = %d, want %d", cfg.GatewayJTT808CredentialCapacity, tc.want)
+			}
+		})
+	}
+}
+
 func TestValidateBackendAllowsDevelopmentDefaults(t *testing.T) {
 	cfg := &Config{
 		Env:              "development",
