@@ -97,3 +97,24 @@ live reconnected session exists but last published status is offline: [true true
 主线结论：**不通过，需修订**。已通知专项增加正式并发回归，修复状态发布顺序；不得用跨设备全局锁长时间等待 Redis 的方式制造新的阻塞。客户端应答身份检查、并发首次注册的缓存行为也需补齐。专项继续完成 Simulator/Console smoke、状态文档和实现提交，主线收到修订后再次复核。
 
 本次未更新用户 `deploy-*` 运行栈，未合并 main，未推送远程。
+
+### 2026-09-20 工作树恢复预审
+
+专项报告临时工作树被清理，正在重建。主线实测 HEAD 为 `df50157`，存在未提交实现及新增 `internal/core/credential/`，尚无最终实现提交。
+
+主线在 Docker 对恢复中的 Gateway、配置、Redis、Simulator 和命令入口执行 `go test -run '^$'` 编译检查。结果失败：`internal/gateway/codec/jtt808/golden_test.go:154` 仍以两个参数调用已改为四参数的 `buildRegistrationAck`。其余包显示 `no tests to run` 仅表示编译检查结果，不是功能回归通过。
+
+预审修订清单：
+
+| 优先级 | 发现 | 必须处理 |
+| --- | --- | --- |
+| P1 | 实现、模拟器缓存和回归测试尚未恢复完整，当前编译失败 | 完整恢复并提交，对新提交重跑全量及端到端验证 |
+| P2 | `session.Manager` 的 `statusVersion` 与 `statusLocks` 按历史身份累积，没有回收路径 | 有界或安全回收，覆盖大量身份接入/退出和并发同身份；防止删除锁造成两把锁或版本 ABA |
+| P2 | 凭据容量配置复用宽松 `envInt`，非法字符串回退默认值而不报错 | 仅对新增配置严格校验，补非法、溢出及空值测试 |
+| P2 | `design.md` 恢复为旧稿，仍包含已被主线否决的 Redis 持久化、结果码重定义及凭据长度限制 | 恢复已审定规则，更新真实状态，不重复等待既有设计批准 |
+
+主线结论：**不通过，需修订**。已通知专项继续执行；此次仅为恢复预审，不复用 9 月 12 日镜像通过记录认定当前源码通过。
+
+主线承担此前使用 `/private/tmp` 安排长期开发的责任，已更新工程协作准则，要求专项先保存本地阶段提交，再迁移到持久工作树目录。目标路径为 `/Users/honsen/Documents/works/openfms-v2-worktrees/v187-gateway-lifecycle`，实际迁移完成前仍以专项确认的现有目录为准。不得覆盖既有目录，不得在专项写入时由主线并行搬移。
+
+本轮仅运行编译检查，未启动或更新用户 Docker 服务，未合并 main，未推送远程。主线等待新的实现提交、clean 状态、镜像摘要及对应复跑证据后进入正式验收。
