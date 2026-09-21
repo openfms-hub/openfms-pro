@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Config holds all application configuration loaded from environment.
@@ -27,9 +28,15 @@ type Config struct {
 	RedisHost string
 	RedisPort int
 
-	GatewayJTT808Port    int
-	GatewayJTT1078Port   int
-	GatewayTeltonikaPort int
+	GatewayJTT808Port               int
+	GatewayJTT1078Port              int
+	GatewayTeltonikaPort            int
+	GatewayJTT808RegistrationMode   string
+	GatewayJTT808CredentialTTL      time.Duration
+	GatewayJTT808CredentialCapacity int
+	GatewayHandshakeTimeout         time.Duration
+
+	gatewayJTT808CredentialCapacityErr error
 
 	APIHTTPPort int
 	JWTSecret   string
@@ -37,6 +44,7 @@ type Config struct {
 
 // Load reads configuration from environment variables with sensible defaults.
 func Load() *Config {
+	credentialCapacity, credentialCapacityErr := envIntStrict("GATEWAY_JTT808_CREDENTIAL_CAPACITY", 10000)
 	return &Config{
 		Env:        envStr("OPENFMS_ENV", "development"),
 		TenantMode: envStr("OPENFMS_TENANT_MODE", "single"),
@@ -55,13 +63,42 @@ func Load() *Config {
 		RedisHost: envStr("REDIS_HOST", "localhost"),
 		RedisPort: envInt("REDIS_PORT", 6379),
 
-		GatewayJTT808Port:    envInt("GATEWAY_JTT808_PORT", 7611),
-		GatewayJTT1078Port:   envInt("GATEWAY_JTT1078_PORT", 1078),
-		GatewayTeltonikaPort: envInt("GATEWAY_TELTONIKA_PORT", 8201),
+		GatewayJTT808Port:               envInt("GATEWAY_JTT808_PORT", 7611),
+		GatewayJTT1078Port:              envInt("GATEWAY_JTT1078_PORT", 1078),
+		GatewayTeltonikaPort:            envInt("GATEWAY_TELTONIKA_PORT", 8201),
+		GatewayJTT808RegistrationMode:   strings.ToLower(strings.TrimSpace(envStr("GATEWAY_JTT808_REGISTRATION_MODE", "disabled"))),
+		GatewayJTT808CredentialTTL:      envDuration("GATEWAY_JTT808_CREDENTIAL_TTL", 720*time.Hour),
+		GatewayJTT808CredentialCapacity: credentialCapacity,
+		GatewayHandshakeTimeout:         envDuration("GATEWAY_HANDSHAKE_TIMEOUT", 5*time.Second),
+
+		gatewayJTT808CredentialCapacityErr: credentialCapacityErr,
 
 		APIHTTPPort: envInt("API_HTTP_PORT", 8080),
 		JWTSecret:   envStr("JWT_SECRET", "changeme"),
 	}
+}
+
+func (c *Config) ValidateGateway() error {
+	var errs []error
+	if c.gatewayJTT808CredentialCapacityErr != nil {
+		errs = append(errs, c.gatewayJTT808CredentialCapacityErr)
+	}
+	if c.GatewayJTT808RegistrationMode != "disabled" && c.GatewayJTT808RegistrationMode != "open" {
+		errs = append(errs, errors.New("GATEWAY_JTT808_REGISTRATION_MODE must be disabled or open"))
+	}
+	if isStrictEnv(c.Env) && c.GatewayJTT808RegistrationMode == "open" {
+		errs = append(errs, errors.New("GATEWAY_JTT808_REGISTRATION_MODE=open is forbidden in production, prod, and staging"))
+	}
+	if c.GatewayJTT808CredentialTTL < time.Hour || c.GatewayJTT808CredentialTTL > 2160*time.Hour {
+		errs = append(errs, errors.New("GATEWAY_JTT808_CREDENTIAL_TTL must be between 1h and 2160h"))
+	}
+	if c.GatewayJTT808CredentialCapacity < 1 || c.GatewayJTT808CredentialCapacity > 1000000 {
+		errs = append(errs, errors.New("GATEWAY_JTT808_CREDENTIAL_CAPACITY must be between 1 and 1000000"))
+	}
+	if c.GatewayHandshakeTimeout < time.Second || c.GatewayHandshakeTimeout > 30*time.Second {
+		errs = append(errs, errors.New("GATEWAY_HANDSHAKE_TIMEOUT must be between 1s and 30s"))
+	}
+	return errors.Join(errs...)
 }
 
 func (c *Config) ValidateBackend() error {
@@ -113,6 +150,29 @@ func envInt(key string, fallback int) int {
 		if i, err := strconv.Atoi(v); err == nil {
 			return i
 		}
+	}
+	return fallback
+}
+
+func envIntStrict(key string, fallback int) (int, error) {
+	value, ok := os.LookupEnv(key)
+	if !ok || strings.TrimSpace(value) == "" {
+		return fallback, nil
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be an integer: %w", key, err)
+	}
+	return parsed, nil
+}
+
+func envDuration(key string, fallback time.Duration) time.Duration {
+	if value := os.Getenv(key); value != "" {
+		duration, err := time.ParseDuration(value)
+		if err != nil {
+			return 0
+		}
+		return duration
 	}
 	return fallback
 }

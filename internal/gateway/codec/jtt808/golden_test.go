@@ -151,7 +151,7 @@ func TestGoldenHeartbeatPlatformAck(t *testing.T) {
 }
 
 func TestRegistrationAckWireContract(t *testing.T) {
-	ackFrame, err := (&Codec{}).Decode(bytes.NewReader(buildRegistrationAck(7, "013800001002")))
+	ackFrame, err := (&Codec{}).Decode(bytes.NewReader(buildRegistrationAck(7, "013800001002", 0, "openfms")))
 	if err != nil {
 		t.Fatal(err)
 	}

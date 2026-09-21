@@ -169,21 +169,25 @@ type Device struct {
 }
 
 type Manager struct {
-	ctx           context.Context
-	cancel        context.CancelFunc
-	mu            sync.RWMutex
-	devices       map[string]*Device
-	order         []string
-	subscribers   map[uint64]chan Event
-	subscriberSeq uint64
-	eventSeq      atomic.Uint64
-	dial          dialSession
-	scenarios     map[string][]simulatorconfig.Point
+	ctx             context.Context
+	cancel          context.CancelFunc
+	mu              sync.RWMutex
+	devices         map[string]*Device
+	order           []string
+	subscribers     map[uint64]chan Event
+	subscriberSeq   uint64
+	eventSeq        atomic.Uint64
+	dial            dialSession
+	credentialCache jtt808client.CredentialCache
+	scenarios       map[string][]simulatorconfig.Point
 }
 
 type Option func(*Manager)
 
 func WithDialer(dial dialSession) Option { return func(m *Manager) { m.dial = dial } }
+func WithCredentialCache(cache jtt808client.CredentialCache) Option {
+	return func(m *Manager) { m.credentialCache = cache }
+}
 
 func NewManager(opts ...Option) *Manager {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -289,7 +293,7 @@ func (m *Manager) Connect(id string) (DeviceView, error) {
 	device.view.ConnectionStatus = "connecting"
 	device.view.LastError = ""
 	view := device.view
-	authToken := "authtoken"
+	authToken := ""
 	if view.Faults != nil && view.Faults["bad_auth"] {
 		authToken = "invalid-token"
 	}
@@ -297,9 +301,10 @@ func (m *Manager) Connect(id string) (DeviceView, error) {
 	m.appendSystemEvent(id, "connecting to gateway", "pending", "")
 	session, err := m.dial(m.ctx, jtt808client.Options{
 		Host: view.GatewayHost, Port: view.GatewayPort, Identity: view.Identity,
-		Registration:   toWireRegistration(view.Registration),
-		AuthToken:      authToken,
-		ConnectTimeout: 5 * time.Second, AckTimeout: 3 * time.Second,
+		Registration:    toWireRegistration(view.Registration),
+		AuthToken:       authToken,
+		CredentialCache: m.credentialCache,
+		ConnectTimeout:  5 * time.Second, AckTimeout: 3 * time.Second,
 		ReportInterval: time.Duration(view.ReportIntervalSeconds) * time.Second,
 		OnEvent:        func(event jtt808client.Event) { m.handleWireEvent(id, event) },
 	})

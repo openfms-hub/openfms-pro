@@ -319,7 +319,7 @@ func (s *mockServer) handleConnection(conn net.Conn) error {
 		return err
 	}
 	s.manager.Register(sess)
-	defer s.manager.Unregister(sess.DeviceID)
+	defer s.manager.Unregister(sess.Protocol, sess.DeviceID)
 
 	reader := io.Reader(conn)
 	for {

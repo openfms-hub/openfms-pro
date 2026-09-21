@@ -2,7 +2,13 @@ package jtt808
 
 import (
 	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -10,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/openfms-hub/open-fms/internal/core/credential"
 	"github.com/openfms-hub/open-fms/internal/core/protocol"
 )
 
@@ -32,7 +39,13 @@ func init() {
 }
 
 // Codec implements protocol.Codec for JT/T 808.
-type Codec struct{}
+type Codec struct {
+	CredentialStore    credential.Store
+	TenantID           string
+	RegistrationMode   string
+	CredentialTTL      time.Duration
+	CredentialCapacity int
+}
 
 // HeaderMetadata records wire-header details that are not part of the shared
 // protocol.Frame fields. A versioned header can be decoded for diagnostics,
@@ -44,36 +57,62 @@ type HeaderMetadata struct {
 	Packetized      bool
 }
 
-func (c *Codec) Name() string                     { return "jtt808" }
-func (c *Codec) Port() int                        { return portJTT808 }
-func (c *Codec) HeartbeatInterval() time.Duration { return heartbeatSec * time.Second }
+func (c *Codec) Name() string                             { return "jtt808" }
+func (c *Codec) Port() int                                { return portJTT808 }
+func (c *Codec) HeartbeatInterval() time.Duration         { return heartbeatSec * time.Second }
+func (c *Codec) NormalizeIdentity(identity string) string { return normalizeObservedDeviceID(identity) }
 
 // Handshake reads the 0x0100 registration and 0x0102 authentication messages,
 // responds, and returns the authenticated device session.
 func (c *Codec) Handshake(conn net.Conn) (*protocol.DeviceSession, error) {
-	reader := io.Reader(conn)
+	return c.HandshakeContext(context.Background(), conn)
+}
 
-	// Read registration (0x0100)
-	regFrame, err := c.Decode(reader)
+func (c *Codec) HandshakeContext(ctx context.Context, conn net.Conn) (*protocol.DeviceSession, error) {
+	reader := io.Reader(conn)
+	first, err := c.Decode(reader)
 	if err != nil {
-		return nil, fmt.Errorf("read registration: %w", err)
+		return nil, fmt.Errorf("read handshake: %w", err)
 	}
-	if regFrame.MessageID != 0x0100 {
-		return nil, fmt.Errorf("expected 0x0100, got 0x%04X", regFrame.MessageID)
-	}
-	if headerMetadata(regFrame).Versioned {
+	if headerMetadata(first).Versioned {
 		return nil, fmt.Errorf("JT/T 808-2019 registration handshake is not supported")
 	}
-
-	imei, phone := parseRegistration(regFrame)
-
-	// Respond to registration with 0x8100
-	regAck := buildRegistrationAck(regFrame.SeqNum, phone)
-	if _, err := conn.Write(regAck); err != nil {
-		return nil, fmt.Errorf("write registration ack: %w", err)
+	if c.CredentialStore == nil {
+		return nil, fmt.Errorf("JT/T 808 credential store is required")
 	}
+	switch first.MessageID {
+	case 0x0100:
+		return c.registerAndAuthenticate(ctx, conn, reader, first)
+	case 0x0102:
+		return c.authenticate(ctx, conn, first, "")
+	default:
+		return nil, fmt.Errorf("expected 0x0100 or 0x0102, got 0x%04X", first.MessageID)
+	}
+}
 
-	// Read authentication (0x0102)
+func (c *Codec) registerAndAuthenticate(ctx context.Context, conn net.Conn, reader io.Reader, regFrame *protocol.Frame) (*protocol.DeviceSession, error) {
+	if c.RegistrationMode != "open" {
+		return nil, fmt.Errorf("JT/T 808 registration is disabled")
+	}
+	imei, phone := parseRegistration(regFrame)
+	identity := c.NormalizeIdentity(phone)
+	token, digest, err := newCredential()
+	if err != nil {
+		return nil, fmt.Errorf("generate credential: %w", err)
+	}
+	err = c.CredentialStore.Create(ctx, c.scope(identity), digest, c.CredentialTTL, c.CredentialCapacity)
+	if err != nil {
+		if errors.Is(err, credential.ErrExists) {
+			if writeErr := writeFrame(conn, buildRegistrationAck(regFrame.SeqNum, phone, 3, "")); writeErr != nil {
+				return nil, writeErr
+			}
+			return nil, credential.ErrExists
+		}
+		return nil, fmt.Errorf("store registration credential: %w", err)
+	}
+	if err := writeFrame(conn, buildRegistrationAck(regFrame.SeqNum, phone, 0, token)); err != nil {
+		return nil, fmt.Errorf("write registration response: %w", err)
+	}
 	authFrame, err := c.Decode(reader)
 	if err != nil {
 		return nil, fmt.Errorf("read auth: %w", err)
@@ -84,18 +123,37 @@ func (c *Codec) Handshake(conn net.Conn) (*protocol.DeviceSession, error) {
 	if headerMetadata(authFrame).Versioned {
 		return nil, fmt.Errorf("JT/T 808-2019 authentication handshake is not supported")
 	}
-	if authFrame.DeviceID != regFrame.DeviceID {
+	if c.NormalizeIdentity(authFrame.DeviceID) != identity {
+		_ = writeFrame(conn, buildUniversalAck(authFrame.SeqNum, authFrame.DeviceID, 0x0102, 1))
 		return nil, fmt.Errorf("authentication identity mismatch: registration=%s authentication=%s", regFrame.DeviceID, authFrame.DeviceID)
 	}
+	return c.authenticate(ctx, conn, authFrame, imei)
+}
 
-	// Respond to auth with 0x8001
-	authAck := buildUniversalAck(authFrame.SeqNum, phone, 0x0102, 0)
-	if _, err := conn.Write(authAck); err != nil {
-		return nil, fmt.Errorf("write auth ack: %w", err)
+func (c *Codec) authenticate(ctx context.Context, conn net.Conn, authFrame *protocol.Frame, imei string) (*protocol.DeviceSession, error) {
+	if authFrame.MessageID != 0x0102 {
+		return nil, fmt.Errorf("expected 0x0102, got 0x%04X", authFrame.MessageID)
 	}
-
+	if headerMetadata(authFrame).Versioned {
+		return nil, fmt.Errorf("JT/T 808-2019 authentication handshake is not supported")
+	}
+	identity := c.NormalizeIdentity(authFrame.DeviceID)
+	want, lookupErr := c.CredentialStore.Lookup(ctx, c.scope(identity))
+	provided := sha256.Sum256(authFrame.Raw)
+	if lookupErr != nil || len(want) != sha256.Size || subtle.ConstantTimeCompare(provided[:], want) != 1 {
+		if err := writeFrame(conn, buildUniversalAck(authFrame.SeqNum, authFrame.DeviceID, 0x0102, 1)); err != nil {
+			return nil, err
+		}
+		if lookupErr != nil && !errors.Is(lookupErr, credential.ErrNotFound) {
+			return nil, fmt.Errorf("lookup authentication credential: %w", lookupErr)
+		}
+		return nil, errors.New("authentication failed")
+	}
+	if err := writeFrame(conn, buildUniversalAck(authFrame.SeqNum, authFrame.DeviceID, 0x0102, 0)); err != nil {
+		return nil, err
+	}
 	return &protocol.DeviceSession{
-		DeviceID:      normalizeObservedDeviceID(phone),
+		DeviceID:      identity,
 		IMEI:          imei,
 		Protocol:      c.Name(),
 		Conn:          conn,
@@ -103,6 +161,31 @@ func (c *Codec) Handshake(conn net.Conn) (*protocol.DeviceSession, error) {
 		LastSeen:      time.Now(),
 		Authenticated: true,
 	}, nil
+}
+
+func (c *Codec) scope(identity string) credential.Scope {
+	return credential.Scope{TenantID: c.TenantID, Protocol: c.Name(), Identity: identity}
+}
+
+func newCredential() (string, []byte, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", nil, err
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw)
+	digest := sha256.Sum256([]byte(token))
+	return token, digest[:], nil
+}
+
+func writeFrame(conn net.Conn, data []byte) error {
+	for len(data) > 0 {
+		n, err := conn.Write(data)
+		if err != nil {
+			return err
+		}
+		data = data[n:]
+	}
+	return nil
 }
 
 // Decode reads one complete JT/T 808 frame delimited by 0x7e.
@@ -364,12 +447,14 @@ func buildUniversalAck(seqNum uint16, phone string, ackMsgID uint16, result uint
 	return append([]byte{flagByte}, append(escaped, flagByte)...)
 }
 
-func buildRegistrationAck(seqNum uint16, phone string) []byte {
+func buildRegistrationAck(seqNum uint16, phone string, result byte, authToken string) []byte {
 	bcd, _ := stringToBCDPhone(phone)
 	// 0x8100 body: response sequence + result + authentication code on success.
 	body := binary.BigEndian.AppendUint16(nil, seqNum)
-	body = append(body, 0)
-	body = append(body, []byte("openfms")...)
+	body = append(body, result)
+	if result == 0 {
+		body = append(body, []byte(authToken)...)
+	}
 	header := buildHeader(0x8100, bcd, body, nextSeqNum())
 	frame := append(header, body...)
 	cs := xorChecksum(frame)
