@@ -136,3 +136,5 @@ live reconnected session exists but last published status is offline: [true true
 - 对 `a6ab047` 代码审核退回三项：客户端仍硬编码注册凭据为 43 字节 base64；并发注册重拨后握手失败未关闭当前连接；CLI 路线循环不再采用 `0x8103` 更新后的 Session 上报间隔。专项负责修复及回归。
 
 当前结论：**需修订，尚不可交人工验收**。优先修复已发现回归并完成 Task 5/6，不扩展版本范围。主线未合并 main、未推送。
+
+主线追加真实 Redis 验证：`internal/infra/redis/credential_integration_test.go` 在独立 Redis 中通过，覆盖 24 个并发注册竞争仅一个成功且摘要不被覆盖、容量上限、租户/协议隔离、定点删除释放容量、TTL 到期与容量回收。通过 `OPENFMS_TEST_CREDENTIAL_REDIS_ADDR` 显式启用；未配置时跳过，不连接默认业务 Redis，不执行全库清理。
