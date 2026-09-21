@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/openfms-hub/open-fms/internal/simulator/consoleapi"
+	"github.com/openfms-hub/open-fms/internal/simulator/credentialfile"
 	simruntime "github.com/openfms-hub/open-fms/internal/simulator/runtime"
 )
 
@@ -30,7 +31,15 @@ func main() {
 	if err != nil {
 		log.Fatalf("load console assets: %v", err)
 	}
-	manager := simruntime.NewManager()
+	credentialDir := os.Getenv("SIMULATOR_CREDENTIAL_DIR")
+	if credentialDir == "" {
+		credentialDir = "/var/lib/openfms-simulator/credentials"
+	}
+	credentialStore, err := credentialfile.New(credentialDir)
+	if err != nil {
+		log.Fatalf("initialize simulator credentials: %v", err)
+	}
+	manager := simruntime.NewManager(simruntime.WithCredentialCache(credentialStore))
 	defer manager.Shutdown()
 	addr := os.Getenv("SIMULATOR_CONSOLE_ADDR")
 	if addr == "" {

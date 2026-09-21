@@ -19,7 +19,9 @@ import (
 	"github.com/openfms-hub/open-fms/internal/gateway/codec/jtt1078"
 	"github.com/openfms-hub/open-fms/internal/gateway/codec/jtt808"
 	simulatorconfig "github.com/openfms-hub/open-fms/internal/simulator/config"
+	"github.com/openfms-hub/open-fms/internal/simulator/credentialfile"
 	"github.com/openfms-hub/open-fms/internal/simulator/engine"
+	"github.com/openfms-hub/open-fms/internal/simulator/jtt808client"
 )
 
 func main() {
@@ -27,6 +29,7 @@ func main() {
 	mode := flag.String("mode", "", "runtime mode override: ci-once or demo-loop")
 	host := flag.String("host", "", "gateway host override")
 	validateConfig := flag.Bool("validate-config", false, "validate configuration and exit without connecting")
+	credentialDir := flag.String("credential-dir", envOrDefault("SIMULATOR_CREDENTIAL_DIR", "/var/lib/openfms-simulator/credentials"), "directory for persisted JT/T 808 credentials")
 	flag.Parse()
 
 	cfg, err := simulatorconfig.Load(*configPath)
@@ -51,7 +54,11 @@ func main() {
 	defer stop()
 
 	log.Printf("event=simulator_starting mode=%s scenarios=%d gateway=%s", cfg.Runtime.Mode, len(cfg.Scenarios), cfg.Gateway.Host)
-	runner := &deviceExecutor{timeScale: cfg.Runtime.TimeScale}
+	credentialStore, err := credentialfile.New(*credentialDir)
+	if err != nil {
+		log.Fatalf("initialize simulator credentials: %v", err)
+	}
+	runner := &deviceExecutor{timeScale: cfg.Runtime.TimeScale, credentialCache: credentialStore}
 	err = engine.New(cfg, runner).Run(ctx)
 	if err != nil && !errors.Is(err, context.Canceled) {
 		log.Printf("event=simulator_failed error=%v", err)
@@ -61,7 +68,8 @@ func main() {
 }
 
 type deviceExecutor struct {
-	timeScale float64
+	timeScale       float64
+	credentialCache jtt808client.CredentialCache
 }
 
 func (e *deviceExecutor) Execute(ctx context.Context, gateway simulatorconfig.Gateway, scenario simulatorconfig.Scenario, device simulatorconfig.Device, cycle int) (err error) {
@@ -348,18 +356,18 @@ func mediaStatus(status string) string {
 
 func (e *deviceExecutor) executeJTT808(ctx context.Context, gateway simulatorconfig.Gateway, scenario simulatorconfig.Scenario, device simulatorconfig.Device, cycle int) error {
 	identity := device.Identity.TerminalID
-	conn, err := connectJTT808(ctx, gateway, identity)
+	session, err := e.connectJTT808(ctx, gateway, identity, device)
 	if err != nil {
 		return err
 	}
 	defer func() {
-		if conn != nil {
-			_ = conn.Close()
+		if session != nil {
+			_ = session.Close()
 		}
 	}()
 
 	reportInterval := device.Interval.Duration
-	if err := sendJTT808Heartbeat(conn, identity, gateway.AckTimeout.Duration); err != nil {
+	if err := session.SendHeartbeat(ctx); err != nil {
 		return fmt.Errorf("initial heartbeat: %w", err)
 	}
 	address := net.JoinHostPort(gateway.Host, fmt.Sprintf("%d", gateway.Ports["jtt808"]))
@@ -376,25 +384,25 @@ func (e *deviceExecutor) executeJTT808(ctx context.Context, gateway simulatorcon
 				return err
 			}
 		}
-		if err := sendJTT808Location(conn, identity, point, gateway.AckTimeout.Duration, &reportInterval); err != nil {
+		if err := session.SendLocation(ctx, point); err != nil {
 			return fmt.Errorf("route point %d: %w", index, err)
 		}
 		log.Printf("event=telemetry_sent scenario=%s device=%s protocol=%s protocol_device_id=%s message_type=location_report message_id=0x0200 cycle=%d point=%d lat=%.6f lng=%.6f speed=%.1f alarms=%v", scenario.Name, device.Name, device.Protocol, identity, cycle, index+1, point.Latitude, point.Longitude, point.Speed, point.Alarms)
 
 		if _, ok := reconnectAfter[index+1]; ok {
 			log.Printf("event=device_offline_gap scenario=%s device=%s protocol=%s cycle=%d disconnect_after_point=%d offline_for=%s", scenario.Name, device.Name, device.Protocol, cycle, index+1, device.OfflineDuration.Duration)
-			if err := conn.Close(); err != nil {
+			if err := session.Close(); err != nil {
 				return fmt.Errorf("close before reconnect: %w", err)
 			}
-			conn = nil
+			session = nil
 			if err := wait(ctx, scaled(device.OfflineDuration.Duration, e.timeScale)); err != nil {
 				return err
 			}
-			conn, err = connectJTT808(ctx, gateway, identity)
+			session, err = e.connectJTT808(ctx, gateway, identity, device)
 			if err != nil {
 				return fmt.Errorf("reconnect after point %d: %w", index+1, err)
 			}
-			if err := sendJTT808Heartbeat(conn, identity, gateway.AckTimeout.Duration); err != nil {
+			if err := session.SendHeartbeat(ctx); err != nil {
 				return fmt.Errorf("heartbeat after reconnect point %d: %w", index+1, err)
 			}
 		}
@@ -402,44 +410,23 @@ func (e *deviceExecutor) executeJTT808(ctx context.Context, gateway simulatorcon
 	return nil
 }
 
-func connectJTT808(ctx context.Context, gateway simulatorconfig.Gateway, identity string) (net.Conn, error) {
+func (e *deviceExecutor) connectJTT808(ctx context.Context, gateway simulatorconfig.Gateway, identity string, device simulatorconfig.Device) (*jtt808client.Session, error) {
 	port := gateway.Ports["jtt808"]
-	address := net.JoinHostPort(gateway.Host, fmt.Sprintf("%d", port))
-	dialer := net.Dialer{Timeout: gateway.ConnectTimeout.Duration}
-	conn, err := dialer.DialContext(ctx, "tcp", address)
-	if err != nil {
-		return nil, fmt.Errorf("connect %s: %w", address, err)
-	}
-	if err := jtt808Handshake(conn, identity, gateway.AckTimeout.Duration); err != nil {
-		conn.Close()
-		return nil, err
-	}
-	return conn, nil
+	return jtt808client.Dial(ctx, jtt808client.Options{
+		Host: gateway.Host, Port: port, Identity: identity,
+		CredentialCache:   e.credentialCache,
+		ConnectTimeout:    gateway.ConnectTimeout.Duration,
+		AckTimeout:        gateway.AckTimeout.Duration,
+		HeartbeatInterval: time.Hour,
+		ReportInterval:    device.Interval.Duration,
+	})
 }
 
-func jtt808Handshake(conn net.Conn, phone string, ackTimeout time.Duration) error {
-	registration, err := jtt808.EncodeRegistration(phone)
-	if err != nil {
-		return fmt.Errorf("encode registration: %w", err)
+func envOrDefault(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
 	}
-	if err := writeAll(conn, registration); err != nil {
-		return fmt.Errorf("write registration: %w", err)
-	}
-	if err := readJTT808Ack(conn, phone, nil, nil, ackTimeout, 0x8100); err != nil {
-		return fmt.Errorf("registration ack: %w", err)
-	}
-
-	auth, err := jtt808.EncodeAuth(phone, "authtoken")
-	if err != nil {
-		return fmt.Errorf("encode auth: %w", err)
-	}
-	if err := writeAll(conn, auth); err != nil {
-		return fmt.Errorf("write auth: %w", err)
-	}
-	if err := readJTT808Ack(conn, phone, nil, nil, ackTimeout, 0x8001); err != nil {
-		return fmt.Errorf("auth ack: %w", err)
-	}
-	return nil
+	return fallback
 }
 
 func sendJTT808Location(conn net.Conn, phone string, point simulatorconfig.Point, ackTimeout time.Duration, reportInterval *time.Duration) error {

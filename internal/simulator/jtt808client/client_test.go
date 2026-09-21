@@ -2,16 +2,84 @@ package jtt808client
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
+	"errors"
 	"net"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/openfms-hub/open-fms/internal/core/credential"
 	"github.com/openfms-hub/open-fms/internal/core/protocol"
 	"github.com/openfms-hub/open-fms/internal/gateway/codec/jtt808"
 	simulatorconfig "github.com/openfms-hub/open-fms/internal/simulator/config"
+	"github.com/openfms-hub/open-fms/internal/simulator/credentialfile"
 )
+
+type memoryCredentialStore struct {
+	mu            sync.Mutex
+	digests       map[credential.Scope][]byte
+	createBarrier chan struct{}
+	createCount   int
+}
+
+func newMemoryCredentialStore() *memoryCredentialStore {
+	return &memoryCredentialStore{digests: make(map[credential.Scope][]byte)}
+}
+
+func newBarrierCredentialStore() *memoryCredentialStore {
+	return &memoryCredentialStore{digests: make(map[credential.Scope][]byte), createBarrier: make(chan struct{})}
+}
+
+func (s *memoryCredentialStore) Create(_ context.Context, scope credential.Scope, digest []byte, _ time.Duration, _ int) error {
+	s.mu.Lock()
+	if s.createBarrier != nil {
+		s.createCount++
+		if s.createCount == 2 {
+			close(s.createBarrier)
+		}
+		barrier := s.createBarrier
+		s.mu.Unlock()
+		<-barrier
+		s.mu.Lock()
+	}
+	defer s.mu.Unlock()
+	if _, exists := s.digests[scope]; exists {
+		return credential.ErrExists
+	}
+	s.digests[scope] = append([]byte(nil), digest...)
+	return nil
+}
+func (s *memoryCredentialStore) Lookup(_ context.Context, scope credential.Scope) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	digest, ok := s.digests[scope]
+	if !ok {
+		return nil, credential.ErrNotFound
+	}
+	return append([]byte(nil), digest...), nil
+}
+func (s *memoryCredentialStore) Delete(_ context.Context, scope credential.Scope) error {
+	s.mu.Lock()
+	delete(s.digests, scope)
+	s.mu.Unlock()
+	return nil
+}
+
+func testGatewayCodec(store credential.Store) *jtt808.Codec {
+	return &jtt808.Codec{CredentialStore: store, TenantID: "test", RegistrationMode: "open", CredentialTTL: time.Hour, CredentialCapacity: 100}
+}
+
+func testCredentialCache(t *testing.T) *credentialfile.Store {
+	t.Helper()
+	store, err := credentialfile.New(filepath.Join(t.TempDir(), "credentials"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store
+}
 
 func TestSessionUsesWireProtocolAndRespondsToPositionQuery(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -20,6 +88,8 @@ func TestSessionUsesWireProtocolAndRespondsToPositionQuery(t *testing.T) {
 	}
 	defer listener.Close()
 	serverDone := make(chan error, 1)
+	credentialStore := newMemoryCredentialStore()
+	credentialCache := testCredentialCache(t)
 	go func() {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -27,7 +97,7 @@ func TestSessionUsesWireProtocolAndRespondsToPositionQuery(t *testing.T) {
 			return
 		}
 		defer conn.Close()
-		codec := &jtt808.Codec{}
+		codec := testGatewayCodec(credentialStore)
 		if _, err := codec.Handshake(conn); err != nil {
 			serverDone <- err
 			return
@@ -74,7 +144,8 @@ func TestSessionUsesWireProtocolAndRespondsToPositionQuery(t *testing.T) {
 	var events []Event
 	session, err := Dial(context.Background(), Options{
 		Host: "127.0.0.1", Port: port, Identity: "13800001002",
-		AckTimeout: time.Second, HeartbeatInterval: time.Hour,
+		CredentialCache: credentialCache,
+		AckTimeout:      time.Second, HeartbeatInterval: time.Hour,
 		OnEvent: func(event Event) { mu.Lock(); events = append(events, event); mu.Unlock() },
 	})
 	if err != nil {
@@ -115,6 +186,8 @@ func TestSessionRespondsToAdditionalPlatformCommands(t *testing.T) {
 	}
 	defer listener.Close()
 	serverDone := make(chan error, 1)
+	credentialStore := newMemoryCredentialStore()
+	credentialCache := testCredentialCache(t)
 	go func() {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -122,7 +195,7 @@ func TestSessionRespondsToAdditionalPlatformCommands(t *testing.T) {
 			return
 		}
 		defer conn.Close()
-		codec := &jtt808.Codec{}
+		codec := testGatewayCodec(credentialStore)
 		if _, err := codec.Handshake(conn); err != nil {
 			serverDone <- err
 			return
@@ -225,7 +298,8 @@ func TestSessionRespondsToAdditionalPlatformCommands(t *testing.T) {
 	var events []Event
 	session, err := Dial(context.Background(), Options{
 		Host: "127.0.0.1", Port: port, Identity: "13800001002",
-		AckTimeout: time.Second, HeartbeatInterval: time.Hour, ReportInterval: 10 * time.Second,
+		CredentialCache: credentialCache,
+		AckTimeout:      time.Second, HeartbeatInterval: time.Hour, ReportInterval: 10 * time.Second,
 		OnEvent: func(event Event) { mu.Lock(); events = append(events, event); mu.Unlock() },
 	})
 	if err != nil {
@@ -260,6 +334,164 @@ func TestSessionRespondsToAdditionalPlatformCommands(t *testing.T) {
 			t.Fatalf("additional platform command exchanges not recorded: %+v", observed)
 		}
 		time.Sleep(time.Millisecond)
+	}
+}
+
+func TestDialReusesCachedCredentialForDirectAuthentication(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	serverStore := newMemoryCredentialStore()
+	cache := testCredentialCache(t)
+	port := listener.Addr().(*net.TCPAddr).Port
+	key := CredentialKey("127.0.0.1", port, "13800001002")
+	token := "abcdefghijklmnopqrstuvwxyzABCDEFGH123456789"
+	digest := sha256.Sum256([]byte(token))
+	if err := serverStore.Create(context.Background(), credential.Scope{TenantID: "test", Protocol: "jtt808", Identity: "13800001002"}, digest[:], time.Hour, 100); err != nil {
+		t.Fatal(err)
+	}
+	if err := cache.Store(context.Background(), key, token); err != nil {
+		t.Fatal(err)
+	}
+	serverDone := make(chan error, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			serverDone <- err
+			return
+		}
+		defer conn.Close()
+		_, err = testGatewayCodec(serverStore).Handshake(conn)
+		serverDone <- err
+	}()
+	session, err := Dial(context.Background(), Options{Host: "127.0.0.1", Port: port, Identity: "13800001002", CredentialCache: cache, AckTimeout: time.Second, HeartbeatInterval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	if err := <-serverDone; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDialRejectsBadAuthWithoutOverwritingCache(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	serverStore := newMemoryCredentialStore()
+	cache := testCredentialCache(t)
+	port := listener.Addr().(*net.TCPAddr).Port
+	key := CredentialKey("127.0.0.1", port, "13800001002")
+	good := "abcdefghijklmnopqrstuvwxyzABCDEFGH123456789"
+	digest := sha256.Sum256([]byte(good))
+	scope := credential.Scope{TenantID: "test", Protocol: "jtt808", Identity: "13800001002"}
+	if err := serverStore.Create(context.Background(), scope, digest[:], time.Hour, 100); err != nil {
+		t.Fatal(err)
+	}
+	if err := cache.Store(context.Background(), key, good); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		conn, err := listener.Accept()
+		if err == nil {
+			defer conn.Close()
+			_, _ = testGatewayCodec(serverStore).Handshake(conn)
+		}
+	}()
+	_, err = Dial(context.Background(), Options{Host: "127.0.0.1", Port: port, Identity: "13800001002", AuthToken: "bad-auth", CredentialCache: cache, AckTimeout: time.Second})
+	if err == nil {
+		t.Fatal("expected bad authentication to fail")
+	}
+	got, loadErr := cache.Load(context.Background(), key)
+	if loadErr != nil || got != good {
+		t.Fatalf("cached credential changed: %q, %v", got, loadErr)
+	}
+}
+
+func TestConcurrentFirstClientsShareWinnerCredentialAndLoserDoesNotReregister(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	serverStore := newBarrierCredentialStore()
+	cache := testCredentialCache(t)
+	port := listener.Addr().(*net.TCPAddr).Port
+
+	serverErrors := make(chan error, 3)
+	initialConnections := make(chan net.Conn, 2)
+	go func() {
+		for i := 0; i < 2; i++ {
+			conn, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				serverErrors <- acceptErr
+				return
+			}
+			initialConnections <- conn
+		}
+		close(initialConnections)
+	}()
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			<-start
+			session, err := Dial(context.Background(), Options{
+				Host: "127.0.0.1", Port: port, Identity: "13800001002",
+				CredentialCache: cache, AckTimeout: time.Second, HeartbeatInterval: time.Hour,
+			})
+			if session != nil {
+				defer session.Close()
+			}
+			results <- err
+		}()
+	}
+	close(start)
+	var initial []net.Conn
+	for conn := range initialConnections {
+		initial = append(initial, conn)
+	}
+	for _, conn := range initial {
+		go func(conn net.Conn) {
+			defer conn.Close()
+			_, handshakeErr := testGatewayCodec(serverStore).Handshake(conn)
+			serverErrors <- handshakeErr
+		}(conn)
+	}
+	go func() {
+		conn, acceptErr := listener.Accept()
+		if acceptErr != nil {
+			serverErrors <- acceptErr
+			return
+		}
+		defer conn.Close()
+		_, handshakeErr := testGatewayCodec(serverStore).Handshake(conn)
+		serverErrors <- handshakeErr
+	}()
+
+	for i := 0; i < 2; i++ {
+		if err := <-results; err != nil {
+			t.Fatalf("Dial[%d]: %v", i, err)
+		}
+	}
+
+	existsErrors := 0
+	for i := 0; i < 3; i++ {
+		err := <-serverErrors
+		if errors.Is(err, credential.ErrExists) {
+			existsErrors++
+			continue
+		}
+		if err != nil {
+			t.Fatalf("server handshake[%d]: %v", i, err)
+		}
+	}
+	if existsErrors != 1 {
+		t.Fatalf("duplicate registration count = %d, want 1", existsErrors)
 	}
 }
 

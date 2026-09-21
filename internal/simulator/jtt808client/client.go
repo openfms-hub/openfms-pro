@@ -1,7 +1,9 @@
 package jtt808client
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -14,9 +16,15 @@ import (
 	"github.com/openfms-hub/open-fms/internal/core/protocol"
 	"github.com/openfms-hub/open-fms/internal/gateway/codec/jtt808"
 	simulatorconfig "github.com/openfms-hub/open-fms/internal/simulator/config"
+	"github.com/openfms-hub/open-fms/internal/simulator/credentialfile"
 )
 
 const defaultHeartbeatInterval = 20 * time.Second
+
+type CredentialCache interface {
+	Load(context.Context, string) (string, error)
+	Store(context.Context, string, string) error
+}
 
 type Event struct {
 	OccurredAt            time.Time      `json:"occurred_at"`
@@ -36,6 +44,7 @@ type Options struct {
 	Identity          string
 	Registration      jtt808.RegistrationOptions
 	AuthToken         string
+	CredentialCache   CredentialCache
 	ConnectTimeout    time.Duration
 	AckTimeout        time.Duration
 	HeartbeatInterval time.Duration
@@ -91,10 +100,6 @@ func Dial(parent context.Context, opts Options) (*Session, error) {
 	if opts.ReportInterval <= 0 {
 		opts.ReportInterval = 5 * time.Second
 	}
-	if strings.TrimSpace(opts.AuthToken) == "" {
-		opts.AuthToken = "authtoken"
-	}
-
 	address := net.JoinHostPort(opts.Host, fmt.Sprintf("%d", opts.Port))
 	dialer := net.Dialer{Timeout: opts.ConnectTimeout}
 	conn, err := dialer.DialContext(parent, "tcp", address)
@@ -119,7 +124,7 @@ func Dial(parent context.Context, opts Options) (*Session, error) {
 		heartbeat:         true,
 		point:             defaultPoint(),
 	}
-	if err := s.handshake(opts.AuthToken); err != nil {
+	if err := s.handshake(parent, opts, address, dialer); err != nil {
 		_ = conn.Close()
 		cancel()
 		return nil, err
@@ -196,25 +201,83 @@ func (s *Session) SendLocation(ctx context.Context, point simulatorconfig.Point)
 	return s.sendAndWait(ctx, frame, 0x0200, summary)
 }
 
-func (s *Session) handshake(authToken string) error {
+func CredentialKey(host string, port int, identity string) string {
+	return fmt.Sprintf("%s:%d|jtt808|%s", host, port, identity)
+}
+
+func (s *Session) handshake(parent context.Context, opts Options, address string, dialer net.Dialer) error {
+	key := CredentialKey(opts.Host, opts.Port, opts.Identity)
+	authToken := strings.TrimSpace(opts.AuthToken)
+	if authToken == "" && opts.CredentialCache != nil {
+		cached, err := opts.CredentialCache.Load(parent, key)
+		switch {
+		case err == nil:
+			authToken = cached
+		case errors.Is(err, credentialfile.ErrNotFound):
+		case err != nil:
+			return fmt.Errorf("load authentication credential: %w", err)
+		}
+	}
+	if authToken != "" {
+		return s.authenticate(authToken)
+	}
+
 	registration, err := jtt808.EncodeRegistrationWithOptions(s.identity, s.registration)
 	if err != nil {
 		return fmt.Errorf("encode registration: %w", err)
 	}
+	request, err := decodeWireFrame(registration)
+	if err != nil {
+		return fmt.Errorf("decode registration request: %w", err)
+	}
 	if err := s.writeHandshake(registration, 0x0100, "terminal registration"); err != nil {
 		return err
 	}
-	if err := s.readHandshake(0x8100, "registration response"); err != nil {
-		return err
-	}
-	auth, err := jtt808.EncodeAuth(s.identity, authToken)
+	response, err := s.readHandshakeFrame(0x8100, "registration response")
 	if err != nil {
-		return fmt.Errorf("encode authentication: %w", err)
-	}
-	if err := s.writeHandshake(auth, 0x0102, "terminal authentication"); err != nil {
 		return err
 	}
-	return s.readHandshake(0x8001, "authentication response")
+	if err := validateResponseIdentity(response, s.identity); err != nil {
+		return err
+	}
+	if len(response.Raw) < 3 || binary.BigEndian.Uint16(response.Raw[:2]) != request.SeqNum {
+		return errors.New("registration response has invalid request sequence")
+	}
+	result := response.Raw[2]
+	if result == 3 {
+		if opts.CredentialCache == nil {
+			return errors.New("terminal already registered and no shared credential cache is configured")
+		}
+		waitCtx, cancel := context.WithTimeout(parent, s.ackTimeout)
+		defer cancel()
+		authToken, err = waitForCredential(waitCtx, opts.CredentialCache, key)
+		if err != nil {
+			return fmt.Errorf("wait for concurrent registration credential: %w", err)
+		}
+		_ = s.conn.Close()
+		s.conn, err = dialer.DialContext(parent, "tcp", address)
+		if err != nil {
+			return fmt.Errorf("reconnect %s after concurrent registration: %w", address, err)
+		}
+		return s.authenticate(authToken)
+	}
+	if result != 0 {
+		return fmt.Errorf("registration rejected with result=%d", result)
+	}
+	if len(response.Raw) != 46 {
+		return fmt.Errorf("registration response body length=%d, want 46", len(response.Raw))
+	}
+	authToken = string(response.Raw[3:])
+	decodedToken, err := base64.RawURLEncoding.DecodeString(authToken)
+	if err != nil || len(decodedToken) != 32 {
+		return errors.New("registration response contains invalid authentication credential")
+	}
+	if opts.CredentialCache != nil {
+		if err := opts.CredentialCache.Store(parent, key, authToken); err != nil {
+			return fmt.Errorf("store authentication credential: %w", err)
+		}
+	}
+	return s.authenticate(authToken)
 }
 
 func (s *Session) writeHandshake(data []byte, messageID uint16, summary string) error {
@@ -226,20 +289,85 @@ func (s *Session) writeHandshake(data []byte, messageID uint16, summary string) 
 	return nil
 }
 
-func (s *Session) readHandshake(expected uint16, summary string) error {
-	if err := s.conn.SetReadDeadline(time.Now().Add(s.ackTimeout)); err != nil {
+func (s *Session) authenticate(authToken string) error {
+	auth, err := jtt808.EncodeAuth(s.identity, authToken)
+	if err != nil {
+		return fmt.Errorf("encode authentication: %w", err)
+	}
+	request, err := decodeWireFrame(auth)
+	if err != nil {
+		return fmt.Errorf("decode authentication request: %w", err)
+	}
+	if err := s.writeHandshake(auth, 0x0102, "terminal authentication"); err != nil {
 		return err
+	}
+	response, err := s.readHandshakeFrame(0x8001, "authentication response")
+	if err != nil {
+		return err
+	}
+	if err := validateResponseIdentity(response, s.identity); err != nil {
+		return err
+	}
+	if len(response.Raw) != 5 {
+		return fmt.Errorf("authentication response body length=%d, want 5", len(response.Raw))
+	}
+	if binary.BigEndian.Uint16(response.Raw[:2]) != request.SeqNum || binary.BigEndian.Uint16(response.Raw[2:4]) != 0x0102 {
+		return errors.New("authentication response does not reference the request")
+	}
+	if response.Raw[4] != 0 {
+		return fmt.Errorf("authentication rejected with result=%d", response.Raw[4])
+	}
+	return nil
+}
+
+func (s *Session) readHandshakeFrame(expected uint16, summary string) (*protocol.Frame, error) {
+	if err := s.conn.SetReadDeadline(time.Now().Add(s.ackTimeout)); err != nil {
+		return nil, err
 	}
 	frame, err := (&jtt808.Codec{}).Decode(s.conn)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	_ = s.conn.SetReadDeadline(time.Time{})
 	s.emit(Event{Direction: "gateway_to_device", MessageID: formatMessageID(frame.MessageID), Summary: summary, Result: "received"})
 	if frame.MessageID != expected {
-		return fmt.Errorf("unexpected handshake response 0x%04X, want 0x%04X", frame.MessageID, expected)
+		return nil, fmt.Errorf("unexpected handshake response 0x%04X, want 0x%04X", frame.MessageID, expected)
+	}
+	return frame, nil
+}
+
+func decodeWireFrame(data []byte) (*protocol.Frame, error) {
+	return (&jtt808.Codec{}).Decode(bytes.NewReader(data))
+}
+
+func validateResponseIdentity(frame *protocol.Frame, identity string) error {
+	if len(frame.DeviceID) != 12 {
+		return errors.New("JT/T 808-2019/versioned handshake response is not supported")
+	}
+	codec := &jtt808.Codec{}
+	if codec.NormalizeIdentity(frame.DeviceID) != codec.NormalizeIdentity(identity) {
+		return fmt.Errorf("handshake response identity %s does not match %s", frame.DeviceID, identity)
 	}
 	return nil
+}
+
+func waitForCredential(ctx context.Context, cache CredentialCache, key string) (string, error) {
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		token, err := cache.Load(ctx, key)
+		if err == nil {
+			return token, nil
+		}
+		if !errors.Is(err, credentialfile.ErrNotFound) {
+			return "", err
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-ticker.C:
+		}
+	}
 }
 
 func (s *Session) sendAndWait(ctx context.Context, data []byte, ackMessageID uint16, summary string) error {

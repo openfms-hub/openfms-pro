@@ -130,6 +130,10 @@ services:
     command:
       - "-config=/app/deploy/simulator/openfms-demo.yaml"
       - "-mode=demo-loop"
+    environment:
+      SIMULATOR_CREDENTIAL_DIR: "/var/lib/openfms-simulator/credentials"
+    volumes:
+      - simulator_credentials:/var/lib/openfms-simulator/credentials
     depends_on:
       gateway:
         condition: service_healthy
@@ -143,12 +147,15 @@ services:
       context: ..
       dockerfile: deploy/docker/simulator-console.Dockerfile
       args:
-        BUILD_VERSION: "${SIMULATOR_CONSOLE_BUILD_VERSION:-v1.84}"
+        BUILD_VERSION: "${SIMULATOR_CONSOLE_BUILD_VERSION:-v1.87}"
         BUILD_COMMIT: "${SIMULATOR_CONSOLE_BUILD_COMMIT:-unknown}"
     profiles:
       - simulator-console
     environment:
       SIMULATOR_CONSOLE_ADDR: ":8090"
+      SIMULATOR_CREDENTIAL_DIR: "/var/lib/openfms-simulator/credentials"
+    volumes:
+      - simulator_credentials:/var/lib/openfms-simulator/credentials
     ports:
       - "${SIMULATOR_CONSOLE_BIND_ADDR:-0.0.0.0}:${SIMULATOR_CONSOLE_PORT:-8090}:8090"
     healthcheck:
@@ -175,6 +182,10 @@ services:
     command:
       - "-config=/app/deploy/simulator/openfms-demo.yaml"
       - "-mode=ci-once"
+    environment:
+      SIMULATOR_CREDENTIAL_DIR: "/var/lib/openfms-simulator/credentials"
+    volumes:
+      - simulator_credentials:/var/lib/openfms-simulator/credentials
     depends_on:
       gateway:
         condition: service_healthy
@@ -218,3 +229,4 @@ services:
 
 volumes:
   pg_data:
+  simulator_credentials:
