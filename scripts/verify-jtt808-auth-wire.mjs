@@ -121,6 +121,15 @@ const connections = [];
 async function trackedConnect() { const c = await connect(); connections.push(c); return c; }
 
 try {
+  if (process.env.JTT808_PROBE_HANDSHAKE_TIMEOUT === '1') {
+    const silent = await trackedConnect();
+    assert.ok((await silent.receive()).closed, 'silent handshake must close before probe timeout');
+    checks.push('silent_handshake_timeout');
+    const partial = await trackedConnect();
+    partial.send(Buffer.from([0x7e, 0x01, 0x00]));
+    assert.ok((await partial.receive()).closed, 'partial handshake must close before probe timeout');
+    checks.push('partial_handshake_timeout');
+  }
   let initial = await trackedConnect();
   initial.send(frame(0x0100, 0x17e, registrationBody));
   const registered = await initial.receive();

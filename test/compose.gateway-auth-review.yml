@@ -1,0 +1,29 @@
+services:
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 1s
+      retries: 20
+  gateway:
+    image: ${GATEWAY_REVIEW_IMAGE:-openfms-gateway:v187-review-105d805}
+    environment:
+      REDIS_HOST: redis
+      OPENFMS_TENANT_ID: mainline-auth-review
+      GATEWAY_JTT808_REGISTRATION_MODE: open
+      GATEWAY_HANDSHAKE_TIMEOUT: 2s
+    depends_on:
+      redis:
+        condition: service_healthy
+  probe:
+    image: node:22-alpine
+    profiles: [verify]
+    environment:
+      JTT808_PROBE_HOST: gateway
+      JTT808_PROBE_PORT: 7611
+      JTT808_PROBE_HANDSHAKE_TIMEOUT: '1'
+      JTT808_PROBE_TIMEOUT_MS: 4000
+    volumes:
+      - ../scripts/verify-jtt808-auth-wire.mjs:/probe.mjs:ro
+    command: ["node", "/probe.mjs"]

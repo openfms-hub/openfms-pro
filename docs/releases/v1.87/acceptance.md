@@ -125,3 +125,14 @@ live reconnected session exists but last published status is offline: [true true
 - 分支为 `codex/v1.87-gateway-lifecycle`，HEAD 为 `11eb9bc WIP: checkpoint v1.87 lifecycle recovery`，主线检查时工作树 clean。
 - 该提交保存了当前恢复成果，完成防丢失措施，不代表实现完成或测试通过。
 - 前次预审修订项保持待完成；专项继续在持久目录恢复实现、修订并分阶段提交。正式验收仍需新的完整交付与对应验证证据。
+
+### 2026-09-21 主线重新验证
+
+- Gateway 基线 `105d805`，模拟器新提交 `a6ab047`。本次镜像构建时工作树仍有模拟器改动，不作为最终 clean 提交交付证据。
+- Docker 定向回归：session、server、config、Simulator 各包通过；JT/T 808 包失败。`TestHandshakeWithPipe` 未注入凭据仓库而读取注册 ACK 超时；`TestHandshakeRejectsAuthenticationIdentityMismatch` 同样未迁移并导致 180 秒包超时。已退回专项修复，不能将编译通过或选择性测试等同于全包通过。
+- 新镜像 `openfms-gateway:v187-review-105d805`，manifest list `sha256:a163db3e31e505196b230774342f4acbe528828ed45d6fd31ac0296706107900`。
+- 独立 project `openfms-v187-mainreview`：八项 wire probe 全通过，测试身份 `13986018587`。覆盖静默握手期限、半帧握手期限、错误鉴权拒绝、正确鉴权、失败连接不驱逐合法连接、重复注册不泄露或替换凭据、直接鉴权重连、会话内身份切换拒绝。
+- 验收配置已保存为 `test/compose.gateway-auth-review.yml`；使用独立 Redis、网络，无业务 DB，无宿主端口。复跑时通过 `GATEWAY_REVIEW_IMAGE` 指定待验镜像，先 `up -d --wait redis gateway`，再 `run --rm probe`。测试后已停止隔离栈，用户 `deploy-*` 未改动。
+- 对 `a6ab047` 代码审核退回三项：客户端仍硬编码注册凭据为 43 字节 base64；并发注册重拨后握手失败未关闭当前连接；CLI 路线循环不再采用 `0x8103` 更新后的 Session 上报间隔。专项负责修复及回归。
+
+当前结论：**需修订，尚不可交人工验收**。优先修复已发现回归并完成 Task 5/6，不扩展版本范围。主线未合并 main、未推送。
