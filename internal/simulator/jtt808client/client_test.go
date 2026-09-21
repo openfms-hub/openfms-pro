@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"net"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -412,6 +414,76 @@ func TestDialRejectsBadAuthWithoutOverwritingCache(t *testing.T) {
 	}
 }
 
+func TestDialAcceptsOpaqueNonEmptyRegistrationCredentials(t *testing.T) {
+	for _, token := range []string{"x", strings.Repeat("opaque-credential-", 30)} {
+		t.Run(fmt.Sprintf("length_%d", len(token)), func(t *testing.T) {
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer listener.Close()
+			port := listener.Addr().(*net.TCPAddr).Port
+			cache := testCredentialCache(t)
+			serverDone := make(chan error, 1)
+			go func() {
+				conn, acceptErr := listener.Accept()
+				if acceptErr != nil {
+					serverDone <- acceptErr
+					return
+				}
+				defer conn.Close()
+				codec := &jtt808.Codec{}
+				registration, decodeErr := codec.Decode(conn)
+				if decodeErr != nil {
+					serverDone <- decodeErr
+					return
+				}
+				body := binary.BigEndian.AppendUint16(nil, registration.SeqNum)
+				body = append(body, 0)
+				body = append(body, token...)
+				response, encodeErr := encodePlatformMessage(0x8100, registration.DeviceID, body)
+				if encodeErr == nil {
+					_, encodeErr = conn.Write(response)
+				}
+				if encodeErr != nil {
+					serverDone <- encodeErr
+					return
+				}
+				authentication, decodeErr := codec.Decode(conn)
+				if decodeErr != nil {
+					serverDone <- decodeErr
+					return
+				}
+				if authentication.MessageID != 0x0102 || string(authentication.Raw) != token {
+					serverDone <- &unexpectedBodyError{message: "authentication did not use opaque credential"}
+					return
+				}
+				ackBody := binary.BigEndian.AppendUint16(nil, authentication.SeqNum)
+				ackBody = binary.BigEndian.AppendUint16(ackBody, 0x0102)
+				ackBody = append(ackBody, 0)
+				ack, encodeErr := encodePlatformMessage(0x8001, authentication.DeviceID, ackBody)
+				if encodeErr == nil {
+					_, encodeErr = conn.Write(ack)
+				}
+				serverDone <- encodeErr
+			}()
+
+			session, err := Dial(context.Background(), Options{Host: "127.0.0.1", Port: port, Identity: "13800001002", CredentialCache: cache, AckTimeout: time.Second, HeartbeatInterval: time.Hour})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer session.Close()
+			if err := <-serverDone; err != nil {
+				t.Fatal(err)
+			}
+			key := CredentialKey("127.0.0.1", port, "13800001002")
+			if cached, err := cache.Load(context.Background(), key); err != nil || cached != token {
+				t.Fatalf("cached credential length=%d, err=%v", len(cached), err)
+			}
+		})
+	}
+}
+
 func TestConcurrentFirstClientsShareWinnerCredentialAndLoserDoesNotReregister(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -600,9 +672,9 @@ func escapeFrame(data []byte) []byte {
 	for _, b := range data {
 		switch b {
 		case 0x7e:
-			out = append(out, 0x7d, 0x5e)
+			out = append(out, 0x7d, 0x02)
 		case 0x7d:
-			out = append(out, 0x7d, 0x5d)
+			out = append(out, 0x7d, 0x01)
 		default:
 			out = append(out, b)
 		}

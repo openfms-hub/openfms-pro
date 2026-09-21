@@ -21,15 +21,20 @@ type testCodec struct {
 }
 
 type lifecycleCodec struct {
-	decoded    bool
-	receivedAt time.Time
-	decodeErr  error
+	decoded        bool
+	receivedAt     time.Time
+	decodeErr      error
+	frameDeviceID  string
+	session        *protocol.DeviceSession
+	ackCount       int
+	normalizeCount int
 }
 
 func (c *lifecycleCodec) Name() string { return "jtt808" }
 func (c *lifecycleCodec) Port() int    { return 7611 }
 func (c *lifecycleCodec) Handshake(conn net.Conn) (*protocol.DeviceSession, error) {
-	return &protocol.DeviceSession{DeviceID: "013800001002", Protocol: "jtt808", Conn: conn, Authenticated: true}, nil
+	c.session = &protocol.DeviceSession{DeviceID: "013800001002", Protocol: "jtt808", Conn: conn, Authenticated: true}
+	return c.session, nil
 }
 func (c *lifecycleCodec) Decode(io.Reader) (*protocol.Frame, error) {
 	if c.decoded {
@@ -39,14 +44,22 @@ func (c *lifecycleCodec) Decode(io.Reader) (*protocol.Frame, error) {
 	if c.decodeErr != nil {
 		return nil, c.decodeErr
 	}
-	return &protocol.Frame{MessageID: 0x0200, DeviceID: "013800001002", ReceivedAt: c.receivedAt}, nil
+	deviceID := c.frameDeviceID
+	if deviceID == "" {
+		deviceID = "013800001002"
+	}
+	return &protocol.Frame{MessageID: 0x0200, DeviceID: deviceID, ReceivedAt: c.receivedAt}, nil
 }
 func (c *lifecycleCodec) Encode(protocol.Command) ([]byte, error) { return nil, nil }
 func (c *lifecycleCodec) Normalize(*protocol.Frame) (any, error) {
+	c.normalizeCount++
 	return &protocol.NormalizedTelemetry{DeviceID: "013800001002", Protocol: "jtt808"}, nil
 }
-func (c *lifecycleCodec) EncodeAck(*protocol.Frame) ([]byte, error) { return nil, nil }
-func (c *lifecycleCodec) HeartbeatInterval() time.Duration          { return time.Second }
+func (c *lifecycleCodec) EncodeAck(*protocol.Frame) ([]byte, error) {
+	c.ackCount++
+	return nil, nil
+}
+func (c *lifecycleCodec) HeartbeatInterval() time.Duration { return time.Second }
 
 type recordingDiagnosticPublisher struct {
 	mu     sync.Mutex
@@ -207,5 +220,53 @@ func TestHandleConnectionPublishesDecodeFailure(t *testing.T) {
 	}
 	if events[1].Event != ingestiondiag.EventError || events[1].ErrorStage != "frame_decode" || events[1].ErrorSummary != "invalid checksum" {
 		t.Fatalf("unexpected decode diagnostic: %+v", events[1])
+	}
+}
+
+func TestHandleConnectionRejectsPostAuthIdentityMismatchBeforeSideEffects(t *testing.T) {
+	serverConn, clientConn := net.Pipe()
+	t.Cleanup(func() { _ = clientConn.Close() })
+	codec := &lifecycleCodec{frameDeviceID: "013999990001", receivedAt: time.Now().UTC().Add(time.Hour)}
+	diagnostics := &recordingDiagnosticPublisher{}
+	onEventCount := 0
+	srv := &Server{
+		Codec: codec, Manager: session.NewManager(), Diagnostics: diagnostics, TenantID: "default",
+		OnEvent: func(string, any) { onEventCount++ },
+	}
+
+	srv.handleConnection(serverConn)
+
+	if codec.ackCount != 0 || codec.normalizeCount != 0 || onEventCount != 0 {
+		t.Fatalf("identity mismatch caused side effects: ack=%d normalize=%d onEvent=%d", codec.ackCount, codec.normalizeCount, onEventCount)
+	}
+	if codec.session == nil || codec.session.LastSeen.Equal(codec.receivedAt) {
+		t.Fatalf("identity mismatch touched session: %+v", codec.session)
+	}
+	events := diagnostics.Events()
+	if len(events) != 2 || events[0].Event != ingestiondiag.EventConnected || events[1].Event != ingestiondiag.EventDisconnected {
+		t.Fatalf("identity mismatch diagnostics = %+v", events)
+	}
+}
+
+type readBlockingHandshakeCodec struct{ testCodec }
+
+func (c readBlockingHandshakeCodec) Handshake(conn net.Conn) (*protocol.DeviceSession, error) {
+	var one [1]byte
+	_, err := conn.Read(one[:])
+	return nil, err
+}
+
+func TestHandleConnectionEnforcesHandshakeTimeout(t *testing.T) {
+	serverConn, clientConn := net.Pipe()
+	t.Cleanup(func() { _ = clientConn.Close() })
+	srv := &Server{
+		Codec:   readBlockingHandshakeCodec{testCodec{name: "test", port: 7611}},
+		Manager: session.NewManager(), HandshakeTimeout: 20 * time.Millisecond,
+	}
+	started := time.Now()
+	srv.handleConnection(serverConn)
+	elapsed := time.Since(started)
+	if elapsed < 15*time.Millisecond || elapsed > time.Second {
+		t.Fatalf("handshake timeout elapsed = %v", elapsed)
 	}
 }

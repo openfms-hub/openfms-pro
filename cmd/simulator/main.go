@@ -380,6 +380,7 @@ func (e *deviceExecutor) executeJTT808(ctx context.Context, gateway simulatorcon
 
 	for index, point := range device.Route {
 		if index > 0 {
+			reportInterval = currentReportInterval(session, reportInterval)
 			if err := wait(ctx, scaled(reportInterval, e.timeScale)); err != nil {
 				return err
 			}
@@ -390,6 +391,7 @@ func (e *deviceExecutor) executeJTT808(ctx context.Context, gateway simulatorcon
 		log.Printf("event=telemetry_sent scenario=%s device=%s protocol=%s protocol_device_id=%s message_type=location_report message_id=0x0200 cycle=%d point=%d lat=%.6f lng=%.6f speed=%.1f alarms=%v", scenario.Name, device.Name, device.Protocol, identity, cycle, index+1, point.Latitude, point.Longitude, point.Speed, point.Alarms)
 
 		if _, ok := reconnectAfter[index+1]; ok {
+			reportInterval = currentReportInterval(session, reportInterval)
 			log.Printf("event=device_offline_gap scenario=%s device=%s protocol=%s cycle=%d disconnect_after_point=%d offline_for=%s", scenario.Name, device.Name, device.Protocol, cycle, index+1, device.OfflineDuration.Duration)
 			if err := session.Close(); err != nil {
 				return fmt.Errorf("close before reconnect: %w", err)
@@ -402,12 +404,27 @@ func (e *deviceExecutor) executeJTT808(ctx context.Context, gateway simulatorcon
 			if err != nil {
 				return fmt.Errorf("reconnect after point %d: %w", index+1, err)
 			}
+			session.SetReportInterval(reportInterval)
 			if err := session.SendHeartbeat(ctx); err != nil {
 				return fmt.Errorf("heartbeat after reconnect point %d: %w", index+1, err)
 			}
 		}
 	}
 	return nil
+}
+
+type reportIntervalSession interface {
+	ReportInterval() time.Duration
+}
+
+func currentReportInterval(session reportIntervalSession, fallback time.Duration) time.Duration {
+	if session == nil {
+		return fallback
+	}
+	if interval := session.ReportInterval(); interval > 0 {
+		return interval
+	}
+	return fallback
 }
 
 func (e *deviceExecutor) connectJTT808(ctx context.Context, gateway simulatorconfig.Gateway, identity string, device simulatorconfig.Device) (*jtt808client.Session, error) {
