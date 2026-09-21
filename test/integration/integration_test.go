@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"context"
 	"encoding/binary"
 	"io"
 	"net"
@@ -8,14 +9,49 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openfms-hub/open-fms/internal/core/credential"
 	"github.com/openfms-hub/open-fms/internal/core/protocol"
 	"github.com/openfms-hub/open-fms/internal/gateway/codec/jtt808"
 	"github.com/openfms-hub/open-fms/internal/gateway/codec/teltonikafmb"
 	"github.com/openfms-hub/open-fms/internal/gateway/session"
 )
 
+type testCredentialStore struct {
+	mu      sync.Mutex
+	digests map[credential.Scope][]byte
+}
+
+func newJTT808Codec() *jtt808.Codec {
+	return &jtt808.Codec{CredentialStore: &testCredentialStore{digests: make(map[credential.Scope][]byte)}, TenantID: "test", RegistrationMode: "open", CredentialTTL: time.Hour, CredentialCapacity: 100}
+}
+
+func (s *testCredentialStore) Create(_ context.Context, scope credential.Scope, digest []byte, _ time.Duration, _ int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, exists := s.digests[scope]; exists {
+		return credential.ErrExists
+	}
+	s.digests[scope] = append([]byte(nil), digest...)
+	return nil
+}
+func (s *testCredentialStore) Lookup(_ context.Context, scope credential.Scope) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	digest, exists := s.digests[scope]
+	if !exists {
+		return nil, credential.ErrNotFound
+	}
+	return append([]byte(nil), digest...), nil
+}
+func (s *testCredentialStore) Delete(_ context.Context, scope credential.Scope) error {
+	s.mu.Lock()
+	delete(s.digests, scope)
+	s.mu.Unlock()
+	return nil
+}
+
 func TestJTT808FullFlow(t *testing.T) {
-	codec := &jtt808.Codec{}
+	codec := newJTT808Codec()
 	mgr := session.NewManager()
 
 	var mu sync.Mutex
@@ -42,25 +78,7 @@ func TestJTT808FullFlow(t *testing.T) {
 
 	phone := "012345678901"
 
-	reg, err := jtt808.EncodeRegistration(phone)
-	if err != nil {
-		t.Fatalf("encode registration: %v", err)
-	}
-	if _, err := connA.Write(reg); err != nil {
-		t.Fatalf("write registration: %v", err)
-	}
-
-	readResponse(t, connA)
-
-	auth, err := jtt808.EncodeAuth(phone, "authtoken")
-	if err != nil {
-		t.Fatalf("encode auth: %v", err)
-	}
-	if _, err := connA.Write(auth); err != nil {
-		t.Fatalf("write auth: %v", err)
-	}
-
-	readResponse(t, connA)
+	performJTT808Handshake(t, connA, phone)
 
 	time.Sleep(100 * time.Millisecond)
 
@@ -103,7 +121,7 @@ func TestJTT808FullFlow(t *testing.T) {
 }
 
 func TestJTT808MultipleLocationReports(t *testing.T) {
-	codec := &jtt808.Codec{}
+	codec := newJTT808Codec()
 	mgr := session.NewManager()
 
 	var mu sync.Mutex
@@ -132,13 +150,7 @@ func TestJTT808MultipleLocationReports(t *testing.T) {
 
 	phone := "012345678901"
 
-	reg, _ := jtt808.EncodeRegistration(phone)
-	connA.Write(reg)
-	readResponse(t, connA)
-
-	auth, _ := jtt808.EncodeAuth(phone, "authtoken")
-	connA.Write(auth)
-	readResponse(t, connA)
+	performJTT808Handshake(t, connA, phone)
 
 	time.Sleep(50 * time.Millisecond)
 
@@ -165,7 +177,7 @@ func TestJTT808MultipleLocationReports(t *testing.T) {
 }
 
 func TestJTT808HeartbeatNoOp(t *testing.T) {
-	codec := &jtt808.Codec{}
+	codec := newJTT808Codec()
 	mgr := session.NewManager()
 
 	var mu sync.Mutex
@@ -192,13 +204,7 @@ func TestJTT808HeartbeatNoOp(t *testing.T) {
 
 	phone := "012345678901"
 
-	reg, _ := jtt808.EncodeRegistration(phone)
-	connA.Write(reg)
-	readResponse(t, connA)
-
-	auth, _ := jtt808.EncodeAuth(phone, "authtoken")
-	connA.Write(auth)
-	readResponse(t, connA)
+	performJTT808Handshake(t, connA, phone)
 
 	time.Sleep(50 * time.Millisecond)
 
@@ -355,6 +361,43 @@ func readResponse(t *testing.T, conn net.Conn) {
 	_, err := conn.Read(buf)
 	if err != nil {
 		t.Fatalf("read response: %v", err)
+	}
+}
+
+func performJTT808Handshake(t *testing.T, conn net.Conn, phone string) {
+	t.Helper()
+	codec := &jtt808.Codec{}
+	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	defer conn.SetDeadline(time.Time{})
+	registration, err := jtt808.EncodeRegistration(phone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Write(registration); err != nil {
+		t.Fatal(err)
+	}
+	registrationAck, err := codec.Decode(conn)
+	if err != nil {
+		t.Fatalf("decode registration response: %v", err)
+	}
+	if registrationAck.MessageID != 0x8100 || len(registrationAck.Raw) <= 3 || registrationAck.Raw[2] != 0 {
+		t.Fatalf("invalid registration response: %+v body=%x", registrationAck, registrationAck.Raw)
+	}
+	authentication, err := jtt808.EncodeAuth(phone, string(registrationAck.Raw[3:]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Write(authentication); err != nil {
+		t.Fatal(err)
+	}
+	authAck, err := codec.Decode(conn)
+	if err != nil {
+		t.Fatalf("decode authentication response: %v", err)
+	}
+	if authAck.MessageID != 0x8001 || len(authAck.Raw) != 5 || authAck.Raw[4] != 0 {
+		t.Fatalf("invalid authentication response: %+v body=%x", authAck, authAck.Raw)
 	}
 }
 

@@ -3,7 +3,6 @@ package jtt808client
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -125,7 +124,7 @@ func Dial(parent context.Context, opts Options) (*Session, error) {
 		point:             defaultPoint(),
 	}
 	if err := s.handshake(parent, opts, address, dialer); err != nil {
-		_ = conn.Close()
+		_ = s.conn.Close()
 		cancel()
 		return nil, err
 	}
@@ -264,14 +263,10 @@ func (s *Session) handshake(parent context.Context, opts Options, address string
 	if result != 0 {
 		return fmt.Errorf("registration rejected with result=%d", result)
 	}
-	if len(response.Raw) != 46 {
-		return fmt.Errorf("registration response body length=%d, want 46", len(response.Raw))
+	if len(response.Raw) <= 3 {
+		return errors.New("registration response has empty authentication credential")
 	}
 	authToken = string(response.Raw[3:])
-	decodedToken, err := base64.RawURLEncoding.DecodeString(authToken)
-	if err != nil || len(decodedToken) != 32 {
-		return errors.New("registration response contains invalid authentication credential")
-	}
 	if opts.CredentialCache != nil {
 		if err := opts.CredentialCache.Store(parent, key, authToken); err != nil {
 			return fmt.Errorf("store authentication credential: %w", err)

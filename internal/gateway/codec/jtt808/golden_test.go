@@ -174,6 +174,7 @@ func TestVersionedAckIsExplicitlyUnsupported(t *testing.T) {
 func TestHandshakeRejectsVersionedRegistration(t *testing.T) {
 	serverConn, clientConn := net.Pipe()
 	t.Cleanup(func() { _ = serverConn.Close(); _ = clientConn.Close() })
+	setPipeDeadline(t, serverConn, clientConn)
 	done := make(chan error, 1)
 	go func() {
 		_, err := (&Codec{}).Handshake(serverConn)
@@ -192,9 +193,11 @@ func TestHandshakeRejectsVersionedRegistration(t *testing.T) {
 func TestHandshakeRejectsAuthenticationIdentityMismatch(t *testing.T) {
 	serverConn, clientConn := net.Pipe()
 	t.Cleanup(func() { _ = serverConn.Close(); _ = clientConn.Close() })
+	setPipeDeadline(t, serverConn, clientConn)
+	codec := newTestCodec()
 	done := make(chan error, 1)
 	go func() {
-		_, err := (&Codec{}).Handshake(serverConn)
+		_, err := codec.Handshake(serverConn)
 		done <- err
 	}()
 

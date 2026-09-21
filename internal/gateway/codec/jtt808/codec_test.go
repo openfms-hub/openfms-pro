@@ -512,12 +512,12 @@ func TestEncodeAckForLocationReport(t *testing.T) {
 }
 
 func TestHandshakeWithPipe(t *testing.T) {
-	c := &Codec{}
+	c := newTestCodec()
 	phone := "012345678901"
 
 	connA, connB := net.Pipe()
-	defer connA.Close()
-	defer connB.Close()
+	t.Cleanup(func() { _ = connA.Close(); _ = connB.Close() })
+	setPipeDeadline(t, connA, connB)
 
 	done := make(chan error, 1)
 	go func() {
@@ -546,8 +546,12 @@ func TestHandshakeWithPipe(t *testing.T) {
 	if regAckFrame.MessageID != 0x8100 {
 		t.Fatalf("expected 0x8100, got 0x%04X", regAckFrame.MessageID)
 	}
+	if len(regAckFrame.Raw) != 46 || regAckFrame.Raw[2] != 0 {
+		t.Fatalf("invalid registration ack body: %x", regAckFrame.Raw)
+	}
+	authToken := string(regAckFrame.Raw[3:])
 
-	auth, err := EncodeAuth(phone, "authtoken")
+	auth, err := EncodeAuth(phone, authToken)
 	if err != nil {
 		t.Fatalf("EncodeAuth: %v", err)
 	}
@@ -556,9 +560,13 @@ func TestHandshakeWithPipe(t *testing.T) {
 	}
 
 	connA.SetReadDeadline(time.Now().Add(5 * time.Second))
-	_, err = connA.Read(buf)
+	n, err = connA.Read(buf)
 	if err != nil {
 		t.Fatalf("read auth ack: %v", err)
+	}
+	authAckFrame, err := c.Decode(bytes.NewReader(buf[:n]))
+	if err != nil || authAckFrame.MessageID != 0x8001 || len(authAckFrame.Raw) != 5 || authAckFrame.Raw[4] != 0 {
+		t.Fatalf("invalid authentication ack: frame=%+v err=%v", authAckFrame, err)
 	}
 
 	if err := <-done; err != nil {
