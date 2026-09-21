@@ -138,3 +138,10 @@ live reconnected session exists but last published status is offline: [true true
 当前结论：**需修订，尚不可交人工验收**。优先修复已发现回归并完成 Task 5/6，不扩展版本范围。主线未合并 main、未推送。
 
 主线追加真实 Redis 验证：`internal/infra/redis/credential_integration_test.go` 在独立 Redis 中通过，覆盖 24 个并发注册竞争仅一个成功且摘要不被覆盖、容量上限、租户/协议隔离、定点删除释放容量、TTL 到期与容量回收。通过 `OPENFMS_TEST_CREDENTIAL_REDIS_ADDR` 显式启用；未配置时跳过，不连接默认业务 Redis，不执行全库清理。
+
+### 2026-09-21 第二轮修订复核
+
+- 专项 `2fb677b` 修复旧握手 fixtures、动态凭据限制、重拨失败连接清理和 CLI 间隔更新，并补充 Server 期限/身份变化零副作用测试。
+- 主线独立执行 Docker `./scripts/test-go.sh -count=1 -timeout=120s` 全量通过。此命令不替代需要显式环境变量启用的外部数据库集成验证。
+- 主线已将 `a6ab047` 和 `2fb677b` 合入 `codex/v1.87-lifecycle-review`，未合入 `main`。
+- 剩余：有限退避自动恢复、隔离 CLI/Console/Gateway 重启 smoke、最终版本文档与镜像、主线用户 Docker 更新。尚未标记整版完成。
