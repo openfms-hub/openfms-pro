@@ -1,0 +1,34 @@
+# Run with project openfms-v187-e2e. Never use the user deploy project.
+services:
+  timescale:
+    extends:
+      file: ../deploy/docker-compose.yml
+      service: timescale
+    ports: !reset []
+  redis:
+    extends:
+      file: ../deploy/docker-compose.yml
+      service: redis
+    ports: !reset []
+  gateway:
+    extends:
+      file: ../deploy/docker-compose.yml
+      service: gateway
+    ports: !reset []
+  backend:
+    extends:
+      file: ../deploy/docker-compose.yml
+      service: backend
+    ports: !override ["127.0.0.1:28780:8080"]
+  simulator:
+    extends:
+      file: ../deploy/docker-compose.yml
+      service: simulator
+  simulator-console:
+    extends:
+      file: ../deploy/docker-compose.yml
+      service: simulator-console
+    ports: !override ["127.0.0.1:28790:8090"]
+volumes:
+  pg_data:
+  simulator_credentials:
