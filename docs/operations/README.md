@@ -5,6 +5,7 @@
 ## Development And Runtime
 
 - [Development Environment](../dev-environment.md)
+- [多 Agent 开发环境迁移清单](agent-environment-migration.md)
 - [Testing Guide](../testing.md)
 - [Test Coverage](../test-coverage.md)
 - [MVP Quality Snapshot](../mvp-quality-snapshot.md)

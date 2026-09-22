@@ -6,7 +6,9 @@ The current source of truth for implementation direction is:
 
 - [Project Charter](charter.md)
 - [Documentation Index](docs/README.md)
-- [Product Runtime v1 Plan](docs/superpowers/plans/2026-07-07-product-runtime-v1.md)
+- [Current Release Plans and Status](docs/releases/README.md)
+- [Agent Instructions](AGENTS.md)
+- [Engineering Collaboration Guidelines](docs/engineering-collaboration-guidelines.md)
 
 ---
 
@@ -48,7 +50,7 @@ See [docs/dev-environment.md](docs/dev-environment.md) for detailed setup.
 - Run Go tests before committing:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
+docker run --rm -v "$PWD:/workspace" -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
 ```
 
 ### Frontend
@@ -101,7 +103,7 @@ When changing behavior, update the closest active document:
 
 - API behavior: `docs/api-contract-v1.md`
 - Data model behavior: `docs/data-model-*.md`
-- Runtime status: `docs/product-runtime-v1-status.md` when that phase starts
+- Runtime plans and status: `docs/releases/vX.YY/plan.md` and `status.md`
 - Testing commands: `docs/testing.md`
 - Development setup: `docs/dev-environment.md`
 

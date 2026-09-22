@@ -8,6 +8,8 @@ OpenFMS 文档采用分类索引管理。`docs/README.md` 只作为总入口，�
 
 - [Project Charter](../charter.md)
 - [Contributing Guide](../CONTRIBUTING.md)
+- [Agent 工作入口](../AGENTS.md)
+- [开发环境迁移清单](operations/agent-environment-migration.md)
 - [Documentation Governance v1](documentation-governance-v1.md)
 
 ---
