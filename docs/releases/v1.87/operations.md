@@ -30,8 +30,28 @@
 
 ## 主线复跑入口
 
+### CLI 与 Console 切换
+
+同一终端身份不要同时在 CLI 与 Console 中保持在线，否则两个已鉴权连接会互相替换。使用 Console 手动测试已有 demo 身份前，在项目根目录执行：
+
+```sh
+docker compose -p deploy -f deploy/docker-compose.yml stop simulator
+```
+
+Console 断开该身份后，恢复 demo CLI：
+
+```sh
+docker compose -p deploy -f deploy/docker-compose.yml start simulator
+```
+
+Console 的设备列表仍为进程内数据，容器重建后需重新生成列表；持久保留的是协议凭据，不是整套 UI 场景。正常连接中断后最多按 250ms、500ms、1s、2s、4s 尝试恢复；次数耗尽后显示错误，用户主动断开不自动恢复。
+
+### 隔离验收
+
 - `test/compose.gateway-auth-review.yml`：独立网络与 Redis，八项 wire probe。须通过 `GATEWAY_REVIEW_IMAGE` 指定候选镜像。
 - `test/compose.lifecycle-review.yml`：独立业务测试栈，project 使用 `openfms-v187-e2e`；Backend 为本机 28780，Console 为本机 28790，不占用用户正式测试端口。
 - `internal/infra/redis/credential_integration_test.go`：设置 `OPENFMS_TEST_CREDENTIAL_REDIS_ADDR` 指向独立 Redis 后执行。
+- `scripts/verify-simulator-lifecycle.mjs`：`prepare` 验证缓存直接鉴权，重启隔离 Gateway 后用 `recovered` 验证持续上报，`fault` 验证错误鉴权及恢复。仅用于独立测试 Console，会生成/操作测试设备列表。
+- `sh scripts/smoke-cli-reconnect-v1.87.sh`：固定独立 project，自动在 CLI 上报途中重启 Gateway，并断言路线完成。
 
 这些合成测试不能替代真实设备型号、固件与厂商协议验收；808-2019 握手和真实 1078 媒体流不在本版范围。

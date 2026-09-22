@@ -1,7 +1,7 @@
 # OpenFMS v1.87 主线验收清单
 
-**状态:** 主线复核进行中；已完成旧版失败基线，新版功能验收待执行  
-**日期:** 2026-09-10  
+**状态:** 主线审核与自动验收通过，Docker 已交付；用户人工验收待完成
+**日期:** 2026-09-22
 **范围:** 专项设计审核、代码验收、Docker 交付及人工体验
 
 ## 1. 主线优先核验
@@ -155,3 +155,25 @@ live reconnected session exists but last published status is offline: [true true
 - 同脚本 `fault` 模式通过：错误鉴权产生失败，无定位发送且没有重复鉴权重试；关闭故障后原凭据恢复有效并成功定位。
 - 以上针对第二轮实现，不代替尚未交付的自动重连代码验证。`recovered` 模式已准备，待新候选镜像运行时重启隔离 Gateway 后执行。
 - 主线已准备 VERSION v1.87、兼容矩阵及 `operations.md`，尚未更新用户运行栈。当前仍不能标记整版交付完成。
+
+### 2026-09-22 最终交付
+
+- 主线接手专项未完成的重连草稿，提交 `0514025`：有限退避、连接代次校验、主动断开/停止上报保护、成功会话上下文保留；提交 `4832059` 修正并发注册重拨失败的空连接清理。专项 `d887c59` WIP 不合入。
+- 上述最终运行时代码的全量 Go 回归通过；runtime/CLI/client 新增回归的 race 10 轮通过。专项只读复核主线两笔修复，无阻断项。
+- 新候选实际重启隔离 Gateway 后，`verify-simulator-lifecycle.mjs recovered` 通过，自动恢复后持续上报；随后 `fault` 模式通过。
+- `sh scripts/smoke-cli-reconnect-v1.87.sh` 在第一条上报后自动重启隔离 Gateway，CLI 恢复后发送完全部 10 个点并正常退出。
+- 用户原 `deploy` project 已更新 Gateway、Simulator、Simulator Console、Frontend；Backend/Redis/TimescaleDB 运行实例与数据保留。未执行全库清理或删除卷。
+- 实际浏览器验收：`admin` 正常登录，Web 显示 v1.87；地图沪A1002最后上报为 2026-09-22 11:25:26，聚焦后资产弹窗正常；Console 显示构建提交 4832059。
+- Console `/api/build-info` 返回 version=v1.87、commit=4832059、time=2026-09-22T03:21:56Z。
+- 独立主线测试栈及旧专项 smoke 容器已停止，保留测试卷；用户 deploy 栈继续运行。
+
+用户运行镜像（manifest list）：
+
+| 服务 | SHA256 |
+| --- | --- |
+| Gateway | `c5c19f564286f5254ab241dd6289d90f74e8f1940c6e6e4948de0f6027519735` |
+| Simulator | `4d96cb296c991f855c3fee9b3ffb07b9dcc98f3b1af22b9e44a8bbced7196c0e` |
+| Simulator Console | `c9d5026ecae75c6f3d43748b5c7f7685343d25ddd7db3422f44eb482baf772f8` |
+| Frontend | `9bf488c69937a913b98a74c49cfe2495774b94b85f466077df8ce12aee1c4da6` |
+
+**最终主线结论：通过，可进行用户人工验收。** 当前保留审核分支，未合并 main、未推送远程；人工验收不是由自动测试代签。
