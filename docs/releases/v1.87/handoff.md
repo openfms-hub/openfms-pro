@@ -1,14 +1,14 @@
 # v1.87 工作环境迁移交接
 
 **日期：** 2026-09-22
-**状态：** 开发、主线审核、自动验收及 Docker 交付完成，用户人工验收待确认。
+**状态：** 开发、主线审核、自动验收及 Docker 交付完成；已按用户指令合并本地 main 并获远程推送授权，用户人工验收结果待确认。
 
 ## 接续位置
 
 | 项目 | 当前值 |
 | --- | --- |
 | 主线工作目录 | `/Users/honsen/Documents/works/openfms-v2` |
-| 审核分支 | `codex/v1.87-lifecycle-review` |
+| 当前分支 | `main`，已快进合并 `codex/v1.87-lifecycle-review` |
 | 最终运行时代码提交 | `4832059`；后续提交为测试/文档收口 |
 | 当前用户运行栈 | Compose project `deploy`，配置 `deploy/docker-compose.yml` |
 | Web / Console | `http://localhost` / `http://localhost:8090` |
@@ -40,6 +40,6 @@ docker compose -p deploy -f deploy/docker-compose.yml ps
 ## 下一步
 
 - 用户按 status.md 做三项短验收。
-- 人工验收通过后，按用户指令将审核分支合并本地 main；当前 main 尚未包含 v1.87。
-- 尚无本轮远程推送授权，不自行推送。
+- 本地 main 已包含 v1.87；用户于 2026-09-22 明确授权本轮远程推送。
+- 迁移接管时核对本地 HEAD 与远程 main，避免使用旧审核分支或专项 WIP 继续开发。
 - 再接续 v1.88；不用重复实现本版已完成内容。
