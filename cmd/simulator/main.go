@@ -68,8 +68,18 @@ func main() {
 }
 
 type deviceExecutor struct {
-	timeScale       float64
-	credentialCache jtt808client.CredentialCache
+	timeScale         float64
+	credentialCache   jtt808client.CredentialCache
+	dialJTT808        func(context.Context, jtt808client.Options) (cliJTT808Session, error)
+	reconnectBackoffs []time.Duration
+}
+
+type cliJTT808Session interface {
+	Close() error
+	ReportInterval() time.Duration
+	SetReportInterval(time.Duration)
+	SendHeartbeat(context.Context) error
+	SendLocation(context.Context, simulatorconfig.Point) error
 }
 
 func (e *deviceExecutor) Execute(ctx context.Context, gateway simulatorconfig.Gateway, scenario simulatorconfig.Scenario, device simulatorconfig.Device, cycle int) (err error) {
@@ -386,7 +396,12 @@ func (e *deviceExecutor) executeJTT808(ctx context.Context, gateway simulatorcon
 			}
 		}
 		if err := session.SendLocation(ctx, point); err != nil {
-			return fmt.Errorf("route point %d: %w", index, err)
+			reportInterval = currentReportInterval(session, reportInterval)
+			_ = session.Close()
+			session, err = e.reconnectAndSendJTT808(ctx, gateway, identity, device, reportInterval, point)
+			if err != nil {
+				return fmt.Errorf("route point %d: %w", index, err)
+			}
 		}
 		log.Printf("event=telemetry_sent scenario=%s device=%s protocol=%s protocol_device_id=%s message_type=location_report message_id=0x0200 cycle=%d point=%d lat=%.6f lng=%.6f speed=%.1f alarms=%v", scenario.Name, device.Name, device.Protocol, identity, cycle, index+1, point.Latitude, point.Longitude, point.Speed, point.Alarms)
 
@@ -427,9 +442,15 @@ func currentReportInterval(session reportIntervalSession, fallback time.Duration
 	return fallback
 }
 
-func (e *deviceExecutor) connectJTT808(ctx context.Context, gateway simulatorconfig.Gateway, identity string, device simulatorconfig.Device) (*jtt808client.Session, error) {
+func (e *deviceExecutor) connectJTT808(ctx context.Context, gateway simulatorconfig.Gateway, identity string, device simulatorconfig.Device) (cliJTT808Session, error) {
 	port := gateway.Ports["jtt808"]
-	return jtt808client.Dial(ctx, jtt808client.Options{
+	dial := e.dialJTT808
+	if dial == nil {
+		dial = func(ctx context.Context, opts jtt808client.Options) (cliJTT808Session, error) {
+			return jtt808client.Dial(ctx, opts)
+		}
+	}
+	return dial(ctx, jtt808client.Options{
 		Host: gateway.Host, Port: port, Identity: identity,
 		CredentialCache:   e.credentialCache,
 		ConnectTimeout:    gateway.ConnectTimeout.Duration,
@@ -437,6 +458,37 @@ func (e *deviceExecutor) connectJTT808(ctx context.Context, gateway simulatorcon
 		HeartbeatInterval: time.Hour,
 		ReportInterval:    device.Interval.Duration,
 	})
+}
+
+func (e *deviceExecutor) reconnectAndSendJTT808(ctx context.Context, gateway simulatorconfig.Gateway, identity string, device simulatorconfig.Device, interval time.Duration, point simulatorconfig.Point) (cliJTT808Session, error) {
+	backoffs := e.reconnectBackoffs
+	if len(backoffs) == 0 {
+		backoffs = []time.Duration{250 * time.Millisecond, 500 * time.Millisecond, time.Second, 2 * time.Second, 4 * time.Second}
+	}
+	var lastErr error
+	for _, delay := range backoffs {
+		if err := wait(ctx, delay); err != nil {
+			return nil, err
+		}
+		session, err := e.connectJTT808(ctx, gateway, identity, device)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		session.SetReportInterval(interval)
+		if err := session.SendHeartbeat(ctx); err != nil {
+			lastErr = err
+			_ = session.Close()
+			continue
+		}
+		if err := session.SendLocation(ctx, point); err != nil {
+			lastErr = err
+			_ = session.Close()
+			continue
+		}
+		return session, nil
+	}
+	return nil, fmt.Errorf("gateway reconnect attempts exhausted: %w", lastErr)
 }
 
 func envOrDefault(key, fallback string) string {

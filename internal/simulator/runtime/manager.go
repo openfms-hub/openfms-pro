@@ -160,26 +160,31 @@ type wireSession interface {
 type dialSession func(context.Context, jtt808client.Options) (wireSession, error)
 
 type Device struct {
-	mu           sync.Mutex
-	view         DeviceView
-	route        []simulatorconfig.Point
-	events       []Event
-	session      wireSession
-	reportCancel context.CancelFunc
+	mu               sync.Mutex
+	view             DeviceView
+	route            []simulatorconfig.Point
+	events           []Event
+	session          wireSession
+	reportCancel     context.CancelFunc
+	desiredConnected bool
+	desiredReporting bool
+	connectionEpoch  uint64
+	reconnectCancel  context.CancelFunc
 }
 
 type Manager struct {
-	ctx             context.Context
-	cancel          context.CancelFunc
-	mu              sync.RWMutex
-	devices         map[string]*Device
-	order           []string
-	subscribers     map[uint64]chan Event
-	subscriberSeq   uint64
-	eventSeq        atomic.Uint64
-	dial            dialSession
-	credentialCache jtt808client.CredentialCache
-	scenarios       map[string][]simulatorconfig.Point
+	ctx               context.Context
+	cancel            context.CancelFunc
+	mu                sync.RWMutex
+	devices           map[string]*Device
+	order             []string
+	subscribers       map[uint64]chan Event
+	subscriberSeq     uint64
+	eventSeq          atomic.Uint64
+	dial              dialSession
+	credentialCache   jtt808client.CredentialCache
+	scenarios         map[string][]simulatorconfig.Point
+	reconnectBackoffs []time.Duration
 }
 
 type Option func(*Manager)
@@ -188,14 +193,18 @@ func WithDialer(dial dialSession) Option { return func(m *Manager) { m.dial = di
 func WithCredentialCache(cache jtt808client.CredentialCache) Option {
 	return func(m *Manager) { m.credentialCache = cache }
 }
+func WithReconnectBackoffs(backoffs []time.Duration) Option {
+	return func(m *Manager) { m.reconnectBackoffs = append([]time.Duration(nil), backoffs...) }
+}
 
 func NewManager(opts ...Option) *Manager {
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &Manager{
 		ctx: ctx, cancel: cancel,
-		devices:     make(map[string]*Device),
-		subscribers: make(map[uint64]chan Event),
-		scenarios:   builtInScenarios(),
+		devices:           make(map[string]*Device),
+		subscribers:       make(map[uint64]chan Event),
+		scenarios:         builtInScenarios(),
+		reconnectBackoffs: []time.Duration{250 * time.Millisecond, 500 * time.Millisecond, time.Second, 2 * time.Second, 4 * time.Second},
 		dial: func(ctx context.Context, opts jtt808client.Options) (wireSession, error) {
 			return jtt808client.Dial(ctx, opts)
 		},
@@ -292,6 +301,9 @@ func (m *Manager) Connect(id string) (DeviceView, error) {
 	}
 	device.view.ConnectionStatus = "connecting"
 	device.view.LastError = ""
+	device.connectionEpoch++
+	epoch := device.connectionEpoch
+	device.desiredConnected = true
 	view := device.view
 	authToken := ""
 	if view.Faults != nil && view.Faults["bad_auth"] {
@@ -309,7 +321,15 @@ func (m *Manager) Connect(id string) (DeviceView, error) {
 		OnEvent:        func(event jtt808client.Event) { m.handleWireEvent(id, event) },
 	})
 	device.mu.Lock()
+	if device.connectionEpoch != epoch || !device.desiredConnected || m.ctx.Err() != nil {
+		device.mu.Unlock()
+		if session != nil {
+			_ = session.Close()
+		}
+		return DeviceView{}, context.Canceled
+	}
 	if err != nil {
+		device.desiredConnected = false
 		device.view.ConnectionStatus = "error"
 		device.view.LastError = err.Error()
 		result := device.view
@@ -318,7 +338,8 @@ func (m *Manager) Connect(id string) (DeviceView, error) {
 		return result, err
 	}
 	device.session = session
-	if view.Faults != nil && view.Faults["stop_heartbeat"] {
+	device.desiredConnected = true
+	if device.view.Faults["stop_heartbeat"] {
 		session.SetHeartbeatEnabled(false)
 	}
 	device.view.ConnectionStatus = "online"
@@ -336,6 +357,13 @@ func (m *Manager) Disconnect(id string) (DeviceView, error) {
 		return DeviceView{}, err
 	}
 	device.mu.Lock()
+	device.desiredConnected = false
+	device.desiredReporting = false
+	device.connectionEpoch++
+	if device.reconnectCancel != nil {
+		device.reconnectCancel()
+		device.reconnectCancel = nil
+	}
 	if device.reportCancel != nil {
 		device.reportCancel()
 		device.reportCancel = nil
@@ -372,6 +400,7 @@ func (m *Manager) StartReporting(id string) (DeviceView, error) {
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	device.reportCancel = cancel
+	device.desiredReporting = true
 	device.view.ReportingStatus = "reporting"
 	device.mu.Unlock()
 	m.appendSystemEvent(id, "periodic reporting started", "succeeded", "")
@@ -385,6 +414,7 @@ func (m *Manager) StopReporting(id string) (DeviceView, error) {
 		return DeviceView{}, err
 	}
 	device.mu.Lock()
+	device.desiredReporting = false
 	if device.reportCancel != nil {
 		device.reportCancel()
 		device.reportCancel = nil
@@ -477,10 +507,13 @@ func (m *Manager) InjectFault(id string, req FaultRequest) (DeviceView, error) {
 			device.view.Faults = map[string]bool{}
 		}
 		device.view.Faults[fault] = enabled
-		if enabled && device.reportCancel != nil {
-			device.reportCancel()
-			device.reportCancel = nil
-			device.view.ReportingStatus = "stopped"
+		if enabled {
+			device.desiredReporting = false
+			if device.reportCancel != nil {
+				device.reportCancel()
+				device.reportCancel = nil
+				device.view.ReportingStatus = "stopped"
+			}
 		}
 		device.mu.Unlock()
 		m.appendSystemEvent(id, fmt.Sprintf("fault injected: positioning stopped=%v", enabled), "succeeded", "")
@@ -661,6 +694,13 @@ func (m *Manager) Shutdown() {
 	m.mu.RUnlock()
 	for _, device := range devices {
 		device.mu.Lock()
+		device.desiredConnected = false
+		device.desiredReporting = false
+		device.connectionEpoch++
+		if device.reconnectCancel != nil {
+			device.reconnectCancel()
+			device.reconnectCancel = nil
+		}
 		if device.reportCancel != nil {
 			device.reportCancel()
 		}
@@ -738,10 +778,105 @@ func (m *Manager) watchSession(id string, session wireSession) {
 		device.reportCancel = nil
 	}
 	device.session = nil
-	device.view.ConnectionStatus = "disconnected"
+	epoch := device.connectionEpoch
+	shouldReconnect := device.desiredConnected && m.ctx.Err() == nil
+	if shouldReconnect {
+		device.view.ConnectionStatus = "connecting"
+	} else {
+		device.view.ConnectionStatus = "disconnected"
+	}
 	device.view.ReportingStatus = "stopped"
 	device.mu.Unlock()
 	m.appendSystemEvent(id, "gateway connection closed", "completed", "")
+	if shouldReconnect {
+		go m.reconnectLoop(id, device, epoch)
+	}
+}
+
+func (m *Manager) reconnectLoop(id string, device *Device, epoch uint64) {
+	ctx, cancel := context.WithCancel(m.ctx)
+	device.mu.Lock()
+	if !device.desiredConnected || device.session != nil || device.connectionEpoch != epoch {
+		device.mu.Unlock()
+		cancel()
+		return
+	}
+	if device.reconnectCancel != nil {
+		device.reconnectCancel()
+	}
+	device.reconnectCancel = cancel
+	device.mu.Unlock()
+	defer cancel()
+
+	for attempt, delay := range m.reconnectBackoffs {
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+
+		device.mu.Lock()
+		if !device.desiredConnected || device.session != nil || device.connectionEpoch != epoch || ctx.Err() != nil {
+			device.mu.Unlock()
+			return
+		}
+		view := device.view
+		authToken := ""
+		if view.Faults != nil && view.Faults["bad_auth"] {
+			authToken = "invalid-token"
+		}
+		device.mu.Unlock()
+
+		m.appendSystemEvent(id, fmt.Sprintf("reconnecting to gateway attempt=%d", attempt+1), "pending", "")
+		session, err := m.dial(m.ctx, jtt808client.Options{
+			Host: view.GatewayHost, Port: view.GatewayPort, Identity: view.Identity,
+			Registration: toWireRegistration(view.Registration), AuthToken: authToken, CredentialCache: m.credentialCache,
+			ConnectTimeout: 5 * time.Second, AckTimeout: 3 * time.Second,
+			ReportInterval: time.Duration(view.ReportIntervalSeconds) * time.Second,
+			OnEvent:        func(event jtt808client.Event) { m.handleWireEvent(id, event) },
+		})
+		if err != nil {
+			m.appendSystemEvent(id, "gateway reconnect failed", "failed", err.Error())
+			continue
+		}
+
+		device.mu.Lock()
+		if !device.desiredConnected || device.session != nil || device.connectionEpoch != epoch || ctx.Err() != nil {
+			device.mu.Unlock()
+			_ = session.Close()
+			return
+		}
+		device.session = session
+		device.reconnectCancel = nil
+		device.view.ConnectionStatus = "online"
+		device.view.LastError = ""
+		device.view.TerminalParameters = session.TerminalParameters()
+		if device.view.Faults["stop_heartbeat"] {
+			session.SetHeartbeatEnabled(false)
+		}
+		if device.desiredReporting && !device.view.Faults["stop_positioning"] {
+			reportCtx, reportCancel := context.WithCancel(m.ctx)
+			device.reportCancel = reportCancel
+			device.view.ReportingStatus = "reporting"
+			go m.reportLoop(reportCtx, id, device)
+		}
+		device.mu.Unlock()
+		m.appendSystemEvent(id, "gateway reconnect succeeded", "succeeded", "")
+		go m.watchSession(id, session)
+		return
+	}
+
+	device.mu.Lock()
+	if device.session == nil && device.desiredConnected && device.connectionEpoch == epoch && ctx.Err() == nil {
+		device.desiredConnected = false
+		device.reconnectCancel = nil
+		device.view.ConnectionStatus = "error"
+		device.view.LastError = "gateway reconnect attempts exhausted"
+	}
+	device.mu.Unlock()
+	m.appendSystemEvent(id, "gateway reconnect attempts exhausted", "failed", "")
 }
 
 func (m *Manager) handleWireEvent(id string, wire jtt808client.Event) {

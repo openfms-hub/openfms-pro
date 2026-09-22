@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -232,6 +233,145 @@ func TestManagerRejectsRegenerationWhileConnected(t *testing.T) {
 	if _, err := manager.Generate(validGenerateRequest()); err == nil {
 		t.Fatal("expected regeneration conflict")
 	}
+}
+
+func TestManagerReconnectsWithBoundedBackoffAndResumesReporting(t *testing.T) {
+	var mu sync.Mutex
+	var sessions []*fakeSession
+	manager := NewManager(
+		WithReconnectBackoffs([]time.Duration{0}),
+		WithDialer(func(context.Context, jtt808client.Options) (wireSession, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			session := newFakeSession(time.Hour)
+			sessions = append(sessions, session)
+			return session, nil
+		}),
+	)
+	defer manager.Shutdown()
+	devices, _ := manager.Generate(validGenerateRequest())
+	if _, err := manager.Connect(devices[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.StartReporting(devices[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	first := sessions[0]
+	mu.Unlock()
+	_ = first.Close()
+
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		count := len(sessions)
+		mu.Unlock()
+		view, _ := manager.Device(devices[0].ID)
+		if count == 2 && view.ConnectionStatus == "online" && view.ReportingStatus == "reporting" {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	view, _ := manager.Device(devices[0].ID)
+	mu.Lock()
+	count := len(sessions)
+	mu.Unlock()
+	t.Fatalf("reconnect did not recover: sessions=%d view=%+v", count, view)
+}
+
+func TestManagerExplicitDisconnectDoesNotReconnect(t *testing.T) {
+	var mu sync.Mutex
+	dials := 0
+	manager := NewManager(
+		WithReconnectBackoffs([]time.Duration{0, 0}),
+		WithDialer(func(context.Context, jtt808client.Options) (wireSession, error) {
+			mu.Lock()
+			dials++
+			mu.Unlock()
+			return newFakeSession(time.Second), nil
+		}),
+	)
+	defer manager.Shutdown()
+	devices, _ := manager.Generate(validGenerateRequest())
+	_, _ = manager.Connect(devices[0].ID)
+	if _, err := manager.Disconnect(devices[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if dials != 1 {
+		t.Fatalf("dial count = %d, want 1 after explicit disconnect", dials)
+	}
+}
+
+func TestManagerBadAuthFailureDoesNotStartReconnectLoop(t *testing.T) {
+	var mu sync.Mutex
+	dials := 0
+	manager := NewManager(
+		WithReconnectBackoffs([]time.Duration{0, 0, 0}),
+		WithDialer(func(_ context.Context, opts jtt808client.Options) (wireSession, error) {
+			mu.Lock()
+			dials++
+			mu.Unlock()
+			if opts.AuthToken != "invalid-token" {
+				t.Fatalf("AuthToken = %q, want transient bad auth", opts.AuthToken)
+			}
+			return nil, errors.New("authentication rejected")
+		}),
+	)
+	defer manager.Shutdown()
+	devices, _ := manager.Generate(validGenerateRequest())
+	if _, err := manager.InjectFault(devices[0].ID, FaultRequest{Fault: "bad_auth"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.Connect(devices[0].ID); err == nil {
+		t.Fatal("expected bad authentication failure")
+	}
+	time.Sleep(20 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if dials != 1 {
+		t.Fatalf("dial count = %d, want exactly one bad-auth attempt", dials)
+	}
+}
+
+func TestManagerReconnectStopsAfterConfiguredAttempts(t *testing.T) {
+	var mu sync.Mutex
+	dials := 0
+	first := newFakeSession(time.Second)
+	manager := NewManager(
+		WithReconnectBackoffs([]time.Duration{0, 0, 0}),
+		WithDialer(func(context.Context, jtt808client.Options) (wireSession, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			dials++
+			if dials == 1 {
+				return first, nil
+			}
+			return nil, errors.New("gateway unavailable")
+		}),
+	)
+	defer manager.Shutdown()
+	devices, _ := manager.Generate(validGenerateRequest())
+	_, _ = manager.Connect(devices[0].ID)
+	_ = first.Close()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		view, _ := manager.Device(devices[0].ID)
+		if view.ConnectionStatus == "error" {
+			mu.Lock()
+			count := dials
+			mu.Unlock()
+			if count != 4 {
+				t.Fatalf("dial count = %d, want initial + 3 retries", count)
+			}
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	view, _ := manager.Device(devices[0].ID)
+	t.Fatalf("reconnect attempts did not terminate: %+v", view)
 }
 
 func TestManagerAppliesDeviceSettings(t *testing.T) {
