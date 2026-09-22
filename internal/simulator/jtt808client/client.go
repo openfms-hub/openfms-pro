@@ -124,7 +124,9 @@ func Dial(parent context.Context, opts Options) (*Session, error) {
 		point:             defaultPoint(),
 	}
 	if err := s.handshake(parent, opts, address, dialer); err != nil {
-		_ = s.conn.Close()
+		if s.conn != nil {
+			_ = s.conn.Close()
+		}
 		cancel()
 		return nil, err
 	}

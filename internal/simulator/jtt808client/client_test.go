@@ -414,6 +414,50 @@ func TestDialRejectsBadAuthWithoutOverwritingCache(t *testing.T) {
 	}
 }
 
+func TestConcurrentRegistrationRedialFailureDoesNotPanic(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	port := listener.Addr().(*net.TCPAddr).Port
+	cache := testCredentialCache(t)
+	serverDone := make(chan error, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			serverDone <- err
+			return
+		}
+		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(time.Second))
+		request, err := (&jtt808.Codec{}).Decode(conn)
+		if err != nil {
+			serverDone <- err
+			return
+		}
+		_ = listener.Close()
+		if err := cache.Store(context.Background(), CredentialKey("127.0.0.1", port, "13800001002"), "synthetic-winner"); err != nil {
+			serverDone <- err
+			return
+		}
+		body := binary.BigEndian.AppendUint16(nil, request.SeqNum)
+		body = append(body, 3)
+		wire, err := encodePlatformMessage(0x8100, request.DeviceID, body)
+		if err == nil {
+			_, err = conn.Write(wire)
+		}
+		serverDone <- err
+	}()
+	_, err = Dial(context.Background(), Options{Host: "127.0.0.1", Port: port, Identity: "13800001002", CredentialCache: cache, AckTimeout: time.Second})
+	if err == nil || !strings.Contains(err.Error(), "reconnect") {
+		t.Fatalf("expected redial failure, got %v", err)
+	}
+	if err := <-serverDone; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDialAcceptsOpaqueNonEmptyRegistrationCredentials(t *testing.T) {
 	for _, token := range []string{"x", strings.Repeat("opaque-credential-", 30)} {
 		t.Run(fmt.Sprintf("length_%d", len(token)), func(t *testing.T) {
