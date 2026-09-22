@@ -145,3 +145,13 @@ live reconnected session exists but last published status is offline: [true true
 - 主线独立执行 Docker `./scripts/test-go.sh -count=1 -timeout=120s` 全量通过。此命令不替代需要显式环境变量启用的外部数据库集成验证。
 - 主线已将 `a6ab047` 和 `2fb677b` 合入 `codex/v1.87-lifecycle-review`，未合入 `main`。
 - 剩余：有限退避自动恢复、隔离 CLI/Console/Gateway 重启 smoke、最终版本文档与镜像、主线用户 Docker 更新。尚未标记整版完成。
+
+### 2026-09-22 隔离业务链路验证
+
+- 主线对合入的第二轮修订执行 server/session/client/credentialfile `-race -count=10`，全部通过。
+- 独立业务栈 `openfms-v187-e2e`（`test/compose.lifecycle-review.yml`）启动并通过健康检查。原有 `smoke-gateway.sh` 通过：正式身份定位从 0 增至 10，Unknown seen_count 从 0 增至 3，Unknown 正式遥测仍为 0；途中断线重连和 JT/T 1078 控制信令/保活通过。
+- `smoke-simulator-console-v1.80.sh` 通过：Console 复用 CLI 的凭据，正式身份定位从 10 增至 14。
+- 隔离 Console 容器 `--force-recreate` 后，`scripts/verify-simulator-lifecycle.mjs prepare` 通过：事件出现直接 `0x0102`，不出现 `0x0100`，持续发送定位。
+- 同脚本 `fault` 模式通过：错误鉴权产生失败，无定位发送且没有重复鉴权重试；关闭故障后原凭据恢复有效并成功定位。
+- 以上针对第二轮实现，不代替尚未交付的自动重连代码验证。`recovered` 模式已准备，待新候选镜像运行时重启隔离 Gateway 后执行。
+- 主线已准备 VERSION v1.87、兼容矩阵及 `operations.md`，尚未更新用户运行栈。当前仍不能标记整版交付完成。
