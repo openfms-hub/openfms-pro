@@ -9,7 +9,7 @@ OpenFMS 是多层架构产品，包含接入网关、协议适配、模拟器、
 
 本准则用于约束后续 Codex Desktop、专项 worktree 会话和其他 AI Agent 的协作方式。
 
-仓库 Agent 统一入口为 [AGENTS.md](../AGENTS.md)。跨 Pi、Codex、OpenCode、Agy（Google Gemini CLI）与 Herdr 的任务所有权、文件交接和审核反馈遵循 [多 Agent 协作与交接协议](process/multi-agent-handoff.md)；环境切换按 [迁移清单](operations/agent-environment-migration.md) 执行。工具改变不改变本准则的业务边界和授权要求。
+仓库 Agent 统一入口为 [AGENTS.md](../AGENTS.md)。跨 Pi、Codex、OpenCode、Agy（Google Antigravity CLI）与 Herdr 的任务所有权、文件交接和审核反馈遵循 [多 Agent 协作与交接协议](process/multi-agent-handoff.md)；环境切换按 [迁移清单](operations/agent-environment-migration.md) 执行。工具改变不改变本准则的业务边界和授权要求。
 
 ## 2. 会话组织方式
 

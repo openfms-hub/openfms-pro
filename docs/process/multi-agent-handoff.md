@@ -2,7 +2,7 @@
 
 **状态:** Active
 
-**范围:** Pi、Codex、OpenCode、Agy（用户所称的 Google Gemini CLI）及 Herdr 下的工程协作
+**范围:** Pi、Codex、OpenCode、Agy（Google Antigravity CLI）及 Herdr 下的工程协作
 
 **依据:** [工程协作准则](../engineering-collaboration-guidelines.md)
 
