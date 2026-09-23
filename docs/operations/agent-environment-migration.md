@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | Git、Docker、Node | PATH 可找到 | 新终端环境中的版本与兼容性仍需检查 |
 | Pi、Codex、OpenCode、agy、Herdr | PATH 均可找到 | 登录、模型调用、规则加载、工具互通尚未验收 |
-| Agy 身份 | 用户更正确认为 Google Antigravity CLI | 本机 `agy` 启动器与参数映射尚未核对 |
+| Agy 身份 | 用户确认其为 Google Antigravity CLI | 本机 `agy` 启动器与参数映射尚未核对 |
 | Docker Compose deploy | backend/gateway/redis/timescale/console healthy；frontend/simulator running | 此次仅检查运行状态，未重跑业务验收 |
 | 当前会话 | `HERDR_ENV` 未设置 | 未从 Desktop 控制 Herdr 或启动新 Agent |
 
