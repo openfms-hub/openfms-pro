@@ -2,7 +2,7 @@
 
 **状态:** Active
 
-**更新日期:** 2026-09-22
+**更新日期:** 2026-09-23
 
 **范围:** 从 Codex Desktop 接续到 Pi + Codex + OpenCode + Agy（Google Antigravity CLI）+ Herdr；不改变业务代码或运行数据。
 
@@ -74,7 +74,18 @@ docker run --rm -v "$PWD:/workspace" -w /workspace golang:1.26-alpine sh -lc './
 
 以上是待执行清单，不是已通过记录。演练结果写入 `docs/process/handoffs/`；通过后接续 v1.88，并继续遵守版本计划审批范围。
 
-## 5. 迁移边界
+## 5. 2026-09-23 接管复核
+
+仅记录可验证事实：
+
+- 演练基线时 `main` 与 `origin/main` 均为 `974b81d`。
+- 本机版本：Git 2.50.1、Docker 29.4.0、默认 Node 18.20.8。
+- 工具版本：Codex 0.152.0、OpenCode 1.18.30、Agy 1.2.7、Herdr 0.9.1。
+- Pi 0.86.1 在 `/opt/homebrew/bin/node` 26.7.0 下可启动；在当前默认 Node 18 下直接 `pi --version` 因 `enableCompileCache` 不可用而失败。PATH/Node 兼容仍待修复。
+- `HERDR_ENV=1`；OpenCode 已通过 Herdr 完成规则读取、仓库写入和 checkpoint 提交。
+- 本轮未完成、也未声称完成 Pi/Agy 模型调用验收。
+
+## 6. 迁移边界
 
 本次只准备仓库文件和只读环境核对；未安装/升级工具、修改全局配置、转移登录凭据或启动跨工具编排。权限提前按必要范围配置，不能用关闭全部保护代替减少例行确认。
 
