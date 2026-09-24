@@ -4,7 +4,7 @@
 - 负责人及接收者：主协调者 Codex；实现者 OpenCode；审核者 Agy
 - 计划与验收标准：记录 2026-09-23 工具/接管核对事实，并完成一次隔离 Docker 定向测试（不重复开发、不覆盖未提交改动）
 - 基线提交：974b81d（阶段 A checkpoint 为 0e6ca46）
-- 分支与持久 worktree：codex/environment-migration-drill；/Users/honsen/Documents/works/openfms-v2-worktrees/environment-migration-drill
+- 分支与持久 worktree：codex/environment-migration-drill；/Users/honsen/works/openfms-v2-worktrees/environment-migration-drill
 - 审核目标提交：dfafcd3（docs: record environment migration drill results）
 - 本轮变更范围与非目标：
   - 范围：在 `docs/operations/agent-environment-migration.md` 新增“2026-09-23 接管复核”事实记录并提交；执行一次隔离 Docker 定向测试并回写本交接。
@@ -13,7 +13,7 @@
   - 重启恢复：实现 Agent 重启后仅凭 Git（`git status --short --branch`、`git log -5 --oneline`、`git rev-parse HEAD`）与仓库文件恢复；确认 checkpoint `0e6ca46`、基线 `974b81d`，未重做阶段 A，未覆盖未提交改动。
   - 隔离 Docker 定向测试命令：
     ```sh
-    docker run --rm -v "/Users/honsen/Documents/works/openfms-v2:/workspace" -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh -count=1 -timeout=120s'
+    docker run --rm -v "/Users/honsen/works/openfms-v2:/workspace" -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh -count=1 -timeout=120s'
     ```
   - 真实结果：全部 Go 包测试通过（`ok`），含 `cmd/backend`、`cmd/gateway`、`cmd/simulator`、`internal/api/*`、`internal/gateway/*`、`internal/service/*`、`internal/simulator/*`、`test/integration` 等；无失败包。
   - 事实记录证据：`docs/operations/agent-environment-migration.md`（实现提交 `dfafcd3`）。
