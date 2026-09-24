@@ -192,7 +192,7 @@ func TestAccountScopeVisibilityHelpers(t *testing.T) {
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'TestAccountScope'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'TestAccountScope'
 ```
 
 Expected: compile failure because helper methods are not implemented.
@@ -275,7 +275,7 @@ func uuidSliceContains(ids []uuid.UUID, target uuid.UUID) bool {
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'TestAccountScope'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'TestAccountScope'
 ```
 
 Expected: PASS.
@@ -332,7 +332,7 @@ Modify `docs/api-contract-v1.md` `/organization-scope` response to include:
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler
 ```
 
 Expected: PASS.
@@ -426,7 +426,7 @@ Write handler tests for:
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'Asset|Device|Telemetry'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'Asset|Device|Telemetry'
 ```
 
 Expected: PASS.
@@ -506,7 +506,7 @@ Modify `UnknownDeviceHandler`:
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler ./internal/service/repository -run 'Alert|Geofence|Unknown|Rule'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler ./internal/service/repository -run 'Alert|Geofence|Unknown|Rule'
 ```
 
 Expected: PASS.
@@ -767,7 +767,7 @@ Expected: scoped E2E suite passes.
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...
 cd web && npm run test:unit
 cd web && npm run build
 cd web && npm run test:e2e

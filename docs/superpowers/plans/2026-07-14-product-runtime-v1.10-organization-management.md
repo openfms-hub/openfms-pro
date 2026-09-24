@@ -163,7 +163,7 @@ ArchiveOrganization(ctx, tenantID, organizationID)
 docker run --rm \
   --network deploy_default \
   -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' \
-  -v /Users/honsen/Documents/works/openfms-v2:/workspace \
+  -v /Users/honsen/works/openfms-v2:/workspace \
   -w /workspace golang:1.26 \
   sh -c '/usr/local/go/bin/gofmt -w internal/service/repository/organization.go internal/service/repository/organization_test.go && /usr/local/go/bin/go test ./internal/service/repository -run "TestOrganization" -count=1'
 ```
@@ -237,7 +237,7 @@ DELETE /api/organizations/{id}
 
 ```bash
 docker run --rm \
-  -v /Users/honsen/Documents/works/openfms-v2:/workspace \
+  -v /Users/honsen/works/openfms-v2:/workspace \
   -w /workspace golang:1.26 \
   sh -c '/usr/local/go/bin/gofmt -w internal/api/handler/organization.go internal/api/handler/organization_test.go internal/api/router/router.go && /usr/local/go/bin/go test ./internal/api/handler ./internal/api/router -run "TestOrganization" -count=1'
 ```
@@ -437,7 +437,7 @@ test: add organization management demo hierarchy
 docker run --rm \
   --network deploy_default \
   -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' \
-  -v /Users/honsen/Documents/works/openfms-v2:/workspace \
+  -v /Users/honsen/works/openfms-v2:/workspace \
   -w /workspace golang:1.26 \
   /usr/local/go/bin/go test ./... -count=1
 

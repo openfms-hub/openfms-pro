@@ -186,7 +186,7 @@ Also query `device_identities` to assert a `terminal_id` identity was created wi
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'TestUnknownDeviceRepositoryClaim'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'TestUnknownDeviceRepositoryClaim'
 ```
 
 Expected: compile failure because `ClaimNewDevice`, `ClaimExistingDevice`, and related structs do not exist yet.
@@ -290,7 +290,7 @@ In `migrations/000017_demo_seed_v2.down.sql`, remove that row by raw value.
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'UnknownDevice|Claim'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'UnknownDevice|Claim'
 ```
 
 Expected: all focused tests pass.
@@ -769,7 +769,7 @@ Modify `AssetDetail.tsx` and `TrackHistory.tsx` to use the coordinate helper for
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'MapSettings'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'MapSettings'
 cd web && npm run test:unit -- coordinates.test.ts MapPage.test.tsx
 cd web && npm run test:e2e -- 03-realtime-map.spec.ts
 ```
@@ -806,7 +806,7 @@ Expected: backend, gateway, frontend, and simulators build and start.
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...
 cd web && npm run test:unit
 cd web && npm run build
 cd web && npm run test:e2e
@@ -871,7 +871,7 @@ After Task 5, run or confirm these exact commands on the final branch:
 
 ```bash
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...
 cd web && npm run test:unit
 cd web && npm run build
 cd web && npm run test:e2e

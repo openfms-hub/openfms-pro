@@ -317,7 +317,7 @@ Each implementation task should run the smallest useful focused tests before com
 
 ```bash
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...
 cd web
 npm run test:unit
 npm run build

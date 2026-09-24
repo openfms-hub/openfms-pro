@@ -292,7 +292,7 @@ func TestNotificationRepositoryListVisibleHonorsAlertScope(t *testing.T) {
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'NotificationRepository'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'NotificationRepository'
 ```
 
 Expected: FAIL because `NotificationRecord`, `NewNotificationRepository`, and methods do not exist.
@@ -676,7 +676,7 @@ Notifications: NewNotificationRepository(db),
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'NotificationRepository|AlertRepositoryListScoped|AlertRepositoryGetByIDScoped'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'NotificationRepository|AlertRepositoryListScoped|AlertRepositoryGetByIDScoped'
 ```
 
 Expected: PASS.
@@ -806,7 +806,7 @@ func TestAlertRepositoryCreateMaterializesNotificationIntent(t *testing.T) {
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'AlertRepositoryCreateMaterializesNotificationIntent'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'AlertRepositoryCreateMaterializesNotificationIntent'
 ```
 
 Expected: FAIL because no notification records are created.
@@ -928,7 +928,7 @@ func (r *pgAlertRepository) materializeAlertNotifications(ctx context.Context, a
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'AlertRepositoryCreateMaterializesNotificationIntent|NotificationRepository'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'AlertRepositoryCreateMaterializesNotificationIntent|NotificationRepository'
 ```
 
 Expected: PASS.
@@ -973,7 +973,7 @@ No notification worker should be added.
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/service/alert -run 'Notification|AlertRepositoryCreateMaterializes|Engine'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/service/alert -run 'Notification|AlertRepositoryCreateMaterializes|Engine'
 ```
 
 Expected: PASS.
@@ -1169,7 +1169,7 @@ func timePtr(value time.Time) *time.Time {
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'NotificationHandler'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'NotificationHandler'
 ```
 
 Expected: FAIL because `NewNotificationHandler` and DTOs do not exist.
@@ -1377,7 +1377,7 @@ Important route order: `/read-all` must be before `/{id}/read`.
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'NotificationHandler'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'NotificationHandler'
 ```
 
 Expected: PASS.
@@ -1387,7 +1387,7 @@ Expected: PASS.
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler ./internal/service/alert -run 'Notification|AlertRepositoryCreateMaterializes|Engine'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler ./internal/service/alert -run 'Notification|AlertRepositoryCreateMaterializes|Engine'
 ```
 
 Expected: PASS.
@@ -1940,7 +1940,7 @@ test('admin can view and mark notifications read', async ({ page }) => {
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler ./internal/service/alert -run 'Notification|AlertRepositoryCreateMaterializes|Engine'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler ./internal/service/alert -run 'Notification|AlertRepositoryCreateMaterializes|Engine'
 ```
 
 Expected: PASS.
@@ -2017,7 +2017,7 @@ git commit -m "test: cover notification runtime e2e"
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler ./internal/service/alert -run 'Notification|AlertRepositoryCreateMaterializes|Engine'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler ./internal/service/alert -run 'Notification|AlertRepositoryCreateMaterializes|Engine'
 cd web && npm run test:unit -- src/test/pages/Notifications.test.tsx src/test/components/Layout.test.tsx
 cd web && npm run build
 cd web && npm run test:e2e -- 11-notifications.spec.ts

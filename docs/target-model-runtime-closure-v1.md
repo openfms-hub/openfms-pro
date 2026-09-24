@@ -63,7 +63,7 @@ OpenFMS 已从单租户 MVP/demo 的旧表模型推进到目标数据模型驱�
 ```bash
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
 docker exec deploy-timescale-1 psql -U openfms -d openfms -c "SELECT COUNT(*) FROM telemetry_observations;"
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...
 cd web && npm run test:unit
 cd web && npm run build
 cd web && npm run test:e2e

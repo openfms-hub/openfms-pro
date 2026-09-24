@@ -29,7 +29,7 @@ Latest verification run:
 | Command | Result |
 |---------|--------|
 | `docker compose -f deploy/docker-compose.yml --profile demo up -d --build` | Passed; rebuilt demo stack and refreshed backend route set |
-| `docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...` | Passed |
+| `docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...` | Passed |
 | `cd web && npm run test:unit` | Passed: 21 files, 159 tests |
 | `cd web && npm run build` | Passed with existing Vite chunk-size warning |
 | `cd web && npm run test:e2e -- 03-realtime-map.spec.ts` | Passed: 7 tests |

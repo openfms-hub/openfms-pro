@@ -45,7 +45,7 @@ Backend broader regression command:
 ```bash
 docker run --rm --network deploy_default \
   -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' \
-  -v /Users/honsen/Documents/works/openfms-v2:/workspace \
+  -v /Users/honsen/works/openfms-v2:/workspace \
   -w /workspace golang:1.26 \
   go test ./internal/service/repository ./internal/service/media ./internal/api/handler -count=1
 ```
@@ -55,7 +55,7 @@ Additional full regression commands:
 ```bash
 docker run --rm --network deploy_default \
   -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' \
-  -v /Users/honsen/Documents/works/openfms-v2:/workspace \
+  -v /Users/honsen/works/openfms-v2:/workspace \
   -w /workspace golang:1.26 \
   go test ./... -count=1
 cd web && npm run test:unit
