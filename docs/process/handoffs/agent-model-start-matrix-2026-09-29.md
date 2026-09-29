@@ -13,7 +13,7 @@
 | Agent | Herdr name | 指定模型/强度 | 启动命令要点 | Herdr argv 事实 | 结论 |
 | --- | --- | --- | --- | --- | --- |
 | Codex | `codex_sol_check` | `gpt-6-sol` | `herdr agent start ... --kind codex ... -- --model gpt-6-sol` | `["codex","--model","gpt-6-sol"]` | 模型参数已传给 Codex CLI |
-| Pi | `pi_codexgw_check` | provider `codex-gw`，model `gpt-6-sol`，`medium` | `herdr agent start ... --kind pi ... -- --provider codex-gw --model gpt-6-sol --thinking medium` | `["pi","--provider","codex-gw","--model","gpt-6-sol","--thinking","medium"]` | provider、模型与 thinking 参数已传给 Pi CLI |
+| Pi | `pi_codexgw_gpt6_check` | provider `codex-gw`，model `gpt-6`，`medium` | `herdr agent start ... --kind pi ... -- --provider codex-gw --model gpt-6 --thinking medium` | `["pi","--provider","codex-gw","--model","gpt-6","--thinking","medium"]` | provider、模型与 thinking 参数已传给 Pi CLI |
 | Qwen | `qwen37_map` | `qwen3.7-plus` | 已在 `qwen-model-start-rehearsal-2026-09-29.md` 记录 | `["qwen","--model","qwen3.7-plus"]` | 模型参数已传给 Qwen CLI |
 | OpenCode | `opencode_mimo_check` | `opencode/mimo-v2.6-flash-free` | `herdr agent start ... --kind opencode ... -- --model opencode/mimo-v2.6-flash-free` | `["opencode","--model","opencode/mimo-v2.6-flash-free"]` | 免费 MiMo 模型参数已传给 OpenCode CLI |
 | Agy | `agy_gemini_check` | `gemini-3.8-flash-medium`，`medium` | `herdr agent start ... --kind agy ... -- --model gemini-3.8-flash-medium --effort medium` | `["agy","--model","gemini-3.8-flash-medium","--effort","medium"]` | 模型与 effort 参数已传给 Agy CLI |
@@ -25,12 +25,13 @@
 - `opencode --help` 支持 `--model provider/model`；本机可列出 `opencode/longcat-2.5-preview-free`、`opencode/mimo-v2.6-flash-free`、`opencode/muse-spark-1.3-contributor-free` 等免费模型；当前偏好使用 `opencode/mimo-v2.6-flash-free`。
 - `agy --help` 支持 `--model` 与 `--effort`；本机 `agy models` 可列出 `gemini-3.8-flash-medium` 等模型。
 - 裸跑 `pi --help` 时当前 shell 默认 `node` 为 v18.20.8，会因缺少 `node:module.enableCompileCache` 失败；注入 Node 26 PATH 后可正常显示帮助。
-- Herdr `pi` integration 本轮能正常启动，并返回 `pi --provider codex-gw --model gpt-6-sol --thinking medium` argv。后续若在非 Herdr shell 中使用 Pi，应确认 PATH 优先使用 Node 26。
+- Herdr `pi` integration 本轮能正常启动，并返回 `pi --provider codex-gw --model gpt-6 --thinking medium` argv。后续若在非 Herdr shell 中使用 Pi，应确认 PATH 优先使用 Node 26。
 
 ## 更正记录
 
-- 原始演练曾用 `pi --model openai/gpt-6-sol --thinking medium` 启动 Pi；用户确认 Pi 的模型提供者应为 `codex-gw`。已补充启动 `pi_codexgw_check` 并以 `--provider codex-gw --model gpt-6-sol --thinking medium` 为后续契约。
+- 原始演练曾用 `pi --model openai/gpt-6-sol --thinking medium` 启动 Pi；用户确认 Pi 的模型提供者应为 `codex-gw`。曾补充启动 `pi_codexgw_check`，但该记录中的 `gpt-6-sol` 已被下方二次更正取代。
 - 原始演练曾用 `opencode/longcat-2.5-preview-free` 启动 OpenCode；用户确认 OpenCode 免费模型偏好为 MiMo。已补充启动 `opencode_mimo_check` 并以 `opencode/mimo-v2.6-flash-free` 为后续默认偏好。
+- 二次更正：用户确认 `codex-gw` provider 支持列表中没有 `gpt-6-sol`，应使用 `gpt-6`。已补充启动 `pi_codexgw_gpt6_check` 并以 `--provider codex-gw --model gpt-6 --thinking medium` 为 Pi 后续契约。
 
 ## 证据路径
 
