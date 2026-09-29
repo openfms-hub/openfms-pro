@@ -2,7 +2,7 @@
 
 **状态:** Active
 
-**更新日期:** 2026-09-22
+**更新日期:** 2026-09-29
 
 **范围:** 从 Codex Desktop 接续到 Pi + Codex + OpenCode + Agy（Google Antigravity CLI）+ Herdr；不改变业务代码或运行数据。
 
@@ -23,6 +23,18 @@
 | Docker Compose deploy | backend/gateway/redis/timescale/console healthy；frontend/simulator running | 此次仅检查运行状态，未重跑业务验收 |
 | 当前会话 | `HERDR_ENV` 未设置 | 未从 Desktop 控制 Herdr 或启动新 Agent |
 
+2026-09-29 Herdr 多 Agent 模型启动演练结果：
+
+| Agent | 建议启动契约 | 已验证内容 | 尚未证明的内容 |
+| --- | --- | --- | --- |
+| Codex | `--model gpt-6-sol` | Herdr `argv` 可传递模型参数 | 远端模型路由需按 Codex 自身日志或服务侧证据核验 |
+| Pi | `--provider codex-gw --model gpt-6 --thinking medium` | Herdr `pi` integration 可启动并返回正确 `argv` | 裸 shell 默认 Node v18.20.8 会导致 Pi 启动失败；非 Herdr 使用前需确认 Node 26 PATH |
+| Qwen | `--model qwen3.7-plus` | Herdr `argv` 可传递模型参数 | 远端模型路由需查看 Qwen CLI 日志或供应商侧证据 |
+| OpenCode | `--model opencode/mimo-v2.6-flash-free` | Herdr `argv` 可传递免费 MiMo 模型参数 | `opencode models` 可能需要写入本机日志目录权限 |
+| Agy | `--model gemini-3.8-flash-medium --effort medium` | Herdr `argv` 可传递模型和 effort 参数 | `agy models` 可能需要写入日志目录并启动本地语言服务 |
+
+以上演练只证明参数传递到本地 CLI 进程，不等同于供应商侧模型路由审计。长期角色与启动契约见 [多 Agent 角色矩阵](../process/agent-role-matrix.md)，演练证据见 [多 Agent 指定模型启动演练](../process/handoffs/agent-model-start-matrix-2026-09-29.md)。
+
 ## 2. 新环境首次接管
 
 先停止旧任务写入，在仓库根目录运行：
@@ -38,7 +50,13 @@ docker compose -p deploy -f deploy/docker-compose.yml ps
 
 工作区有改动、远程分叉或旧任务仍写入时，先记录并处理所有权，不自动覆盖或 reset。已有数据库和 Redis 保留，不运行 `down -v`。
 
-逐一检查每种工具的官方帮助和实际版本，确认登录/模型访问、项目读写、Docker socket、依赖下载与 Git 权限；不在报告中输出环境变量全集或令牌。现有工具可执行文件存在，不等于当前模型调用已成功。
+逐一检查每种工具的官方帮助和实际版本，确认登录/模型访问、项目读写、Docker socket、依赖下载与 Git 权限；不在报告中输出环境变量全集或令牌。现有工具可执行文件存在，不等于当前模型调用已成功。正式派发前还必须按 [多 Agent 协作与交接协议](../process/multi-agent-handoff.md) 记录 Agent 启动契约，包括 provider、model、thinking/effort、Herdr `argv`、权限边界和工作目录。
+
+本机注意事项：
+
+- Pi 裸跑时若 PATH 优先使用 Node v18.20.8，会因缺少 `node:module.enableCompileCache` 失败；应确认 Herdr integration 或 shell PATH 使用 Node 26。
+- OpenCode 模型列表和 Agy 模型列表可能需要写入各自用户日志目录，Agy 还可能启动本地语言服务并绑定本地端口；遇到 sandbox 阻止时记录命令和原因，按当前工具权限流程请求用户授权。
+- Herdr `argv` 只能证明本地 CLI 收到参数，不能证明远端实际模型。需要强证明时，另行查看 CLI 调试日志、供应商日志或响应元数据。
 
 在每个新 Agent 中首先要求：
 
