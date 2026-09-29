@@ -19,6 +19,19 @@
 
 继续使用现有 `docs/releases/vX.YY/plan.md` 和 `status.md` 作为范围及状态依据，不复制第二套版本计划。
 
+### 2.1 Agent 启动契约
+
+正式派发任务前，主协调者必须记录本轮 Agent 启动契约，并优先参考 [多 Agent 角色矩阵](agent-role-matrix.md)。启动契约至少包含：
+
+- Agent 工具与 Herdr name。
+- provider、model、thinking/effort 等模型参数。
+- Herdr `agent start` 命令或等价启动方式。
+- Herdr 返回的 `argv`。
+- 任务权限边界，例如只读、可编辑、可运行测试、可提交。
+- 工作目录、分支或持久 worktree。
+
+未确认模型和权限边界的 Agent 产出只能作为参考，不得作为实现、审核、测试或验收依据。Herdr `argv` 只能证明参数传递到本地 CLI 进程，不等同于供应商侧模型路由审计；如需证明远端实际模型，必须另行查看 CLI 调试日志、供应商日志或响应元数据。
+
 专项交接放在该版本目录的 `handoffs/<task-id>.md`；独立非版本任务可在 `docs/process/handoffs/` 保存记录。派发时明确文件路径和分支。专项在自己的分支写入文件并提交，主线通过指定提交读取，例如 `git show <commit>:<path>`，不要求先合并代码才能审核。
 
 交接记录使用下列模板：
@@ -29,6 +42,7 @@
 - 状态：进行中 / 待审核 / 需修订 / 暂缓 / 审核通过
 - 负责人及接收者：
 - 计划与验收标准：
+- Agent 启动契约：
 - 基线提交：
 - 分支与持久 worktree：
 - 审核目标提交：
