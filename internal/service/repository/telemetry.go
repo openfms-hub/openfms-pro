@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -125,12 +126,18 @@ func (r *pgTelemetryRepository) InsertObservation(ctx context.Context, observati
 	if observation.ObservedDeviceID == "" {
 		observation.ObservedDeviceID = observation.DeviceID.String()
 	}
+	timestampFallback := observation.Ts.IsZero()
 	if observation.Ts.IsZero() {
 		observation.Ts = time.Now().UTC()
 	}
 	if observation.ReceivedAt.IsZero() {
 		observation.ReceivedAt = time.Now().UTC()
 	}
+	qualityMap := normalizeTelemetryQuality(observation.Quality, timestampFallback, observation.Ts, observation.ReceivedAt, observation.Lat, observation.Lng)
+	observation.Quality = qualityMap
+	validPosition := isValidTelemetryPosition(observation.Lat, observation.Lng)
+	validTelemetryTime := isValidTelemetryTime(observation.Ts, observation.ReceivedAt)
+	snapshotEligible := validPosition && validTelemetryTime
 	if observation.AssetType == "" && observation.AssetID != nil {
 		_ = r.db.QueryRowContext(ctx, `
 			SELECT asset_type.code
@@ -154,7 +161,7 @@ func (r *pgTelemetryRepository) InsertObservation(ctx context.Context, observati
 	if err != nil {
 		return fmt.Errorf("marshal sensor payload: %w", err)
 	}
-	quality, err := json.Marshal(mapOrEmpty(observation.Quality))
+	quality, err := json.Marshal(mapOrEmpty(qualityMap))
 	if err != nil {
 		return fmt.Errorf("marshal quality: %w", err)
 	}
@@ -165,78 +172,33 @@ func (r *pgTelemetryRepository) InsertObservation(ctx context.Context, observati
 	}
 	defer tx.Rollback()
 
-	_, err = tx.ExecContext(ctx, `
-		INSERT INTO telemetry_observations (
-			tenant_id, org_id, asset_id, device_id, identity_id, asset_type, device_type,
-			protocol, observed_device_id, ts, received_at, ingest_seq,
-			position, coord_system, display_position, display_coord_system,
-			lat, lng, altitude, speed, heading, accuracy, satellites, ignition, odometer,
-			fuel_level, battery_level, sensor_payload, quality, raw_message_id
-		)
-		VALUES (
-			$1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''),
-			$8, $9, $10, $11, $12,
-			ST_SetSRID(ST_MakePoint($13, $14), 4326), 'wgs84', NULL, NULL,
-			$14, $13, $15, $16, $17, $18, $19, $20, $21,
-			$22, $23, $24::jsonb, $25::jsonb, $26
-		)
-		ON CONFLICT (tenant_id, device_id, ts, ingest_seq) DO UPDATE
-		SET org_id = EXCLUDED.org_id,
-		    asset_id = EXCLUDED.asset_id,
-		    identity_id = EXCLUDED.identity_id,
-		    asset_type = EXCLUDED.asset_type,
-		    device_type = EXCLUDED.device_type,
-		    protocol = EXCLUDED.protocol,
-		    observed_device_id = EXCLUDED.observed_device_id,
-		    received_at = EXCLUDED.received_at,
-		    position = EXCLUDED.position,
-		    coord_system = EXCLUDED.coord_system,
-		    lat = EXCLUDED.lat,
-		    lng = EXCLUDED.lng,
-		    altitude = EXCLUDED.altitude,
-		    speed = EXCLUDED.speed,
-		    heading = EXCLUDED.heading,
-		    accuracy = EXCLUDED.accuracy,
-		    satellites = EXCLUDED.satellites,
-		    ignition = EXCLUDED.ignition,
-		    odometer = EXCLUDED.odometer,
-		    fuel_level = EXCLUDED.fuel_level,
-		    battery_level = EXCLUDED.battery_level,
-		    sensor_payload = EXCLUDED.sensor_payload,
-		    quality = EXCLUDED.quality,
-		    raw_message_id = EXCLUDED.raw_message_id`,
-		observation.TenantID,
-		observation.OrgID,
-		observation.AssetID,
-		observation.DeviceID,
-		observation.IdentityID,
-		observation.AssetType,
-		observation.DeviceType,
-		observation.Protocol,
-		observation.ObservedDeviceID,
-		observation.Ts,
-		observation.ReceivedAt,
-		observation.IngestSeq,
-		observation.Lng,
-		observation.Lat,
-		observation.Altitude,
-		observation.Speed,
-		observation.Heading,
-		observation.Accuracy,
-		observation.Satellites,
-		observation.Ignition,
-		observation.Odometer,
-		observation.FuelLevel,
-		observation.BatteryLevel,
-		string(sensorPayload),
-		string(quality),
-		observation.RawMessageID,
-	)
-	if err != nil {
+	autoIngestSeq := observation.IngestSeq == 0
+	if autoIngestSeq {
+		if _, err := tx.ExecContext(ctx, `
+			SELECT pg_advisory_xact_lock(hashtextextended($1::TEXT || ':' || $2::TEXT || ':' || $3::TEXT, 0))`,
+			observation.TenantID,
+			observation.DeviceID,
+			observation.Ts.Format(time.RFC3339Nano),
+		); err != nil {
+			return fmt.Errorf("lock telemetry ingest seq: %w", err)
+		}
+		if err := tx.QueryRowContext(ctx, `
+			SELECT COALESCE(MAX(ingest_seq), -1) + 1
+			FROM telemetry_observations
+			WHERE tenant_id = $1 AND device_id = $2 AND ts = $3`,
+			observation.TenantID,
+			observation.DeviceID,
+			observation.Ts,
+		).Scan(&observation.IngestSeq); err != nil {
+			return fmt.Errorf("allocate telemetry ingest seq: %w", err)
+		}
+	}
+
+	if err := insertTelemetryObservationFact(ctx, tx, observation, string(sensorPayload), string(quality), validPosition, !autoIngestSeq); err != nil {
 		return fmt.Errorf("insert telemetry observation: %w", err)
 	}
 
-	if observation.AssetID != nil {
+	if observation.AssetID != nil && snapshotEligible {
 		_, err = tx.ExecContext(ctx, `
 			INSERT INTO asset_state_snapshots (
 				asset_id, tenant_id, last_telemetry_at, last_position, coord_system,
@@ -264,7 +226,9 @@ func (r *pgTelemetryRepository) InsertObservation(ctx context.Context, observati
 			    odometer = EXCLUDED.odometer,
 			    current_device_id = EXCLUDED.current_device_id,
 			    sensor_state = EXCLUDED.sensor_state,
-			    updated_at = NOW()`,
+			    updated_at = NOW()
+			WHERE asset_state_snapshots.last_telemetry_at IS NULL
+			   OR EXCLUDED.last_telemetry_at > asset_state_snapshots.last_telemetry_at`,
 			*observation.AssetID,
 			observation.TenantID,
 			observation.Ts,
@@ -293,13 +257,13 @@ func (r *pgTelemetryRepository) InsertObservation(ctx context.Context, observati
 		ON CONFLICT (device_id) DO UPDATE
 		SET tenant_id = EXCLUDED.tenant_id,
 		    online_status = EXCLUDED.online_status,
-		    last_seen_at = EXCLUDED.last_seen_at,
+		    last_seen_at = GREATEST(COALESCE(device_state_snapshots.last_seen_at, EXCLUDED.last_seen_at), EXCLUDED.last_seen_at),
 		    battery_level = EXCLUDED.battery_level,
 		    state_payload = EXCLUDED.state_payload,
 		    updated_at = NOW()`,
 		observation.DeviceID,
 		observation.TenantID,
-		observation.Ts,
+		observation.ReceivedAt,
 		observation.BatteryLevel,
 		string(quality),
 	)
@@ -311,6 +275,131 @@ func (r *pgTelemetryRepository) InsertObservation(ctx context.Context, observati
 		return fmt.Errorf("commit telemetry observation: %w", err)
 	}
 	return nil
+}
+
+func insertTelemetryObservationFact(ctx context.Context, tx *sql.Tx, observation *TelemetryObservation, sensorPayload string, quality string, validPosition bool, allowUpdate bool) error {
+	conflictClause := `
+		ON CONFLICT (tenant_id, device_id, ts, ingest_seq) DO NOTHING`
+	if allowUpdate {
+		conflictClause = `
+		ON CONFLICT (tenant_id, device_id, ts, ingest_seq) DO UPDATE
+		SET org_id = EXCLUDED.org_id,
+		    asset_id = EXCLUDED.asset_id,
+		    identity_id = EXCLUDED.identity_id,
+		    asset_type = EXCLUDED.asset_type,
+		    device_type = EXCLUDED.device_type,
+		    protocol = EXCLUDED.protocol,
+		    observed_device_id = EXCLUDED.observed_device_id,
+		    received_at = EXCLUDED.received_at,
+		    position = EXCLUDED.position,
+		    coord_system = EXCLUDED.coord_system,
+		    lat = EXCLUDED.lat,
+		    lng = EXCLUDED.lng,
+		    altitude = EXCLUDED.altitude,
+		    speed = EXCLUDED.speed,
+		    heading = EXCLUDED.heading,
+		    accuracy = EXCLUDED.accuracy,
+		    satellites = EXCLUDED.satellites,
+		    ignition = EXCLUDED.ignition,
+		    odometer = EXCLUDED.odometer,
+		    fuel_level = EXCLUDED.fuel_level,
+		    battery_level = EXCLUDED.battery_level,
+		    sensor_payload = EXCLUDED.sensor_payload,
+		    quality = EXCLUDED.quality,
+		    raw_message_id = EXCLUDED.raw_message_id`
+	}
+
+	result, err := tx.ExecContext(ctx, `
+		INSERT INTO telemetry_observations (
+			tenant_id, org_id, asset_id, device_id, identity_id, asset_type, device_type,
+			protocol, observed_device_id, ts, received_at, ingest_seq,
+			position, coord_system, display_position, display_coord_system,
+			lat, lng, altitude, speed, heading, accuracy, satellites, ignition, odometer,
+			fuel_level, battery_level, sensor_payload, quality, raw_message_id
+		)
+		VALUES (
+			$1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''),
+			$8, $9, $10, $11, $12,
+			CASE WHEN $27::BOOLEAN THEN ST_SetSRID(ST_MakePoint($13, $14), 4326) ELSE NULL END, 'wgs84', NULL, NULL,
+			$14, $13, $15, $16, $17, $18, $19, $20, $21,
+			$22, $23, $24::jsonb, $25::jsonb, $26
+		)`+conflictClause,
+		observation.TenantID,
+		observation.OrgID,
+		observation.AssetID,
+		observation.DeviceID,
+		observation.IdentityID,
+		observation.AssetType,
+		observation.DeviceType,
+		observation.Protocol,
+		observation.ObservedDeviceID,
+		observation.Ts,
+		observation.ReceivedAt,
+		observation.IngestSeq,
+		observation.Lng,
+		observation.Lat,
+		observation.Altitude,
+		observation.Speed,
+		observation.Heading,
+		observation.Accuracy,
+		observation.Satellites,
+		observation.Ignition,
+		observation.Odometer,
+		observation.FuelLevel,
+		observation.BatteryLevel,
+		sensorPayload,
+		quality,
+		observation.RawMessageID,
+		validPosition,
+	)
+	if err != nil {
+		return err
+	}
+	if allowUpdate {
+		return nil
+	}
+	rowsAffected, err := result.RowsAffected()
+	if err != nil || rowsAffected > 0 {
+		return nil
+	}
+	return fmt.Errorf("telemetry ingest seq %d already exists for device %s at %s", observation.IngestSeq, observation.DeviceID, observation.Ts.Format(time.RFC3339Nano))
+}
+
+func normalizeTelemetryQuality(in map[string]any, timestampFallback bool, ts time.Time, receivedAt time.Time, lat float64, lng float64) map[string]any {
+	quality := cloneTelemetryMap(in)
+	if quality == nil {
+		quality = map[string]any{}
+	}
+	quality["source"] = firstTelemetryProtocol(quality["source"], "telemetry_ingest")
+	if timestampFallback {
+		quality["timestamp_fallback"] = true
+	}
+	if !isValidTelemetryTime(ts, receivedAt) {
+		quality["invalid_time"] = true
+		quality["rejection_reason"] = firstTelemetryProtocol(quality["rejection_reason"], "future_timestamp")
+	}
+	if !isValidTelemetryPosition(lat, lng) {
+		quality["invalid_position"] = true
+		quality["rejection_reason"] = firstTelemetryProtocol(quality["rejection_reason"], "invalid_position")
+	}
+	return quality
+}
+
+func isValidTelemetryTime(ts time.Time, receivedAt time.Time) bool {
+	if ts.IsZero() || receivedAt.IsZero() {
+		return true
+	}
+	return !ts.After(receivedAt.Add(5 * time.Minute))
+}
+
+func isValidTelemetryPosition(lat float64, lng float64) bool {
+	if math.IsNaN(lat) || math.IsNaN(lng) || math.IsInf(lat, 0) || math.IsInf(lng, 0) {
+		return false
+	}
+	if lat < -90 || lat > 90 || lng < -180 || lng > 180 {
+		return false
+	}
+	return !(lat == 0 && lng == 0)
 }
 
 func (r *pgTelemetryRepository) GetLatest(ctx context.Context, deviceID string) (*TelemetryRecord, error) {

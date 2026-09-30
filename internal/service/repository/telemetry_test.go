@@ -2,6 +2,8 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
@@ -122,8 +124,323 @@ func TestTelemetryRepositoryInsertObservationUpdatesSnapshots(t *testing.T) {
 	if err != nil {
 		t.Fatalf("query device snapshot: %v", err)
 	}
-	if !lastSeen.Equal(ts) || onlineStatus != "online" {
+	if !lastSeen.Equal(ts.Add(2*time.Second)) || onlineStatus != "online" {
 		t.Fatalf("unexpected device snapshot lastSeen=%s status=%s", lastSeen, onlineStatus)
+	}
+}
+
+func TestTelemetryRepositoryKeepsLatestSnapshotForOutOfOrderTelemetry(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	deviceID := uuid.New()
+	identityID := uuid.New()
+	assetID := uuid.New()
+	ts := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
+	seedTelemetryTarget(t, db, tenantID, deviceID, identityID, assetID, "telemetry-out-of-order-"+tenantID.String(), "013800001101", ts)
+
+	repo := NewTelemetryRepository(db)
+	newerReceivedAt := ts.Add(10*time.Minute + 30*time.Second)
+	if err := repo.InsertObservation(ctx, &TelemetryObservation{
+		TenantID:         tenantID,
+		AssetID:          &assetID,
+		DeviceID:         deviceID,
+		IdentityID:       &identityID,
+		AssetType:        "vehicle",
+		DeviceType:       "tracker",
+		Protocol:         "jtt808",
+		ObservedDeviceID: "013800001101",
+		Ts:               ts.Add(10 * time.Minute),
+		ReceivedAt:       newerReceivedAt,
+		Lat:              31.8,
+		Lng:              121.8,
+		Speed:            80,
+	}); err != nil {
+		t.Fatalf("insert newer observation: %v", err)
+	}
+	olderReceivedAt := ts.Add(20 * time.Minute)
+	if err := repo.InsertObservation(ctx, &TelemetryObservation{
+		TenantID:         tenantID,
+		AssetID:          &assetID,
+		DeviceID:         deviceID,
+		IdentityID:       &identityID,
+		AssetType:        "vehicle",
+		DeviceType:       "tracker",
+		Protocol:         "jtt808",
+		ObservedDeviceID: "013800001101",
+		Ts:               ts,
+		ReceivedAt:       olderReceivedAt,
+		Lat:              30.1,
+		Lng:              120.1,
+		Speed:            12,
+	}); err != nil {
+		t.Fatalf("insert older observation: %v", err)
+	}
+
+	var snapshotTs time.Time
+	var snapshotSpeed float64
+	var snapshotLng float64
+	var snapshotLat float64
+	if err := db.QueryRowContext(ctx, `
+		SELECT last_telemetry_at, speed, ST_X(last_position), ST_Y(last_position)
+		FROM asset_state_snapshots
+		WHERE asset_id = $1`,
+		assetID,
+	).Scan(&snapshotTs, &snapshotSpeed, &snapshotLng, &snapshotLat); err != nil {
+		t.Fatalf("query asset snapshot: %v", err)
+	}
+	if !snapshotTs.Equal(ts.Add(10*time.Minute)) || snapshotSpeed != 80 || snapshotLng != 121.8 || snapshotLat != 31.8 {
+		t.Fatalf("older telemetry overwrote asset snapshot ts=%s speed=%f lng/lat=%f/%f", snapshotTs, snapshotSpeed, snapshotLng, snapshotLat)
+	}
+
+	var lastSeen time.Time
+	if err := db.QueryRowContext(ctx, `
+		SELECT last_seen_at
+		FROM device_state_snapshots
+		WHERE device_id = $1`,
+		deviceID,
+	).Scan(&lastSeen); err != nil {
+		t.Fatalf("query device snapshot: %v", err)
+	}
+	if !lastSeen.Equal(olderReceivedAt) {
+		t.Fatalf("device last_seen_at should follow received_at, got %s want %s", lastSeen, olderReceivedAt)
+	}
+}
+
+func TestTelemetryRepositoryPreservesSameTimestampObservations(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	deviceID := uuid.New()
+	identityID := uuid.New()
+	assetID := uuid.New()
+	ts := time.Date(2026, 9, 1, 11, 0, 0, 0, time.UTC)
+	seedTelemetryTarget(t, db, tenantID, deviceID, identityID, assetID, "telemetry-same-ts-"+tenantID.String(), "013800001102", ts)
+
+	repo := NewTelemetryRepository(db)
+	for idx, lng := range []float64{121.1, 121.2} {
+		if err := repo.InsertObservation(ctx, &TelemetryObservation{
+			TenantID:         tenantID,
+			AssetID:          &assetID,
+			DeviceID:         deviceID,
+			IdentityID:       &identityID,
+			AssetType:        "vehicle",
+			DeviceType:       "tracker",
+			Protocol:         "jtt808",
+			ObservedDeviceID: "013800001102",
+			Ts:               ts,
+			ReceivedAt:       ts.Add(time.Duration(idx) * time.Second),
+			Lat:              31.1 + float64(idx)/10,
+			Lng:              lng,
+			Speed:            float64(30 + idx),
+		}); err != nil {
+			t.Fatalf("insert same timestamp observation %d: %v", idx, err)
+		}
+	}
+
+	rows, err := db.QueryContext(ctx, `
+		SELECT ingest_seq, lng
+		FROM telemetry_observations
+		WHERE tenant_id = $1 AND device_id = $2 AND ts = $3
+		ORDER BY ingest_seq ASC`,
+		tenantID, deviceID, ts,
+	)
+	if err != nil {
+		t.Fatalf("query observations: %v", err)
+	}
+	defer rows.Close()
+	var gotSeq []int
+	var gotLng []float64
+	for rows.Next() {
+		var seq int
+		var lng float64
+		if err := rows.Scan(&seq, &lng); err != nil {
+			t.Fatalf("scan observation: %v", err)
+		}
+		gotSeq = append(gotSeq, seq)
+		gotLng = append(gotLng, lng)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("rows error: %v", err)
+	}
+	if len(gotSeq) != 2 || gotSeq[0] != 0 || gotSeq[1] != 1 || gotLng[0] != 121.1 || gotLng[1] != 121.2 {
+		t.Fatalf("unexpected same timestamp observations seq=%v lng=%v", gotSeq, gotLng)
+	}
+}
+
+func TestTelemetryRepositoryPreservesConcurrentSameTimestampObservations(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	deviceID := uuid.New()
+	identityID := uuid.New()
+	assetID := uuid.New()
+	ts := time.Date(2026, 9, 1, 11, 30, 0, 0, time.UTC)
+	seedTelemetryTarget(t, db, tenantID, deviceID, identityID, assetID, "telemetry-concurrent-"+tenantID.String(), "013800001104", ts)
+
+	repo := NewTelemetryRepository(db)
+	const observationCount = 6
+	var wg sync.WaitGroup
+	errs := make(chan error, observationCount)
+	for idx := 0; idx < observationCount; idx++ {
+		idx := idx
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- repo.InsertObservation(ctx, &TelemetryObservation{
+				TenantID:         tenantID,
+				AssetID:          &assetID,
+				DeviceID:         deviceID,
+				IdentityID:       &identityID,
+				AssetType:        "vehicle",
+				DeviceType:       "tracker",
+				Protocol:         "jtt808",
+				ObservedDeviceID: "013800001104",
+				Ts:               ts,
+				ReceivedAt:       ts.Add(time.Duration(idx) * time.Second),
+				Lat:              31.5 + float64(idx)/100,
+				Lng:              121.5 + float64(idx)/100,
+				Speed:            float64(50 + idx),
+			})
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("insert concurrent same timestamp observation: %v", err)
+		}
+	}
+
+	var count int
+	var minSeq int
+	var maxSeq int
+	var distinctSeq int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*), MIN(ingest_seq), MAX(ingest_seq), COUNT(DISTINCT ingest_seq)
+		FROM telemetry_observations
+		WHERE tenant_id = $1 AND device_id = $2 AND ts = $3`,
+		tenantID, deviceID, ts,
+	).Scan(&count, &minSeq, &maxSeq, &distinctSeq); err != nil {
+		t.Fatalf("query concurrent observations: %v", err)
+	}
+	if count != observationCount || distinctSeq != observationCount || minSeq != 0 || maxSeq != observationCount-1 {
+		t.Fatalf("unexpected concurrent ingest_seq count=%d distinct=%d min=%d max=%d", count, distinctSeq, minSeq, maxSeq)
+	}
+}
+
+func TestTelemetryRepositoryRejectsInvalidCurrentStateQuality(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	deviceID := uuid.New()
+	identityID := uuid.New()
+	assetID := uuid.New()
+	ts := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+	seedTelemetryTarget(t, db, tenantID, deviceID, identityID, assetID, "telemetry-invalid-quality-"+tenantID.String(), "013800001103", ts)
+
+	repo := NewTelemetryRepository(db)
+	if err := repo.InsertObservation(ctx, &TelemetryObservation{
+		TenantID:         tenantID,
+		AssetID:          &assetID,
+		DeviceID:         deviceID,
+		IdentityID:       &identityID,
+		AssetType:        "vehicle",
+		DeviceType:       "tracker",
+		Protocol:         "jtt808",
+		ObservedDeviceID: "013800001103",
+		Ts:               ts,
+		ReceivedAt:       ts.Add(time.Second),
+		Lat:              31.3,
+		Lng:              121.3,
+		Speed:            40,
+	}); err != nil {
+		t.Fatalf("insert valid observation: %v", err)
+	}
+	if err := repo.InsertObservation(ctx, &TelemetryObservation{
+		TenantID:         tenantID,
+		AssetID:          &assetID,
+		DeviceID:         deviceID,
+		IdentityID:       &identityID,
+		AssetType:        "vehicle",
+		DeviceType:       "tracker",
+		Protocol:         "jtt808",
+		ObservedDeviceID: "013800001103",
+		Ts:               ts.Add(2 * time.Minute),
+		ReceivedAt:       ts.Add(2*time.Minute + time.Second),
+		Lat:              0,
+		Lng:              0,
+		Speed:            99,
+	}); err != nil {
+		t.Fatalf("insert invalid position observation: %v", err)
+	}
+	if err := repo.InsertObservation(ctx, &TelemetryObservation{
+		TenantID:         tenantID,
+		AssetID:          &assetID,
+		DeviceID:         deviceID,
+		IdentityID:       &identityID,
+		AssetType:        "vehicle",
+		DeviceType:       "tracker",
+		Protocol:         "jtt808",
+		ObservedDeviceID: "013800001103",
+		Ts:               ts.Add(20 * time.Minute),
+		ReceivedAt:       ts.Add(3 * time.Second),
+		Lat:              31.4,
+		Lng:              121.4,
+		Speed:            100,
+	}); err != nil {
+		t.Fatalf("insert future time observation: %v", err)
+	}
+
+	var snapshotTs time.Time
+	var snapshotSpeed float64
+	if err := db.QueryRowContext(ctx, `
+		SELECT last_telemetry_at, speed
+		FROM asset_state_snapshots
+		WHERE asset_id = $1`,
+		assetID,
+	).Scan(&snapshotTs, &snapshotSpeed); err != nil {
+		t.Fatalf("query asset snapshot: %v", err)
+	}
+	if !snapshotTs.Equal(ts) || snapshotSpeed != 40 {
+		t.Fatalf("invalid observation polluted snapshot ts=%s speed=%f", snapshotTs, snapshotSpeed)
+	}
+
+	var qualityRaw []byte
+	if err := db.QueryRowContext(ctx, `
+		SELECT quality
+		FROM telemetry_observations
+		WHERE tenant_id = $1 AND device_id = $2 AND ts = $3`,
+		tenantID, deviceID, ts.Add(2*time.Minute),
+	).Scan(&qualityRaw); err != nil {
+		t.Fatalf("query invalid position quality: %v", err)
+	}
+	var quality map[string]any
+	if err := json.Unmarshal(qualityRaw, &quality); err != nil {
+		t.Fatalf("unmarshal quality: %v", err)
+	}
+	if quality["invalid_position"] != true || quality["rejection_reason"] != "invalid_position" {
+		t.Fatalf("expected invalid position quality, got %#v", quality)
+	}
+
+	if err := db.QueryRowContext(ctx, `
+		SELECT quality
+		FROM telemetry_observations
+		WHERE tenant_id = $1 AND device_id = $2 AND ts = $3`,
+		tenantID, deviceID, ts.Add(20*time.Minute),
+	).Scan(&qualityRaw); err != nil {
+		t.Fatalf("query future time quality: %v", err)
+	}
+	quality = map[string]any{}
+	if err := json.Unmarshal(qualityRaw, &quality); err != nil {
+		t.Fatalf("unmarshal future quality: %v", err)
+	}
+	if quality["invalid_time"] != true || quality["rejection_reason"] != "future_timestamp" {
+		t.Fatalf("expected future time quality, got %#v", quality)
 	}
 }
 
@@ -356,4 +673,33 @@ func TestTelemetryRepositoryInsertWithTenantRecordsUnknownDevice(t *testing.T) {
 
 func floatPtr(v float64) *float64 {
 	return &v
+}
+
+func seedTelemetryTarget(t *testing.T, db execer, tenantID uuid.UUID, deviceID uuid.UUID, identityID uuid.UUID, assetID uuid.UUID, slug string, terminalID string, ts time.Time) {
+	t.Helper()
+	ctx := context.Background()
+	seedTargetDevice(t, db, tenantID, deviceID, slug, "Telemetry Correctness Device", "demo-jtt808-tracker", "jtt808")
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO device_identities (id, tenant_id, device_id, protocol, identity_type, raw_value, normalized_value, status)
+		VALUES ($1, $2, $3, 'jtt808', 'terminal_id', $4, $4, 'verified')`,
+		identityID, tenantID, deviceID, terminalID,
+	); err != nil {
+		t.Fatalf("seed identity: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO assets (id, tenant_id, asset_type_id, name, code, status, lifecycle_status)
+		SELECT $1, $2, id, $3, $3, 'active', 'operating'
+		FROM asset_types
+		WHERE code = 'vehicle'`,
+		assetID, tenantID, "asset-"+assetID.String(),
+	); err != nil {
+		t.Fatalf("seed asset: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO asset_device_bindings (tenant_id, asset_id, device_id, binding_role, status, effective_from)
+		VALUES ($1, $2, $3, 'primary_tracker', 'active', $4::timestamptz - INTERVAL '1 minute')`,
+		tenantID, assetID, deviceID, ts,
+	); err != nil {
+		t.Fatalf("seed binding: %v", err)
+	}
 }
