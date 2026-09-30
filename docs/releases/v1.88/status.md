@@ -1,16 +1,17 @@
 # OpenFMS v1.88 状态
 
-**状态:** Task 1 设计草案已完成，尚未进入代码实现  
-**更新日期:** 2026-09-29  
+**状态:** Task 1 设计已完成；Task 3 遥测 Repository 修复已在专项分支实现，待审核
+**更新日期:** 2026-09-30
 **设计起草基线:** `edf7e71 docs: record multi-agent environment startup notes`  
+**实现基线:** `7fb670f docs: add v1.88 telemetry correctness design`
 
 ## 任务状态
 
 | 任务 | 状态 | 证据 |
 | --- | --- | --- |
-| Task 1 遥测正确性设计 | 草案完成，待主线确认 | [design.md](design.md)、[Qwen 只读路径图](../../process/handoffs/qwen-v188-task1-readonly-map-2026-09-29.md) |
+| Task 1 遥测正确性设计 | 已完成，作为 Task 3 实现依据 | [design.md](design.md)、[Qwen 只读路径图](../../process/handoffs/qwen-v188-task1-readonly-map-2026-09-29.md) |
 | Task 2 Simulator/静态样本 | 未开始 | 等待 Task 1 语义确认 |
-| Task 3 Repository/Pipeline 修复 | 未开始 | 等待 Task 1 语义确认 |
+| Task 3 Repository/Pipeline 修复 | Repository 遥测写入修复已实现，待审核 | 分支 `codex/v1.88-telemetry-correctness`；[交接记录](handoffs/task3-telemetry-repository-2026-09-30.md) |
 | Task 4 中断边界测试 | 未开始 | 等待 Task 2/3 |
 | Task 5 实测缺口修复 | 未开始 | 等待 Task 4 |
 | Task 6 回归、契约、VERSION、Docker | 未开始 | 等待实现和测试完成 |
@@ -18,13 +19,13 @@
 ## 本轮结论
 
 - 已基于 v1.88 plan、baseline review、Telemetry/Event Pipeline 蓝图、Gateway 接入蓝图和只读代码路径图，补充 [design.md](design.md)。
-- 设计明确区分上报时间、接收时间、资产快照时间和设备活跃时间。
-- 设计建议资产快照只在测量时间前进时更新，设备状态使用接收时间推进活跃状态。
-- 设计记录 `ingest_seq`、未来时间容差、异常坐标、事件幂等和告警聚合的待确认点。
-- 本轮未修改业务代码，未运行 Docker，未执行自动测试，不能作为 v1.88 实现或验收通过证据。
+- Task 3 已在专项 worktree 中实现 Repository 层遥测写入修复：同时间戳观测使用 `ingest_seq` 保留多条事实，资产快照只接受有效且更新的测量时间，设备活跃时间使用 `received_at` 单调前进。
+- 异常未来时间和非法坐标仍保存到历史事实，并写入 `quality` 标记；非法坐标不写入历史 `position`，也不污染资产当前快照。
+- 本轮验证使用隔离 TimescaleDB 容器 `openfms-v188-telemetry-test-pg16`，不触碰共享 `deploy` 栈。
+- `internal/service/repository` 全包回归仍有既有测试数据/约束问题，未作为通过证据；详见交接记录。
 
 ## 下一步
 
-1. 主线确认 [design.md](design.md) 中的待确认项。
-2. 确认后进入 Task 2/3 的专项实现或派发。
-3. 实现阶段必须使用隔离测试环境，不破坏用户 `deploy` 栈。
+1. 主线审核 `codex/v1.88-telemetry-correctness` 的 Task 3 实现 diff 与测试证据。
+2. 审核通过后再决定是否补 Task 2 Simulator/静态样本或直接推进 Task 4 中断边界测试。
+3. 全包 repository 既有测试失败需要另行建单或纳入后续回归治理，避免阻塞本专项结论。
