@@ -6,19 +6,19 @@
 - Agent 启动契约：Codex 主力 Agent；当前会话直接在专项 worktree 实现；未再启动 Pi/Qwen/OpenCode 审核 Agent。
 - 基线提交：`7fb670f docs: add v1.88 telemetry correctness design`
 - 分支与持久 worktree：`codex/v1.88-telemetry-correctness`；`/Users/honsen/works/openfms-v2-worktrees/v188-telemetry-correctness`
-- 审核目标提交：`fcf466c fix telemetry repository correctness`
+- 审核目标提交：`9ec86c6 fix telemetry device snapshot ordering`（包含 `fcf466c` 的 Repository 修复）
 - 本轮变更范围与非目标：修改 `internal/service/repository/telemetry.go` 与 `internal/service/repository/telemetry_test.go`。未修改 Gateway、AlertEngine、Simulator、Web、迁移或共享 `deploy` 栈。
 - 验证命令、结果、证据路径：
   - `docker run --rm -v "$PWD:/workspace" -v openfms-v188-go-mod:/go/pkg/mod -v openfms-v188-go-build:/root/.cache/go-build -w /workspace golang:1.26-alpine sh -lc '/usr/local/go/bin/gofmt -w internal/service/repository/telemetry.go internal/service/repository/telemetry_test.go && /usr/local/go/bin/go test -count=1 -timeout=120s ./internal/service/repository'`
   - 结果：通过但无 `OPENFMS_TEST_DATABASE_URL`，DB 测试被跳过；只作为编译/gofmt 证据。
   - 隔离 TimescaleDB 迁移：`docker run --rm --name openfms-v188-telemetry-test-pg16 -e POSTGRES_PASSWORD=postgres -e POSTGRES_USER=postgres -e POSTGRES_DB=openfms_v188_telemetry_test -p 55588:5432 -d timescale/timescaledb-ha:pg16`，随后执行 `migrations/*.up.sql`，结果通过。
   - 真实 DB targeted 测试：`docker run --rm -e 'OPENFMS_TEST_DATABASE_URL=postgres://postgres:postgres@host.docker.internal:55588/openfms_v188_telemetry_test?sslmode=disable' -v "$PWD:/workspace" -v openfms-v188-go-mod:/go/pkg/mod -v openfms-v188-go-build:/root/.cache/go-build -w /workspace golang:1.26-alpine sh -lc '/usr/local/go/bin/gofmt -w internal/service/repository/telemetry.go internal/service/repository/telemetry_test.go && /usr/local/go/bin/go test -count=1 -timeout=120s ./internal/service/repository -run "TestTelemetryRepository(InsertObservationUpdatesSnapshots|KeepsLatestSnapshotForOutOfOrderTelemetry|PreservesSameTimestampObservations|PreservesConcurrentSameTimestampObservations|RejectsInvalidCurrentStateQuality|QueriesTargetObservations|ListAssetTrack|InsertWithTenantRecordsUnknownDevice)$"'`
-  - 结果：通过，`ok github.com/openfms-hub/open-fms/internal/service/repository 0.430s`。
+  - 结果：原始实现目标提交通过，`ok github.com/openfms-hub/open-fms/internal/service/repository 0.430s`；随后在 `9ec86c6` 增加设备快照按 `received_at` 保持 `battery_level` 和 `state_payload` 单调更新的回归，使用同一隔离数据库复跑通过，`ok github.com/openfms-hub/open-fms/internal/service/repository 0.301s`。
   - `git diff --check`：通过。
 - Docker 项目、端口、镜像及数据影响：使用独立容器 `openfms-v188-telemetry-test-pg16`、宿主端口 `55588`、镜像 `timescale/timescaledb-ha:pg16`、数据库 `openfms_v188_telemetry_test`。未使用共享 `deploy` 栈。早期尝试 `postgis/postgis:16-3.4` 因缺少 TimescaleDB `create_hypertable` 不适合作为本仓库完整迁移环境，已停止该容器。
 - 已知限制与阻塞：
   - `internal/service/repository` 全包真实 DB 回归失败，失败项为既有测试数据/约束问题：组织类型 check、tenant slug 超长、默认地图 provider 预期；未作为本专项通过证据。
   - 本轮只覆盖 Repository 写入与查询语义；Gateway ACK、Redis 发布、AlertEngine 幂等和中断边界仍待 Task 4 验证。
   - 自动 `ingest_seq` 以 `(tenant_id, device_id, ts)` advisory transaction lock 串行分配；显式非零 `ingest_seq` 保留原 upsert 行为。
-- 工作区是否干净：实现提交 `fcf466c` 已创建；记录创建时仍有状态与本交接文件待提交。
+- 工作区是否干净：实现提交 `fcf466c` 和修订提交 `9ec86c6` 已创建；当前仅本交接文件待提交。
 - 下一步及所需授权：提交本分支后由主线审核；如需要复跑全包回归，应先决定是否修复既有 repository 测试数据问题。
