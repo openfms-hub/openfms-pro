@@ -258,8 +258,18 @@ func (r *pgTelemetryRepository) InsertObservation(ctx context.Context, observati
 		SET tenant_id = EXCLUDED.tenant_id,
 		    online_status = EXCLUDED.online_status,
 		    last_seen_at = GREATEST(COALESCE(device_state_snapshots.last_seen_at, EXCLUDED.last_seen_at), EXCLUDED.last_seen_at),
-		    battery_level = EXCLUDED.battery_level,
-		    state_payload = EXCLUDED.state_payload,
+		    battery_level = CASE
+		        WHEN device_state_snapshots.last_seen_at IS NULL
+		          OR EXCLUDED.last_seen_at >= device_state_snapshots.last_seen_at
+		        THEN EXCLUDED.battery_level
+		        ELSE device_state_snapshots.battery_level
+		    END,
+		    state_payload = CASE
+		        WHEN device_state_snapshots.last_seen_at IS NULL
+		          OR EXCLUDED.last_seen_at >= device_state_snapshots.last_seen_at
+		        THEN EXCLUDED.state_payload
+		        ELSE device_state_snapshots.state_payload
+		    END,
 		    updated_at = NOW()`,
 		observation.DeviceID,
 		observation.TenantID,

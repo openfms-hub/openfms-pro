@@ -156,10 +156,12 @@ func TestTelemetryRepositoryKeepsLatestSnapshotForOutOfOrderTelemetry(t *testing
 		Lat:              31.8,
 		Lng:              121.8,
 		Speed:            80,
+		BatteryLevel:     floatPtr(80),
+		Quality:          map[string]any{"marker": "newer"},
 	}); err != nil {
 		t.Fatalf("insert newer observation: %v", err)
 	}
-	olderReceivedAt := ts.Add(20 * time.Minute)
+	olderReceivedAt := ts.Add(5 * time.Minute)
 	if err := repo.InsertObservation(ctx, &TelemetryObservation{
 		TenantID:         tenantID,
 		AssetID:          &assetID,
@@ -174,6 +176,8 @@ func TestTelemetryRepositoryKeepsLatestSnapshotForOutOfOrderTelemetry(t *testing
 		Lat:              30.1,
 		Lng:              120.1,
 		Speed:            12,
+		BatteryLevel:     floatPtr(12),
+		Quality:          map[string]any{"marker": "older"},
 	}); err != nil {
 		t.Fatalf("insert older observation: %v", err)
 	}
@@ -195,16 +199,25 @@ func TestTelemetryRepositoryKeepsLatestSnapshotForOutOfOrderTelemetry(t *testing
 	}
 
 	var lastSeen time.Time
+	var batteryLevel float64
+	var statePayload []byte
 	if err := db.QueryRowContext(ctx, `
-		SELECT last_seen_at
+		SELECT last_seen_at, battery_level, state_payload
 		FROM device_state_snapshots
 		WHERE device_id = $1`,
 		deviceID,
-	).Scan(&lastSeen); err != nil {
+	).Scan(&lastSeen, &batteryLevel, &statePayload); err != nil {
 		t.Fatalf("query device snapshot: %v", err)
 	}
-	if !lastSeen.Equal(olderReceivedAt) {
-		t.Fatalf("device last_seen_at should follow received_at, got %s want %s", lastSeen, olderReceivedAt)
+	if !lastSeen.Equal(newerReceivedAt) {
+		t.Fatalf("device last_seen_at should not regress, got %s want %s", lastSeen, newerReceivedAt)
+	}
+	var stateQuality map[string]any
+	if err := json.Unmarshal(statePayload, &stateQuality); err != nil {
+		t.Fatalf("unmarshal device state payload: %v", err)
+	}
+	if batteryLevel != 80 || stateQuality["marker"] != "newer" {
+		t.Fatalf("older telemetry should not replace newer device state battery=%f payload=%s", batteryLevel, statePayload)
 	}
 }
 
