@@ -499,7 +499,7 @@ func envOrDefault(key, fallback string) string {
 }
 
 func sendJTT808Location(conn net.Conn, phone string, point simulatorconfig.Point, ackTimeout time.Duration, reportInterval *time.Duration) error {
-	frame, err := jtt808.EncodeLocationReportWithOptions(phone, point.Latitude, point.Longitude, point.Speed, point.Heading, point.Altitude, time.Now().UTC(), jtt808LocationOptions(point))
+	frame, err := jtt808.EncodeLocationReportWithOptions(phone, point.Latitude, point.Longitude, point.Speed, point.Heading, point.Altitude, telemetryTimestamp(point), jtt808LocationOptions(point))
 	if err != nil {
 		return err
 	}
@@ -688,7 +688,7 @@ func teltonikaHandshake(conn net.Conn, imei string, ackTimeout time.Duration) er
 
 func sendTeltonikaAVL(conn net.Conn, point simulatorconfig.Point, ackTimeout time.Duration) error {
 	data := []byte{0x08, 0x01}
-	data = binary.BigEndian.AppendUint64(data, uint64(time.Now().UnixMilli()))
+	data = binary.BigEndian.AppendUint64(data, uint64(telemetryTimestamp(point).UnixMilli()))
 	data = append(data, 1)
 	data = binary.BigEndian.AppendUint32(data, uint32(int32(point.Longitude*1e7)))
 	data = binary.BigEndian.AppendUint32(data, uint32(int32(point.Latitude*1e7)))
@@ -717,6 +717,13 @@ func sendTeltonikaAVL(conn net.Conn, point simulatorconfig.Point, ackTimeout tim
 		return fmt.Errorf("AVL ack record count = %d, want 1", count)
 	}
 	return nil
+}
+
+func telemetryTimestamp(point simulatorconfig.Point) time.Time {
+	if point.Timestamp != nil {
+		return point.Timestamp.UTC()
+	}
+	return time.Now().UTC()
 }
 
 func writeAll(conn net.Conn, data []byte) error {

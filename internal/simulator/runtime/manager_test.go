@@ -453,8 +453,21 @@ func TestManagerAppliesCSVRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	point := session.lastPoint()
-	if point.Latitude != 31.1 || point.Longitude != 121.1 || point.Ignition == nil || !*point.Ignition {
+	if point.Latitude != 31.1 || point.Longitude != 121.1 || point.Ignition == nil || !*point.Ignition || point.Timestamp == nil || !point.Timestamp.Equal(time.Date(2026, 7, 23, 10, 0, 0, 0, time.UTC)) {
 		t.Fatalf("unexpected first CSV point: %+v", point)
+	}
+}
+
+func TestParseCSVRouteRetainsInvalidCoordinatesForGatewayQuality(t *testing.T) {
+	route, summary, err := parseCSVRoute("quality-route.csv", strings.NewReader("timestamp,latitude,longitude,speed\n2026-09-01T10:00:10Z,91,121.5,40\n2026-09-01T10:00:05Z,31.1,121.4,20\n2026-09-01T10:00:10Z,31.2,121.6,50\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.InvalidRows != 0 || len(route) != 3 {
+		t.Fatalf("unexpected route summary: %+v, points=%d", summary, len(route))
+	}
+	if route[0].Latitude != 91 || route[0].Timestamp == nil {
+		t.Fatalf("invalid coordinate was not retained: %+v", route[0])
 	}
 }
 

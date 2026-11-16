@@ -190,7 +190,7 @@ func (s *Session) SendLocation(ctx context.Context, point simulatorconfig.Point)
 	s.stateMu.Unlock()
 	frame, err := jtt808.EncodeLocationReportWithOptions(
 		s.identity, point.Latitude, point.Longitude, point.Speed, point.Heading,
-		point.Altitude, time.Now().UTC(), locationOptions(point),
+		point.Altitude, pointTimestamp(point), locationOptions(point),
 	)
 	if err != nil {
 		return err
@@ -200,6 +200,13 @@ func (s *Session) SendLocation(ctx context.Context, point simulatorconfig.Point)
 		summary += " alarms=" + strings.Join(point.Alarms, ",")
 	}
 	return s.sendAndWait(ctx, frame, 0x0200, summary)
+}
+
+func pointTimestamp(point simulatorconfig.Point) time.Time {
+	if point.Timestamp != nil {
+		return point.Timestamp.UTC()
+	}
+	return time.Now().UTC()
 }
 
 func CredentialKey(host string, port int, identity string) string {

@@ -1261,11 +1261,23 @@ func parseCSVRoute(name string, reader io.Reader) ([]simulatorconfig.Point, Rout
 		}
 		lat, errLat := csvFloat(record, latIndex)
 		lng, errLng := csvFloat(record, lngIndex)
-		if errLat != nil || errLng != nil || lat < -90 || lat > 90 || lng < -180 || lng > 180 {
+		if errLat != nil || errLng != nil {
 			invalidRows++
 			continue
 		}
 		point := simulatorconfig.Point{Latitude: lat, Longitude: lng}
+		if timestamp, ok := optionalCSVString(record, header, "timestamp"); ok {
+			parsed, err := time.Parse(time.RFC3339, timestamp)
+			if err != nil {
+				invalidRows++
+				continue
+			}
+			point.Timestamp = &parsed
+			if firstTimestamp == "" {
+				firstTimestamp = timestamp
+			}
+			lastTimestamp = timestamp
+		}
 		if value, ok := optionalCSVFloat(record, header, "speed"); ok {
 			point.Speed = value
 		}
@@ -1289,12 +1301,6 @@ func parseCSVRoute(name string, reader io.Reader) ([]simulatorconfig.Point, Rout
 		}
 		if value, ok := optionalCSVInt(record, header, "satellites"); ok {
 			point.Satellites = &value
-		}
-		if timestamp, ok := optionalCSVString(record, header, "timestamp"); ok {
-			if firstTimestamp == "" {
-				firstTimestamp = timestamp
-			}
-			lastTimestamp = timestamp
 		}
 		route = append(route, point)
 	}

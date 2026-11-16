@@ -88,17 +88,18 @@ type Identity struct {
 }
 
 type Point struct {
-	Latitude    float64  `yaml:"lat"`
-	Longitude   float64  `yaml:"lng"`
-	Speed       float64  `yaml:"speed"`
-	Heading     float64  `yaml:"heading"`
-	Altitude    float64  `yaml:"altitude"`
-	Ignition    *bool    `yaml:"ignition"`
-	Odometer    *float64 `yaml:"odometer"`
-	FuelLevel   *float64 `yaml:"fuel_level"`
-	Temperature *float64 `yaml:"temperature"`
-	Satellites  *int     `yaml:"satellites"`
-	Alarms      []string `yaml:"alarms"`
+	Timestamp   *time.Time `yaml:"timestamp"`
+	Latitude    float64    `yaml:"lat"`
+	Longitude   float64    `yaml:"lng"`
+	Speed       float64    `yaml:"speed"`
+	Heading     float64    `yaml:"heading"`
+	Altitude    float64    `yaml:"altitude"`
+	Ignition    *bool      `yaml:"ignition"`
+	Odometer    *float64   `yaml:"odometer"`
+	FuelLevel   *float64   `yaml:"fuel_level"`
+	Temperature *float64   `yaml:"temperature"`
+	Satellites  *int       `yaml:"satellites"`
+	Alarms      []string   `yaml:"alarms"`
 }
 
 type MediaSession struct {

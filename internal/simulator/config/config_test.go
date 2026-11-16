@@ -10,7 +10,7 @@ import (
 
 func TestLoadAppliesDefaultsAndLoadsRoute(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "route.yaml"), "points:\n  - {lat: 31.2, lng: 121.4, speed: 20, heading: 90, altitude: 8}\n")
+	writeFile(t, filepath.Join(dir, "route.yaml"), "points:\n  - {timestamp: 2026-09-01T10:00:10Z, lat: 31.2, lng: 121.4, speed: 20, heading: 90, altitude: 8}\n")
 	writeFile(t, filepath.Join(dir, "simulator.yaml"), `version: 1
 runtime:
   mode: ci-once
@@ -35,6 +35,9 @@ scenarios:
 	}
 	if len(cfg.Scenarios[0].Devices[0].Route) != 1 {
 		t.Fatal("route file was not loaded")
+	}
+	if got := cfg.Scenarios[0].Devices[0].Route[0].Timestamp; got == nil || !got.Equal(time.Date(2026, 9, 1, 10, 0, 10, 0, time.UTC)) {
+		t.Fatalf("route timestamp = %v", got)
 	}
 }
 

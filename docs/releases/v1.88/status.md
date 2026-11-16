@@ -1,7 +1,7 @@
 # OpenFMS v1.88 状态
 
-**状态:** Task 1 设计完成；Task 3 Repository 遥测修复已合并本地 main，Task 2/4 尚未开始
-**更新日期:** 2026-11-15
+**状态:** Task 1 设计完成；Task 2 Simulator/静态样本实现待审核；Task 3 Repository 遥测修复已合并 main；Task 4 尚未开始
+**更新日期:** 2026-11-16
 **设计起草基线:** `edf7e71 docs: record multi-agent environment startup notes`  
 **实现基线:** `7fb670f docs: add v1.88 telemetry correctness design`
 
@@ -10,7 +10,7 @@
 | 任务 | 状态 | 证据 |
 | --- | --- | --- |
 | Task 1 遥测正确性设计 | 已完成，作为 Task 3 实现依据 | [design.md](design.md)、[Qwen 只读路径图](../../process/handoffs/qwen-v188-task1-readonly-map-2026-09-29.md) |
-| Task 2 Simulator/静态样本 | 未开始 | 等待 Task 1 语义确认 |
+| Task 2 Simulator/静态样本 | 实现完成，待专项审核 | [Task 2 交接](handoffs/task2-simulator-fixtures-2026-11-16.md) |
 | Task 3 Repository/Pipeline 修复 | Repository 遥测写入修复已合并本地 main | 提交 `077229f`；[交接记录](handoffs/task3-telemetry-repository-2026-09-30.md) |
 | Task 4 中断边界测试 | 未开始 | 等待 Task 2/3 |
 | Task 5 实测缺口修复 | 未开始 | 等待 Task 4 |
@@ -27,6 +27,6 @@
 
 ## 下一步
 
-1. 进入 Task 2，补充 Simulator/静态样本的重复、乱序、未来时间和非法坐标场景。
+1. 审核并合并 Task 2，随后通过真实 Gateway wire path 验证样本质量字段。
 2. 进入 Task 4，在隔离环境分别验证 Backend、Redis、PostgreSQL 中断及恢复结果。
 3. 全包 repository 既有测试失败需要另行建单或纳入后续回归治理，避免阻塞本专项结论。
