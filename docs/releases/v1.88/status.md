@@ -1,6 +1,6 @@
 # OpenFMS v1.88 状态
 
-**状态:** Task 1 设计完成；Task 2 Simulator/静态样本已审核并合并 main；Task 3 Repository 遥测修复已合并 main；Task 4 尚未开始
+**状态:** Task 1 设计完成；Task 2 Simulator/静态样本已审核并合并 main；Task 3 Repository 遥测修复已合并 main；Task 4 中断边界验证完成
 **更新日期:** 2026-11-16
 **设计起草基线:** `edf7e71 docs: record multi-agent environment startup notes`  
 **实现基线:** `7fb670f docs: add v1.88 telemetry correctness design`
@@ -12,7 +12,7 @@
 | Task 1 遥测正确性设计 | 已完成，作为 Task 3 实现依据 | [design.md](design.md)、[Qwen 只读路径图](../../process/handoffs/qwen-v188-task1-readonly-map-2026-09-29.md) |
 | Task 2 Simulator/静态样本 | 已审核并合并 main | [Task 2 交接](handoffs/task2-simulator-fixtures-2026-11-16.md)、提交 `f511911` |
 | Task 3 Repository/Pipeline 修复 | Repository 遥测写入修复已合并本地 main | 提交 `077229f`；[交接记录](handoffs/task3-telemetry-repository-2026-09-30.md) |
-| Task 4 中断边界测试 | 未开始 | 等待 Task 2/3 |
+| Task 4 中断边界测试 | 已完成 | [Task 4 报告](handoffs/task4-interruption-boundaries-2026-11-16.md) |
 | Task 5 实测缺口修复 | 未开始 | 等待 Task 4 |
 | Task 6 回归、契约、VERSION、Docker | 未开始 | 等待实现和测试完成 |
 
@@ -28,5 +28,5 @@
 ## 下一步
 
 1. 通过真实 Gateway wire path 验证 Task 2 样本质量字段。
-2. 进入 Task 4，在隔离环境分别验证 Backend、Redis、PostgreSQL 中断及恢复结果。
+2. 进入 Task 5，评估故障窗口的持久交付/重试需求，不把当前 best-effort 链路宣称为至少一次交付。
 3. 全包 repository 既有测试失败需要另行建单或纳入后续回归治理，避免阻塞本专项结论。
