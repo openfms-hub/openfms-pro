@@ -1,0 +1,29 @@
+version: 1
+
+gateway:
+  host: gateway
+  connect_timeout: 5s
+  ack_timeout: 3s
+  ports:
+    jtt808: 7611
+
+runtime:
+  mode: demo-loop
+  time_scale: 1
+  cycle_delay: 1s
+  max_cycles: 0
+  random_seed: 20261116
+  shutdown_timeout: 5s
+
+scenarios:
+  - name: v189-calibration
+    devices:
+      - name: v189-calibration-formal
+        protocol: jtt808
+        identity:
+          terminal_id: "13800001002"
+          seed_identity_type: phone
+          seed_normalized_value: "13800001002"
+        interval: 5s
+        heartbeat_interval: 30s
+        route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml

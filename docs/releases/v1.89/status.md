@@ -1,6 +1,6 @@
 # OpenFMS v1.89 状态
 
-**状态:** Task 1 隔离运行基础完成；Task 2-6 尚未开始  
+**状态:** Task 1 隔离运行基础完成，单设备 30 秒校准通过；Task 2-6 尚未开始  
 **更新日期:** 2026-11-16  
 **基线:** `67d672b`（v1.88 收口，VERSION `v1.88`）
 
@@ -8,7 +8,7 @@
 
 | 任务 | 状态 | 证据 |
 | --- | --- | --- |
-| Task 1 隔离栈与运行参数 | 已完成基础定义 | [Task 1 交接](handoffs/task1-isolated-runtime-2026-11-16.md) |
+| Task 1 隔离栈与运行参数 | 基础定义与短时校准完成 | [Task 1 交接](handoffs/task1-isolated-runtime-2026-11-16.md)、脚本 `smoke-v189-sustained.sh` |
 | Task 2 分级持续运行 | 未开始 | 等待 Task 1 |
 | Task 3 Gateway/Pipeline 资源与恢复 | 未开始 | 等待 Task 2 |
 | Task 4 PostgreSQL/Timescale 备份恢复 | 未开始 | 等待 Task 1 |
