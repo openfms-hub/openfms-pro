@@ -83,8 +83,6 @@ compose stop "$simulator_container" >/dev/null 2>&1 || docker stop "$simulator_c
 docker logs "$simulator_container" >"$report.simulator.log" 2>&1 || true
 docker rm "$simulator_container" >/dev/null 2>&1 || true
 compose logs --no-color gateway >"$report.gateway.log" 2>&1 || true
-gateway_connections="$(grep -c 'event=device_connected' "$report.gateway.log" || true)"
-gateway_disconnects="$(grep -c 'event=device_disconnected' "$report.gateway.log" || true)"
 
 after="$(psql_value "SELECT COUNT(*) FROM telemetry_observations WHERE observed_device_id IN ($identities) AND received_at >= '$traffic_started_at';")"
 sent="$(grep -c 'event=telemetry_sent' "$report.simulator.log" || true)"
@@ -92,8 +90,6 @@ delta=$((after - before))
 {
 	printf 'finished_at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 	printf 'sent=%s\n' "$sent"
-	printf 'gateway_connections=%s\n' "$gateway_connections"
-	printf 'gateway_disconnects=%s\n' "$gateway_disconnects"
 	printf 'db_before=%s\n' "$before"
 	printf 'db_after=%s\n' "$after"
 	printf 'db_delta=%s\n' "$delta"

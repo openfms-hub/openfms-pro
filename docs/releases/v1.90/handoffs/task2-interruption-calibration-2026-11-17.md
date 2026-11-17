@@ -31,6 +31,7 @@ RUN_ID=v190-redis-rerun \
 
 - `v190-baseline-rerun`：发送 2，数据库增量 5，结果 PASS。
 - `v190-redis-rerun`：Redis 在第 3 秒重启，发送 3，数据库增量 6，结果 PASS。
+- `v190-10-device-baseline`：10 台配置自动提取 `13999990001..10`，发送 50，数据库窗口增量 50，结果 PASS。
 - 报告目录：`/tmp/openfms-v190-runs/`；该目录仅保存可重新生成的本机运行输出。
 - 两次运行均使用 Compose project `openfms-v190-interruption`，未触碰共享 `deploy` 栈。
 
