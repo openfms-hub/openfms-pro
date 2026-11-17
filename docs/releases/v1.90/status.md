@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | Task 1 交付状态与故障矩阵设计 | 设计草案完成，待审核 | [design.md](design.md)；已完成代码路径核对，尚未执行故障注入 |
 | Task 2 隔离脚本与长时参数 | 短时基线与 Redis 重启校准通过，待扩展矩阵 | [Task 2 交接](handoffs/task2-interruption-calibration-2026-11-17.md)、`scripts/smoke-v190-interruption.sh` |
-| Task 3 中断与恢复实测 | 待开始 | 依赖 Task 1、Task 2 |
+| Task 3 中断与恢复实测 | 短时 Redis、Backend、PostgreSQL 重启校准通过，正式矩阵待开始 | [Task 3 交接](handoffs/task3-interruption-calibration-2026-11-17.md) |
 | Task 4 最小诊断/重试决策与实现 | 待开始 | 依赖 Task 3 |
 | Task 5 50 台/2 小时长时运行 | 待开始 | 依赖隔离环境和资源记录 |
 | Task 6 回归、Docker 与收口 | 待开始 | 依赖前序任务 |
