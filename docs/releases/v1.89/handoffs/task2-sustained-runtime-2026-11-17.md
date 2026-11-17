@@ -1,8 +1,8 @@
 # v1.89 Task 2 持续运行交接
 
-**日期:** 2026-11-17  
-**基线:** `05c99fa` 加本次测试夹具变更  
-**Compose project:** `openfms-v189-sustained`  
+**日期:** 2026-11-17
+**基线:** `05c99fa` 加本次测试夹具变更
+**Compose project:** `openfms-v189-sustained`
 **数据库 volume:** `openfms-v189-sustained_pg_data`（已保留）
 
 ## 正式矩阵

@@ -1,7 +1,7 @@
 # v1.89 Task 3 Gateway/Pipeline 恢复交接
 
-**日期:** 2026-11-17  
-**基线:** `987d528`  
+**日期:** 2026-11-17
+**基线:** `987d528`
 **Compose project:** `openfms-v189-sustained`
 
 ## 验证结果
