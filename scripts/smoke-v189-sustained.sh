@@ -28,11 +28,6 @@ esac
 [ "$DURATION_SECONDS" -gt 0 ] || fail "DURATION_SECONDS must be greater than zero"
 [ -f "$SIMULATOR_CONFIG" ] || fail "simulator config not found: $SIMULATOR_CONFIG"
 
-if [ -n "$SEED_SQL" ]; then
-	[ -f "$SEED_SQL" ] || fail "seed SQL not found: $SEED_SQL"
-	compose exec -T timescale psql -U "${POSTGRES_USER:-openfms}" -d "${POSTGRES_DB:-openfms}" -v ON_ERROR_STOP=1 < "$SEED_SQL" >/dev/null
-fi
-
 compose up -d timescale redis gateway backend >/dev/null
 attempt=0
 until compose exec -T backend wget -qO- http://127.0.0.1:8080/ready >/dev/null 2>&1; do
@@ -40,6 +35,11 @@ until compose exec -T backend wget -qO- http://127.0.0.1:8080/ready >/dev/null 2
 	[ "$attempt" -lt 60 ] || fail "backend did not become ready within 60 seconds"
 	sleep 1
 done
+
+if [ -n "$SEED_SQL" ]; then
+	[ -f "$SEED_SQL" ] || fail "seed SQL not found: $SEED_SQL"
+	compose exec -T timescale psql -U "${POSTGRES_USER:-openfms}" -d "${POSTGRES_DB:-openfms}" -v ON_ERROR_STOP=1 < "$SEED_SQL" >/dev/null
+fi
 
 before="$(psql_value "SELECT COUNT(*) FROM telemetry_observations WHERE observed_device_id IN ($IDENTITIES);")"
 container_id="$(compose run -d --no-deps -v "$PWD/$SIMULATOR_CONFIG:/review.yaml:ro" simulator -config=/review.yaml -mode=demo-loop | tr -d '[:space:]')"
