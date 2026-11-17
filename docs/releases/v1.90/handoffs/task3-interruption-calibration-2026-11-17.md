@@ -17,6 +17,8 @@
 | `v190-backend-rerun` | Backend | 3 | 6 | PASS：恢复后继续入库 |
 | `v190-timescale-rerun` | PostgreSQL/Timescale | 3 | 4 | PASS：恢复后继续入库 |
 
+随后将数据库统计收窄到本次 run 的 `received_at` 窗口，`v190-windowed-rerun` 无故障基线发送 3、数据库增量 3，结果 PASS。该窗口化口径用于后续正式矩阵，避免历史数据和异步落库污染对账。
+
 另有无故障基线 `v190-baseline-rerun`：发送 2，DB delta 5，入口通过但计数不一致，不能作为对账通过证据。
 
 ## 解释边界
