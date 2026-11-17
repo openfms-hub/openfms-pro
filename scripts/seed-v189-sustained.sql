@@ -70,10 +70,19 @@ WITH seed AS (
     JOIN tenants tenant ON tenant.slug = 'default'
 )
 INSERT INTO asset_device_bindings (
-    tenant_id, asset_id, device_id, binding_role, status, effective_from,
+    id, tenant_id, asset_id, device_id, binding_role, status, effective_from,
     installed_at, notes, metadata, created_at, updated_at
 )
-SELECT tenant_id, asset_id, device_id, 'auxiliary_tracker', 'active', NOW(), NOW(),
+SELECT ('21000000-0000-0000-0000-' || lpad(row_number() OVER (ORDER BY device_id)::text, 12, '0'))::uuid,
+       tenant_id, asset_id, device_id, 'auxiliary_tracker', 'active', NOW(), NOW(),
        'v1.89 sustained runtime isolated seed', jsonb_build_object('source', 'v189_sustained_seed'), NOW(), NOW()
 FROM context
-ON CONFLICT DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET
+    tenant_id = EXCLUDED.tenant_id,
+    asset_id = EXCLUDED.asset_id,
+    device_id = EXCLUDED.device_id,
+    binding_role = EXCLUDED.binding_role,
+    status = EXCLUDED.status,
+    notes = EXCLUDED.notes,
+    metadata = EXCLUDED.metadata,
+    updated_at = NOW();

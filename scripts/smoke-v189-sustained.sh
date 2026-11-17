@@ -6,7 +6,7 @@ COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-openfms-v189-sustained}"
 SIMULATOR_CONFIG="${SIMULATOR_CONFIG:-deploy/simulator/v189-calibration.yaml}"
 DURATION_SECONDS="${DURATION_SECONDS:-30}"
 IDENTITY="${IDENTITY:-13800001002}"
-IDENTITIES="${IDENTITIES:-'$IDENTITY','0$IDENTITY'}"
+IDENTITIES="${IDENTITIES:-}"
 SEED_SQL="${SEED_SQL:-}"
 
 compose() {
@@ -27,6 +27,11 @@ case "$DURATION_SECONDS" in
 esac
 [ "$DURATION_SECONDS" -gt 0 ] || fail "DURATION_SECONDS must be greater than zero"
 [ -f "$SIMULATOR_CONFIG" ] || fail "simulator config not found: $SIMULATOR_CONFIG"
+
+if [ -z "$IDENTITIES" ]; then
+	IDENTITIES="$(awk -F '"' '/terminal_id:/ { if ($2 != "") printf "\047%s\047,", $2 }' "$SIMULATOR_CONFIG" | sed 's/,$//')"
+	[ -n "$IDENTITIES" ] || IDENTITIES="'$IDENTITY','0$IDENTITY'"
+fi
 
 compose up -d timescale redis gateway backend >/dev/null
 attempt=0

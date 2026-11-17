@@ -18,11 +18,27 @@ compose() {
 	docker compose -p "$COMPOSE_PROJECT_NAME" -f "$COMPOSE_FILE" "$@"
 }
 
+compose up -d timescale >/dev/null
+attempt=0
+until compose exec -T timescale pg_isready -U "${POSTGRES_USER:-openfms}" -d postgres >/dev/null 2>&1; do
+	attempt=$((attempt + 1))
+	[ "$attempt" -lt 60 ] || { printf '%s\n' "ERROR: timescale did not become ready within 60 seconds" >&2; exit 1; }
+	sleep 1
+done
+
 exists="$(compose exec -T timescale psql -U "${POSTGRES_USER:-openfms}" -d postgres -At \
 	-c "SELECT 1 FROM pg_database WHERE datname = '$RESTORE_DB'" | tr -d '[:space:]')"
 if [ -z "$exists" ]; then
 	compose exec -T timescale psql -U "${POSTGRES_USER:-openfms}" -d postgres -v ON_ERROR_STOP=1 \
 		-c "CREATE DATABASE $RESTORE_DB" >/dev/null
+else
+	has_schema="$(compose exec -T timescale psql -U "${POSTGRES_USER:-openfms}" -d "$RESTORE_DB" -At \
+		-c "SELECT to_regclass('public.devices') IS NOT NULL" | tr -d '[:space:]')"
+	if [ "$has_schema" = "t" ]; then
+		has_rows="$(compose exec -T timescale psql -U "${POSTGRES_USER:-openfms}" -d "$RESTORE_DB" -At \
+			-c "SELECT EXISTS (SELECT 1 FROM devices LIMIT 1) OR EXISTS (SELECT 1 FROM telemetry_observations LIMIT 1)" | tr -d '[:space:]')"
+		[ "$has_rows" = "f" ] || { printf '%s\n' "ERROR: restore target database is non-empty: $RESTORE_DB (choose a new RESTORE_DB)" >&2; exit 1; }
+	fi
 fi
 compose exec -T timescale psql -U "${POSTGRES_USER:-openfms}" -d "$RESTORE_DB" -v ON_ERROR_STOP=1 \
 	-c 'SELECT timescaledb_pre_restore();' >/dev/null

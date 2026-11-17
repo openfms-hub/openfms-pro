@@ -1,6 +1,6 @@
 FROM golang:1.26-alpine AS builder
 WORKDIR /app
-ARG BUILD_VERSION=v1.80
+ARG BUILD_VERSION=v1.89
 ARG BUILD_COMMIT=unknown
 COPY go.mod go.sum ./
 RUN go mod download
