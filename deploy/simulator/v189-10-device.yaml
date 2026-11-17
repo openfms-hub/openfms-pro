@@ -1,0 +1,30 @@
+version: 1
+
+gateway:
+  host: gateway
+  connect_timeout: 5s
+  ack_timeout: 3s
+  ports:
+    jtt808: 7611
+
+runtime:
+  mode: demo-loop
+  time_scale: 1
+  cycle_delay: 1s
+  max_cycles: 0
+  random_seed: 20261117
+  shutdown_timeout: 10s
+
+scenarios:
+  - name: v189-ten-device
+    devices:
+      - {name: v189-device-01, protocol: jtt808, identity: {terminal_id: "13999990001"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v189-device-02, protocol: jtt808, identity: {terminal_id: "13999990002"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v189-device-03, protocol: jtt808, identity: {terminal_id: "13999990003"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v189-device-04, protocol: jtt808, identity: {terminal_id: "13999990004"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v189-device-05, protocol: jtt808, identity: {terminal_id: "13999990005"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v189-device-06, protocol: jtt808, identity: {terminal_id: "13999990006"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v189-device-07, protocol: jtt808, identity: {terminal_id: "13999990007"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v189-device-08, protocol: jtt808, identity: {terminal_id: "13999990008"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v189-device-09, protocol: jtt808, identity: {terminal_id: "13999990009"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v189-device-10, protocol: jtt808, identity: {terminal_id: "13999990010"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}

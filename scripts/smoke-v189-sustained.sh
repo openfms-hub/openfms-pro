@@ -6,6 +6,8 @@ COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-openfms-v189-sustained}"
 SIMULATOR_CONFIG="${SIMULATOR_CONFIG:-deploy/simulator/v189-calibration.yaml}"
 DURATION_SECONDS="${DURATION_SECONDS:-30}"
 IDENTITY="${IDENTITY:-13800001002}"
+IDENTITIES="${IDENTITIES:-'$IDENTITY','0$IDENTITY'}"
+SEED_SQL="${SEED_SQL:-}"
 
 compose() {
 	docker compose -p "$COMPOSE_PROJECT_NAME" -f "$COMPOSE_FILE" "$@"
@@ -26,6 +28,11 @@ esac
 [ "$DURATION_SECONDS" -gt 0 ] || fail "DURATION_SECONDS must be greater than zero"
 [ -f "$SIMULATOR_CONFIG" ] || fail "simulator config not found: $SIMULATOR_CONFIG"
 
+if [ -n "$SEED_SQL" ]; then
+	[ -f "$SEED_SQL" ] || fail "seed SQL not found: $SEED_SQL"
+	compose exec -T timescale psql -U "${POSTGRES_USER:-openfms}" -d "${POSTGRES_DB:-openfms}" -v ON_ERROR_STOP=1 < "$SEED_SQL" >/dev/null
+fi
+
 compose up -d timescale redis gateway backend >/dev/null
 attempt=0
 until compose exec -T backend wget -qO- http://127.0.0.1:8080/ready >/dev/null 2>&1; do
@@ -34,7 +41,7 @@ until compose exec -T backend wget -qO- http://127.0.0.1:8080/ready >/dev/null 2
 	sleep 1
 done
 
-before="$(psql_value "SELECT COUNT(*) FROM telemetry_observations WHERE observed_device_id IN ('$IDENTITY','0$IDENTITY');")"
+before="$(psql_value "SELECT COUNT(*) FROM telemetry_observations WHERE observed_device_id IN ($IDENTITIES);")"
 container_id="$(compose run -d --no-deps -v "$PWD/$SIMULATOR_CONFIG:/review.yaml:ro" simulator -config=/review.yaml -mode=demo-loop | tr -d '[:space:]')"
 started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 sleep "$DURATION_SECONDS"
@@ -43,7 +50,7 @@ logs="$(docker logs "$container_id" 2>&1 || true)"
 docker rm "$container_id" >/dev/null 2>&1 || true
 
 sent="$(printf '%s\n' "$logs" | grep -c 'event=telemetry_sent' || true)"
-after="$(psql_value "SELECT COUNT(*) FROM telemetry_observations WHERE observed_device_id IN ('$IDENTITY','0$IDENTITY');")"
+after="$(psql_value "SELECT COUNT(*) FROM telemetry_observations WHERE observed_device_id IN ($IDENTITIES);")"
 delta=$((after - before))
 
 [ "$sent" -gt 0 ] || fail "simulator emitted no telemetry during ${DURATION_SECONDS}s"
