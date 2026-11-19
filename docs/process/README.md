@@ -4,6 +4,7 @@
 
 ## Active Process Documents
 
+- [AI 开发接手指南](ai-development-handoff.md)
 - [Documentation Governance v1](../documentation-governance-v1.md)
 - [Engineering Collaboration Guidelines v1](../engineering-collaboration-guidelines.md)
 - [多 Agent 协作与交接协议](multi-agent-handoff.md)

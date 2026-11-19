@@ -23,7 +23,7 @@
 - 异常未来时间和非法坐标仍保存到历史事实，并写入 `quality` 标记；非法坐标不写入历史 `position`，也不污染资产当前快照。
 - 本轮验证使用隔离 TimescaleDB 容器 `openfms-v188-telemetry-test-pg16`，不触碰共享 `deploy` 栈。
 - `internal/service/repository` 全包回归仍有既有测试数据/约束问题，未作为通过证据；详见交接记录。
-- Task 3 只覆盖 Repository 写入与查询语义；Gateway ACK、Redis 发布、AlertEngine 幂等和中断边界仍待 Task 4 验证。本版尚未完成，不能作为 v1.88 整体验收通过证据。
+- Task 3 当时只覆盖 Repository 写入与查询语义；后续 Task 4 已完成隔离中断测试，确认 ACK 与入库可能存在缺口。详见任务表；这不构成端到端幂等或持久交付保证。
 - Task 6 已完成 Docker 全量 Go 回归；formal JT/T 808 ingestion smoke 通过，四类告警和事件均有记录；JT/T 1078 控制/RTP smoke 通过。
 - 通用 `openfms-demo` smoke 包含 10 分钟媒体 keepalive，未作为有限回归通过条件；使用 formal JT/T 808 与独立 JT/T 1078 场景完成可重复验证。
 

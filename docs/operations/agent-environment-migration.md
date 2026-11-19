@@ -2,6 +2,8 @@
 
 **状态:** Active
 
+**当前进度提示（2026-11-19）:** 本文下列日期对应历史迁移准备，不代表最新版本状态。v1.88/v1.89 已合并并推送，v1.90 部分校准未完成。首次接手请先读 [AI 接手指南](../process/ai-development-handoff.md) 和 [版本索引](../releases/README.md)。用户确认 Agy 可用；Pi 启动仍须显式选择 Node 版本，不能依赖默认 PATH。
+
 **更新日期:** 2026-09-29
 
 **范围:** 从 Codex Desktop 接续到 Pi + Codex + OpenCode + Agy（Google Antigravity CLI）+ Herdr；不改变业务代码或运行数据。

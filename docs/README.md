@@ -6,6 +6,8 @@ OpenFMS 文档采用分类索引管理。`docs/README.md` 只作为总入口，�
 
 ## Primary Entry Points
 
+- [产品说明与当前成熟度](product-overview.md)
+- [AI 开发接手指南](process/ai-development-handoff.md)
 - [Project Charter](../charter.md)
 - [Contributing Guide](../CONTRIBUTING.md)
 - [Agent 工作入口](../AGENTS.md)

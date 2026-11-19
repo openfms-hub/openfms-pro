@@ -2,7 +2,9 @@
 
 OpenFMS is an open-source IoT asset management platform. The current runnable product is a Docker-based MVP/demo focused on vehicle and fleet scenarios, with a target data model designed for broader asset types such as vehicles, vessels, drones, equipment, people, pets, and other connected assets.
 
-Current milestone: `v0.2.0-target-model-runtime`
+Current version: `v1.89` (see `VERSION`). v1.90 has partial calibration work and is not a completed release.
+
+Start here: [产品说明与当前成熟度（中文）](docs/product-overview.md) · [AI 开发接手指南（中文）](docs/process/ai-development-handoff.md) · [版本状态](docs/releases/README.md).
 
 ---
 
@@ -16,7 +18,7 @@ OpenFMS has moved beyond the original single-tenant fleet-only MVP table model. 
 - Compatibility API paths such as `/vehicles` and `/fleets` still exist for P0 demo ergonomics, but internally they map to `assets` and `organizations`.
 - Docker Compose can run the full demo stack locally.
 
-The next active phase is Product Runtime v1: organization scope, asset/device detail pages, unknown device governance UI, asset track history, alert rule configuration, and coordinate display strategy.
+Organization scope, asset/device workspaces, unknown-device governance, asset tracks, alert rules and map settings now have implementations. Their individual acceptance limits are recorded in release status documents; UI presence is not evidence of complete production readiness.
 
 ---
 
@@ -25,7 +27,7 @@ The next active phase is Product Runtime v1: organization scope, asset/device de
 Current demo/runtime capabilities:
 
 - Real-time GPS/BeiDou-style location ingestion through protocol gateways.
-- JT/T 808, JT/T 1078, and Teltonika FMB protocol support.
+- JT/T 808, JT/T 1078, and Teltonika FMB protocol paths within the tested scope; vendor/model/firmware acceptance remains pending.
 - Vehicle assets, fleet organizations, MDVR-style devices, device identities, and device components.
 - Telemetry observations stored in TimescaleDB/PostGIS.
 - Alerts, events, geofences, and asset/device state snapshots.
@@ -33,7 +35,7 @@ Current demo/runtime capabilities:
 - React web console with map, device, vehicle, fleet, alert, geofence, user, and role pages.
 - Docker Compose demo with simulators.
 
-Planned near-term capabilities:
+Additional implemented surfaces (acceptance varies by release):
 
 - Organization-scoped permissions.
 - Asset and device detail workspaces.
@@ -41,6 +43,8 @@ Planned near-term capabilities:
 - Historical track query by asset.
 - Alert rule configuration.
 - Coordinate display strategy for WGS84, GCJ-02, BD-09, and map provider integration.
+
+Current priorities are interruption delivery accounting, recovery evidence, longer sustained runs and browser/real-device acceptance. The pipeline remains best-effort; protocol acknowledgement does not guarantee database persistence. See the [current consolidation](docs/releases/v1.90/handoffs/consolidation-2026-11-19.md).
 
 ---
 
