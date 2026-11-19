@@ -32,6 +32,7 @@ DELIVERY_USERNAME='...' DELIVERY_PASSWORD='...' ./scripts/check-delivery.sh
 
 - `source identity`：源码版本、提交和远程分支一致。
 - `running frontend identity`：浏览器实际下载的前端 bundle 含同一版本和 commit；若失败，说明运行镜像未按当前提交重建或仍在提供旧缓存。
+- SPA 入口 `index.html` 必须禁止缓存；带 hash 的 JS/CSS 可以长期缓存。部署后若页面仍显示旧身份，先强制刷新，再检查入口响应头和 bundle 内容。
 - `same-origin login succeeded`：从用户入口验证了 Nginx/API 代理、账号和认证链路。
 - Backend readiness 失败、登录返回 502/503 等服务问题不能显示为“用户名或密码错误”；应先查看前端代理和 Backend 日志。
 
