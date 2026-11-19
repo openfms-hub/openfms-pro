@@ -14,10 +14,15 @@ function readProductRuntimeVersion() {
     return version || 'dev';
 }
 
+function readBuildCommit() {
+    return process.env.OPENFMS_BUILD_COMMIT || 'unknown';
+}
+
 export default defineConfig({
     plugins: [react()],
     define: {
         __OPENFMS_PRODUCT_RUNTIME_VERSION__: JSON.stringify(readProductRuntimeVersion()),
+        __OPENFMS_BUILD_COMMIT__: JSON.stringify(readBuildCommit()),
     },
     server: {
         port: 5173,

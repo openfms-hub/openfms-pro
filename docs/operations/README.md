@@ -20,6 +20,7 @@
 
 ## Cleanup And Runtime Readiness
 
+- [交付前运行一致性检查](delivery-gate.md)
 - [Legacy Cleanup Readiness v1](../legacy-cleanup-readiness-v1.md)
 - [Target Model Runtime Closure v1](../target-model-runtime-closure-v1.md)
 

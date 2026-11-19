@@ -1,5 +1,7 @@
 FROM node:20-alpine AS builder
 WORKDIR /app
+ARG BUILD_COMMIT=unknown
+ENV OPENFMS_BUILD_COMMIT=${BUILD_COMMIT}
 COPY web/package.json web/package-lock.json* ./
 RUN npm install
 COPY web/ .

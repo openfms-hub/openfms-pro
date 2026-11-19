@@ -14,5 +14,6 @@ export function readProductRuntimeVersion() {
 export function productRuntimeVersionDefine() {
   return {
     __OPENFMS_PRODUCT_RUNTIME_VERSION__: JSON.stringify(readProductRuntimeVersion()),
+    __OPENFMS_BUILD_COMMIT__: JSON.stringify(process.env.OPENFMS_BUILD_COMMIT || 'unknown'),
   }
 }

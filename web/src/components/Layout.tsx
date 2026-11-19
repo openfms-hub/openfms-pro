@@ -3,7 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../hooks/useAuth'
 import { getUnreadNotificationCount } from '../api/client'
-import { productRuntimeVersion } from '../version'
+import { productBuildCommit, productRuntimeVersion } from '../version'
 import { OrganizationScopeProvider, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
 import { GlobalOrganizationScopePicker } from './organization'
@@ -80,7 +80,7 @@ function LayoutContent() {
     <div className="app-layout">
       <aside className="sidebar">
         <div className="logo">{t('app.title')}</div>
-        <div className="sidebar-subtitle">{t('app.subtitle', { version: productRuntimeVersion() })}</div>
+        <div className="sidebar-subtitle">{t('app.subtitle', { version: productRuntimeVersion() })} · build {productBuildCommit()}</div>
         <nav>
           {navItems.map(item => (
             <NavLink key={item.to} to={item.to} end={item.to === '/'}>

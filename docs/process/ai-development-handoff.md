@@ -36,7 +36,7 @@
 
 主仓库在 `/Users/honsen/works/openfms-v2` 的 main；当前会话工作树 `/Users/honsen/.codex/worktrees/v189-sustained-runtime/openfms-v2` 是 detached `6800563`，落后于主仓库，不要误当最新代码继续实现。先核对 `pwd`、`git status --short --branch`、`git log -5 --oneline`、`git worktree list` 及远程分支。旧 worktree 全部保留，是否有新改动需逐一核对，不能批量删除。
 
-本机不依赖本地 Go。按环境清单用 Docker 执行 `scripts/test-go.sh`；Web 脚本查看 `web/package.json`，交互必须浏览器验收。共享 `deploy` 栈由集成负责人更新，专项使用独立 Compose 项目、端口、卷和镜像。不得删库、删 volume 或覆盖用户改动。Git 同步不包含本地数据库、密钥和未跟踪配置。
+本机不依赖本地 Go。按环境清单用 Docker 执行 `scripts/test-go.sh`；Web 脚本查看 `web/package.json`，交互必须浏览器验收。共享 `deploy` 栈由集成负责人更新，专项使用独立 Compose 项目、端口、卷和镜像。不得删库、删 volume 或覆盖用户改动。Git 同步不包含本地数据库、密钥和未跟踪配置。交付前必须执行 [交付前运行一致性检查](../operations/delivery-gate.md)，确认源码、远程、运行 bundle 和用户登录入口是同一提交。
 
 截至本次快照，名称含 openfms 的测试容器均为停止状态，本次没有启动或更新用户运行栈。网络访问曾在沙箱中因本地代理失败，授权的沙箱外 GitHub 访问成功；接手仍须实测，不修改全局配置绕过审批。
 
