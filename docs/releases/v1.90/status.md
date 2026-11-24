@@ -1,8 +1,9 @@
 # OpenFMS v1.90 状态
 
 **状态:** 设计草案及短时校准部分完成，暂停扩展并整理交接；未完成版本验收
-**更新日期:** 2026-11-19
-**已提交基线:** `54f5b7e`（main 与远程一致；VERSION 仍为 v1.89）
+**更新日期:** 2026-11-24
+**已提交基线:** `01edfe7`（本地 main 领先远程 3 个提交，待授权推送；VERSION 仍为 v1.89）
+**最新交接:** [JTT1078 EOF 修复](handoffs/jtt1078-eof-fix-2026-11-24.md) / [测试验证交接](handoffs/test-verification-2026-11-24.md)
 
 ## 当前结论
 
@@ -20,6 +21,17 @@
 | Task 4 最小诊断/重试决策与实现 | 待开始 | 依赖 Task 3 |
 | Task 5 50 台/2 小时长时运行 | 待开始 | 依赖隔离环境和资源记录 |
 | Task 6 回归、Docker 与收口 | 待开始 | 依赖前序任务 |
+
+## 2026-11-24 测试验证补充
+
+本轮重跑了 Go、Docker、浏览器全部功能验收测试，发现并修复了一个阻塞性问题：
+
+- **JTT808 鉴权失败**：根因为模拟器凭据缓存（Docker volume）中的过期 token，导致 Gateway Redis 重启后模拟器跳过注册直接鉴权失败。已通过清空凭据卷和 Redis 修复，JTT808 设备恢复正常。
+- **JTT1078 EOF**：已定位并修复（`01edfe7` 合并）。根因为 JTT808 smoke 与长期 simulator 共用身份 `860000000002`，Gateway 单身份会话替换关闭旧连接；修复为拆出 `jtt808-demo.yaml`，未改 Gateway 会话语义。隔离验证通过，见 [JTT1078 EOF 修复交接](handoffs/jtt1078-eof-fix-2026-11-24.md)。
+- **浏览器测试**：E2E 12 失败 / 单元 5 失败，与之前一致，非新引入。
+- **Go flaky test**：`TestReconnectRespectsStopReportingAndKeepsSessionContext` 全量测试偶发失败。
+
+详见 [测试验证交接](handoffs/test-verification-2026-11-24.md)。
 
 ## 下一步
 
