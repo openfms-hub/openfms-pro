@@ -2,7 +2,7 @@
 set -eu
 
 COMPOSE_FILE="${COMPOSE_FILE:-deploy/docker-compose.yml}"
-SIMULATOR_CONFIG="${SIMULATOR_CONFIG:-/app/deploy/simulator/openfms-demo.yaml}"
+SIMULATOR_CONFIG="${SIMULATOR_CONFIG:-/app/deploy/simulator/jtt808-demo.yaml}"
 KNOWN_OBSERVED_IDS="${KNOWN_OBSERVED_IDS:-'13800001002','013800001002'}"
 UNKNOWN_OBSERVED_IDS="${UNKNOWN_OBSERVED_IDS:-'13999990001','013999990001'}"
 STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
