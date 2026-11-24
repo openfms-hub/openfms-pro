@@ -13,6 +13,8 @@
 
 核心 demo 使用 JT/T 808 phone `13800001002`。当前 codec 将 11 位号码编码为 12 位 BCD header，gateway frame 的 raw device id 为 `013800001002`；normalize 后的 `ObservedDeviceID` 去除 BCD 填充前导零，提供给 backend ingest 解析为 `13800001002`，最终关联沪A1002 的主定位设备。simulator 不通过数据库或业务 API 绕过 identity resolution。
 
+Gateway smoke 使用 `jtt808-demo.yaml`，只启动 JT/T 808 已知和未知身份。JT/T 1078 的 `860000000002` 仅由独立 `jtt1078-demo.yaml` 或完整 demo 使用；不要让两个 simulator 进程同时以该身份连接同一 Gateway，否则 Gateway 会按单身份会话语义关闭旧连接，旧进程会观察到 EOF。
+
 该关系由配置中的基线字段显式校验：
 
 ```yaml
