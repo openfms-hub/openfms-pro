@@ -377,6 +377,9 @@ func waitForCredential(ctx context.Context, cache CredentialCache, key string) (
 func (s *Session) sendAndWait(ctx context.Context, data []byte, ackMessageID uint16, summary string) error {
 	s.opMu.Lock()
 	defer s.opMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	started := time.Now()
 	if err := s.write(data); err != nil {
 		s.emit(Event{Direction: "device_to_gateway", MessageID: formatMessageID(ackMessageID), Summary: summary, Result: "failed", Error: err.Error()})

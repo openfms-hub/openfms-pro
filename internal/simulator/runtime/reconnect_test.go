@@ -27,6 +27,8 @@ func TestReconnectRespectsStopReportingAndKeepsSessionContext(t *testing.T) {
 		return second, nil
 	}))
 	defer m.Shutdown()
+	events, unsubscribe := m.Subscribe()
+	defer unsubscribe()
 	devices, _ := m.Generate(validGenerateRequest())
 	id := devices[0].ID
 	_, _ = m.Connect(id)
@@ -40,22 +42,26 @@ func TestReconnectRespectsStopReportingAndKeepsSessionContext(t *testing.T) {
 	}
 	_, _ = m.StopReporting(id)
 	close(release)
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		view, _ := m.Device(id)
-		if view.ConnectionStatus == "online" {
-			if view.ReportingStatus != "stopped" || second.pointCount() != 0 {
-				t.Fatal("reconnect undid the explicit stop-reporting request")
+	timeout := time.NewTimer(time.Second)
+	defer timeout.Stop()
+	for {
+		select {
+		case event := <-events:
+			if event.DeviceID != id || event.Summary != "gateway reconnect succeeded" {
+				continue
 			}
-			time.Sleep(10 * time.Millisecond)
+			view, _ := m.Device(id)
+			if view.ConnectionStatus != "online" || view.ReportingStatus != "stopped" || second.pointCount() != 0 {
+				t.Fatalf("reconnect undid the explicit stop-reporting request: connection=%q reporting=%q points=%d", view.ConnectionStatus, view.ReportingStatus, second.pointCount())
+			}
 			if sessionCtx.Err() != nil {
 				t.Fatal("successful reconnect canceled the session context")
 			}
 			return
+		case <-timeout.C:
+			t.Fatal("reconnect did not finish")
 		}
-		time.Sleep(time.Millisecond)
 	}
-	t.Fatal("reconnect did not finish")
 }
 
 func TestLateReconnectCannotReplaceNewManualConnection(t *testing.T) {

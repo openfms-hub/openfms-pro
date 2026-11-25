@@ -73,7 +73,10 @@ func (s *fakeSession) SetHeartbeatEnabled(enabled bool) {
 	s.heartbeat = enabled
 	s.mu.Unlock()
 }
-func (s *fakeSession) SendLocation(_ context.Context, point simulatorconfig.Point) error {
+func (s *fakeSession) SendLocation(ctx context.Context, point simulatorconfig.Point) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	s.points = append(s.points, point)
 	s.mu.Unlock()
