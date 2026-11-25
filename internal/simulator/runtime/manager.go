@@ -714,6 +714,11 @@ func (m *Manager) Shutdown() {
 
 func (m *Manager) reportLoop(ctx context.Context, id string, device *Device) {
 	for {
+		select {
+		case <-ctx.Done():
+			return
+		default:
+		}
 		session, point, err := currentSessionAndPoint(device, nil)
 		if err != nil {
 			return
@@ -729,6 +734,11 @@ func (m *Manager) reportLoop(ctx context.Context, id string, device *Device) {
 				return
 			case <-timer.C:
 			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		default:
 		}
 		sendCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		err = session.SendLocation(sendCtx, point)
