@@ -2,7 +2,7 @@
 
 **状态:** 设计草案及短时校准部分完成，暂停扩展并整理交接；未完成版本验收
 **更新日期:** 2026-11-25
-**已提交基线:** `80e1e18`（合并 Go flaky 修复；推送见本次交付；VERSION 仍为 v1.89）
+**已提交基线:** `da1d77c`（合并 JTT808 凭据 fallback；VERSION 仍为 v1.89）
 **最新交接:** [JTT1078 EOF 修复](handoffs/jtt1078-eof-fix-2026-11-24.md) / [测试验证交接](handoffs/test-verification-2026-11-24.md)
 
 ## 当前结论
@@ -26,7 +26,7 @@
 
 本轮重跑了 Go、Docker、浏览器全部功能验收测试，发现并修复了一个阻塞性问题：
 
-- **JTT808 鉴权失败**：根因为模拟器凭据缓存（Docker volume）中的过期 token，导致 Gateway Redis 重启后模拟器跳过注册直接鉴权失败。已通过清空凭据卷和 Redis 修复，JTT808 设备恢复正常。
+- **JTT808 鉴权失败**：根因为模拟器凭据缓存（Docker volume）中的过期 token，导致 Gateway Redis 重启后模拟器跳过注册直接鉴权失败。上轮已通过清空凭据卷和 Redis 恢复；**代码级 fallback 已合并**（`da1d77c`，提交 `3d49474`）：仅在缓存 token 收到明确鉴权拒绝时清缓存并重连走完整注册→鉴权；网络/读写错误与显式 AuthToken 失败不触发盲目重注册。验证：client `-count=20`、race `-count=10`、全量 `scripts/test-go.sh` 通过；未跑真实 Redis Compose 集成（TCP fake gateway 已覆盖过期 token→拒绝→重注册→缓存刷新）。
 - **JTT1078 EOF**：已定位并修复（`01edfe7` 合并）。根因为 JTT808 smoke 与长期 simulator 共用身份 `860000000002`，Gateway 单身份会话替换关闭旧连接；修复为拆出 `jtt808-demo.yaml`，未改 Gateway 会话语义。隔离验证通过，见 [JTT1078 EOF 修复交接](handoffs/jtt1078-eof-fix-2026-11-24.md)。
 - **浏览器测试**：已修复并合并（`881edad`，提交 `5b367fc`）。根因为测试选择器/ARIA/fixture 选择未跟上 UI 演进，非产品回归。本轮实测基线为单元 2 失败（非旧交接所记 5 失败）、E2E 12 失败；修复后隔离栈单元 408/408、E2E 77/77，lint 通过。仅改 `web/` 测试文件。
 - **Go flaky test**：已修复并合并（`80e1e18`，提交 `8c30d99`）。根因为 `StopReporting` 取消后旧 report goroutine 仍可能取新 session 发送一次定位（race 实证）；修复为 report loop 与 wire 发送路径增加 context 取消检查，测试改事件驱动等待并保留原断言。验证：目标 `-race -count=100`、runtime 包 `-count=20`/`-race -count=10`、全量 `scripts/test-go.sh` 通过。
@@ -35,6 +35,6 @@
 
 ## 下一步
 
-按顺序推进：1) ~~Go flaky test 修复~~（已完成）；2) JTT808 过期凭据 fallback（代码级，上轮仅清 volume）；3) 审计 `smoke-v190-interruption.sh` 身份隔离与计数口径；4) 正式故障矩阵 → 重试决策 → 50 台/2 小时。
+按顺序推进：1) ~~Go flaky test 修复~~（已完成）；2) ~~JTT808 过期凭据 fallback~~（已完成）；3) 审计 `smoke-v190-interruption.sh` 身份隔离与计数口径；4) 正式故障矩阵 → 重试决策 → 50 台/2 小时。
 
 现有脚本和短时报告已进入 main，但 `PASS` 只表示发送及入库数量均大于零，不能证明无丢失、无重复或故障恢复完整。计数异常的原因未证实；窗口化统计仍不能排除同身份并发发送污染。设计草案和测试入口均需独立审核。详见 [收敛交接](handoffs/consolidation-2026-11-19.md)。本轮不启动新实验、不提升 VERSION。
