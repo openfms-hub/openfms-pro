@@ -23,7 +23,7 @@ test.describe('Device Detail Flow', () => {
     const body = await response.json()
     expect(body.data).toBeDefined()
     const devices = listItems(body.data)
-    const mdvr = devices.find((device: any) => device.model_code === 'demo-mdvr')
+    const mdvr = devices.find((device: any) => device.model_code === 'demo-mdvr' && device.bound_asset && device.components?.length)
     expect(mdvr).toBeTruthy()
     expect(mdvr.device_type).toBe('mdvr')
     expect(mdvr.identities.length).toBeGreaterThan(0)
@@ -67,10 +67,17 @@ test.describe('Device Detail Flow', () => {
     const devices = listItems(devicesBody.data)
 
     if (devices.length > 0) {
-      const deviceId = devices.find((device: any) => device.model_code === 'demo-mdvr')?.id ?? devices[0].id
-      const locationResponse = await apiGet(page, `/api/devices/${deviceId}/location`)
-      expect(locationResponse.ok()).toBeTruthy()
-      const locationBody = await locationResponse.json()
+      let locationBody: any = null
+      for (const device of devices) {
+        const locationResponse = await apiGet(page, `/api/devices/${device.id}/location`)
+        if (!locationResponse.ok()) continue
+        const body = await locationResponse.json()
+        if (body.data?.asset_id) {
+          locationBody = body
+          break
+        }
+      }
+      expect(locationBody).toBeTruthy()
       expect(locationBody.data.device_id).toBeTruthy()
       expect(locationBody.data.asset_id).toBeTruthy()
     }

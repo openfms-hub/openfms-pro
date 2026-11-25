@@ -27,7 +27,7 @@ test.describe('Resource workspace operations', () => {
     await expect(page.getByRole('heading', { name: headingNames.vehicles })).toBeVisible()
     await expect(page.getByRole('table')).toBeVisible()
 
-    await page.getByLabel(/Search|搜索/i).fill('沪A1002')
+    await page.locator('.resource-filter-form input[aria-label="Search"], .resource-filter-form input[aria-label="搜索"]').first().fill('沪A1002')
     const targetRow = page.getByRole('row', { name: /沪A1002/ }).first()
     await expect(targetRow).toBeVisible()
 
@@ -58,17 +58,17 @@ test.describe('Resource workspace operations', () => {
       {
         path: '/devices',
         heading: headingNames.devices,
-        filter: page.getByLabel(/Search|搜索/i),
+        filter: page.locator('.resource-filter-form input[aria-label="Search"], .resource-filter-form input[aria-label="搜索"]').first(),
       },
       {
         path: '/alert-rules',
         heading: headingNames.alertRules,
-        filter: page.getByLabel(/Search|搜索/i),
+        filter: page.locator('.resource-filter-form input[aria-label="Search"], .resource-filter-form input[aria-label="搜索"]').first(),
       },
       {
         path: '/geofences',
         heading: headingNames.geofences,
-        filter: page.getByLabel(/Search|搜索/i),
+        filter: page.locator('.resource-filter-form input[aria-label="Search"], .resource-filter-form input[aria-label="搜索"]').first(),
       },
       {
         path: '/unknown-devices',

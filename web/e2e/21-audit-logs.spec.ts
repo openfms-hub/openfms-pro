@@ -37,7 +37,7 @@ test.describe.serial('Audit logs center', () => {
       await page.goto('/audit-logs')
       await expect(page.getByRole('heading', { name: /审计日志|Audit Logs/ })).toBeVisible()
       await expect(page.locator('.resource-table')).toBeVisible()
-      await page.getByLabel(/动作|Action/).fill('account.created')
+      await page.getByLabel(/动作|Action/).selectOption('account.created')
       await page.locator('.resource-filter-form button[type="submit"]').click()
       await expect(page.locator('tbody')).toContainText('account.created')
       await expect(page.locator('tbody')).toContainText(accountID)

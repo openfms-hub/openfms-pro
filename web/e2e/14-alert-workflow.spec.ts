@@ -16,7 +16,7 @@ test.describe('Alert workflow', () => {
 
     await row.getByRole('button', { name: /Detail|详情|查看/i }).click()
     await expect(page.getByRole('heading', { name: /Alert Detail|告警详情/i })).toBeVisible()
-    await expect(page.getByText(/Timeline|时间线/i)).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Timeline|时间线/i })).toBeVisible()
 
     const comment = `E2E checked alert context ${Date.now()}`
     await page.getByLabel(/Comment|备注/i).fill(comment)
