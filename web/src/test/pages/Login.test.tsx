@@ -47,7 +47,7 @@ describe('Login', () => {
 
   it('renders app subtitle with runtime version', () => {
     renderWithProviders(<Login />)
-    expect(screen.getByText(`app.subtitle:${productRuntimeVersion()}`)).toBeInTheDocument()
+    expect(screen.getByText((_, element) => element?.classList.contains('login-subtitle') && element.textContent?.includes(`app.subtitle:${productRuntimeVersion()}`) === true)).toBeInTheDocument()
   })
 
   it('renders submit button', () => {

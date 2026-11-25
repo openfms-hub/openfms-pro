@@ -72,7 +72,7 @@ test.describe('Real-time Map Flow', () => {
     await page.goto('/map')
     await expect(page.locator('.map-container')).toBeVisible()
 
-    await expect(page.locator('.map-asset-list-card').first()).toBeVisible({ timeout: 60_000 })
+    await expect(page.locator('.map-asset-list-row').first()).toBeVisible({ timeout: 60_000 })
   })
 
   test('map navigation control is present', async ({ page }) => {

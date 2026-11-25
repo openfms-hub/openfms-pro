@@ -71,7 +71,7 @@ describe('Layout', () => {
     renderLayout()
     await screen.findByText('2')
     expect(screen.getByText('app.title')).toBeInTheDocument()
-    expect(screen.getByText(`app.subtitle:${productRuntimeVersion()}`)).toBeInTheDocument()
+    expect(screen.getByText((_, element) => element?.classList.contains('sidebar-subtitle') && element.textContent?.includes(`app.subtitle:${productRuntimeVersion()}`) === true)).toBeInTheDocument()
   })
 
   it('shows the active tenant-wide organization scope in the shell', async () => {

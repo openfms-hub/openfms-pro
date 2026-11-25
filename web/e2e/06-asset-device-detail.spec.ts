@@ -21,7 +21,7 @@ test.describe('Asset and Device Detail Flow', () => {
     await expect(page).toHaveURL(/\/assets\/[0-9a-f-]+/)
     await expect(page.locator('.detail-page')).toBeVisible()
     await expect(page.locator('text=/Current State|实时状态/')).toBeVisible()
-    await expect(page.locator('text=/Bound Devices|绑定设备/')).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Bound Devices|绑定设备/i })).toBeVisible()
   })
 
   test('can navigate from device list to device detail', async ({ page }) => {
@@ -60,7 +60,7 @@ test.describe('Asset and Device Detail Flow', () => {
     expect(devicesResponse.ok()).toBeTruthy()
     const devicesBody = await devicesResponse.json()
     const devices = listItems(devicesBody.data)
-    const mdvr = devices.find((device: any) => device.model_code === 'demo-mdvr') ?? devices[0]
+    const mdvr = devices.find((device: any) => device.model_code === 'demo-mdvr' && device.bound_asset) ?? devices.find((device: any) => device.bound_asset) ?? devices[0]
     expect(mdvr).toBeTruthy()
 
     const detailResponse = await apiGet(page, `/api/devices/${mdvr.id}`)
