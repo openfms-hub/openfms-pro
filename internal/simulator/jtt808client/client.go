@@ -23,6 +23,7 @@ const defaultHeartbeatInterval = 20 * time.Second
 type CredentialCache interface {
 	Load(context.Context, string) (string, error)
 	Store(context.Context, string, string) error
+	Delete(context.Context, string) error
 }
 
 type Event struct {
@@ -55,6 +56,14 @@ type acknowledgment struct {
 	messageID uint16
 	success   bool
 	result    uint16
+}
+
+type authenticationRejectedError struct {
+	result byte
+}
+
+func (e *authenticationRejectedError) Error() string {
+	return fmt.Sprintf("authentication rejected with result=%d", e.result)
 }
 
 type Session struct {
@@ -216,18 +225,32 @@ func CredentialKey(host string, port int, identity string) string {
 func (s *Session) handshake(parent context.Context, opts Options, address string, dialer net.Dialer) error {
 	key := CredentialKey(opts.Host, opts.Port, opts.Identity)
 	authToken := strings.TrimSpace(opts.AuthToken)
+	cachedCredential := false
 	if authToken == "" && opts.CredentialCache != nil {
 		cached, err := opts.CredentialCache.Load(parent, key)
 		switch {
 		case err == nil:
 			authToken = cached
+			cachedCredential = true
 		case errors.Is(err, credentialfile.ErrNotFound):
 		case err != nil:
 			return fmt.Errorf("load authentication credential: %w", err)
 		}
 	}
 	if authToken != "" {
-		return s.authenticate(authToken)
+		err := s.authenticate(authToken)
+		if err == nil || !cachedCredential || !isAuthenticationRejected(err) {
+			return err
+		}
+		if err := opts.CredentialCache.Delete(parent, key); err != nil && !errors.Is(err, credentialfile.ErrNotFound) {
+			return fmt.Errorf("clear rejected authentication credential: %w", err)
+		}
+		_ = s.conn.Close()
+		conn, err := dialer.DialContext(parent, "tcp", address)
+		if err != nil {
+			return fmt.Errorf("reconnect %s after cached credential rejection: %w", address, err)
+		}
+		s.conn = conn
 	}
 
 	registration, err := jtt808.EncodeRegistrationWithOptions(s.identity, s.registration)
@@ -319,9 +342,14 @@ func (s *Session) authenticate(authToken string) error {
 		return errors.New("authentication response does not reference the request")
 	}
 	if response.Raw[4] != 0 {
-		return fmt.Errorf("authentication rejected with result=%d", response.Raw[4])
+		return &authenticationRejectedError{result: response.Raw[4]}
 	}
 	return nil
+}
+
+func isAuthenticationRejected(err error) bool {
+	var rejected *authenticationRejectedError
+	return errors.As(err, &rejected)
 }
 
 func (s *Session) readHandshakeFrame(expected uint16, summary string) (*protocol.Frame, error) {

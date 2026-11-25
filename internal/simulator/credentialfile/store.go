@@ -104,6 +104,16 @@ func (s *Store) Store(_ context.Context, key, token string) error {
 	})
 }
 
+func (s *Store) Delete(_ context.Context, key string) error {
+	return s.withLock(key, true, func(path string) error {
+		err := os.Remove(path)
+		if errors.Is(err, os.ErrNotExist) {
+			return ErrNotFound
+		}
+		return err
+	})
+}
+
 func (s *Store) Wait(ctx context.Context, key string, interval time.Duration) (string, error) {
 	if interval <= 0 {
 		interval = 25 * time.Millisecond
