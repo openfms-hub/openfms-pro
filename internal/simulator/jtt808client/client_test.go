@@ -378,6 +378,77 @@ func TestDialReusesCachedCredentialForDirectAuthentication(t *testing.T) {
 	}
 }
 
+func TestDialFallsBackToRegistrationAfterCachedCredentialRejected(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	serverStore := newMemoryCredentialStore()
+	cache := testCredentialCache(t)
+	port := listener.Addr().(*net.TCPAddr).Port
+	key := CredentialKey("127.0.0.1", port, "13800001002")
+	stale := "stale-token"
+	if err := cache.Store(context.Background(), key, stale); err != nil {
+		t.Fatal(err)
+	}
+	serverDone := make(chan error, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			serverDone <- err
+			return
+		}
+		first, err := (&jtt808.Codec{}).Decode(conn)
+		if err != nil {
+			_ = conn.Close()
+			serverDone <- err
+			return
+		}
+		if first.MessageID != 0x0102 {
+			_ = conn.Close()
+			serverDone <- &unexpectedMessageError{got: first.MessageID, want: 0x0102}
+			return
+		}
+		body := binary.BigEndian.AppendUint16(nil, first.SeqNum)
+		body = binary.BigEndian.AppendUint16(body, 0x0102)
+		body = append(body, 1)
+		ack, err := encodePlatformMessage(0x8001, first.DeviceID, body)
+		if err == nil {
+			_, err = conn.Write(ack)
+		}
+		_ = conn.Close()
+		if err != nil {
+			serverDone <- err
+			return
+		}
+
+		conn, err = listener.Accept()
+		if err != nil {
+			serverDone <- err
+			return
+		}
+		defer conn.Close()
+		_, err = testGatewayCodec(serverStore).Handshake(conn)
+		serverDone <- err
+	}()
+
+	session, err := Dial(context.Background(), Options{
+		Host: "127.0.0.1", Port: port, Identity: "13800001002",
+		CredentialCache: cache, AckTimeout: time.Second, HeartbeatInterval: time.Hour,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	if err := <-serverDone; err != nil {
+		t.Fatal(err)
+	}
+	if got, err := cache.Load(context.Background(), key); err != nil || got == stale || got == "" {
+		t.Fatalf("cache was not refreshed after rejected credential: %q, %v", got, err)
+	}
+}
+
 func TestDialRejectsBadAuthWithoutOverwritingCache(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
