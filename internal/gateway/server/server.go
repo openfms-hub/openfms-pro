@@ -247,10 +247,11 @@ func (s *Server) handleConnection(conn net.Conn) {
 				"boundary", media.Boundary)
 		}
 
-		publishedTelemetry, err := s.publish(sess.DeviceID, normalized)
+		publishedTelemetry, subscribers, err := s.publish(sess.DeviceID, normalized)
 		if err != nil {
 			s.publishDiagnosticError(connectionID, remoteAddr, sess.DeviceID, "gateway_publish", messageID, err)
 		} else if publishedTelemetry {
+			slog.Info("gateway telemetry published", "event", "gateway_publish_succeeded", "connection_id", connectionID, "protocol_device_id", sess.DeviceID, "device", sess.DeviceID, "protocol", s.Codec.Name(), "codec", s.Codec.Name(), "remote_addr", remoteAddr, "message_id", messageID, "redis_subscribers", subscribers)
 			s.publishDiagnostic(ingestiondiag.Event{Event: ingestiondiag.EventGatewayPublished, ConnectionID: connectionID, Protocol: s.Codec.Name(), RemoteAddr: remoteAddr, ProtocolDeviceID: sess.DeviceID, MessageID: messageID})
 		}
 
@@ -260,23 +261,27 @@ func (s *Server) handleConnection(conn net.Conn) {
 	}
 }
 
-func (s *Server) publish(deviceID string, evt any) (bool, error) {
+func (s *Server) publish(deviceID string, evt any) (bool, int, error) {
 	if s.Redis == nil {
-		return false, nil
+		return false, 0, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
 	switch e := evt.(type) {
 	case *protocol.NormalizedTelemetry:
-		return true, s.publishSingleTelemetry(ctx, deviceID, e)
+		subscribers, err := s.publishSingleTelemetry(ctx, deviceID, e)
+		return true, subscribers, err
 	case []protocol.NormalizedTelemetry:
+		subscribers := 0
 		for i := range e {
-			if err := s.publishSingleTelemetry(ctx, deviceID, &e[i]); err != nil {
-				return false, err
+			count, err := s.publishSingleTelemetry(ctx, deviceID, &e[i])
+			subscribers += count
+			if err != nil {
+				return false, subscribers, err
 			}
 		}
-		return len(e) > 0, nil
+		return len(e) > 0, subscribers, nil
 	case []protocol.AlarmEvent:
 		for i := range e {
 			if err := s.Redis.PublishAlarm(ctx, s.TenantID, &e[i]); err != nil {
@@ -288,20 +293,22 @@ func (s *Server) publish(deviceID string, evt any) (bool, error) {
 			slog.Error("publish alarm failed", "device", deviceID, "err", err)
 		}
 	}
-	return false, nil
+	return false, 0, nil
 }
 
-func (s *Server) publishSingleTelemetry(ctx context.Context, deviceID string, e *protocol.NormalizedTelemetry) error {
-	if err := s.Redis.PublishTelemetry(ctx, deviceID, e); err != nil {
-		slog.Error("publish telemetry failed", "device", deviceID, "err", err)
-		return err
+func (s *Server) publishSingleTelemetry(ctx context.Context, deviceID string, e *protocol.NormalizedTelemetry) (int, error) {
+	slog.Info("publishing gateway telemetry", "event", "gateway_publish_attempt", "protocol_device_id", deviceID, "device", deviceID, "protocol", e.Protocol)
+	subscribers, err := s.Redis.PublishTelemetryWithSubscribers(ctx, deviceID, e)
+	if err != nil {
+		slog.Error("publish telemetry failed", "event", "gateway_publish_failed", "protocol_device_id", deviceID, "device", deviceID, "protocol", e.Protocol, "err", err)
+		return 0, err
 	}
 	for i := range e.Alarms {
 		if err := s.Redis.PublishAlarm(ctx, s.TenantID, &e.Alarms[i]); err != nil {
 			slog.Error("publish alarm failed", "device", deviceID, "err", err)
 		}
 	}
-	return nil
+	return subscribers, nil
 }
 
 func (s *Server) publishDiagnostic(event ingestiondiag.Event) {
