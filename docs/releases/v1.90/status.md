@@ -1,6 +1,6 @@
 # OpenFMS v1.90 状态
 
-**状态:** 短窗故障矩阵与 Task 4 诊断/重试决策已合并；50 台/2 小时长时运行与版本验收待开始
+**状态:** 短窗故障矩阵与 Task 4 诊断/重试决策已合并；Task 5 的 50 台/2 小时长时运行中，版本验收待开始
 **更新日期:** 2026-11-26
 **已提交基线:** `8874b7f`（合并 Task 4 诊断探针与重试决策；VERSION 仍为 v1.89）
 **最新交接:** [重试决策](handoffs/retry-decision-2026-11-26.md) / [故障矩阵](handoffs/fault-matrix-2026-11-26.md) / [smoke 审计](handoffs/smoke-audit-2026-11-26.md)
@@ -19,7 +19,7 @@
 | Task 2 隔离脚本与长时参数 | 短时基线与 Redis 重启校准通过；身份隔离与严格计数已修复，待扩展矩阵 | [Task 2 交接](handoffs/task2-interruption-calibration-2026-11-17.md)、[smoke 审计](handoffs/smoke-audit-2026-11-26.md)、`scripts/smoke-v190-interruption.sh` |
 | Task 3 中断与恢复实测 | **短窗正式矩阵 7/7 PASS**（1 台/20s）；跨组件叠加与更长窗口待扩展 | [故障矩阵](handoffs/fault-matrix-2026-11-26.md)、[Task 3 交接](handoffs/task3-interruption-calibration-2026-11-17.md) |
 | Task 4 最小诊断/重试决策与实现 | **诊断探针已合并；持久重试 no-go（证据不足）** | [重试决策](handoffs/retry-decision-2026-11-26.md)、提交 `0bf1840` |
-| Task 5 50 台/2 小时长时运行 | 待开始 | 依赖隔离环境和资源记录；短窗矩阵不能替代 |
+| Task 5 50 台/2 小时长时运行 | **运行中，尚未通过** | [Task 5 交接](handoffs/task5-long-run-2026-11-26.md)；50 台/10s 预检 gap=0；正式 7200s 自 2026-11-26 13:46:48 UTC 开始，最终对账、退出与重复短测待完成 |
 | Task 6 回归、Docker 与收口 | 待开始 | 依赖前序任务 |
 
 ## 2026-11-24 测试验证补充
@@ -40,4 +40,4 @@
 
 按顺序推进：1) ~~前置修复~~（已完成）；2) ~~Task 3 短窗故障矩阵~~（已完成）；3) ~~Task 4 诊断/重试决策~~（已完成）；4) Task 5 50 台/2 小时长时运行；5) Task 6 回归收口。
 
-subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢失或 Pub/Sub 完整性。持久重试仅在交接所列触发条件满足时重评。设计草案仍待独立审核。详见 [收敛交接](handoffs/consolidation-2026-11-19.md)。本轮不启动新实验、不提升 VERSION。
+subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢失或 Pub/Sub 完整性。持久重试仅在交接所列触发条件满足时重评。设计草案仍待独立审核。详见 [收敛交接](handoffs/consolidation-2026-11-19.md)。Task 5 按当前授权在独立栈运行；不提升 VERSION。

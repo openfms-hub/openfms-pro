@@ -1,0 +1,70 @@
+version: 1
+
+gateway:
+  host: gateway
+  connect_timeout: 5s
+  ack_timeout: 3s
+  ports:
+    jtt808: 7611
+
+runtime:
+  mode: demo-loop
+  time_scale: 1
+  cycle_delay: 1s
+  max_cycles: 0
+  random_seed: 20261126
+  shutdown_timeout: 10s
+
+scenarios:
+  - name: v190-fifty-device
+    devices:
+      - {name: v190-device-01, protocol: jtt808, identity: {terminal_id: "990000190001"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-02, protocol: jtt808, identity: {terminal_id: "990000190002"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-03, protocol: jtt808, identity: {terminal_id: "990000190003"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-04, protocol: jtt808, identity: {terminal_id: "990000190004"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-05, protocol: jtt808, identity: {terminal_id: "990000190005"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-06, protocol: jtt808, identity: {terminal_id: "990000190006"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-07, protocol: jtt808, identity: {terminal_id: "990000190007"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-08, protocol: jtt808, identity: {terminal_id: "990000190008"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-09, protocol: jtt808, identity: {terminal_id: "990000190009"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-10, protocol: jtt808, identity: {terminal_id: "990000190010"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-11, protocol: jtt808, identity: {terminal_id: "990000190011"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-12, protocol: jtt808, identity: {terminal_id: "990000190012"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-13, protocol: jtt808, identity: {terminal_id: "990000190013"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-14, protocol: jtt808, identity: {terminal_id: "990000190014"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-15, protocol: jtt808, identity: {terminal_id: "990000190015"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-16, protocol: jtt808, identity: {terminal_id: "990000190016"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-17, protocol: jtt808, identity: {terminal_id: "990000190017"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-18, protocol: jtt808, identity: {terminal_id: "990000190018"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-19, protocol: jtt808, identity: {terminal_id: "990000190019"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-20, protocol: jtt808, identity: {terminal_id: "990000190020"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-21, protocol: jtt808, identity: {terminal_id: "990000190021"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-22, protocol: jtt808, identity: {terminal_id: "990000190022"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-23, protocol: jtt808, identity: {terminal_id: "990000190023"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-24, protocol: jtt808, identity: {terminal_id: "990000190024"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-25, protocol: jtt808, identity: {terminal_id: "990000190025"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-26, protocol: jtt808, identity: {terminal_id: "990000190026"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-27, protocol: jtt808, identity: {terminal_id: "990000190027"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-28, protocol: jtt808, identity: {terminal_id: "990000190028"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-29, protocol: jtt808, identity: {terminal_id: "990000190029"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-30, protocol: jtt808, identity: {terminal_id: "990000190030"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-31, protocol: jtt808, identity: {terminal_id: "990000190031"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-32, protocol: jtt808, identity: {terminal_id: "990000190032"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-33, protocol: jtt808, identity: {terminal_id: "990000190033"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-34, protocol: jtt808, identity: {terminal_id: "990000190034"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-35, protocol: jtt808, identity: {terminal_id: "990000190035"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-36, protocol: jtt808, identity: {terminal_id: "990000190036"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-37, protocol: jtt808, identity: {terminal_id: "990000190037"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-38, protocol: jtt808, identity: {terminal_id: "990000190038"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-39, protocol: jtt808, identity: {terminal_id: "990000190039"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-40, protocol: jtt808, identity: {terminal_id: "990000190040"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-41, protocol: jtt808, identity: {terminal_id: "990000190041"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-42, protocol: jtt808, identity: {terminal_id: "990000190042"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-43, protocol: jtt808, identity: {terminal_id: "990000190043"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-44, protocol: jtt808, identity: {terminal_id: "990000190044"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-45, protocol: jtt808, identity: {terminal_id: "990000190045"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-46, protocol: jtt808, identity: {terminal_id: "990000190046"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-47, protocol: jtt808, identity: {terminal_id: "990000190047"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-48, protocol: jtt808, identity: {terminal_id: "990000190048"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-49, protocol: jtt808, identity: {terminal_id: "990000190049"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
+      - {name: v190-device-50, protocol: jtt808, identity: {terminal_id: "990000190050"}, interval: 5s, heartbeat_interval: 30s, route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml}
