@@ -1,9 +1,9 @@
 # OpenFMS v1.90 状态
 
 **状态:** 设计草案及短时校准部分完成，暂停扩展并整理交接；未完成版本验收
-**更新日期:** 2026-11-25
-**已提交基线:** `da1d77c`（合并 JTT808 凭据 fallback；VERSION 仍为 v1.89）
-**最新交接:** [JTT1078 EOF 修复](handoffs/jtt1078-eof-fix-2026-11-24.md) / [测试验证交接](handoffs/test-verification-2026-11-24.md)
+**更新日期:** 2026-11-26
+**已提交基线:** `c799d50`（合并 smoke 身份隔离与严格计数审计；VERSION 仍为 v1.89）
+**最新交接:** [smoke 审计](handoffs/smoke-audit-2026-11-26.md) / [JTT1078 EOF 修复](handoffs/jtt1078-eof-fix-2026-11-24.md) / [测试验证交接](handoffs/test-verification-2026-11-24.md)
 
 ## 当前结论
 
@@ -16,7 +16,7 @@
 | 任务 | 状态 | 证据 |
 | --- | --- | --- |
 | Task 1 交付状态与故障矩阵设计 | 设计草案完成，待审核 | [design.md](design.md)；已完成代码路径核对，尚未执行故障注入 |
-| Task 2 隔离脚本与长时参数 | 短时基线与 Redis 重启校准通过，待扩展矩阵 | [Task 2 交接](handoffs/task2-interruption-calibration-2026-11-17.md)、`scripts/smoke-v190-interruption.sh` |
+| Task 2 隔离脚本与长时参数 | 短时基线与 Redis 重启校准通过；身份隔离与严格计数已修复，待扩展矩阵 | [Task 2 交接](handoffs/task2-interruption-calibration-2026-11-17.md)、[smoke 审计](handoffs/smoke-audit-2026-11-26.md)、`scripts/smoke-v190-interruption.sh` |
 | Task 3 中断与恢复实测 | 短时 Redis、Backend、PostgreSQL 重启校准通过，正式矩阵待开始 | [Task 3 交接](handoffs/task3-interruption-calibration-2026-11-17.md) |
 | Task 4 最小诊断/重试决策与实现 | 待开始 | 依赖 Task 3 |
 | Task 5 50 台/2 小时长时运行 | 待开始 | 依赖隔离环境和资源记录 |
@@ -30,11 +30,12 @@
 - **JTT1078 EOF**：已定位并修复（`01edfe7` 合并）。根因为 JTT808 smoke 与长期 simulator 共用身份 `860000000002`，Gateway 单身份会话替换关闭旧连接；修复为拆出 `jtt808-demo.yaml`，未改 Gateway 会话语义。隔离验证通过，见 [JTT1078 EOF 修复交接](handoffs/jtt1078-eof-fix-2026-11-24.md)。
 - **浏览器测试**：已修复并合并（`881edad`，提交 `5b367fc`）。根因为测试选择器/ARIA/fixture 选择未跟上 UI 演进，非产品回归。本轮实测基线为单元 2 失败（非旧交接所记 5 失败）、E2E 12 失败；修复后隔离栈单元 408/408、E2E 77/77，lint 通过。仅改 `web/` 测试文件。
 - **Go flaky test**：已修复并合并（`80e1e18`，提交 `8c30d99`）。根因为 `StopReporting` 取消后旧 report goroutine 仍可能取新 session 发送一次定位（race 实证）；修复为 report loop 与 wire 发送路径增加 context 取消检查，测试改事件驱动等待并保留原断言。验证：目标 `-race -count=100`、runtime 包 `-count=20`/`-race -count=10`、全量 `scripts/test-go.sh` 通过。
+- **smoke 身份与计数审计**：已修复并合并（`c799d50`，提交 `b2f6dc5`）。专用 identity `990000190001` + seed 绑定 demo device；拒绝共享 `deploy` 项目与重复身份；发送侧去重 vs DB `COUNT(DISTINCT (device_id,ts,ingest_seq))`，仅 gap=0 判 PASS 并输出失败原因。隔离 6s 基线 gap=0 PASS；Redis 故障场景对账跑通（本次缺口落在上报间未制造 gap）；全量 `test-go.sh` 通过。见 [smoke 审计交接](handoffs/smoke-audit-2026-11-26.md)。
 
 详见 [测试验证交接](handoffs/test-verification-2026-11-24.md)。
 
 ## 下一步
 
-按顺序推进：1) ~~Go flaky test 修复~~（已完成）；2) ~~JTT808 过期凭据 fallback~~（已完成）；3) 审计 `smoke-v190-interruption.sh` 身份隔离与计数口径；4) 正式故障矩阵 → 重试决策 → 50 台/2 小时。
+按顺序推进：1) ~~Go flaky test 修复~~（已完成）；2) ~~JTT808 过期凭据 fallback~~（已完成）；3) ~~审计 `smoke-v190-interruption.sh` 身份隔离与计数口径~~（已完成）；4) 正式故障矩阵 → 重试决策 → 50 台/2 小时。
 
-现有脚本和短时报告已进入 main，但 `PASS` 只表示发送及入库数量均大于零，不能证明无丢失、无重复或故障恢复完整。计数异常的原因未证实；窗口化统计仍不能排除同身份并发发送污染。设计草案和测试入口均需独立审核。详见 [收敛交接](handoffs/consolidation-2026-11-19.md)。本轮不启动新实验、不提升 VERSION。
+smoke 脚本现已能暴露丢失/额外写入缺口，但仍只对账「已成功发送日志 vs DB 事实行」，不能证明 ACK 前丢失、Pub/Sub 未投递或故障窗口可恢复；这些需 Task 3/4 独立探针。设计草案和测试入口均需独立审核。详见 [收敛交接](handoffs/consolidation-2026-11-19.md)。本轮不启动新实验、不提升 VERSION。
