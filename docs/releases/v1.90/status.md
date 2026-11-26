@@ -1,9 +1,9 @@
 # OpenFMS v1.90 状态
 
-**状态:** 短窗正式故障矩阵已通过；重试决策与 50 台/2 小时长时运行待开始；未完成版本验收
+**状态:** 短窗故障矩阵与 Task 4 诊断/重试决策已合并；50 台/2 小时长时运行与版本验收待开始
 **更新日期:** 2026-11-26
-**已提交基线:** `4006019`（合并 Task 3 短窗故障矩阵；VERSION 仍为 v1.89）
-**最新交接:** [故障矩阵](handoffs/fault-matrix-2026-11-26.md) / [smoke 审计](handoffs/smoke-audit-2026-11-26.md) / [测试验证交接](handoffs/test-verification-2026-11-24.md)
+**已提交基线:** `8874b7f`（合并 Task 4 诊断探针与重试决策；VERSION 仍为 v1.89）
+**最新交接:** [重试决策](handoffs/retry-decision-2026-11-26.md) / [故障矩阵](handoffs/fault-matrix-2026-11-26.md) / [smoke 审计](handoffs/smoke-audit-2026-11-26.md)
 
 ## 当前结论
 
@@ -18,7 +18,7 @@
 | Task 1 交付状态与故障矩阵设计 | 设计草案完成，待审核 | [design.md](design.md)；已完成代码路径核对，尚未执行故障注入 |
 | Task 2 隔离脚本与长时参数 | 短时基线与 Redis 重启校准通过；身份隔离与严格计数已修复，待扩展矩阵 | [Task 2 交接](handoffs/task2-interruption-calibration-2026-11-17.md)、[smoke 审计](handoffs/smoke-audit-2026-11-26.md)、`scripts/smoke-v190-interruption.sh` |
 | Task 3 中断与恢复实测 | **短窗正式矩阵 7/7 PASS**（1 台/20s）；跨组件叠加与更长窗口待扩展 | [故障矩阵](handoffs/fault-matrix-2026-11-26.md)、[Task 3 交接](handoffs/task3-interruption-calibration-2026-11-17.md) |
-| Task 4 最小诊断/重试决策与实现 | 待开始 | 依赖 Task 3 边界（ACK 前/PubSub 未覆盖） |
+| Task 4 最小诊断/重试决策与实现 | **诊断探针已合并；持久重试 no-go（证据不足）** | [重试决策](handoffs/retry-decision-2026-11-26.md)、提交 `0bf1840` |
 | Task 5 50 台/2 小时长时运行 | 待开始 | 依赖隔离环境和资源记录；短窗矩阵不能替代 |
 | Task 6 回归、Docker 与收口 | 待开始 | 依赖前序任务 |
 
@@ -32,11 +32,12 @@
 - **Go flaky test**：已修复并合并（`80e1e18`，提交 `8c30d99`）。根因为 `StopReporting` 取消后旧 report goroutine 仍可能取新 session 发送一次定位（race 实证）；修复为 report loop 与 wire 发送路径增加 context 取消检查，测试改事件驱动等待并保留原断言。验证：目标 `-race -count=100`、runtime 包 `-count=20`/`-race -count=10`、全量 `scripts/test-go.sh` 通过。
 - **smoke 身份与计数审计**：已修复并合并（`c799d50`，提交 `b2f6dc5`）。专用 identity `990000190001` + seed 绑定 demo device；拒绝共享 `deploy` 项目与重复身份；发送侧去重 vs DB `COUNT(DISTINCT (device_id,ts,ingest_seq))`，仅 gap=0 判 PASS 并输出失败原因。隔离 6s 基线 gap=0 PASS；Redis 故障场景对账跑通（本次缺口落在上报间未制造 gap）；全量 `test-go.sh` 通过。见 [smoke 审计交接](handoffs/smoke-audit-2026-11-26.md)。
 - **Task 3 短窗正式故障矩阵**：已合并（`4006019`，提交 `a0b5510`）。7/7 格 gap=0 PASS：基线×2、Redis×2、Backend、Timescale、Gateway 各一次重启；Gateway 重启后观察到重新注册与新连接。独立 Compose 项目与卷，未动 `deploy`。边界：1 台/20s，不覆盖 ACK 前/PubSub/50 台 2 小时/跨故障叠加。见 [故障矩阵交接](handoffs/fault-matrix-2026-11-26.md)。
+- **Task 4 最小诊断与重试决策**：已合并（`8874b7f`，提交 `0bf1840`+`ac4a4cf`）。Redis publish 返回 subscriber count；Gateway 结构化 publish attempt/success/failure 日志；smoke 报告增加 publish gap、zero-subscriber、ACK/Backend 诊断字段并按 traffic 窗口截取日志。**决策：诊断 go；持久重试 no-go**（未稳定复现 publish 失败/零订阅者/持久化缺口；无事件 ID/幂等边界前不引入重试或 Kafka/NATS）。验证：定向+全量 Go、镜像构建、基线与 Redis 两格 smoke（`publish_gap=0`、`subscriber_sum=6/12`）。见 [重试决策交接](handoffs/retry-decision-2026-11-26.md)。
 
 详见 [测试验证交接](handoffs/test-verification-2026-11-24.md)。
 
 ## 下一步
 
-按顺序推进：1) ~~前置修复（浏览器/flaky/JTT808/smoke）~~（已完成）；2) ~~Task 3 短窗正式故障矩阵~~（已完成）；3) Task 4 重试/诊断决策（基于矩阵边界）；4) Task 5 50 台/2 小时；5) Task 6 回归收口。
+按顺序推进：1) ~~前置修复~~（已完成）；2) ~~Task 3 短窗故障矩阵~~（已完成）；3) ~~Task 4 诊断/重试决策~~（已完成）；4) Task 5 50 台/2 小时长时运行；5) Task 6 回归收口。
 
-短窗矩阵证明「发送日志 vs DB」在四类单组件重启下 gap=0，但不能证明 ACK 前丢失、Pub/Sub 未投递或长时容量。设计草案仍待独立审核。详见 [收敛交接](handoffs/consolidation-2026-11-19.md)。本轮不启动新实验、不提升 VERSION。
+subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢失或 Pub/Sub 完整性。持久重试仅在交接所列触发条件满足时重评。设计草案仍待独立审核。详见 [收敛交接](handoffs/consolidation-2026-11-19.md)。本轮不启动新实验、不提升 VERSION。

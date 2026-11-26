@@ -8,7 +8,7 @@
 - [v1.87 注册、鉴权与重连生命周期计划](v1.87/plan.md) / [状态](v1.87/status.md) / [迁移交接](v1.87/handoff.md)：已合并并推送；自动验证不替代人工验收。
 - [v1.88 遥测正确性与中断边界计划](v1.88/plan.md) / [状态](v1.88/status.md) / [设计](v1.88/design.md)：实现及隔离中断测试已合并并推送；确认 best-effort 交付缺口。
 - [v1.89 持续运行与恢复验收计划](v1.89/plan.md) / [状态](v1.89/status.md)：已合并并推送，VERSION 为 v1.89；10 台/30 分钟及部分恢复场景有证据，50 台/2 小时与浏览器人工验收未完成。
-- [v1.90 中断交付与运行可观测性计划](v1.90/plan.md) / [状态](v1.90/status.md)：短窗正式故障矩阵 7/7 gap=0 已合并；重试决策与 50 台/2 小时及版本验收未完成。前置修复（JTT1078、浏览器、flaky、JTT808 fallback、smoke 审计）均已合并；见 [收敛交接](v1.90/handoffs/consolidation-2026-11-19.md)、[测试验证交接](v1.90/handoffs/test-verification-2026-11-24.md)、[smoke 审计交接](v1.90/handoffs/smoke-audit-2026-11-26.md) 与 [故障矩阵交接](v1.90/handoffs/fault-matrix-2026-11-26.md)。
+- [v1.90 中断交付与运行可观测性计划](v1.90/plan.md) / [状态](v1.90/status.md)：短窗故障矩阵 7/7 gap=0 与 Task 4 诊断探针/重试决策（持久重试 no-go）已合并；50 台/2 小时与版本验收未完成。前置修复均已合并；见 [收敛交接](v1.90/handoffs/consolidation-2026-11-19.md)、[故障矩阵交接](v1.90/handoffs/fault-matrix-2026-11-26.md)、[smoke 审计交接](v1.90/handoffs/smoke-audit-2026-11-26.md) 与 [重试决策交接](v1.90/handoffs/retry-decision-2026-11-26.md)。
 
 v1.85 真实设备型号/固件验收仍未完成；模拟测试和 v1.86 协议加固不能替代该项验收。
 
