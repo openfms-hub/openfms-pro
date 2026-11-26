@@ -55,12 +55,25 @@ func New(addr string) (*Client, error) {
 }
 
 func (c *Client) PublishTelemetry(ctx context.Context, deviceID string, telemetry *protocol.NormalizedTelemetry) error {
+	_, err := c.PublishTelemetryWithSubscribers(ctx, deviceID, telemetry)
+	return err
+}
+
+// PublishTelemetryWithSubscribers publishes telemetry and returns the number of
+// Redis subscribers that accepted the publish command. The count is only a
+// broker-level observation; it does not prove that a consumer persisted the
+// message.
+func (c *Client) PublishTelemetryWithSubscribers(ctx context.Context, deviceID string, telemetry *protocol.NormalizedTelemetry) (int, error) {
 	data, err := json.Marshal(telemetry)
 	if err != nil {
-		return fmt.Errorf("marshal telemetry: %w", err)
+		return 0, fmt.Errorf("marshal telemetry: %w", err)
 	}
 	channel := fmt.Sprintf("telemetry:%s", deviceID)
-	return c.rdb.Publish(ctx, channel, data).Err()
+	subscribers, err := c.rdb.Publish(ctx, channel, data).Result()
+	if err != nil {
+		return 0, err
+	}
+	return int(subscribers), nil
 }
 
 func (c *Client) PublishAlarm(ctx context.Context, tenantID string, alarm *protocol.AlarmEvent) error {

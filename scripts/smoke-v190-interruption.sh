@@ -91,7 +91,8 @@ sleep "$remaining"
 docker stop "$simulator_container" >/dev/null 2>&1 || true
 docker logs "$simulator_container" >"$report.simulator.log" 2>&1 || true
 docker rm "$simulator_container" >/dev/null 2>&1 || true
-compose logs --no-color gateway >"$report.gateway.log" 2>&1 || true
+compose logs --no-color --since="$traffic_started_at" gateway >"$report.gateway.log" 2>&1 || true
+compose logs --no-color --since="$traffic_started_at" backend >"$report.backend.log" 2>&1 || true
 
 sent="$(grep -c 'event=telemetry_sent' "$report.simulator.log" || true)"
 sent_unique="$(awk '
@@ -110,6 +111,16 @@ END {
     for (key in seen) count++
     print count + 0
 }' "$report.simulator.log")"
+gateway_publish_attempts="$(grep -E -c 'event[^[:alnum:]]+gateway_publish_attempt' "$report.gateway.log" || true)"
+gateway_publish_successes="$(grep -E -c 'event[^[:alnum:]]+gateway_publish_succeeded' "$report.gateway.log" || true)"
+gateway_publish_errors="$(grep -E -c 'event[^[:alnum:]]+gateway_publish_failed' "$report.gateway.log" || true)"
+gateway_ack_write_errors="$(grep -E -c 'event[^[:alnum:]]+ack_write_failed' "$report.gateway.log" || true)"
+gateway_publish_subscriber_sum="$(grep 'gateway_publish_succeeded' "$report.gateway.log" | sed -nE 's/.*redis_subscribers[^0-9]*([0-9]+).*/\1/p' | awk '{ total += $1 } END { print total + 0 }')"
+gateway_publish_zero_subscriber_events="$(grep -E -c 'gateway_publish_succeeded.*redis_subscribers[^0-9]*0([^0-9]|$)' "$report.gateway.log" || true)"
+gateway_publish_gap=$((sent_unique - gateway_publish_successes))
+backend_persist_errors="$(grep -c 'failed to persist telemetry' "$report.backend.log" || true)"
+backend_channel_closes="$(grep -c 'telemetry ingest redis channel closed' "$report.backend.log" || true)"
+backend_ingest_starts="$(grep -c 'telemetry ingest started' "$report.backend.log" || true)"
 after=0
 drain_attempt=0
 while [ "$drain_attempt" -le "$DRAIN_SECONDS" ]; do
@@ -128,6 +139,21 @@ gap=$((sent_unique - delta))
 	printf 'db_after=%s\n' "$after"
 	printf 'db_delta=%s\n' "$delta"
 	printf 'reconciliation_gap=%s\n' "$gap"
+	printf 'gateway_publish_attempts=%s\n' "$gateway_publish_attempts"
+	printf 'gateway_publish_successes=%s\n' "$gateway_publish_successes"
+	printf 'gateway_publish_errors=%s\n' "$gateway_publish_errors"
+	printf 'gateway_publish_gap=%s\n' "$gateway_publish_gap"
+	printf 'gateway_publish_subscriber_sum=%s\n' "$gateway_publish_subscriber_sum"
+	printf 'gateway_publish_zero_subscriber_events=%s\n' "$gateway_publish_zero_subscriber_events"
+	printf 'gateway_ack_write_errors=%s\n' "$gateway_ack_write_errors"
+	printf 'backend_persist_errors=%s\n' "$backend_persist_errors"
+	printf 'backend_channel_closes=%s\n' "$backend_channel_closes"
+	printf 'backend_ingest_starts=%s\n' "$backend_ingest_starts"
+	if [ "$gateway_publish_attempts" -gt 0 ]; then
+		printf 'diagnostic_probe_status=available\n'
+	else
+		printf 'diagnostic_probe_status=missing_gateway_publish_events\n'
+	fi
 	if [ "$sent_unique" -eq 0 ]; then
 		printf 'result=FAIL\n'
 		printf 'failure_reason=no_unique_telemetry_sent\n'
