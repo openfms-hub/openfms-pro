@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | 配置/seed 预检 | Docker simulator `-validate-config`；50 个唯一 terminal ID；SQL ON_ERROR_STOP | 通过；设备/身份/active auxiliary binding 均 50 |
 | `task5-preflight-20261126T134300Z` | 50 台、10s、drain 10s；13:44:14—13:44:26 UTC | sent_unique=150，db_delta=150，gap=0；publish success=150，publish errors/zero subscribers/ACK errors/backend persist errors=0 |
-| `task5-long-20261126T134500Z` | 50 台、**DURATION_SECONDS=7200**、drain 60s、FAULT_TARGET=none；实际 traffic start **13:46:48 UTC / 21:46:48 Asia/Shanghai** | 运行中；预计约 15:46:48 UTC 后停止，实际结束时间和最终对账待填写 |
+| `task5-long-20261126T134500Z` | 50 台、**DURATION_SECONDS=7200**、drain 60s、FAULT_TARGET=none；实际 traffic start **13:46:48 UTC / 21:46:48 Asia/Shanghai** | **PASS**；结束 `15:46:56 UTC`，sent_unique=78100，db_delta=78100，gap=0 |
 
 正式命令（worktree 根目录）：
 
@@ -80,6 +80,6 @@ python3 test/sample-v190-resources.py --project v190-task5-long-run \
 2. 长测无故障；不覆盖 ACK 前丢失、Pub/Sub 未消费、故障恢复完整性。日志对账的相等基数也不是逐消息端到端唯一键证明。
 3. 当前未暴露 goroutine 指标，Docker PIDs 是 OS 线程/进程数。结束后用 `simulator_stopped`、进程退出码、Gateway established/close_wait 回零、短测重跑及 Gateway 正常 shutdown 验证释放；不能声称直接测得 goroutine 回到基线。
 4. **继承 Compose 的 PGDATA 挂载有差异**：命名卷挂在 `/var/lib/postgresql/data`，但当前镜像 `SHOW data_directory` 为 `/home/postgres/pgdata/data`，DB 实际写在容器可写层。长测中不改挂载/不重建 DB；结束后仅 `docker compose ... stop`，保留容器与卷。不要 `down` 导致实际 DB 随容器移除；此限制应由后续独立修复处理。
-5. 结束后保存资源终点/退出证据，并已同项目跑独立 RUN_ID 的 50 台短测；短测完成后检查释放并停止四个基础服务，卷保留。
-6. 本交接和 status 已更新；本阶段需再提交最终证据。不得 merge main、push 或提升 VERSION。
+5. 已保存资源终点/退出证据，并已同项目跑独立 RUN_ID 的 50 台短测；短测完成后检查释放并停止四个基础服务，卷保留。
+6. 本交接和 status 已更新并提交。不得 merge main、push 或提升 VERSION。
 7. 首次 nohup 启动受沙箱失败（`task5-20261126T133900Z` 只有空日志），未产生正式流量；正式运行使用存活的 exec 会话。恢复时检查实际容器和 `.txt`，**不要重启正在运行的正式流量**。
