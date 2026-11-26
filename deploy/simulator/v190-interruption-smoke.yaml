@@ -1,0 +1,29 @@
+version: 1
+
+gateway:
+  host: gateway
+  connect_timeout: 5s
+  ack_timeout: 3s
+  ports:
+    jtt808: 7611
+
+runtime:
+  mode: demo-loop
+  time_scale: 1
+  cycle_delay: 1s
+  max_cycles: 0
+  random_seed: 20261126
+  shutdown_timeout: 5s
+
+scenarios:
+  - name: v190-interruption-smoke
+    devices:
+      - name: v190-interruption-device
+        protocol: jtt808
+        identity:
+          terminal_id: "990000190001"
+          seed_identity_type: terminal_id
+          seed_normalized_value: "990000190001"
+        interval: 5s
+        heartbeat_interval: 30s
+        route_file: /app/deploy/simulator/routes/shanghai-a1002.yaml
