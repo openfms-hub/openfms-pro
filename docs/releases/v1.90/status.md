@@ -1,6 +1,6 @@
 # OpenFMS v1.90 状态
 
-**状态:** 短窗故障矩阵与 Task 4 诊断/重试决策已合并；Task 5 的 50 台/2 小时长时运行中，版本验收待开始
+**状态:** 短窗故障矩阵与 Task 4 诊断/重试决策已合并；Task 5 的 50 台/2 小时长时运行与重复短测已合并（通过）；Task 6 回归与版本验收待开始
 **更新日期:** 2026-11-26
 **已提交基线:** `8874b7f`（合并 Task 4 诊断探针与重试决策；VERSION 仍为 v1.89）
 **最新交接:** [重试决策](handoffs/retry-decision-2026-11-26.md) / [故障矩阵](handoffs/fault-matrix-2026-11-26.md) / [smoke 审计](handoffs/smoke-audit-2026-11-26.md)
@@ -38,6 +38,6 @@
 
 ## 下一步
 
-按顺序推进：1) ~~前置修复~~（已完成）；2) ~~Task 3 短窗故障矩阵~~（已完成）；3) ~~Task 4 诊断/重试决策~~（已完成）；4) Task 5 50 台/2 小时长时运行；5) Task 6 回归收口。
+按顺序推进：1) ~~前置修复~~（已完成）；2) ~~Task 3 短窗故障矩阵~~（已完成）；3) ~~Task 4 诊断/重试决策~~（已完成）；4) ~~Task 5 50 台/2 小时长时运行~~（已完成并本地合并，待主线人工审核）；5) Task 6 回归收口。
 
-subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢失或 Pub/Sub 完整性。持久重试仅在交接所列触发条件满足时重评。设计草案仍待独立审核。详见 [收敛交接](handoffs/consolidation-2026-11-19.md)。Task 5 按当前授权在独立栈运行；不提升 VERSION。
+subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢失或 Pub/Sub 完整性。持久重试仅在交接所列触发条件满足时重评。设计草案仍待独立审核。详见 [收敛交接](handoffs/consolidation-2026-11-19.md)。Task 5 在独立栈运行完毕；遗留的 Timescale PGDATA 与 Compose 卷挂载路径不一致问题需单独修复；不提升 VERSION，未推送远程。
