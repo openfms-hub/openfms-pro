@@ -283,7 +283,7 @@ describe('Devices', () => {
 
     const panel = await screen.findByLabelText('scope.dock_panel')
     expect(panel).toHaveClass('dock-left')
-    await user.click(within(panel).getByText('浦东运营部'))
+    await user.click(await within(panel).findByText('浦东运营部'))
 
     await waitFor(() => {
       expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({

@@ -340,7 +340,7 @@ describe('MapPage', () => {
     renderWithProviders(<MapPage />)
 
     expect(await screen.findByLabelText('scope.dock_panel')).toBeInTheDocument()
-    fireEvent.click(screen.getByText('Fleet A'))
+    fireEvent.click(await screen.findByText('Fleet A'))
 
     await waitFor(() => expect(getDevices).toHaveBeenLastCalledWith(expect.objectContaining({
       organization_id: 'fleet-1',

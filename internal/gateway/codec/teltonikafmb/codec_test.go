@@ -322,10 +322,10 @@ func TestDecodeAndNormalize_Codec8E(t *testing.T) {
 	speed := int16(30)
 
 	ioSection := buildIOSection16(
-		0x0001, // event IO ID
-		map[uint16][]byte{ioIgnition: {0x01}},                              // ignition on
+		0x0001,                                // event IO ID
+		map[uint16][]byte{ioIgnition: {0x01}}, // ignition on
 		map[uint16][]byte{},
-		map[uint16][]byte{ioOdometer: {0x00, 0x01, 0x86, 0xA0}},            // 99900 m
+		map[uint16][]byte{ioOdometer: {0x00, 0x01, 0x86, 0xA0}},                     // 99900 m
 		map[uint16][]byte{ioFuel: {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x4B}}, // 75
 	)
 

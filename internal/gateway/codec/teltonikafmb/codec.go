@@ -21,9 +21,9 @@ const (
 	codecIDExtended = 0x8E
 
 	// Common Teltonika IO element IDs.
-	ioIgnition   = 0x00EF // Digital input 1 is often ignition on FMB devices
-	ioOdometer   = 0x00C7 // Total odometer
-	ioFuel       = 0x0017 // Fuel level percentage
+	ioIgnition    = 0x00EF // Digital input 1 is often ignition on FMB devices
+	ioOdometer    = 0x00C7 // Total odometer
+	ioFuel        = 0x0017 // Fuel level percentage
 	ioTemperature = 0x006F // External temperature
 )
 
@@ -34,8 +34,8 @@ func init() {
 // Codec implements protocol.Codec for Teltonika FMB series.
 type Codec struct{}
 
-func (c *Codec) Name() string                    { return "teltonika-fmb" }
-func (c *Codec) Port() int                       { return portTeltonika }
+func (c *Codec) Name() string                     { return "teltonika-fmb" }
+func (c *Codec) Port() int                        { return portTeltonika }
 func (c *Codec) HeartbeatInterval() time.Duration { return heartbeatSecs * time.Second }
 
 // Handshake reads the IMEI preamble (15-byte IMEI prefixed with 2-byte length).

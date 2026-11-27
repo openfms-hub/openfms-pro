@@ -163,7 +163,7 @@ describe('Alerts', () => {
 
     const panel = await screen.findByLabelText('scope.dock_panel')
     expect(panel).toHaveClass('dock-right')
-    await user.click(within(panel).getByText('Pudong Team'))
+    await user.click(await within(panel).findByText('Pudong Team'))
 
     await waitFor(() => expect(getAlertsPage).toHaveBeenLastCalledWith(expect.objectContaining({
       page: 1,
