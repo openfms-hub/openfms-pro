@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderWithProviders } from '../utils'
 
 vi.mock('../../api/client', () => ({
@@ -214,7 +214,8 @@ describe('Reports', () => {
     renderWithProviders(<Reports />, { initialEntries: ['/?report=asset_detail'] })
 
     await screen.findByText('沪A1003')
-    fireEvent.click(screen.getAllByText('Fleet A')[0])
+    const panel = await screen.findByLabelText('scope.dock_panel')
+    fireEvent.click(await within(panel).findByText('Fleet A'))
 
     await waitFor(() => expect(getAssetsPage).toHaveBeenLastCalledWith(expect.objectContaining({
       organization_id: 'fleet-1',
