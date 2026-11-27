@@ -19,8 +19,8 @@
 | Task 2 隔离脚本与长时参数 | 短时基线与 Redis 重启校准通过；身份隔离与严格计数已修复，待扩展矩阵 | [Task 2 交接](handoffs/task2-interruption-calibration-2026-11-17.md)、[smoke 审计](handoffs/smoke-audit-2026-11-26.md)、`scripts/smoke-v190-interruption.sh` |
 | Task 3 中断与恢复实测 | **短窗正式矩阵 7/7 PASS**（1 台/20s）；跨组件叠加与更长窗口待扩展 | [故障矩阵](handoffs/fault-matrix-2026-11-26.md)、[Task 3 交接](handoffs/task3-interruption-calibration-2026-11-17.md) |
 | Task 4 最小诊断/重试决策与实现 | **诊断探针已合并；持久重试 no-go（证据不足）** | [重试决策](handoffs/retry-decision-2026-11-26.md)、提交 `0bf1840` |
-| Task 5 50 台/2 小时长时运行 | **长测与重复短测通过，待主线审核** | [Task 5 交接](handoffs/task5-long-run-2026-11-26.md)；正式 7200s `sent_unique=78100`、`db_delta=78100`、`gap=0`；publish `78100/78100`；结束后 Gateway 连接归零；重复短测 `250/250` gap=0。限制：镜像实际 PGDATA 为 `/home/postgres/pgdata/data`，继承 Compose 卷挂载 `/var/lib/postgresql/data` 未承载本次数据，持久化卷耐久性未被本次运行证明 |
-| Task 6 回归、Docker 与收口 | **回归通过，收口未竟（已归档）** | [Task 6 交接](handoffs/task6-regression-closeout-2026-11-27.md)；Go 全量（Docker）、web lint/单元 408/408×2/E2E 77/77、手工浏览器验收与 Console smoke 均通过；gofmt 3 文件与 3 个组织树测试竞态已修复；待镜像构建、VERSION、deploy 更新、推送与交付门禁 |
+| Task 5 50 台/2 小时长时运行 | **长测与重复短测通过；已本地合并（`b5c1034`，未推送），待主线人工审核** | [Task 5 交接](handoffs/task5-long-run-2026-11-26.md)；正式 7200s `sent_unique=78100`、`db_delta=78100`、`gap=0`；publish `78100/78100`；结束后 Gateway 连接归零；重复短测 `250/250` gap=0。限制：镜像实际 PGDATA 为 `/home/postgres/pgdata/data`，继承 Compose 卷挂载 `/var/lib/postgresql/data` 未承载本次数据，持久化卷耐久性未被本次运行证明 |
+| Task 6 回归、Docker 与收口 | **回归通过，收口未竟（已归档）** | [Task 6 交接](handoffs/task6-regression-closeout-2026-11-27.md)；Go 全量（Docker）、web lint/单元 408/408×2/E2E 77/77、手工浏览器验收与 Console smoke 均通过；gofmt 3 文件与 3 个组织树测试竞态已修复；待镜像构建、VERSION、deploy 更新、推送与交付门禁。2026-11-27 独立复验：gofmt 无差异、`go vet` 与全量 Go 测试通过；web lint 通过；单元测试 12 轮中 2 轮在 `Reports.test.tsx` 偶发失败（与先前修复的组织树竞态同类，原“408/408 两轮稳定”不充分），已在 `9056b09` 修复，修复后全量单元 10/10 轮 408/408、`Reports` 单文件 20/20；E2E、手工浏览器验收与 Console smoke 本轮未重跑，仍为执行 Agent 的记录 |
 
 ## 2026-11-24 测试验证补充
 
