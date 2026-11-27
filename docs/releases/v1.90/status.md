@@ -1,8 +1,8 @@
 # OpenFMS v1.90 状态
 
-**状态:** 短窗故障矩阵与 Task 4 诊断/重试决策已合并；Task 5 的 50 台/2 小时长时运行与重复短测已合并（通过）；Task 6 回归与版本验收待开始
-**更新日期:** 2026-11-26
-**已提交基线:** `8874b7f`（合并 Task 4 诊断探针与重试决策；VERSION 仍为 v1.89）
+**状态:** 自动化验证与隔离长测已完成，VERSION 已提升为 v1.90（本地提交）；浏览器人工验收待用户执行；镜像构建记录、共享 deploy 栈更新与交付门禁待执行
+**更新日期:** 2026-11-28
+**已提交基线:** 以 `git log` 为准（Task 5/6 已合并到 main；VERSION 已提升为 v1.90，是否推送见下方记录）
 **最新交接:** [重试决策](handoffs/retry-decision-2026-11-26.md) / [故障矩阵](handoffs/fault-matrix-2026-11-26.md) / [smoke 审计](handoffs/smoke-audit-2026-11-26.md)
 
 ## 当前结论
@@ -20,7 +20,7 @@
 | Task 3 中断与恢复实测 | **短窗正式矩阵 7/7 PASS**（1 台/20s）；跨组件叠加与更长窗口待扩展 | [故障矩阵](handoffs/fault-matrix-2026-11-26.md)、[Task 3 交接](handoffs/task3-interruption-calibration-2026-11-17.md) |
 | Task 4 最小诊断/重试决策与实现 | **诊断探针已合并；持久重试 no-go（证据不足）** | [重试决策](handoffs/retry-decision-2026-11-26.md)、提交 `0bf1840` |
 | Task 5 50 台/2 小时长时运行 | **长测与重复短测通过；已本地合并（`b5c1034`，未推送），待主线人工审核** | [Task 5 交接](handoffs/task5-long-run-2026-11-26.md)；正式 7200s `sent_unique=78100`、`db_delta=78100`、`gap=0`；publish `78100/78100`；结束后 Gateway 连接归零；重复短测 `250/250` gap=0。限制：镜像实际 PGDATA 为 `/home/postgres/pgdata/data`，继承 Compose 卷挂载 `/var/lib/postgresql/data` 未承载本次数据，持久化卷耐久性未被本次运行证明 |
-| Task 6 回归、Docker 与收口 | **回归通过，收口未竟（已归档）** | [Task 6 交接](handoffs/task6-regression-closeout-2026-11-27.md)；Go 全量（Docker）、web lint/单元 408/408×2/E2E 77/77、手工浏览器验收与 Console smoke 均通过；gofmt 3 文件与 3 个组织树测试竞态已修复；待镜像构建、VERSION、deploy 更新、推送与交付门禁。2026-11-27 独立复验：gofmt 无差异、`go vet` 与全量 Go 测试通过；web lint 通过；单元测试 12 轮中 2 轮在 `Reports.test.tsx` 偶发失败（与先前修复的组织树竞态同类，原“408/408 两轮稳定”不充分），已在 `9056b09` 修复，修复后全量单元 10/10 轮 408/408、`Reports` 单文件 20/20；E2E、手工浏览器验收与 Console smoke 本轮未重跑，仍为执行 Agent 的记录 |
+| Task 6 回归、Docker 与收口 | **自动化回归通过；人工验收待用户；交付门禁待执行** | [Task 6 交接](handoffs/task6-regression-closeout-2026-11-27.md)。2026-11-27 独立复验：gofmt 无差异、`go vet` 与全量 Go 测试通过、web lint 通过；`Reports.test.tsx` 偶发竞态已在 `9056b09` 修复，修复后全量单元 10/10 轮 408/408、`Reports` 单文件 20/20。E2E 77/77、Console smoke 与早先的手工浏览器巡检为执行 Agent 的记录，本轮未独立重跑，**不等同于用户人工验收**。待办：镜像构建结果记录、共享 deploy 栈更新、`scripts/check-delivery.sh` 通过 |
 
 ## 2026-11-24 测试验证补充
 
@@ -38,6 +38,6 @@
 
 ## 下一步
 
-按顺序推进：1) ~~前置修复~~（已完成）；2) ~~Task 3 短窗故障矩阵~~（已完成）；3) ~~Task 4 诊断/重试决策~~（已完成）；4) ~~Task 5 50 台/2 小时长时运行~~（已完成并本地合并，待主线人工审核）；5) Task 6 回归收口。
+按顺序推进：1) ~~前置修复~~（已完成）；2) ~~Task 3~~（已完成）；3) ~~Task 4~~（已完成）；4) ~~Task 5~~（已完成并合并）；5) Task 6：自动化回归完成，VERSION 已提升；剩余 **用户浏览器人工验收**、镜像构建记录、共享 deploy 栈更新（需集成负责人授权）与交付门禁。
 
 subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢失或 Pub/Sub 完整性。持久重试仅在交接所列触发条件满足时重评。设计草案仍待独立审核。详见 [收敛交接](handoffs/consolidation-2026-11-19.md)。Task 5 在独立栈运行完毕；遗留的 Timescale PGDATA 与 Compose 卷挂载路径不一致问题需单独修复；不提升 VERSION，未推送远程。

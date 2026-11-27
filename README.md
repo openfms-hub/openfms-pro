@@ -2,7 +2,7 @@
 
 OpenFMS is an open-source IoT asset management platform. The current runnable product is a Docker-based MVP/demo focused on vehicle and fleet scenarios, with a target data model designed for broader asset types such as vehicles, vessels, drones, equipment, people, pets, and other connected assets.
 
-Current version: `v1.89` (see `VERSION`). v1.90 has partial calibration work and is not a completed release.
+Current version: `v1.90` (see `VERSION`). v1.90 的自动化验证与隔离长测已完成;浏览器人工验收待用户执行。
 
 Start here: [产品说明与当前成熟度（中文）](docs/product-overview.md) · [AI 开发接手指南（中文）](docs/process/ai-development-handoff.md) · [版本状态](docs/releases/README.md).
 

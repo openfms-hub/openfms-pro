@@ -149,7 +149,7 @@ services:
       context: ..
       dockerfile: deploy/docker/simulator-console.Dockerfile
       args:
-        BUILD_VERSION: "${SIMULATOR_CONSOLE_BUILD_VERSION:-v1.89}"
+        BUILD_VERSION: "${SIMULATOR_CONSOLE_BUILD_VERSION:-v1.90}"
         BUILD_COMMIT: "${SIMULATOR_CONSOLE_BUILD_COMMIT:-unknown}"
     profiles:
       - simulator-console
