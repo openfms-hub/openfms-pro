@@ -184,6 +184,36 @@ describe('Devices', () => {
     })
   })
 
+  it('filters by online status and resets to page 1', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<Devices />, { initialEntries: ['/?page=2&page_size=20'] })
+
+    await screen.findByText('MDVR-001')
+    await waitFor(() => {
+      expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }))
+    })
+
+    await user.selectOptions(screen.getByLabelText('device.online_status'), 'offline')
+
+    await waitFor(() => {
+      expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+        page: 1,
+        online_status: 'offline',
+      }))
+    })
+  })
+
+  it('loads online_status from the dashboard deep link without touching record status', async () => {
+    renderWithProviders(<Devices />, { initialEntries: ['/?online_status=offline'] })
+
+    await screen.findByText('MDVR-001')
+
+    expect(getDevicesPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      online_status: 'offline',
+      status: undefined,
+    }))
+  })
+
   it('resets to page 1 when status filter changes', async () => {
     const user = userEvent.setup()
     renderWithProviders(<Devices />, { initialEntries: ['/?page=2&page_size=20'] })

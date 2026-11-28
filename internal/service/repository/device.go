@@ -97,6 +97,7 @@ type DeviceListFilter struct {
 	OrganizationID *uuid.UUID
 	Keyword        string
 	Status         string
+	OnlineStatus   string
 	DeviceType     string
 	Protocol       string
 	BindingState   string
@@ -1058,6 +1059,16 @@ func buildDeviceListWhere(tenantID uuid.UUID, filter DeviceListFilter, scope *Ac
 		conditions = append(conditions, fmt.Sprintf(`d.status = $%d`, len(args)))
 	} else {
 		conditions = append(conditions, `d.status <> 'retired'`)
+	}
+	if filter.OnlineStatus != "" {
+		// Same definition as the dashboard device summary: no snapshot means 'unknown'.
+		args = append(args, filter.OnlineStatus)
+		conditions = append(conditions, fmt.Sprintf(`COALESCE((
+			SELECT state.online_status
+			FROM device_state_snapshots state
+			WHERE state.device_id = d.id AND state.tenant_id = d.tenant_id
+			LIMIT 1
+		), 'unknown') = $%d`, len(args)))
 	}
 	if filter.DeviceType != "" {
 		args = append(args, filter.DeviceType)

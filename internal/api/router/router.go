@@ -373,10 +373,9 @@ func New(deps *Deps) http.Handler {
 		})
 
 		if deps.WSHandler != nil {
-			r.Group(func(r chi.Router) {
-				r.Use(auth.AuthMiddleware(deps.JWTSvc, deps.AuthSvc))
-				r.Get("/ws", deps.WSHandler.ServeWS)
-			})
+			// Not behind AuthMiddleware: browsers authenticate WebSockets with ?token=.
+			// WSHandler validates the token, its type and the account state itself.
+			r.Get("/ws", deps.WSHandler.ServeWS)
 		}
 	})
 

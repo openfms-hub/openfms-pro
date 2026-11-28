@@ -685,6 +685,46 @@ func TestDeviceHandlerListRejectsOutOfScopeOrganizationFilter(t *testing.T) {
 	}
 }
 
+func TestDeviceHandlerListPassesOnlineStatusFilter(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	devices := &fakeDeviceRepository{}
+
+	rec := serveDeviceRequest(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}, tenantID, accountID, http.MethodGet, "/api/devices?online_status=offline")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if devices.gotListFilter.OnlineStatus != "offline" {
+		t.Fatalf("expected online_status filter offline, got %q", devices.gotListFilter.OnlineStatus)
+	}
+	if devices.gotListFilter.Status != "" {
+		t.Fatalf("online_status must not populate record status filter, got %q", devices.gotListFilter.Status)
+	}
+}
+
+func TestDeviceHandlerListRejectsInvalidOnlineStatus(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	devices := &fakeDeviceRepository{}
+
+	rec := serveDeviceRequest(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}, tenantID, accountID, http.MethodGet, "/api/devices?online_status=sideways")
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if code := body["error"].(map[string]any)["code"]; code != "device.invalid_online_status" {
+		t.Fatalf("expected device.invalid_online_status, got %#v", code)
+	}
+	if devices.workspaceListCalls != 0 {
+		t.Fatalf("expected repository not to be called, got %d calls", devices.workspaceListCalls)
+	}
+}
+
 func TestDeviceHandlerListRejectsInvalidSort(t *testing.T) {
 	tenantID := uuid.New()
 	accountID := uuid.New()
@@ -1015,6 +1055,7 @@ type fakeDeviceRepository struct {
 	scopedList         []*repository.Device
 	gotScopedGetScope  *repository.AccountScope
 	gotListScope       *repository.AccountScope
+	gotListFilter      repository.DeviceListFilter
 	workspaceListCalls int
 	updateCalls        int
 	deleteCalls        int
@@ -1144,6 +1185,7 @@ func (r *fakeDeviceRepository) ListScoped(ctx context.Context, tenantID string, 
 func (r *fakeDeviceRepository) ListDevicesWorkspace(ctx context.Context, tenantID string, filter repository.DeviceListFilter, scope *repository.AccountScope) (*repository.PagedResult[*repository.Device], error) {
 	r.workspaceListCalls++
 	r.gotListScope = scope
+	r.gotListFilter = filter
 	return &repository.PagedResult[*repository.Device]{
 		Items:      r.scopedList,
 		Pagination: repository.NewPagination(filter.Page.Normalize(), len(r.scopedList)),

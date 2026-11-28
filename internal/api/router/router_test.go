@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openfms-hub/open-fms/internal/service/auth"
 	"github.com/openfms-hub/open-fms/internal/service/repository"
+	"github.com/openfms-hub/open-fms/internal/service/ws"
 )
 
 func TestOrganizationRoutesRequireMatchingPermission(t *testing.T) {
@@ -507,4 +508,28 @@ func (r *routerSearchRepository) Search(_ context.Context, _ uuid.UUID, filter r
 		return r.result, nil
 	}
 	return &repository.SearchResult{Query: filter.Query, Items: []repository.SearchItem{}}, nil
+}
+
+func TestWebSocketRouteIsReachableWithQueryToken(t *testing.T) {
+	jwtSvc := auth.NewJWTService("router-test-secret")
+	token, err := jwtSvc.GenerateAccessToken(uuid.NewString(), "router-user", uuid.NewString(), []string{"user"})
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	h := New(&Deps{Repos: &repository.Repositories{}, JWTSvc: jwtSvc, WSHandler: ws.NewWSHandler(ws.NewHub(nil), jwtSvc)})
+
+	// No credentials: rejected by the WebSocket handler itself.
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/ws", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 without token, got %d", rec.Code)
+	}
+
+	// Valid query token but not an upgrade request: it must get past authentication
+	// (the upgrader then answers 400), not be stopped with 401 by AuthMiddleware.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/ws?token="+token, nil))
+	if rec.Code == http.StatusUnauthorized {
+		t.Fatalf("query token was rejected before reaching the WebSocket handler: %s", rec.Body.String())
+	}
 }

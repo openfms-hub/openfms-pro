@@ -430,7 +430,7 @@ func newDashboardMetrics(assets dashboardAssetSection, devices dashboardDeviceSe
 	if devices.Visible {
 		metrics = append(metrics,
 			dashboardMetric{Key: "devices_total", LabelKey: "dashboard.devices_total", Value: devices.Total, Link: newDashboardDeepLink("devices", "/devices", nil)},
-			dashboardMetric{Key: "devices_offline", LabelKey: "dashboard.devices_offline", Value: devices.Offline, Severity: severityForCount(devices.Offline), Link: newDashboardDeepLink("devices", "/devices?status=offline", map[string]string{"status": "offline"})},
+			dashboardMetric{Key: "devices_offline", LabelKey: "dashboard.devices_offline", Value: devices.Offline, Severity: severityForCount(devices.Offline), Link: newDashboardDeepLink("devices", "/devices?online_status=offline", map[string]string{"online_status": "offline"})},
 			dashboardMetric{Key: "devices_stale", LabelKey: "dashboard.devices_stale", Value: devices.Stale, Severity: severityForCount(devices.Stale), Link: newDashboardDeepLink("devices", "/devices", nil)},
 		)
 	}
