@@ -41,3 +41,10 @@
 按顺序推进：1) ~~前置修复~~（已完成）；2) ~~Task 3~~（已完成）；3) ~~Task 4~~（已完成）；4) ~~Task 5~~（已完成并合并）；5) Task 6：自动化回归完成，VERSION 已提升；剩余 **用户浏览器人工验收**、镜像构建记录、共享 deploy 栈更新（需集成负责人授权）与交付门禁。
 
 subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢失或 Pub/Sub 完整性。持久重试仅在交接所列触发条件满足时重评。设计草案仍待独立审核。详见 [收敛交接](handoffs/consolidation-2026-11-19.md)。Task 5 在独立栈运行完毕；遗留的 Timescale PGDATA 与 Compose 卷挂载路径不一致问题需单独修复；不提升 VERSION，未推送远程。
+
+## 2026-11-28 补充
+
+- 已推送 `d292eda`（VERSION v1.90）；备份 `deploy` 库后仅重建 frontend/backend/gateway（`--no-deps`，Timescale 未动），`scripts/check-delivery.sh` 通过（`v1.90 d292eda37d84`）。
+- **Timescale 卷挂载修复（待迁移）**：根因为 `PGDATA=/home/postgres/pgdata/data` 与卷挂载 `/var/lib/postgresql/data` 不一致。`deploy/docker-compose.yml` 已改为挂载 `/home/postgres/pgdata`，隔离项目验证 down/重建后数据保留。**共享 `deploy` 的 Timescale 容器仍是旧挂载，数据在容器可写层**；recreate 前必须先把数据迁入新卷（或从备份恢复），需集成负责人授权。
+- 修复提交后 HEAD 变化，共享前端 bundle 的 commit 与 HEAD 不再一致，需重建 frontend 并推送后再跑 `check-delivery.sh`。
+- 浏览器人工验收仍待用户执行。
