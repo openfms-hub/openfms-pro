@@ -85,7 +85,12 @@ function mediaChannelNumericID(channelNo: string) {
 }
 
 function preferredCommandDeviceID(available: AvailableAssetCommand[]) {
-  return available.find(item => item.command_type === 'start_live_video')?.device_id || available[0]?.device_id || ''
+  // Prefer the device that can take location commands (primary tracker); fall back to the live-video device.
+  return available.find(item => item.command_type === 'request_location_once')?.device_id
+    || available.find(item => item.command_type === 'set_position_report_interval')?.device_id
+    || available.find(item => item.command_type === 'start_live_video')?.device_id
+    || available[0]?.device_id
+    || ''
 }
 
 function waitMs(ms: number) {
@@ -269,13 +274,19 @@ function AssetCommandPanel({
   const commandTypes: AssetCommandType[] = ['request_location_once', 'set_position_report_interval', 'start_live_video', 'stop_live_video']
   const commandReadiness = commandTypes.map(commandType => {
     const availableCommand = selectedCommands.find(item => item.command_type === commandType)
+    const otherDeviceCommand = availableCommand ? undefined : available.find(item => item.command_type === commandType)
     let reasonKey = availableCommand ? 'asset_detail.command_ready' : 'asset_detail.command_unavailable_runtime'
+    let reasonParams: Record<string, any> | undefined
+    if (otherDeviceCommand) {
+      reasonKey = 'asset_detail.command_unavailable_other_device'
+      reasonParams = { device: otherDeviceCommand.device_name || otherDeviceCommand.device_id }
+    }
     if (!boundDevices.length) reasonKey = 'asset_detail.command_unavailable_no_device'
     if (!selectedDeviceId) reasonKey = 'asset_detail.command_unavailable_no_device'
-    if ((commandType === 'start_live_video' || commandType === 'stop_live_video') && selectedBoundDevice && !activeMediaChannels.length) {
+    if ((commandType === 'start_live_video' || commandType === 'stop_live_video') && selectedBoundDevice && !activeMediaChannels.length && (availableCommand || !otherDeviceCommand)) {
       reasonKey = availableCommand ? 'asset_detail.command_ready_with_channel_fallback' : 'asset_detail.command_unavailable_no_media_channel'
     }
-    return { commandType, ready: Boolean(availableCommand), reasonKey }
+    return { commandType, ready: Boolean(availableCommand), reasonKey, reasonParams }
   })
   const canRequestLocation = selectedCommands.some(item => item.command_type === 'request_location_once') && !busy
   const canSetInterval = selectedCommands.some(item => item.command_type === 'set_position_report_interval') && !busy
@@ -344,7 +355,7 @@ function AssetCommandPanel({
           <div className="command-readiness-item" key={item.commandType}>
             <span className={`badge ${item.ready ? 'badge-online' : 'badge-warning'}`}>{item.ready ? t('asset_detail.command_available') : t('asset_detail.command_unavailable')}</span>
             <strong>{t(`asset_detail.command_types.${item.commandType}`)}</strong>
-            <span>{t(item.reasonKey)}</span>
+            <span>{t(item.reasonKey, item.reasonParams)}</span>
           </div>
         ))}
       </div>

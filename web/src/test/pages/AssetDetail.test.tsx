@@ -179,6 +179,7 @@ describe('AssetDetail', () => {
   })
 
   it('renders asset profile, runtime context, devices, alerts, and quick links', async () => {
+    const user = userEvent.setup()
     renderWithProviders(
       <Routes><Route path="/assets/:id" element={<AssetDetail />} /></Routes>,
       { initialEntries: ['/assets/asset-1'] },
@@ -212,6 +213,8 @@ describe('AssetDetail', () => {
     expect(screen.getByRole('link', { name: 'asset_detail.view_map' })).toHaveAttribute('href', '/map?asset_id=asset-1&organization_id=org-east')
     expect(screen.getByRole('link', { name: 'asset_detail.view_alerts' })).toHaveAttribute('href', '/alerts?asset_id=asset-1')
     expect(screen.getByRole('link', { name: 'asset_detail.view_track' })).toHaveAttribute('href', '/tracks?asset_id=asset-1')
+    // location-capable device is selected by default; switch to the live-video device to see its channels
+    await user.selectOptions(await screen.findByLabelText('asset_detail.command_device'), 'device-2')
     expect(await screen.findByLabelText('asset_detail.live_video_channel')).toBeInTheDocument()
     expect(screen.getByText('CH2 · Cabin Camera · cabin_camera')).toBeInTheDocument()
   })
@@ -342,6 +345,28 @@ describe('AssetDetail', () => {
 		expect(screen.queryByText('assignment.current_driver')).not.toBeInTheDocument()
 	})
 
+  it('defaults the command device to the one that supports location commands and hints where live video lives', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <Routes><Route path="/assets/:id" element={<AssetDetail />} /></Routes>,
+      { initialEntries: ['/assets/asset-1'] },
+    )
+
+    await screen.findAllByText('Shanghai Delivery Van')
+    const deviceSelect = await screen.findByLabelText('asset_detail.command_device')
+    await waitFor(() => expect(deviceSelect).toHaveValue('device-1'))
+    expect(screen.getByRole('button', { name: 'asset_detail.request_location_once' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'asset_detail.start_live_video' })).toBeDisabled()
+    // start + stop live video are both unavailable on the selected device and point to the other device
+    expect(screen.getAllByText('asset_detail.command_unavailable_other_device')).toHaveLength(2)
+
+    await user.click(screen.getByRole('button', { name: 'asset_detail.request_location_once' }))
+    await waitFor(() => expect(createAssetCommand).toHaveBeenCalledWith('asset-1', expect.objectContaining({
+      command_type: 'request_location_once',
+      device_id: 'device-1',
+    })))
+  })
+
   it('sends live video commands with the selected registered media channel', async () => {
     const user = userEvent.setup()
     renderWithProviders(
@@ -350,6 +375,7 @@ describe('AssetDetail', () => {
     )
 
     await screen.findAllByText('Shanghai Delivery Van')
+    await user.selectOptions(await screen.findByLabelText('asset_detail.command_device'), 'device-2')
     await screen.findByText('CH2 · Cabin Camera · cabin_camera')
     await user.selectOptions(screen.getByLabelText('asset_detail.live_video_channel'), 'CH2')
     await user.click(screen.getByRole('button', { name: 'asset_detail.start_live_video' }))
