@@ -224,6 +224,10 @@ func (h *DeviceHandler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !validDeviceOnlineStatusFilter(filter.OnlineStatus) {
+		middleware.JSONError(w, http.StatusBadRequest, "device.invalid_online_status", "Invalid device online status")
+		return
+	}
 	if !scope.CanUseOrganizationFilter(filter.OrganizationID) {
 		middleware.JSONError(w, http.StatusForbidden, "scope.out_of_scope", "Organization is outside the active scope")
 		return
@@ -704,12 +708,21 @@ func (h *DeviceHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func validDeviceOnlineStatusFilter(value string) bool {
+	switch value {
+	case "", "online", "offline", "unknown":
+		return true
+	}
+	return false
+}
+
 func parseDeviceListFilter(r *http.Request, query listQuery) (repository.DeviceListFilter, bool) {
 	values := r.URL.Query()
 	filter := repository.DeviceListFilter{
 		OrganizationID: query.OrganizationID,
 		Keyword:        query.Keyword,
 		Status:         query.Status,
+		OnlineStatus:   strings.TrimSpace(values.Get("online_status")),
 		DeviceType:     values.Get("device_type"),
 		Protocol:       values.Get("protocol"),
 		BindingState:   values.Get("binding_state"),

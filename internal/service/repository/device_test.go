@@ -438,6 +438,56 @@ func TestDeviceRepositoryListWorkspacePaginatesAndFilters(t *testing.T) {
 	}
 }
 
+func TestDeviceRepositoryListWorkspaceFiltersByOnlineStatus(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	orgID := uuid.New()
+	siblingOrgID := uuid.New()
+	onlineID := uuid.New()
+	offlineID := uuid.New()
+	noSnapshotID := uuid.New()
+	slug := "device-online-filter-test-" + tenantID.String()
+
+	seedDeviceScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
+	seedDeviceScopeDevice(t, db, tenantID, onlineID, "Online Filter Online")
+	seedDeviceScopeDevice(t, db, tenantID, offlineID, "Online Filter Offline")
+	seedDeviceScopeDevice(t, db, tenantID, noSnapshotID, "Online Filter NoSnapshot")
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO device_state_snapshots (device_id, tenant_id, online_status)
+		VALUES ($1, $3, 'online'), ($2, $3, 'offline')`,
+		onlineID, offlineID, tenantID,
+	); err != nil {
+		t.Fatalf("seed device state snapshots: %v", err)
+	}
+
+	repo := NewDeviceRepository(db)
+	scope := &AccountScope{TenantID: tenantID, HasTenantScope: true}
+	cases := []struct {
+		onlineStatus string
+		want         []uuid.UUID
+	}{
+		{"online", []uuid.UUID{onlineID}},
+		{"offline", []uuid.UUID{offlineID}},
+		{"unknown", []uuid.UUID{noSnapshotID}},
+		{"", []uuid.UUID{onlineID, offlineID, noSnapshotID}},
+	}
+	for _, tc := range cases {
+		result, err := repo.ListDevicesWorkspace(ctx, tenantID.String(), DeviceListFilter{
+			OnlineStatus: tc.onlineStatus,
+			Page:         PageRequest{Page: 1, PageSize: 20},
+		}, scope)
+		if err != nil {
+			t.Fatalf("online_status=%q: %v", tc.onlineStatus, err)
+		}
+		if int(result.Pagination.Total) != len(tc.want) {
+			t.Fatalf("online_status=%q: expected total %d, got %d", tc.onlineStatus, len(tc.want), result.Pagination.Total)
+		}
+		assertDeviceIDs(t, result.Items, tc.want...)
+	}
+}
+
 func TestDeviceRepositoryListWorkspaceHidesRetiredByDefault(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()

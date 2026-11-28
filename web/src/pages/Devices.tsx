@@ -134,6 +134,7 @@ export default function Devices() {
       page_size: currentPageSize,
       keyword: stringParam('keyword'),
       status: stringParam('status'),
+      online_status: stringParam('online_status'),
       device_type: stringParam('device_type'),
       protocol: stringParam('protocol'),
       binding_state: stringParam('binding_state'),
@@ -180,6 +181,7 @@ export default function Devices() {
       page_size: currentPageSize,
       keyword: stringParam('keyword'),
       status: stringParam('status'),
+      online_status: stringParam('online_status'),
       device_type: stringParam('device_type'),
       protocol: stringParam('protocol'),
       binding_state: stringParam('binding_state'),
@@ -292,6 +294,15 @@ export default function Devices() {
           <option value="active">{t('device.status_active')}</option>
           <option value="inactive">{t('device.status_inactive')}</option>
           <option value="offline">{t('device.status_offline')}</option>
+        </select>
+      </label>
+      <label className="field-inline">
+        <span>{t('device.online_status')}</span>
+        <select aria-label={t('device.online_status')} value={stringParam('online_status') || ''} onChange={event => updateFilter('online_status', event.target.value)}>
+          <option value="">{t('common.filter')}</option>
+          <option value="online">{t('device.online_online')}</option>
+          <option value="offline">{t('device.online_offline')}</option>
+          <option value="unknown">{t('device.online_unknown')}</option>
         </select>
       </label>
       <label className="field-inline">
