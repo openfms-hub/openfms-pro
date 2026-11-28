@@ -32,7 +32,7 @@ python3 test/sample-v190-resources.py --project v190-task5-long-run \
 
 - 判定：只有 `reconciliation_gap=0` 才算 PASS。对账范围是“模拟器已成功发送的日志 vs 数据库行”，**不证明 ACK 前丢失、Pub/Sub 投递完整性或生产容量**。
 - 结束后用 `docker compose ... stop` 停止服务，不要 `down`，保留卷。
-- Timescale 挂载（2026-11-28 已修复）：镜像 `PGDATA` 为 `/home/postgres/pgdata/data`，旧 Compose 把卷挂在 `/var/lib/postgresql/data`，卷是空的，数据写在容器可写层，删除容器即丢数据。现在卷挂载到 `/home/postgres/pgdata`。在隔离项目中已验证：写入探针数据、`down`（不带 `-v`）、重建容器后数据仍在。**已有旧容器不能直接 recreate**：新卷是空的，必须先迁移数据（见 status.md 待办）。本次长测（Task 5）使用的是旧挂载，其结论仍不能证明卷耐久性。
+- Timescale 挂载（2026-11-28 已修复）：镜像 `PGDATA` 为 `/home/postgres/pgdata/data`，旧 Compose 把卷挂在 `/var/lib/postgresql/data`，卷是空的，数据写在容器可写层，删除容器即丢数据。现在卷挂载到 `/home/postgres/pgdata`。在隔离项目中已验证：写入探针数据、`down`（不带 `-v`）、重建容器后数据仍在。**已有旧挂载的容器不能直接 recreate**：新卷是空的，必须先迁移数据；共享 `deploy` 已于 2026-11-28 迁移完成（流程见 status.md）。本次长测（Task 5）使用的是旧挂载，其结论仍不能证明卷耐久性。
 
 ## 2. Go 格式化与测试（本机无 Go，用 Docker）
 

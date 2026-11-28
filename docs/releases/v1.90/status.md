@@ -45,6 +45,5 @@ subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢
 ## 2026-11-28 补充
 
 - 已推送 `d292eda`（VERSION v1.90）；备份 `deploy` 库后仅重建 frontend/backend/gateway（`--no-deps`，Timescale 未动），`scripts/check-delivery.sh` 通过（`v1.90 d292eda37d84`）。
-- **Timescale 卷挂载修复（待迁移）**：根因为 `PGDATA=/home/postgres/pgdata/data` 与卷挂载 `/var/lib/postgresql/data` 不一致。`deploy/docker-compose.yml` 已改为挂载 `/home/postgres/pgdata`，隔离项目验证 down/重建后数据保留。**共享 `deploy` 的 Timescale 容器仍是旧挂载，数据在容器可写层**；recreate 前必须先把数据迁入新卷（或从备份恢复），需集成负责人授权。
-- 修复提交后 HEAD 变化，共享前端 bundle 的 commit 与 HEAD 不再一致，需重建 frontend 并推送后再跑 `check-delivery.sh`。
+- **Timescale 卷挂载修复（已完成并迁移）**：根因为 `PGDATA=/home/postgres/pgdata/data` 与旧卷挂载 `/var/lib/postgresql/data` 不一致，数据曾只在容器可写层。`deploy/docker-compose.yml` 已改为挂载 `/home/postgres/pgdata`（`8ff33d3`）。2026-11-28 已对共享 `deploy` 做物理迁移：停 simulator/backend/gateway → 新 dump 与行数快照 → 优雅停 Timescale → 把旧容器 `/home/postgres/pgdata` 拷入 `deploy_pg_data` → 用新挂载重建。迁移前后 63 张表行数逐表一致，TimescaleDB 2.28.1、hypertable 保留，门禁通过。回退材料：`~/openfms-backups/` 下两份 dump 与行数快照，以及本机镜像 `openfms-timescale-premigrate:<时间戳>`（约 7.4GB，确认稳定后可删除）。局限：迁移后尚未在长时间运行后再次 recreate 做持久性复验；Task 5 长测用的是旧挂载，其结论仍不证明卷耐久性。
 - 浏览器人工验收仍待用户执行。
