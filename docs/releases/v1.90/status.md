@@ -1,6 +1,6 @@
 # OpenFMS v1.90 状态
 
-**状态:** 自动化验证与隔离长测已完成，VERSION 已提升为 v1.90（本地提交）；浏览器人工验收待用户执行；镜像构建记录、共享 deploy 栈更新与交付门禁待执行
+**状态:** 自动化验证、隔离长测、共享 deploy 栈更新与交付门禁已完成（VERSION=v1.90）；**浏览器验收已由 WorkBuddy/ego-browser 自动化执行，结论“部分通过”：5 项失败、1 项阻塞，原因待查，v1.90 不宣称验收通过**
 **更新日期:** 2026-11-28
 **已提交基线:** 以 `git log` 为准（Task 5/6 已合并到 main；VERSION 已提升为 v1.90，是否推送见下方记录）
 **最新交接:** [重试决策](handoffs/retry-decision-2026-11-26.md) / [故障矩阵](handoffs/fault-matrix-2026-11-26.md) / [smoke 审计](handoffs/smoke-audit-2026-11-26.md)
@@ -20,7 +20,7 @@
 | Task 3 中断与恢复实测 | **短窗正式矩阵 7/7 PASS**（1 台/20s）；跨组件叠加与更长窗口待扩展 | [故障矩阵](handoffs/fault-matrix-2026-11-26.md)、[Task 3 交接](handoffs/task3-interruption-calibration-2026-11-17.md) |
 | Task 4 最小诊断/重试决策与实现 | **诊断探针已合并；持久重试 no-go（证据不足）** | [重试决策](handoffs/retry-decision-2026-11-26.md)、提交 `0bf1840` |
 | Task 5 50 台/2 小时长时运行 | **长测与重复短测通过；已本地合并（`b5c1034`，未推送），待主线人工审核** | [Task 5 交接](handoffs/task5-long-run-2026-11-26.md)；正式 7200s `sent_unique=78100`、`db_delta=78100`、`gap=0`；publish `78100/78100`；结束后 Gateway 连接归零；重复短测 `250/250` gap=0。限制：镜像实际 PGDATA 为 `/home/postgres/pgdata/data`，继承 Compose 卷挂载 `/var/lib/postgresql/data` 未承载本次数据，持久化卷耐久性未被本次运行证明 |
-| Task 6 回归、Docker 与收口 | **自动化回归通过；人工验收待用户；交付门禁待执行** | [Task 6 交接](handoffs/task6-regression-closeout-2026-11-27.md)。2026-11-27 独立复验：gofmt 无差异、`go vet` 与全量 Go 测试通过、web lint 通过；`Reports.test.tsx` 偶发竞态已在 `9056b09` 修复，修复后全量单元 10/10 轮 408/408、`Reports` 单文件 20/20。E2E 77/77、Console smoke 与早先的手工浏览器巡检为执行 Agent 的记录，本轮未独立重跑，**不等同于用户人工验收**。待办：镜像构建结果记录、共享 deploy 栈更新、`scripts/check-delivery.sh` 通过 |
+| Task 6 回归、Docker 与收口 | **自动化回归通过；浏览器验收部分通过（5 失败 / 1 阻塞），收口未完成** | [Task 6 交接](handoffs/task6-regression-closeout-2026-11-27.md)、[浏览器验收清单与结果](manual-acceptance-checklist.md)。自动化：gofmt、`go vet`、全量 Go 测试、web lint、单元测试通过（`9056b09` 修复 Reports 竞态后 10/10 轮 408/408）。浏览器验收（2026-11-28，自动化执行，非真人）：失败 2.2、4.5、9.3、9.4、13.3、15.1，阻塞 12.3；原因均待定，见下方“待查项”。共享 deploy 栈已更新，`check-delivery.sh` 在 `9b2c78d` 通过 |
 
 ## 2026-11-24 测试验证补充
 
@@ -38,7 +38,7 @@
 
 ## 下一步
 
-按顺序推进：1) ~~前置修复~~（已完成）；2) ~~Task 3~~（已完成）；3) ~~Task 4~~（已完成）；4) ~~Task 5~~（已完成并合并）；5) Task 6：自动化回归完成，VERSION 已提升；剩余 **用户浏览器人工验收**、镜像构建记录、共享 deploy 栈更新（需集成负责人授权）与交付门禁。
+按顺序推进：1) ~~前置修复~~（已完成）；2) ~~Task 3~~（已完成）；3) ~~Task 4~~（已完成）；4) ~~Task 5~~（已完成并合并）；5) Task 6：自动化回归、版本号、deploy 更新与交付门禁已完成；**剩余：浏览器验收失败项的复现与排查、修复后重验、演示数据清理**。
 
 subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢失或 Pub/Sub 完整性。持久重试仅在交接所列触发条件满足时重评。设计草案仍待独立审核。详见 [收敛交接](handoffs/consolidation-2026-11-19.md)。Task 5 在独立栈运行完毕；遗留的 Timescale PGDATA 与 Compose 卷挂载路径不一致问题需单独修复；不提升 VERSION，未推送远程。
 
@@ -46,4 +46,18 @@ subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢
 
 - 已推送 `d292eda`（VERSION v1.90）；备份 `deploy` 库后仅重建 frontend/backend/gateway（`--no-deps`，Timescale 未动），`scripts/check-delivery.sh` 通过（`v1.90 d292eda37d84`）。
 - **Timescale 卷挂载修复（已完成并迁移）**：根因为 `PGDATA=/home/postgres/pgdata/data` 与旧卷挂载 `/var/lib/postgresql/data` 不一致，数据曾只在容器可写层。`deploy/docker-compose.yml` 已改为挂载 `/home/postgres/pgdata`（`8ff33d3`）。2026-11-28 已对共享 `deploy` 做物理迁移：停 simulator/backend/gateway → 新 dump 与行数快照 → 优雅停 Timescale → 把旧容器 `/home/postgres/pgdata` 拷入 `deploy_pg_data` → 用新挂载重建。迁移前后 63 张表行数逐表一致，TimescaleDB 2.28.1、hypertable 保留，门禁通过。回退材料：`~/openfms-backups/` 下两份 dump 与行数快照，以及本机镜像 `openfms-timescale-premigrate:<时间戳>`（约 7.4GB，确认稳定后可删除）。局限：迁移后尚未在长时间运行后再次 recreate 做持久性复验；Task 5 长测用的是旧挂载，其结论仍不证明卷耐久性。
-- 浏览器人工验收仍待用户执行。
+- 浏览器验收已执行，见下节。
+
+## 2026-11-28 浏览器验收结果与待查项
+
+来源：[manual-acceptance-checklist.md](manual-acceptance-checklist.md)，由 WorkBuddy 通过 ego-browser 自动化执行（非真人），截图在 `acceptance-shots/`。结论：**部分通过**。以下均为现象，**原因待定**，未在运行环境中复现确认。
+
+| 项 | 现象 | 当前线索（未证实） |
+| --- | --- | --- |
+| 2.2 | Dashboard“离线设备 1”跳 `/devices?status=offline` 后列表为空 | 卡片按 `device_state_snapshots.online_status` 统计，设备列表的 `status` 筛的是设备记录状态，设备列表无 `online_status` 筛选；已决定的修法：给设备列表加 `online_status` 筛选，Dashboard 链接改用它 |
+| 4.5 / 13.3 | 地图 Last Seen 35 秒不自动更新；Console 停止模拟终端后主页面仍显示在线 | 待查 WebSocket 链路；13.3 另需排除 `deploy-simulator-1` 与 Console 模拟终端共用身份 |
+| 9.3 / 9.4 | 资产页“请求单次定位”“设置上报间隔”显示 UNAVAILABLE | 取决于后端 `AvailableForAsset`，尚未读取；Gateway 分发器支持这两个命令 |
+| 15.1 | 地图 `/api/devices/:id/location` 404；`east_ops`/`west_ops` 访问 `map-settings`、`asset-marker-rules` 403；WebSocket 失败 | 403 是否为权限设计待确认 |
+| 12.3 | 无未读通知数据，阻塞 | 需造数据后重验 |
+
+验收造成的演示数据变更：认领设备 `QA-Claim-12345678901`（绑定 E2E-ASG-575225-1）、确认告警 `7c665f19-...`、新建并停用规则 `QA Acceptance Test Rule 20261128`、新建并停用账号 `qa_acceptance_20261128`、2 条直播命令。清理放在重验结束之后。

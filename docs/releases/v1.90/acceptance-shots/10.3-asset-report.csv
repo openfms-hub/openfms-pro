@@ -1,0 +1,21 @@
+﻿Name,Asset Code,Fleet,Status,Online,Motion,Last Seen,Bound Devices,Open Alerts
+沪A1002,A1002,上海城市配送车队,active,online,moving,2026/11/28 13:29:00,2,6
+E2E-ASG-705722-2,VEH-D531F2648A11,上海城市配送车队,active,online,moving,2026/11/28 13:22:03,3,0
+粤B-8G8G8,V-8G8G8,深圳麦谷大车队,active,online,moving,2026/7/23 12:07:44,1,0
+E2E-ASG-811459-2,VEH-0CDA81D19F4C,上海城市配送车队,active,online,moving,2026/7/21 14:44:22,2,0
+沪A1001,A1001,上海城市配送车队,active,online,moving,2026/7/6 19:21:29,1,0
+京B2001,B2001,北京干线运输车队,active,offline,stopped,2026/7/6 18:48:29,1,0
+E2E-ASG-575225-1,VEH-CBCAC92F7342,上海城市配送车队,active,unknown,unknown,-,1,0
+E2E-ASG-575225-2,VEH-744D98FB141C,上海城市配送车队,active,unknown,unknown,-,0,0
+E2E-ASG-612442-1,VEH-FBAA96176671,上海城市配送车队,active,unknown,unknown,-,0,0
+E2E-ASG-612442-2,VEH-DC3206C9B54D,上海城市配送车队,active,unknown,unknown,-,0,0
+E2E-ASG-250106-2,VEH-5E47CA3413B7,上海城市配送车队,active,unknown,unknown,-,0,0
+E2E-ASG-250106-1,VEH-AFFA3681D9C4,上海城市配送车队,active,unknown,unknown,-,0,0
+E2E-ASG-662069-1,VEH-4560A00922A8,上海城市配送车队,active,unknown,unknown,-,0,0
+E2E-ASG-662069-2,VEH-A94B81F1B4E3,上海城市配送车队,active,unknown,unknown,-,0,0
+E2E-ASG-472519-2,VEH-E4B62108500B,上海城市配送车队,active,unknown,unknown,-,0,0
+E2E-ASG-472519-1,VEH-E0F592E02F71,上海城市配送车队,active,unknown,unknown,-,0,0
+E2E-ASG-033545-2,VEH-1C6518E05740,上海城市配送车队,active,unknown,unknown,-,0,0
+E2E-ASG-033545-1,VEH-0481EB5D0A77,上海城市配送车队,active,unknown,unknown,-,0,0
+E2E-ASG-863682-2,VEH-EB1271B19AD0,上海城市配送车队,active,unknown,unknown,-,0,0
+E2E-ASG-863682-1,VEH-80FBA62154ED,上海城市配送车队,active,unknown,unknown,-,0,0
