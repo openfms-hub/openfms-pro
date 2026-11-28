@@ -35,9 +35,11 @@ type Device struct {
 	BoundAsset      *BoundAssetSummary
 	Runtime         RuntimeSummary
 	LatestTelemetry *TelemetryRecord
-	Diagnostics     DeviceDiagnostics
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	// LatestTelemetryAt is only filled by ListDevicesWorkspace (batch query); nil means no telemetry row.
+	LatestTelemetryAt *time.Time
+	Diagnostics       DeviceDiagnostics
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
 type DeviceDiagnostics struct {
@@ -916,7 +918,51 @@ func (r *pgDeviceRepository) ListDevicesWorkspace(ctx context.Context, tenantID 
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	if err := r.attachLatestTelemetryAt(ctx, resolvedTenantID, items); err != nil {
+		return nil, err
+	}
 	return &PagedResult[*Device]{Items: items, Pagination: NewPagination(page, total)}, nil
+}
+
+// attachLatestTelemetryAt fills LatestTelemetryAt for a page of devices with one grouped query,
+// so clients can skip /devices/:id/location for devices that have no telemetry (it returns 404).
+func (r *pgDeviceRepository) attachLatestTelemetryAt(ctx context.Context, tenantID uuid.UUID, devices []*Device) error {
+	if len(devices) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(devices))
+	for _, device := range devices {
+		ids = append(ids, device.ID)
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT observation.device_id, MAX(observation.ts)
+		FROM telemetry_observations observation
+		WHERE observation.tenant_id = $1
+		  AND observation.device_id = ANY($2)
+		GROUP BY observation.device_id`, tenantID, ids)
+	if err != nil {
+		return fmt.Errorf("load device latest telemetry time: %w", err)
+	}
+	defer rows.Close()
+	latest := make(map[uuid.UUID]time.Time, len(devices))
+	for rows.Next() {
+		var id uuid.UUID
+		var ts time.Time
+		if err := rows.Scan(&id, &ts); err != nil {
+			return fmt.Errorf("scan device latest telemetry time: %w", err)
+		}
+		latest[id] = ts
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, device := range devices {
+		if ts, ok := latest[device.ID]; ok {
+			tsCopy := ts
+			device.LatestTelemetryAt = &tsCopy
+		}
+	}
+	return nil
 }
 
 func (r *pgDeviceRepository) Update(ctx context.Context, d *Device) error {

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useWebSocket, useRealtimePositions } from '../hooks/useWebSocket'
+import { useAuth } from '../hooks/useAuth'
 import { getAssetMarkerRules, getAssetsPage, getDeviceLocation, getDevices, getMapSettings } from '../api/client'
 import { DockableOrganizationTreePanel } from '../components/organization'
 import { NoScopeState } from '../components/ScopeState'
@@ -110,6 +111,9 @@ export default function MapPage() {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
   const { scope, activeScope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
+  const { user } = useAuth()
+  // /map-settings and /asset-marker-rules both require dictionary:read; without it, skip the calls and use defaults.
+  const canReadMapConfig = Boolean(user?.permissions?.includes('dictionary:read'))
   const { dockPosition } = useOrganizationTreeDockPreference()
   const mapContainer = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapAdapter | null>(null)
@@ -328,6 +332,11 @@ export default function MapPage() {
   }, [assets, buildPopupHtml, devices, focusAssetId, mapReady, drawCoordSystem, markerRules, positions])
 
   useEffect(() => {
+    if (!canReadMapConfig) {
+      setMapSettings(FALLBACK_MAP_SETTINGS)
+      setMarkerRules(defaultMarkerRules)
+      return
+    }
     let cancelled = false
     Promise.all([getMapSettings(), getAssetMarkerRules()])
       .then(([settings, rules]) => {
@@ -343,7 +352,7 @@ export default function MapPage() {
         }
       })
     return () => { cancelled = true }
-  }, [])
+  }, [canReadMapConfig])
 
   useEffect(() => {
     if (scopeLoading) return
@@ -383,6 +392,8 @@ export default function MapPage() {
 
         const loaded: Array<DevicePosition | null> = await Promise.all(
           validDevices.map(async device => {
+            // The list reports latest_telemetry_at=null for devices that never reported; /location would 404.
+            if (device.latest_telemetry_at === null && !device.latest_telemetry) return null
             try {
               const loc = await getDeviceLocation(device.id) as TelemetryRecord
               const rawPoint = geoPositionToPoint(loc.position) ?? {

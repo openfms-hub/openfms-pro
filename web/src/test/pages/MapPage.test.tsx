@@ -517,4 +517,66 @@ describe('MapPage', () => {
     await waitFor(() => expect(maplibreMocks.mapMock.fitBounds).toHaveBeenCalledTimes(2))
     expect(maplibreMocks.boundsMock.extend).toHaveBeenLastCalledWith([121.4737, 31.2304])
   })
+
+  it('skips /location for devices that never reported telemetry', async () => {
+    vi.mocked(getAssetsPage).mockResolvedValue({
+      items: [
+        { id: 'asset-1', asset_type: 'vehicle', code: '沪A1001', name: '沪A1001' },
+        { id: 'asset-2', asset_type: 'vehicle', code: '沪A1002', name: '沪A1002' },
+      ],
+      pagination: { page: 1, page_size: 200, total_items: 2, total_pages: 1 },
+    })
+    vi.mocked(getDevices).mockResolvedValue([
+      {
+        id: 'device-1',
+        name: 'MDVR-001',
+        device_id: '013800001001',
+        status: 'online',
+        latest_telemetry_at: null,
+        bound_asset: { id: 'asset-1', asset_type: 'vehicle', code: '沪A1001', name: '沪A1001' },
+      },
+      {
+        id: 'device-2',
+        name: 'MDVR-002',
+        device_id: '013800001002',
+        status: 'online',
+        latest_telemetry_at: '2026-07-07T08:31:00Z',
+        bound_asset: { id: 'asset-2', asset_type: 'vehicle', code: '沪A1002', name: '沪A1002' },
+      },
+    ])
+    vi.mocked(getDeviceLocation).mockResolvedValue({
+      device_id: 'device-2',
+      asset_id: 'asset-2',
+      ts: '2026-07-07T08:31:00Z',
+      latitude: 30.2741,
+      longitude: 120.1551,
+      speed: 32,
+      heading: 90,
+    })
+
+    renderWithProviders(<MapPage />)
+
+    await waitFor(() => expect(getDeviceLocation).toHaveBeenCalledWith('device-2'))
+    expect(getDeviceLocation).not.toHaveBeenCalledWith('device-1')
+    expect(getDeviceLocation).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not request map settings or marker rules without dictionary:read', async () => {
+    renderWithProviders(<MapPage />)
+
+    await waitFor(() => expect(getDevices).toHaveBeenCalled())
+    expect(getMapSettings).not.toHaveBeenCalled()
+    expect(getAssetMarkerRules).not.toHaveBeenCalled()
+  })
+
+  it('requests map settings and marker rules when dictionary:read is granted', async () => {
+    localStorage.setItem('user', JSON.stringify({
+      id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: ['dictionary:read'],
+    }))
+
+    renderWithProviders(<MapPage />)
+
+    await waitFor(() => expect(getMapSettings).toHaveBeenCalledTimes(1))
+    expect(getAssetMarkerRules).toHaveBeenCalledTimes(1)
+  })
 })

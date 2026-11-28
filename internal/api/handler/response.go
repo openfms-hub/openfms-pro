@@ -9,29 +9,30 @@ import (
 )
 
 type deviceResponse struct {
-	ID              string                    `json:"id"`
-	IMEI            string                    `json:"imei"`
-	DeviceID        string                    `json:"device_id"`
-	Phone           string                    `json:"phone"`
-	Protocol        string                    `json:"protocol"`
-	ProtocolHint    string                    `json:"protocol_hint"`
-	ModelCode       string                    `json:"model_code"`
-	DeviceType      string                    `json:"device_type"`
-	SerialNo        string                    `json:"serial_no"`
-	Name            string                    `json:"name"`
-	Status          string                    `json:"status"`
-	LifecycleStatus string                    `json:"lifecycle_status"`
-	VehicleID       *string                   `json:"vehicle_id"`
-	TenantID        string                    `json:"tenant_id"`
-	Identities      []deviceIdentityResponse  `json:"identities"`
-	Components      []deviceComponentResponse `json:"components"`
-	MediaChannels   []mediaChannelResponse    `json:"media_channels"`
-	BoundAsset      *boundAssetResponse       `json:"bound_asset"`
-	Runtime         runtimeSummaryResponse    `json:"runtime"`
-	LatestTelemetry *telemetryResponse        `json:"latest_telemetry"`
-	Diagnostics     deviceDiagnosticsResponse `json:"diagnostics"`
-	CreatedAt       time.Time                 `json:"created_at"`
-	UpdatedAt       time.Time                 `json:"updated_at"`
+	ID                string                    `json:"id"`
+	IMEI              string                    `json:"imei"`
+	DeviceID          string                    `json:"device_id"`
+	Phone             string                    `json:"phone"`
+	Protocol          string                    `json:"protocol"`
+	ProtocolHint      string                    `json:"protocol_hint"`
+	ModelCode         string                    `json:"model_code"`
+	DeviceType        string                    `json:"device_type"`
+	SerialNo          string                    `json:"serial_no"`
+	Name              string                    `json:"name"`
+	Status            string                    `json:"status"`
+	LifecycleStatus   string                    `json:"lifecycle_status"`
+	VehicleID         *string                   `json:"vehicle_id"`
+	TenantID          string                    `json:"tenant_id"`
+	Identities        []deviceIdentityResponse  `json:"identities"`
+	Components        []deviceComponentResponse `json:"components"`
+	MediaChannels     []mediaChannelResponse    `json:"media_channels"`
+	BoundAsset        *boundAssetResponse       `json:"bound_asset"`
+	Runtime           runtimeSummaryResponse    `json:"runtime"`
+	LatestTelemetry   *telemetryResponse        `json:"latest_telemetry"`
+	LatestTelemetryAt *time.Time                `json:"latest_telemetry_at"`
+	Diagnostics       deviceDiagnosticsResponse `json:"diagnostics"`
+	CreatedAt         time.Time                 `json:"created_at"`
+	UpdatedAt         time.Time                 `json:"updated_at"`
 }
 
 type deviceDiagnosticsResponse struct {
@@ -103,29 +104,30 @@ type deviceModelResponse struct {
 
 func newDeviceResponse(d *repository.Device) deviceResponse {
 	return deviceResponse{
-		ID:              d.ID.String(),
-		IMEI:            d.IMEI,
-		DeviceID:        firstNonEmpty(d.IMEI, d.SerialNo, d.ID.String()),
-		Phone:           d.Phone,
-		Protocol:        firstNonEmpty(d.Protocol, d.ProtocolHint),
-		ProtocolHint:    d.ProtocolHint,
-		ModelCode:       d.ModelCode,
-		DeviceType:      d.DeviceType,
-		SerialNo:        d.SerialNo,
-		Name:            d.Name,
-		Status:          d.Status,
-		LifecycleStatus: d.LifecycleStatus,
-		VehicleID:       nil,
-		TenantID:        d.TenantID,
-		Identities:      newDeviceIdentityResponses(d.Identities),
-		Components:      newDeviceComponentResponses(d.Components),
-		MediaChannels:   newMediaChannelResponses(d.MediaChannels),
-		BoundAsset:      newBoundAssetResponse(d.BoundAsset),
-		Runtime:         newRuntimeSummaryResponse(d.Runtime),
-		LatestTelemetry: newOptionalTelemetryResponse(d.LatestTelemetry),
-		Diagnostics:     newDeviceDiagnosticsResponse(d.Diagnostics),
-		CreatedAt:       d.CreatedAt,
-		UpdatedAt:       d.UpdatedAt,
+		ID:                d.ID.String(),
+		IMEI:              d.IMEI,
+		DeviceID:          firstNonEmpty(d.IMEI, d.SerialNo, d.ID.String()),
+		Phone:             d.Phone,
+		Protocol:          firstNonEmpty(d.Protocol, d.ProtocolHint),
+		ProtocolHint:      d.ProtocolHint,
+		ModelCode:         d.ModelCode,
+		DeviceType:        d.DeviceType,
+		SerialNo:          d.SerialNo,
+		Name:              d.Name,
+		Status:            d.Status,
+		LifecycleStatus:   d.LifecycleStatus,
+		VehicleID:         nil,
+		TenantID:          d.TenantID,
+		Identities:        newDeviceIdentityResponses(d.Identities),
+		Components:        newDeviceComponentResponses(d.Components),
+		MediaChannels:     newMediaChannelResponses(d.MediaChannels),
+		BoundAsset:        newBoundAssetResponse(d.BoundAsset),
+		Runtime:           newRuntimeSummaryResponse(d.Runtime),
+		LatestTelemetry:   newOptionalTelemetryResponse(d.LatestTelemetry),
+		LatestTelemetryAt: d.LatestTelemetryAt,
+		Diagnostics:       newDeviceDiagnosticsResponse(d.Diagnostics),
+		CreatedAt:         d.CreatedAt,
+		UpdatedAt:         d.UpdatedAt,
 	}
 }
 
