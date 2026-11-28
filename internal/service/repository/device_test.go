@@ -115,7 +115,7 @@ func TestDeviceRepositoryCreateComponent(t *testing.T) {
 
 	tenantID := uuid.New()
 	deviceID := uuid.New()
-	slug := "device-component-create-test-" + tenantID.String()
+	slug := "device-comp-create-" + tenantID.String()
 
 	seedTargetDevice(t, db, tenantID, deviceID, slug, "MDVR Device", "demo-mdvr", "jtt808")
 	repo := NewDeviceRepository(db)
@@ -497,7 +497,7 @@ func TestDeviceRepositoryListWorkspaceHidesRetiredByDefault(t *testing.T) {
 	siblingOrgID := uuid.New()
 	activeDeviceID := uuid.New()
 	retiredDeviceID := uuid.New()
-	slug := "device-workspace-retired-test-" + tenantID.String()
+	slug := "device-ws-retired-" + tenantID.String()
 
 	seedDeviceScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
 	seedDeviceScopeDevice(t, db, tenantID, activeDeviceID, "Visible Active Device")
@@ -541,7 +541,7 @@ func TestDeviceRepositoryListWorkspaceOrganizationFilterIncludesDescendantAssetB
 	siblingAssetID := uuid.New()
 	childDeviceID := uuid.New()
 	siblingDeviceID := uuid.New()
-	slug := "device-workspace-descendants-" + tenantID.String()
+	slug := "device-ws-descend-" + tenantID.String()
 
 	_, err := db.ExecContext(ctx, `
 		INSERT INTO tenants (id, slug, name, status)
@@ -555,7 +555,7 @@ func TestDeviceRepositoryListWorkspaceOrganizationFilterIncludesDescendantAssetB
 		INSERT INTO organizations (id, tenant_id, name, code, type, status, path, depth)
 		VALUES
 			($1, $2, 'Root Fleet', 'device-root-fleet', 'fleet', 'active', '/device-root-fleet', 0),
-			($3, $2, 'Child Team', 'device-child-team', 'team', 'active', '/device-root-fleet/child-team', 1),
+			($3, $2, 'Child Team', 'device-child-team', 'department', 'active', '/device-root-fleet/child-team', 1),
 			($4, $2, 'Sibling Fleet', 'device-sibling-fleet', 'fleet', 'active', '/device-sibling-fleet', 0)`,
 		rootOrgID, tenantID, childOrgID, siblingOrgID,
 	)
