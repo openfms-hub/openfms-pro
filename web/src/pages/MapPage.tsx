@@ -12,7 +12,7 @@ import { createMapAdapter } from '../map/adapterFactory'
 import { FALLBACK_RASTER_MAP_SETTINGS } from '../map/mapLibreAdapter'
 import type { MapAdapter, MapMarkerHandle, MapPoint } from '../map/types'
 import { assetHasOpenAlert, assetTypeCode, defaultMarkerRules, findAssetMarkerRule, markerLabel, resolveAssetMarkerState, toMarkerRuleInputs } from '../utils/assetMarkerRules'
-import { geoPositionToPoint, selectDisplayPoint } from '../utils/coordinates'
+import { geoPositionToPoint, getDrawCoordSystem, selectDisplayPoint } from '../utils/coordinates'
 import type { AssetMarkerRuleInput, BoundAsset, Device, DevicePosition, MapSettings, TelemetryRecord, VehicleAsset } from '../types'
 
 const FALLBACK_MAP_SETTINGS: MapSettings = FALLBACK_RASTER_MAP_SETTINGS
@@ -121,6 +121,7 @@ export default function MapPage() {
   const [assetKeyword, setAssetKeyword] = useState('')
   const [assetStatusFilter, setAssetStatusFilter] = useState('')
   const [mapSettings, setMapSettings] = useState<MapSettings>(FALLBACK_MAP_SETTINGS)
+  const drawCoordSystem = getDrawCoordSystem(mapSettings)
   const [markerRules, setMarkerRules] = useState<AssetMarkerRuleInput[]>(defaultMarkerRules)
   const [mapReady, setMapReady] = useState(false)
   const hasFitBoundsRef = useRef(false)
@@ -194,13 +195,13 @@ export default function MapPage() {
     const selectedPoint = selectDisplayPoint({
       position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
       display_position: pos.display_position,
-      displayCoordSystem: mapSettings.display_coord_system,
+      displayCoordSystem: drawCoordSystem,
     })
     if (!selectedPoint) return
     map.fitBounds([pointFromCoordinates(selectedPoint.point.coordinates)], { padding: 120, maxZoom: 15, duration: 300 })
     setFocusedAssetKey(positionKey(pos))
     markersRef.current.get(positionKey(pos))?.togglePopup()
-  }, [mapSettings.display_coord_system])
+  }, [drawCoordSystem])
 
   const fitAllPositions = useCallback(() => {
     const map = mapRef.current
@@ -214,7 +215,7 @@ export default function MapPage() {
       const selectedPoint = selectDisplayPoint({
         position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
         display_position: pos.display_position,
-        displayCoordSystem: mapSettings.display_coord_system,
+        displayCoordSystem: drawCoordSystem,
       })
       return selectedPoint ? [pointFromCoordinates(selectedPoint.point.coordinates)] : []
     })
@@ -222,7 +223,7 @@ export default function MapPage() {
       map.fitBounds(boundsPoints, { padding: 80, maxZoom: 12, duration: 300 })
       setFocusedAssetKey(null)
     }
-  }, [assets, devices, mapSettings.display_coord_system, positions])
+  }, [assets, devices, drawCoordSystem, positions])
 
   const updateOrganizationFilter = (organizationId: string) => {
     const next = new URLSearchParams(searchParams)
@@ -276,7 +277,7 @@ export default function MapPage() {
       const selectedPoint = selectDisplayPoint({
         position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
         display_position: pos.display_position,
-        displayCoordSystem: mapSettings.display_coord_system,
+        displayCoordSystem: drawCoordSystem,
       })
       if (!selectedPoint) return
       const [longitude, latitude] = selectedPoint.point.coordinates
@@ -315,7 +316,7 @@ export default function MapPage() {
         const selectedPoint = selectDisplayPoint({
           position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
           display_position: pos.display_position,
-          displayCoordSystem: mapSettings.display_coord_system,
+          displayCoordSystem: drawCoordSystem,
         })
         return selectedPoint ? [pointFromCoordinates(selectedPoint.point.coordinates)] : []
       })
@@ -324,7 +325,7 @@ export default function MapPage() {
         hasFitBoundsRef.current = !focusAssetId || matchedFocus
       }
     }
-  }, [assets, buildPopupHtml, devices, focusAssetId, mapReady, mapSettings.display_coord_system, markerRules, positions])
+  }, [assets, buildPopupHtml, devices, focusAssetId, mapReady, drawCoordSystem, markerRules, positions])
 
   useEffect(() => {
     let cancelled = false
@@ -393,7 +394,7 @@ export default function MapPage() {
               const selectedPoint = selectDisplayPoint({
                 position: rawPoint,
                 display_position: displayPoint,
-                displayCoordSystem: mapSettings.display_coord_system,
+                displayCoordSystem: drawCoordSystem,
               })
               if (!selectedPoint) return null
               const status: DevicePosition['status'] = device.status === 'offline' ? 'offline' : 'online'
@@ -437,7 +438,7 @@ export default function MapPage() {
     }
     loadInitialPositions()
     return () => { cancelled = true }
-  }, [scopeLoading, hasBusinessScope, pageOrganizationScope.organizationId, pageOrganizationScope.outOfScope, mapSettings.display_coord_system, onPositions])
+  }, [scopeLoading, hasBusinessScope, pageOrganizationScope.organizationId, pageOrganizationScope.outOfScope, drawCoordSystem, onPositions])
 
   const handleMessage = useRealtimePositions(onPositions)
   const wsEnabled = !scopeLoading && hasBusinessScope

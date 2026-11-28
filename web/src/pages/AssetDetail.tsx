@@ -5,7 +5,7 @@ import { bindDeviceAsset, createAssetCommand, getAssetAvailableCommands, getAsse
 import { FieldHint } from '../components/FieldHint'
 import { useAuth } from '../hooks/useAuth'
 import { organizationsWithinActiveScope, useOrganizationScope } from '../hooks/useOrganizationScope'
-import { selectDisplayPoint } from '../utils/coordinates'
+import { getDrawCoordSystem, selectDisplayPoint } from '../utils/coordinates'
 import type { Alert, AssetCommandRecord, AssetCommandType, AssetDetail as AssetDetailType, AssetState, AvailableAssetCommand, BoundDeviceDetail, Device, DriverAssignmentRecord, GeoJSONPoint, MediaChannel, OrganizationScopeNode, RuntimeSummary, VehicleAsset } from '../types'
 
 type AssetProfileFormState = {
@@ -725,7 +725,7 @@ export default function AssetDetail() {
     let cancelled = false
     getMapSettings()
       .then(settings => {
-        if (!cancelled) setDisplayCoordSystem(settings.display_coord_system || 'wgs84')
+        if (!cancelled) setDisplayCoordSystem(getDrawCoordSystem(settings))
       })
       .catch(() => {
         if (!cancelled) setDisplayCoordSystem('wgs84')
