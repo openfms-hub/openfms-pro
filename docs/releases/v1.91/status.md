@@ -16,7 +16,7 @@
 | 任务 | 状态 | 证据 |
 | --- | --- | --- |
 | Task 1 设计与 Key 通路 | 待开始 | — |
-| Task 2 坐标转换模块 | 待开始 | — |
+| Task 2 坐标转换模块 | **代码完成，待主线审核** | 新增 `web/src/utils/coordTransform.ts`（WGS84↔GCJ-02↔BD-09，境外不转换）；`selectDisplayPoint` 无 `display_position` 时自动转换，不再丢点；新增 `getDrawCoordSystem`：后端 `render_mode` 为 `placeholder`/`fallback` 时底图是 OSM（WGS84），按 WGS84 绘点，避免 `gcj02`/`bd09` 点在 OSM 上偏数百米。验证：web 单元测试 422/422、`tsc --project tsconfig.build.json`、lint 通过。限制：单测是性质测试（偏移量级、往返误差、境外不变），没有与高德/百度官方坐标逐点比对，需真实 Key 的浏览器验证；`tsc` 默认配置在 `src/test/pages` 下有既有的 fixture 类型报错（本任务未改这些文件）。 |
 | Task 3 高德适配器 | 待开始 | 依赖高德 Key |
 | Task 4 百度适配器 | 待开始 | 依赖百度 ak |
 | Task 5 Google 适配器 | 待开始 | 依赖 Google Key |
