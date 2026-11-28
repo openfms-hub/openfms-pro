@@ -1,0 +1,41 @@
+{
+  "data": [
+    {
+      "command_type": "request_location_once",
+      "label": "Request location once",
+      "device_id": "20000000-0000-0000-0000-000000000002",
+      "device_name": "沪A-1002 终端",
+      "device_protocol": "jtt808",
+      "protocol_device_id": "13800001002",
+      "binding_role": "primary_tracker"
+    },
+    {
+      "command_type": "set_position_report_interval",
+      "label": "Set position report interval",
+      "device_id": "20000000-0000-0000-0000-000000000002",
+      "device_name": "沪A-1002 终端",
+      "device_protocol": "jtt808",
+      "protocol_device_id": "13800001002",
+      "binding_role": "primary_tracker"
+    },
+    {
+      "command_type": "start_live_video",
+      "label": "Start live video",
+      "device_id": "20000000-0000-0000-0000-000000000004",
+      "device_name": "沪A1002 MDVR 主机",
+      "device_protocol": "jtt1078",
+      "protocol_device_id": "860000000002",
+      "binding_role": "video_device"
+    },
+    {
+      "command_type": "stop_live_video",
+      "label": "Stop live video",
+      "device_id": "20000000-0000-0000-0000-000000000004",
+      "device_name": "沪A1002 MDVR 主机",
+      "device_protocol": "jtt1078",
+      "protocol_device_id": "860000000002",
+      "binding_role": "video_device"
+    }
+  ],
+  "request_id": "7b66e71790b65d0d34a17ce1df76cdf4"
+}
