@@ -68,4 +68,6 @@ subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢
 - 已合并的相关修复（`704f3ce`：设备列表 `online_status` 筛选、Dashboard 离线链接、`/api/ws` query-token 鉴权）对应 2.2、15.1 的 WebSocket 部分，尚未重验。
 - 9.3/9.4：提交 `077d803` 让资产页“命令设备”默认选能执行定位类命令的设备，并在当前设备不支持时提示切换。验证：AssetDetail 单测 9/9，web 全量单测 411/411，lint 通过；未做浏览器复验。此前清单中“默认选择行为暂不修改”的约定已被该提交取代。
 - web `tsc --noEmit` 在 15 个测试文件有类型错误（含 AssetDetail 测试第 126、169 行旧 mock），属测试目录存量问题，未处理。
-- 未执行：更新共享 `deploy` 栈镜像、推送远程、清理验收造成的演示数据。
+- 2026-11-28 已执行：从 `8800e15` 重建共享 `deploy` 的 frontend/backend/gateway（`--no-deps`），推送 `main`，`scripts/check-delivery.sh` 通过（`v1.90 8800e159990e`）。
+- 2026-11-28 已清理验收造成的演示数据（先备份 `~/openfms-backups/deploy-openfms-pre-demo-cleanup-20261128T170531.dump`，单事务带行数断言）：删除认领设备 `QA-Claim-12345678901` 及其绑定/身份，并把未知设备记录 `12345678901` 还原为 `new`；告警 `7c665f19-...` 还原为 `active` 并删除确认事件；删除测试规则、测试账号（角色绑定级联）、2 条直播命令及其媒体流。审计日志保留。清理后 assets=357、devices=314、alerts=302、asset_commands=34，与验收前快照一致。
+- 仍未验证：浏览器验收失败项的修复效果（2.2、4.5、9.3、9.4、13.3、15.1）和 12.3。
