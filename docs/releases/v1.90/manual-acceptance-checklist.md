@@ -166,7 +166,7 @@
 
 以下是复测中发现的、会影响判断的前提，重验时先按此执行。
 
-- **9.3 / 9.4（定位、上报间隔命令）：** 资产页的“命令设备”下拉默认选中能发起直播的设备（MDVR 视频设备），该设备下没有定位类命令，所以两个按钮显示 UNAVAILABLE 且 disabled。**请先在下拉框里手动切换到主定位终端（如“沪A-1002 终端”）再验证。** 接口 `commands/available` 对终端设备返回了这两个命令。这个默认选择行为暂不修改。
+- **9.3 / 9.4（定位、上报间隔命令）：** 资产页的“命令设备”下拉默认选中能发起直播的设备（MDVR 视频设备），接口 `commands/available` 把定位类命令挂在终端设备下、直播命令挂在 MDVR 下，据此**推断**默认选中 MDVR 是两个按钮 UNAVAILABLE 的原因（未在浏览器中验证，原因待定）。**请先在下拉框里手动切换到主定位终端（如“沪A-1002 终端”）再验证，并如实记录结果。**这个默认选择行为暂不修改。
 - **4.5 / 13.3（实时更新、模拟器联动）：** `deploy-simulator-1` 不是持续上报，而是约每 10 分钟集中上报一轮（每轮约 48 秒）。“等待 30–60 秒”可能正好落在两轮之间。重验前先用 `docker logs --tail 3 deploy-simulator-1` 确认当前正在上报，或在两轮开始时间点观察。Console 的终端默认也使用身份 `13800001002`，与 `deploy-simulator-1` 相同，停掉 Console 终端不会让该资产离线。
 - **15.1（Console 报错）：** 地图页对没有遥测的设备请求 `/api/devices/:id/location` 会得到 404；`east_ops`/`west_ops` 所属角色没有 `dictionary:read`，访问 `map-settings`、`asset-marker-rules` 返回 403。这两类是否算缺陷待产品判断；WebSocket 失败已在分支 `codex/v1.90-device-online-filter` 修复，需部署后重验。
 - **2.2：** 修复在同一分支，需部署后重验：Dashboard 离线设备卡片数应与 `/devices?online_status=offline` 列表总数一致。
