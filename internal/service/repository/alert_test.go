@@ -342,7 +342,7 @@ func TestAlertRepositoryListWorkspaceOrganizationFilterIncludesDescendantAssets(
 		INSERT INTO organizations (id, tenant_id, name, code, type, status, path, depth)
 		VALUES
 			($1, $2, 'Root Fleet', 'alert-root-fleet', 'fleet', 'active', '/alert-root-fleet', 0),
-			($3, $2, 'Child Team', 'alert-child-team', 'team', 'active', '/alert-root-fleet/child-team', 1),
+			($3, $2, 'Child Team', 'alert-child-team', 'department', 'active', '/alert-root-fleet/child-team', 1),
 			($4, $2, 'Sibling Fleet', 'alert-sibling-fleet', 'fleet', 'active', '/alert-sibling-fleet', 0)`,
 		rootOrgID, tenantID, childOrgID, siblingOrgID,
 	)

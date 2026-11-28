@@ -167,7 +167,7 @@ func TestAssetRepositoryListWorkspaceOrganizationFilterIncludesDescendants(t *te
 		INSERT INTO organizations (id, tenant_id, name, code, type, status, path, depth)
 		VALUES
 			($1, $2, 'Root Fleet', 'root-fleet', 'fleet', 'active', '/root-fleet', 0),
-			($3, $2, 'Child Team', 'child-team', 'team', 'active', '/root-fleet/child-team', 1),
+			($3, $2, 'Child Team', 'child-team', 'department', 'active', '/root-fleet/child-team', 1),
 			($4, $2, 'Sibling Fleet', 'sibling-fleet', 'fleet', 'active', '/sibling-fleet', 0)`,
 		rootOrgID, tenantID, childOrgID, siblingOrgID,
 	)
@@ -176,10 +176,10 @@ func TestAssetRepositoryListWorkspaceOrganizationFilterIncludesDescendants(t *te
 	}
 	_, err = db.ExecContext(ctx, `
 		INSERT INTO assets (id, tenant_id, org_id, asset_type_id, name, code, status, lifecycle_status)
-		SELECT $1, $2, $3, id, 'Child Vehicle', 'child-vehicle', 'active', 'operating'
+		SELECT $1::uuid, $2::uuid, $3::uuid, id, 'Child Vehicle', 'child-vehicle', 'active', 'operating'
 		FROM asset_types WHERE code = 'vehicle'
 		UNION ALL
-		SELECT $4, $2, $5, id, 'Sibling Vehicle', 'sibling-vehicle', 'active', 'operating'
+		SELECT $4::uuid, $2::uuid, $5::uuid, id, 'Sibling Vehicle', 'sibling-vehicle', 'active', 'operating'
 		FROM asset_types WHERE code = 'vehicle'`,
 		childAssetID, tenantID, childOrgID, siblingAssetID, siblingOrgID,
 	)
