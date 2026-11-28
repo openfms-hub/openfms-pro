@@ -36,7 +36,8 @@ describe('trackPlayback', () => {
   it('builds playback points using display coordinates when they match map settings', () => {
     const result = buildPlaybackPoints(points, 'gcj02')
 
-    expect(result).toHaveLength(1)
+    // The second point only has WGS84; it is converted to GCJ-02 instead of being dropped.
+    expect(result).toHaveLength(2)
     expect(result[0]).toMatchObject({
       index: 0,
       ts: '2026-07-07T08:10:00Z',
@@ -49,6 +50,12 @@ describe('trackPlayback', () => {
       ignition: true,
     })
     expect(result[0].quality).toEqual({ source: 'telemetry_observations', late: false })
+    expect(result[1]).toMatchObject({
+      index: 1,
+      coord_system: 'gcj02',
+      coordinate_source: 'converted',
+    })
+    expect(result[1].coordinates).not.toEqual([121.481, 31.236])
   })
 
   it('creates a stopped initial state at the first point', () => {

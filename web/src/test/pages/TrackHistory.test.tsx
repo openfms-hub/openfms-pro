@@ -131,6 +131,11 @@ function localInputToIso(value: string) {
   return new Date(value).toISOString()
 }
 
+// datetime-local inputs show the runner's local time, so derive the expectation instead of hardcoding a UTC offset.
+function localInputValue(value: string) {
+  return new Date(value).toLocaleString('sv-SE', { hour12: false }).slice(0, 16).replace(' ', 'T')
+}
+
 function displayDate(value: string) {
   return new Date(value).toLocaleString('sv-SE', { hour12: false })
 }
@@ -319,7 +324,7 @@ describe('TrackHistory', () => {
     expect(screen.getByText('track_history.alert_review')).toBeInTheDocument()
     expect(screen.getByText(/alert.types.overspeed/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'track_history.back_to_alert' })).toHaveAttribute('href', '/alerts?alert_id=alert-1')
-    expect(screen.getByLabelText('track_history.from')).toHaveValue('2026-07-07T16:10')
-    expect(screen.getByLabelText('track_history.to')).toHaveValue('2026-07-07T16:30')
+    expect(screen.getByLabelText('track_history.from')).toHaveValue(localInputValue('2026-07-07T08:10:00Z'))
+    expect(screen.getByLabelText('track_history.to')).toHaveValue(localInputValue('2026-07-07T08:30:00Z'))
   })
 })

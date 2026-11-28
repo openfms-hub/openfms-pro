@@ -386,6 +386,8 @@ export interface Device {
   bound_asset?: BoundAsset | null
   runtime?: RuntimeSummary | null
   latest_telemetry?: TelemetryObservation | null
+  /** Newest telemetry time from the device list; null means the device has never reported. */
+  latest_telemetry_at?: string | null
   diagnostics?: DeviceDiagnostics | null
   created_at?: string
   updated_at?: string

@@ -1240,3 +1240,38 @@ func (r *fakeAssetDeviceBindingRepository) End(ctx context.Context, tenantID uui
 
 var _ repository.TelemetryRepository = (*fakeTelemetryRepository)(nil)
 var _ = protocol.NormalizedTelemetry{}
+
+func TestDeviceHandlerListIncludesLatestTelemetryAt(t *testing.T) {
+	tenantID := uuid.New()
+	accountID := uuid.New()
+	ts := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
+	devices := &fakeDeviceRepository{
+		scopedList: []*repository.Device{
+			{ID: uuid.New(), TenantUUID: tenantID, TenantID: tenantID.String(), Name: "Reported", Status: "active", LifecycleStatus: "installed", LatestTelemetryAt: &ts},
+			{ID: uuid.New(), TenantUUID: tenantID, TenantID: tenantID.String(), Name: "Silent", Status: "active", LifecycleStatus: "installed"},
+		},
+	}
+
+	rec := serveDeviceRequest(t, devices, &fakeTelemetryRepository{}, &repository.AccountScope{TenantID: tenantID, HasTenantScope: true}, tenantID, accountID, http.MethodGet, "/api/devices")
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	items := body["data"].(map[string]any)["items"].([]any)
+	if len(items) != 2 {
+		t.Fatalf("expected two devices, got %d", len(items))
+	}
+	reported := items[0].(map[string]any)
+	if reported["latest_telemetry_at"] != ts.Format(time.RFC3339Nano) {
+		t.Fatalf("expected latest_telemetry_at %s, got %#v", ts.Format(time.RFC3339Nano), reported["latest_telemetry_at"])
+	}
+	silent := items[1].(map[string]any)
+	value, present := silent["latest_telemetry_at"]
+	if !present || value != nil {
+		t.Fatalf("expected explicit null latest_telemetry_at for silent device, got present=%v value=%#v", present, value)
+	}
+}

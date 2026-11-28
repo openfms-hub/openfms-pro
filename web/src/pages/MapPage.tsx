@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useWebSocket, useRealtimePositions } from '../hooks/useWebSocket'
+import { useAuth } from '../hooks/useAuth'
 import { getAssetMarkerRules, getAssetsPage, getDeviceLocation, getDevices, getMapSettings } from '../api/client'
 import { DockableOrganizationTreePanel } from '../components/organization'
 import { NoScopeState } from '../components/ScopeState'
@@ -12,7 +13,7 @@ import { createMapAdapter } from '../map/adapterFactory'
 import { FALLBACK_RASTER_MAP_SETTINGS } from '../map/mapLibreAdapter'
 import type { MapAdapter, MapMarkerHandle, MapPoint } from '../map/types'
 import { assetHasOpenAlert, assetTypeCode, defaultMarkerRules, findAssetMarkerRule, markerLabel, resolveAssetMarkerState, toMarkerRuleInputs } from '../utils/assetMarkerRules'
-import { geoPositionToPoint, selectDisplayPoint } from '../utils/coordinates'
+import { geoPositionToPoint, getDrawCoordSystem, selectDisplayPoint } from '../utils/coordinates'
 import type { AssetMarkerRuleInput, BoundAsset, Device, DevicePosition, MapSettings, TelemetryRecord, VehicleAsset } from '../types'
 
 const FALLBACK_MAP_SETTINGS: MapSettings = FALLBACK_RASTER_MAP_SETTINGS
@@ -110,6 +111,9 @@ export default function MapPage() {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
   const { scope, activeScope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
+  const { user } = useAuth()
+  // /map-settings and /asset-marker-rules both require dictionary:read; without it, skip the calls and use defaults.
+  const canReadMapConfig = Boolean(user?.permissions?.includes('dictionary:read'))
   const { dockPosition } = useOrganizationTreeDockPreference()
   const mapContainer = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapAdapter | null>(null)
@@ -121,6 +125,7 @@ export default function MapPage() {
   const [assetKeyword, setAssetKeyword] = useState('')
   const [assetStatusFilter, setAssetStatusFilter] = useState('')
   const [mapSettings, setMapSettings] = useState<MapSettings>(FALLBACK_MAP_SETTINGS)
+  const drawCoordSystem = getDrawCoordSystem(mapSettings)
   const [markerRules, setMarkerRules] = useState<AssetMarkerRuleInput[]>(defaultMarkerRules)
   const [mapReady, setMapReady] = useState(false)
   const hasFitBoundsRef = useRef(false)
@@ -194,13 +199,13 @@ export default function MapPage() {
     const selectedPoint = selectDisplayPoint({
       position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
       display_position: pos.display_position,
-      displayCoordSystem: mapSettings.display_coord_system,
+      displayCoordSystem: drawCoordSystem,
     })
     if (!selectedPoint) return
     map.fitBounds([pointFromCoordinates(selectedPoint.point.coordinates)], { padding: 120, maxZoom: 15, duration: 300 })
     setFocusedAssetKey(positionKey(pos))
     markersRef.current.get(positionKey(pos))?.togglePopup()
-  }, [mapSettings.display_coord_system])
+  }, [drawCoordSystem])
 
   const fitAllPositions = useCallback(() => {
     const map = mapRef.current
@@ -214,7 +219,7 @@ export default function MapPage() {
       const selectedPoint = selectDisplayPoint({
         position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
         display_position: pos.display_position,
-        displayCoordSystem: mapSettings.display_coord_system,
+        displayCoordSystem: drawCoordSystem,
       })
       return selectedPoint ? [pointFromCoordinates(selectedPoint.point.coordinates)] : []
     })
@@ -222,7 +227,7 @@ export default function MapPage() {
       map.fitBounds(boundsPoints, { padding: 80, maxZoom: 12, duration: 300 })
       setFocusedAssetKey(null)
     }
-  }, [assets, devices, mapSettings.display_coord_system, positions])
+  }, [assets, devices, drawCoordSystem, positions])
 
   const updateOrganizationFilter = (organizationId: string) => {
     const next = new URLSearchParams(searchParams)
@@ -276,7 +281,7 @@ export default function MapPage() {
       const selectedPoint = selectDisplayPoint({
         position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
         display_position: pos.display_position,
-        displayCoordSystem: mapSettings.display_coord_system,
+        displayCoordSystem: drawCoordSystem,
       })
       if (!selectedPoint) return
       const [longitude, latitude] = selectedPoint.point.coordinates
@@ -315,7 +320,7 @@ export default function MapPage() {
         const selectedPoint = selectDisplayPoint({
           position: pos.position ?? { type: 'Point', coordinates: [pos.longitude, pos.latitude], coord_system: 'wgs84' },
           display_position: pos.display_position,
-          displayCoordSystem: mapSettings.display_coord_system,
+          displayCoordSystem: drawCoordSystem,
         })
         return selectedPoint ? [pointFromCoordinates(selectedPoint.point.coordinates)] : []
       })
@@ -324,9 +329,14 @@ export default function MapPage() {
         hasFitBoundsRef.current = !focusAssetId || matchedFocus
       }
     }
-  }, [assets, buildPopupHtml, devices, focusAssetId, mapReady, mapSettings.display_coord_system, markerRules, positions])
+  }, [assets, buildPopupHtml, devices, focusAssetId, mapReady, drawCoordSystem, markerRules, positions])
 
   useEffect(() => {
+    if (!canReadMapConfig) {
+      setMapSettings(FALLBACK_MAP_SETTINGS)
+      setMarkerRules(defaultMarkerRules)
+      return
+    }
     let cancelled = false
     Promise.all([getMapSettings(), getAssetMarkerRules()])
       .then(([settings, rules]) => {
@@ -342,7 +352,7 @@ export default function MapPage() {
         }
       })
     return () => { cancelled = true }
-  }, [])
+  }, [canReadMapConfig])
 
   useEffect(() => {
     if (scopeLoading) return
@@ -382,6 +392,8 @@ export default function MapPage() {
 
         const loaded: Array<DevicePosition | null> = await Promise.all(
           validDevices.map(async device => {
+            // The list reports latest_telemetry_at=null for devices that never reported; /location would 404.
+            if (device.latest_telemetry_at === null && !device.latest_telemetry) return null
             try {
               const loc = await getDeviceLocation(device.id) as TelemetryRecord
               const rawPoint = geoPositionToPoint(loc.position) ?? {
@@ -393,7 +405,7 @@ export default function MapPage() {
               const selectedPoint = selectDisplayPoint({
                 position: rawPoint,
                 display_position: displayPoint,
-                displayCoordSystem: mapSettings.display_coord_system,
+                displayCoordSystem: drawCoordSystem,
               })
               if (!selectedPoint) return null
               const status: DevicePosition['status'] = device.status === 'offline' ? 'offline' : 'online'
@@ -437,7 +449,7 @@ export default function MapPage() {
     }
     loadInitialPositions()
     return () => { cancelled = true }
-  }, [scopeLoading, hasBusinessScope, pageOrganizationScope.organizationId, pageOrganizationScope.outOfScope, mapSettings.display_coord_system, onPositions])
+  }, [scopeLoading, hasBusinessScope, pageOrganizationScope.organizationId, pageOrganizationScope.outOfScope, drawCoordSystem, onPositions])
 
   const handleMessage = useRealtimePositions(onPositions)
   const wsEnabled = !scopeLoading && hasBusinessScope

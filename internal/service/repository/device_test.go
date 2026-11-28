@@ -115,7 +115,7 @@ func TestDeviceRepositoryCreateComponent(t *testing.T) {
 
 	tenantID := uuid.New()
 	deviceID := uuid.New()
-	slug := "device-component-create-test-" + tenantID.String()
+	slug := "device-comp-create-" + tenantID.String()
 
 	seedTargetDevice(t, db, tenantID, deviceID, slug, "MDVR Device", "demo-mdvr", "jtt808")
 	repo := NewDeviceRepository(db)
@@ -497,7 +497,7 @@ func TestDeviceRepositoryListWorkspaceHidesRetiredByDefault(t *testing.T) {
 	siblingOrgID := uuid.New()
 	activeDeviceID := uuid.New()
 	retiredDeviceID := uuid.New()
-	slug := "device-workspace-retired-test-" + tenantID.String()
+	slug := "device-ws-retired-" + tenantID.String()
 
 	seedDeviceScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
 	seedDeviceScopeDevice(t, db, tenantID, activeDeviceID, "Visible Active Device")
@@ -541,7 +541,7 @@ func TestDeviceRepositoryListWorkspaceOrganizationFilterIncludesDescendantAssetB
 	siblingAssetID := uuid.New()
 	childDeviceID := uuid.New()
 	siblingDeviceID := uuid.New()
-	slug := "device-workspace-descendants-" + tenantID.String()
+	slug := "device-ws-descend-" + tenantID.String()
 
 	_, err := db.ExecContext(ctx, `
 		INSERT INTO tenants (id, slug, name, status)
@@ -555,7 +555,7 @@ func TestDeviceRepositoryListWorkspaceOrganizationFilterIncludesDescendantAssetB
 		INSERT INTO organizations (id, tenant_id, name, code, type, status, path, depth)
 		VALUES
 			($1, $2, 'Root Fleet', 'device-root-fleet', 'fleet', 'active', '/device-root-fleet', 0),
-			($3, $2, 'Child Team', 'device-child-team', 'team', 'active', '/device-root-fleet/child-team', 1),
+			($3, $2, 'Child Team', 'device-child-team', 'department', 'active', '/device-root-fleet/child-team', 1),
 			($4, $2, 'Sibling Fleet', 'device-sibling-fleet', 'fleet', 'active', '/device-sibling-fleet', 0)`,
 		rootOrgID, tenantID, childOrgID, siblingOrgID,
 	)
@@ -789,4 +789,70 @@ func assertDeviceIDs(t *testing.T, devices []*Device, want ...uuid.UUID) {
 
 type execer interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
+func TestDeviceRepositoryListWorkspaceReportsLatestTelemetryAt(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	orgID := uuid.New()
+	siblingOrgID := uuid.New()
+	reportedID := uuid.New()
+	silentID := uuid.New()
+	assetID := uuid.New()
+	slug := "device-latest-ts-" + tenantID.String()
+
+	seedDeviceScopeTenant(t, db, tenantID, slug, orgID, siblingOrgID)
+	seedDeviceScopeDevice(t, db, tenantID, reportedID, "Latest Telemetry Reported")
+	seedDeviceScopeDevice(t, db, tenantID, silentID, "Latest Telemetry Silent")
+	seedDeviceScopeVehicleAsset(t, db, tenantID, assetID, nil, "latest-telemetry-asset")
+
+	older := time.Now().UTC().Add(-10 * time.Minute).Truncate(time.Microsecond)
+	newer := time.Now().UTC().Add(-2 * time.Minute).Truncate(time.Microsecond)
+	for seq, ts := range []time.Time{older, newer} {
+		_, err := db.ExecContext(ctx, `
+			INSERT INTO telemetry_observations (
+				tenant_id, asset_id, device_id, asset_type, device_type,
+				protocol, observed_device_id, ts, received_at, ingest_seq,
+				position, coord_system, lat, lng, speed, heading
+			)
+			VALUES (
+				$1, $2, $3, 'vehicle', 'tracker',
+				'jtt808', '013800001999', $4, $4, $5,
+				ST_SetSRID(ST_MakePoint(121.4737, 31.2304), 4326), 'wgs84',
+				31.2304, 121.4737, 10, 90
+			)`,
+			tenantID, assetID, reportedID, ts, seq+1,
+		)
+		if err != nil {
+			t.Fatalf("seed telemetry observation: %v", err)
+		}
+	}
+
+	repo := NewDeviceRepository(db)
+	result, err := repo.ListDevicesWorkspace(ctx, tenantID.String(), DeviceListFilter{
+		Keyword: "Latest Telemetry",
+		Page:    PageRequest{Page: 1, PageSize: 20},
+	}, &AccountScope{TenantID: tenantID, HasTenantScope: true})
+	if err != nil {
+		t.Fatalf("ListDevicesWorkspace returned error: %v", err)
+	}
+	if len(result.Items) != 2 {
+		t.Fatalf("expected two devices, got %d", len(result.Items))
+	}
+	for _, device := range result.Items {
+		switch device.ID {
+		case reportedID:
+			if device.LatestTelemetryAt == nil || !device.LatestTelemetryAt.Equal(newer) {
+				t.Fatalf("expected latest telemetry %s, got %v", newer, device.LatestTelemetryAt)
+			}
+		case silentID:
+			if device.LatestTelemetryAt != nil {
+				t.Fatalf("expected nil latest telemetry for silent device, got %v", device.LatestTelemetryAt)
+			}
+		default:
+			t.Fatalf("unexpected device %s", device.ID)
+		}
+	}
 }

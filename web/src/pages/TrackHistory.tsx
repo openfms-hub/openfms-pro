@@ -8,7 +8,7 @@ import { useOrganizationScope } from '../hooks/useOrganizationScope'
 import { createMapAdapter } from '../map/adapterFactory'
 import { FALLBACK_RASTER_MAP_SETTINGS } from '../map/mapLibreAdapter'
 import type { MapAdapter, MapMarkerHandle, MapPoint } from '../map/types'
-import { selectDisplayPoint } from '../utils/coordinates'
+import { getDrawCoordSystem, selectDisplayPoint } from '../utils/coordinates'
 import {
   PLAYBACK_SPEEDS,
   advancePlayback,
@@ -83,6 +83,7 @@ export default function TrackHistory() {
   const [loadingAssets, setLoadingAssets] = useState(true)
   const [loadingTrack, setLoadingTrack] = useState(false)
   const [mapSettings, setMapSettings] = useState<MapSettings>(FALLBACK_MAP_SETTINGS)
+  const drawCoordSystem = getDrawCoordSystem(mapSettings)
   const [mapReady, setMapReady] = useState(false)
   const [playback, setPlayback] = useState(() => createInitialPlaybackState(0))
   const [error, setError] = useState(false)
@@ -131,8 +132,8 @@ export default function TrackHistory() {
     [assets, selectedAssetID],
   )
   const playbackPoints = useMemo(
-    () => buildPlaybackPoints(points, mapSettings.display_coord_system),
-    [mapSettings.display_coord_system, points],
+    () => buildPlaybackPoints(points, drawCoordSystem),
+    [drawCoordSystem, points],
   )
   const currentPoint = playbackPoints[playback.currentIndex]
 
@@ -442,7 +443,7 @@ export default function TrackHistory() {
               const selectedPoint = selectDisplayPoint({
                 position: point.position,
                 display_position: point.display_position,
-                displayCoordSystem: mapSettings.display_coord_system,
+                displayCoordSystem: drawCoordSystem,
               })
               const [lng, lat] = selectedPoint?.point.coordinates ?? point.position.coordinates
               return (

@@ -1,4 +1,4 @@
-import { selectDisplayPoint } from './coordinates'
+import { selectDisplayPoint, type DisplayPointSource } from './coordinates'
 import type { AssetTrackPoint } from '../types'
 
 export const PLAYBACK_SPEEDS = [1, 2, 4, 8] as const
@@ -10,7 +10,7 @@ export interface PlaybackPoint {
   device_id: string
   coordinates: [number, number]
   coord_system?: string
-  coordinate_source: 'display' | 'raw'
+  coordinate_source: DisplayPointSource
   speed?: number
   heading?: number
   ignition?: boolean | null
