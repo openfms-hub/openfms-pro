@@ -2,6 +2,7 @@ package ws
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gorilla/websocket"
 	"github.com/openfms-hub/open-fms/internal/service/auth"
@@ -35,7 +36,12 @@ func NewWSHandler(hub *Hub, jwtSvc *auth.JWTService, validators ...auth.AccountS
 func (h *WSHandler) ServeWS(w http.ResponseWriter, r *http.Request) {
 	claims, ok := auth.ClaimsFromContext(r.Context())
 	if !ok {
-		tokenStr := r.URL.Query().Get("token")
+		// Browsers cannot set an Authorization header on a WebSocket handshake, so
+		// the route is not behind AuthMiddleware; accept either form here.
+		tokenStr := bearerToken(r)
+		if tokenStr == "" {
+			tokenStr = r.URL.Query().Get("token")
+		}
 		if tokenStr == "" {
 			http.Error(w, "missing token", http.StatusUnauthorized)
 			return
@@ -73,4 +79,12 @@ func (h *WSHandler) ServeWS(w http.ResponseWriter, r *http.Request) {
 
 	go client.writePump()
 	go client.readPump()
+}
+
+func bearerToken(r *http.Request) string {
+	parts := strings.SplitN(r.Header.Get("Authorization"), " ", 2)
+	if len(parts) != 2 || !strings.EqualFold(parts[0], "bearer") {
+		return ""
+	}
+	return strings.TrimSpace(parts[1])
 }
