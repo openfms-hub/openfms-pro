@@ -15,7 +15,7 @@
 
 | 任务 | 状态 | 证据 |
 | --- | --- | --- |
-| Task 1 设计与 Key 通路 | 待开始 | — |
+| Task 1 设计与 Key 通路 | **设计草案完成，待主线审核** | [design.md](design.md)：不需要 DDL；浏览器端 Key 经 `/map-settings` 的 `sdk` 字段只下发默认供应商的；高德 `security_js_code` 推荐 Backend 代理 + 短期令牌，不下发浏览器；SDK 加载走 `resolveMapRuntime`，失败回退 OSM；Key 取值收敛为 `ResolveBrowserCredentials`。待审核的 4 个决策见 design 第 5 节。限制：全部来自读代码，三家 SDK 的加载与鉴权失败行为、高德代理路径清单均未用真实 Key 验证；Task 3 起不得在审核通过前写适配器代码。 |
 | Task 2 坐标转换模块 | **已合并 main（`bc5c54a`）并推送** | 新增 `web/src/utils/coordTransform.ts`（WGS84↔GCJ-02↔BD-09，境外不转换）；`selectDisplayPoint` 无 `display_position` 时自动转换，不再丢点；新增 `getDrawCoordSystem`：后端 `render_mode` 为 `placeholder`/`fallback` 时底图是 OSM（WGS84），按 WGS84 绘点，避免 `gcj02`/`bd09` 点在 OSM 上偏数百米。验证：web 单元测试 422/422、`tsc --project tsconfig.build.json`、lint 通过。限制：单测是性质测试（偏移量级、往返误差、境外不变），没有与高德/百度官方坐标逐点比对，需真实 Key 的浏览器验证；`tsc` 默认配置在 `src/test/pages` 下有既有的 fixture 类型报错（本任务未改这些文件）。 |
 | Task 3 高德适配器 | 待开始 | 依赖高德 Key |
 | Task 4 百度适配器 | 待开始 | 依赖百度 ak |
