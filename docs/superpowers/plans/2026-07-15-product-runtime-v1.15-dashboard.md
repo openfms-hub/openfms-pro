@@ -244,8 +244,8 @@ E2E 覆盖：
 验证命令：
 
 ```text
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/app -w /app golang:1.26-alpine go test ./... -count=1
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
+docker run --rm -v /Users/honsen/works/openfms-v2:/app -w /app golang:1.26-alpine go test ./... -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
 cd web && npm run test:e2e -- 22-dashboard.spec.ts
 cd web && npm run test:e2e

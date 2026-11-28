@@ -19,7 +19,7 @@ Product Runtime v1.7 closes the single-device asset runtime path across asset de
 
 | Area | Command | Status |
 |---|---|---|
-| Backend focused Docker tests | `docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'TestBuildRuntimeSummary|TestAsset.*Runtime|TestAssetRepository.*OpenAlert|TestAssetHandler|TestDevice.*Runtime|TestDeviceHandler|TestAlert.*Detail|TestAlertHandlerGetDetail' -count=1` | Passed |
+| Backend focused Docker tests | `docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'TestBuildRuntimeSummary|TestAsset.*Runtime|TestAssetRepository.*OpenAlert|TestAssetHandler|TestDevice.*Runtime|TestDeviceHandler|TestAlert.*Detail|TestAlertHandlerGetDetail' -count=1` | Passed |
 | Web focused unit tests | `cd web && npm run test:unit -- src/test/pages/AssetDetail.test.tsx src/test/pages/DeviceDetail.test.tsx src/test/pages/MapPage.test.tsx src/test/pages/Alerts.test.tsx src/test/version.test.ts` | Passed: 5 files / 18 tests |
 | Web build | `cd web && npm run build` | Passed with known Vite chunk-size warning |
 | Docker demo rebuild | `docker compose -f deploy/docker-compose.yml --profile demo up -d --build` | Passed |

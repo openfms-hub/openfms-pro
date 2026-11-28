@@ -36,7 +36,7 @@ The agreed behavior is:
 |-------|--------|----------|
 | Docker demo rebuild | Pass | `docker compose -f deploy/docker-compose.yml --profile demo up -d --build` completed; backend, gateway, frontend, and simulators rebuilt/recreated. |
 | Scoped E2E smoke | Pass | `npm run test:e2e -- 09-scope-enforcement.spec.ts`: 3 Playwright tests passed. |
-| Go tests | Pass | `docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...`. |
+| Go tests | Pass | `docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...`. |
 | Web unit tests | Pass | `npm run test:unit`: 19 test files, 154 tests passed. |
 | Web production build | Pass | `npm run build` completed with the existing Vite large-chunk warning. |
 | Web E2E tests | Pass | `npm run test:e2e`: 39 Playwright tests passed. |

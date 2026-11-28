@@ -9,12 +9,12 @@
 
 | 项目 | 当前值 |
 | --- | --- |
-| 主线工作目录 | `/Users/honsen/Documents/works/openfms-v2` |
+| 主线工作目录 | `/Users/honsen/works/openfms-v2` |
 | 当前分支 | `main`，已快进合并 `codex/v1.87-lifecycle-review` |
 | 最终运行时代码提交 | `4832059`；后续提交为测试/文档收口 |
 | 当前用户运行栈 | Compose project `deploy`，配置 `deploy/docker-compose.yml` |
 | Web / Console | `http://localhost` / `http://localhost:8090` |
-| 专項工作目录 | `/Users/honsen/Documents/works/openfms-v2-worktrees/v187-gateway-lifecycle` |
+| 专項工作目录 | `/Users/honsen/works/openfms-v2-worktrees/v187-gateway-lifecycle` |
 | 专项分支 | `codex/v1.87-gateway-lifecycle` |
 
 专项已暂停编辑。主线已合入专项至 `2fb677b`，后续主线实现以审核分支为准。专项 `d887c59` 是未完成的自动重连 WIP，不可再直接合入；其思路由主线修订为 `0514025`，并由专项只读复核。

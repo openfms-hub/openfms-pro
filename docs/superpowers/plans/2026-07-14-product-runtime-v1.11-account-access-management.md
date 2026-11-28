@@ -128,7 +128,7 @@ down migration：
 docker run --rm \
   --network deploy_default \
   -e 'OPENFMS_MIGRATION_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms_v111_migration_test?sslmode=disable' \
-  -v /Users/honsen/Documents/works/openfms-v2:/workspace \
+  -v /Users/honsen/works/openfms-v2:/workspace \
   -w /workspace golang:1.26 \
   /usr/local/go/bin/go test ./internal/infra/db -run TestRunMigrations -count=1
 ```
@@ -531,7 +531,7 @@ feat(web): add role permission workspace
 docker run --rm \
   --network deploy_default \
   -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms_v111_test?sslmode=disable' \
-  -v /Users/honsen/Documents/works/openfms-v2:/workspace \
+  -v /Users/honsen/works/openfms-v2:/workspace \
   -w /workspace golang:1.26 \
   /usr/local/go/bin/go test ./... -count=1
 

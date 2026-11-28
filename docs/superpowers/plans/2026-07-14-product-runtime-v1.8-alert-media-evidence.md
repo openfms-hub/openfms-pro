@@ -193,7 +193,7 @@ v1.8 的 demo 只要求真实支持 `image`。视频和音频可以返回 `unsup
 ```bash
 docker run --rm --network deploy_default \
   -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' \
-  -v /Users/honsen/Documents/works/openfms-v2:/workspace \
+  -v /Users/honsen/works/openfms-v2:/workspace \
   -w /workspace golang:1.26 \
   go test ./internal/service/repository -run 'TestMediaRepository' -count=1
 ```
@@ -249,7 +249,7 @@ docker run --rm --network deploy_default \
 ```bash
 docker run --rm --network deploy_default \
   -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' \
-  -v /Users/honsen/Documents/works/openfms-v2:/workspace \
+  -v /Users/honsen/works/openfms-v2:/workspace \
   -w /workspace golang:1.26 \
   go test ./internal/service/repository ./internal/api/handler \
   -run 'TestAlert.*MediaEvidence|TestAlertHandler.*MediaEvidence' -count=1
@@ -326,7 +326,7 @@ GET /api/media/{id}/preview
 ```bash
 docker run --rm --network deploy_default \
   -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' \
-  -v /Users/honsen/Documents/works/openfms-v2:/workspace \
+  -v /Users/honsen/works/openfms-v2:/workspace \
   -w /workspace golang:1.26 \
   go test ./internal/service/media ./internal/api/handler \
   -run 'TestPreview|TestMediaHandler' -count=1
@@ -522,7 +522,7 @@ npm run test:unit -- \
 ```bash
 docker run --rm --network deploy_default \
   -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' \
-  -v /Users/honsen/Documents/works/openfms-v2:/workspace \
+  -v /Users/honsen/works/openfms-v2:/workspace \
   -w /workspace golang:1.26 \
   go test ./internal/service/repository ./internal/service/media ./internal/api/handler \
   -run 'TestMedia|TestAlert.*MediaEvidence|TestDevice.*MediaChannel' -count=1
@@ -533,7 +533,7 @@ docker run --rm --network deploy_default \
 ```bash
 docker run --rm --network deploy_default \
   -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' \
-  -v /Users/honsen/Documents/works/openfms-v2:/workspace \
+  -v /Users/honsen/works/openfms-v2:/workspace \
   -w /workspace golang:1.26 \
   go test ./internal/service/repository ./internal/service/media ./internal/api/handler -count=1
 ```

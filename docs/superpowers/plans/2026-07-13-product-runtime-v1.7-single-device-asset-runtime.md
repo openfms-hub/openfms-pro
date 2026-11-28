@@ -252,7 +252,7 @@ func TestBuildRuntimeSummaryPositionMissing(t *testing.T) {
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestBuildRuntimeSummary -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestBuildRuntimeSummary -count=1
 ```
 
 Expected: fail with `undefined: BuildRuntimeSummary`.
@@ -350,7 +350,7 @@ func BuildRuntimeSummary(input RuntimeSummaryInput) RuntimeSummary {
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestBuildRuntimeSummary -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestBuildRuntimeSummary -count=1
 ```
 
 Expected: `ok`.
@@ -438,7 +438,7 @@ func TestAssetRepositoryGetDetailIncludesRuntimeAndOpenAlerts(t *testing.T) {
 Run:
 
 ```bash
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestAssetRepositoryGetDetailIncludesRuntimeAndOpenAlerts -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestAssetRepositoryGetDetailIncludesRuntimeAndOpenAlerts -count=1
 ```
 
 Expected: fail because `AssetDetail.OpenAlerts` or `AssetStateSnapshot.Runtime` is missing.
@@ -697,7 +697,7 @@ func newAssetDetailResponse(detail *repository.AssetDetail) assetDetailResponse 
 Run:
 
 ```bash
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'TestAsset.*Runtime|TestAssetHandlerGetDetail' -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'TestAsset.*Runtime|TestAssetHandlerGetDetail' -count=1
 ```
 
 Expected: `ok`.
@@ -778,7 +778,7 @@ func TestDeviceRepositoryLoadRuntimeFresh(t *testing.T) {
 Run:
 
 ```bash
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestDeviceRepositoryLoadRuntimeFresh -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestDeviceRepositoryLoadRuntimeFresh -count=1
 ```
 
 Expected: fail with `repo.LoadRuntime undefined`.
@@ -916,7 +916,7 @@ func newOptionalTelemetryResponse(record *repository.TelemetryRecord) *telemetry
 Run:
 
 ```bash
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'TestDevice.*Runtime|TestDeviceHandler' -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'TestDevice.*Runtime|TestDeviceHandler' -count=1
 ```
 
 Expected: `ok`.
@@ -1006,7 +1006,7 @@ func TestAlertHandlerGetDetailIncludesRuntimeContext(t *testing.T) {
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run TestAlertHandlerGetDetailIncludesRuntimeContext -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run TestAlertHandlerGetDetailIncludesRuntimeContext -count=1
 ```
 
 Expected: fail because alert detail has no runtime context fields.
@@ -1148,7 +1148,7 @@ In `web/src/pages/Alerts.tsx`, inside the alert detail drawer, render a compact 
 Run:
 
 ```bash
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'TestAlert.*Detail|TestAlertHandlerGetDetail' -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'TestAlert.*Detail|TestAlertHandlerGetDetail' -count=1
 cd web && npm run test:unit -- src/test/pages/Alerts.test.tsx
 ```
 
@@ -1604,7 +1604,7 @@ In `docs/testing.md`, add a v1.7 focused verification section:
 Backend tests must run in Docker because local Go is not required by the project workflow:
 
 ```bash
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'TestBuildRuntimeSummary|TestAsset.*Runtime|TestDevice.*Runtime|TestAlert.*Detail|TestAssetHandler|TestDeviceHandler|TestAlertHandler' -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'TestBuildRuntimeSummary|TestAsset.*Runtime|TestDevice.*Runtime|TestAlert.*Detail|TestAssetHandler|TestDeviceHandler|TestAlertHandler' -count=1
 cd web && npm run test:unit -- src/test/pages/AssetDetail.test.tsx src/test/pages/DeviceDetail.test.tsx src/test/pages/MapPage.test.tsx src/test/pages/Alerts.test.tsx src/test/api/client-2.test.ts src/test/version.test.ts
 cd web && npm run build
 cd web && npm run test:e2e -- 06-asset-device-detail.spec.ts 14-alert-workflow.spec.ts 15-single-device-runtime.spec.ts
@@ -1617,7 +1617,7 @@ Run:
 
 ```bash
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'TestBuildRuntimeSummary|TestAsset.*Runtime|TestDevice.*Runtime|TestAlert.*Detail|TestAssetHandler|TestDeviceHandler|TestAlertHandler' -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler -run 'TestBuildRuntimeSummary|TestAsset.*Runtime|TestDevice.*Runtime|TestAlert.*Detail|TestAssetHandler|TestDeviceHandler|TestAlertHandler' -count=1
 cd web && npm run test:unit -- src/test/pages/AssetDetail.test.tsx src/test/pages/DeviceDetail.test.tsx src/test/pages/MapPage.test.tsx src/test/pages/Alerts.test.tsx src/test/api/client-2.test.ts src/test/version.test.ts
 cd web && npm run build
 cd web && npm run test:e2e -- 06-asset-device-detail.spec.ts 14-alert-workflow.spec.ts 15-single-device-runtime.spec.ts

@@ -19,8 +19,8 @@ Product Runtime v1.6 upgrades alerts into a disposition-oriented Resource Worksp
 
 | Area | Command | Status |
 |---|---|---|
-| Backend repository tests | `docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'TestAlert' -count=1` | Passed: `ok github.com/openfms-hub/open-fms/internal/service/repository 0.307s` |
-| Backend handler tests | `docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'TestAlertHandler' -count=1` | Passed: `ok github.com/openfms-hub/open-fms/internal/api/handler 0.004s` |
+| Backend repository tests | `docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'TestAlert' -count=1` | Passed: `ok github.com/openfms-hub/open-fms/internal/service/repository 0.307s` |
+| Backend handler tests | `docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'TestAlertHandler' -count=1` | Passed: `ok github.com/openfms-hub/open-fms/internal/api/handler 0.004s` |
 | Web unit tests | `cd web && npm run test:unit -- src/test/pages/Alerts.test.tsx src/test/api/client-2.test.ts src/test/version.test.ts` | Passed: 3 files / 60 tests |
 | Web build | `cd web && npm run build` | Passed with known Vite chunk-size warning |
 | Docker rebuild | `docker compose -f deploy/docker-compose.yml --profile demo up -d --build` | Passed: backend, frontend, gateway, simulator, and simulator-teltonika rebuilt; backend healthy; frontend started |

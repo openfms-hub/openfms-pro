@@ -43,8 +43,8 @@ Current v1.5 task commits available in local git log:
 
 | Area | Command | Status |
 |---|---|---|
-| Backend repository tests | `docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -count=1` | Passed |
-| Backend handler tests | `docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -count=1` | Passed |
+| Backend repository tests | `docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -count=1` | Passed |
+| Backend handler tests | `docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -count=1` | Passed |
 | Focused Web unit tests | `cd web && npm run test:unit -- src/test/api/client-2.test.ts src/test/version.test.ts src/test/components/resource/query.test.ts src/test/components/resource/ResourceWorkspace.test.tsx src/test/components/resource/ResourceTable.test.tsx src/test/components/resource/ResourcePagination.test.tsx src/test/pages/Vehicles.test.tsx src/test/pages/Devices.test.tsx src/test/pages/AlertRules.test.tsx src/test/pages/Geofences.test.tsx src/test/pages/UnknownDevices.test.tsx` | Passed, 11 files / 123 tests |
 | Web build | `cd web && npm run build` | Passed with existing Vite chunk-size warning |
 | Resource Workspace E2E | `cd web && npm run test:e2e -- 12-resource-workspace.spec.ts 13-resource-workspace-operations.spec.ts` | Passed, 4 tests |

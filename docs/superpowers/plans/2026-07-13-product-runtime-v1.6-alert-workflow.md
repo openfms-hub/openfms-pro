@@ -137,7 +137,7 @@ func TestAlertRepositoryListWorkspacePaginatesAndFilters(t *testing.T) {
 Run:
 
 ```bash
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestAlertRepositoryListWorkspacePaginatesAndFilters -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestAlertRepositoryListWorkspacePaginatesAndFilters -count=1
 ```
 
 Expected: FAIL because `AlertListFilter` and `ListWorkspace` do not exist.
@@ -319,7 +319,7 @@ Add `newAlertListItemResponse` and `newAlertListItemResponses`.
 Run:
 
 ```bash
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'TestAlertHandlerListUsesResolvedScope|TestAlertHandlerAcknowledgeOutOfScopeReturnsForbidden' -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'TestAlertHandlerListUsesResolvedScope|TestAlertHandlerAcknowledgeOutOfScopeReturnsForbidden' -count=1
 ```
 
 Expected: PASS.
@@ -462,7 +462,7 @@ func TestAlertRepositoryCommentAndClose(t *testing.T) {
 Run:
 
 ```bash
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'TestAlertRepositoryDetailAndEvents|TestAlertRepositoryCommentAndClose' -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'TestAlertRepositoryDetailAndEvents|TestAlertRepositoryCommentAndClose' -count=1
 ```
 
 Expected: FAIL because repository methods and types are missing.
@@ -789,7 +789,7 @@ func newAlertTimelineEventResponses(events []*repository.AlertTimelineEvent) []a
 Run:
 
 ```bash
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'TestAlertHandler' -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'TestAlertHandler' -count=1
 ```
 
 Expected: PASS.
@@ -1464,13 +1464,13 @@ v1.6
 Run:
 
 ```bash
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'TestAlert' -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'TestAlert' -count=1
 ```
 
 Run:
 
 ```bash
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'TestAlertHandler' -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'TestAlertHandler' -count=1
 ```
 
 Expected: PASS.

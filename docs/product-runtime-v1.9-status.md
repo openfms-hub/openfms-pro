@@ -42,7 +42,7 @@ Product Runtime v1.9 的代码实现、自动化验证、Docker Demo 更新和 H
 
 ```bash
 docker run --rm \
-  -v /Users/honsen/Documents/works/openfms-v2:/workspace \
+  -v /Users/honsen/works/openfms-v2:/workspace \
   -w /workspace golang:1.26 \
   /usr/local/go/bin/go test ./... -count=1
 ```

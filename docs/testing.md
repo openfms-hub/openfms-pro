@@ -112,8 +112,8 @@ The E2E test suite covers 26 key user-flow files:
 For Product Runtime v1.20 focused verification, run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
+docker run --rm -v /Users/honsen/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
 cd web && npm run test:e2e -- 26-global-search.spec.ts
 git diff --check
@@ -124,8 +124,8 @@ v1.20 重点验证顶部全局快速搜索：`/api/search` 聚合资产、设备
 For Product Runtime v1.19 focused verification, run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
+docker run --rm -v /Users/honsen/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
 cd web && npm run test:e2e -- 24-dockable-organization-tree.spec.ts 25-dockable-resource-pages.spec.ts
 git diff --check
@@ -136,8 +136,8 @@ v1.19 重点验证多资源页可停靠组织树：资产页不回退，设备�
 For Product Runtime v1.18 focused verification, run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
+docker run --rm -v /Users/honsen/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
 cd web && npm run test:e2e -- 24-dockable-organization-tree.spec.ts
 git diff --check
@@ -148,8 +148,8 @@ v1.18 重点验证可停靠组织树面板：顶部组织范围仍是全局范�
 For Product Runtime v1.17 focused verification, run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
+docker run --rm -v /Users/honsen/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
 cd web && npm run test:e2e -- 23-platform-layout-organization-tree.spec.ts
 git diff --check
@@ -160,8 +160,8 @@ v1.17 重点验证平台布局与组织树：顶部全局组织范围使用树�
 For Product Runtime v1.16 focused verification, run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
+docker run --rm -v /Users/honsen/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
 cd web && npm run test:e2e -- 22-dashboard.spec.ts
 git diff --check
@@ -172,8 +172,8 @@ v1.16 重点验证 Dashboard 运营入口深化：`/api/dashboard/overview` 返�
 For Product Runtime v1.15 focused verification, run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine sh -lc './scripts/test-go.sh'
+docker run --rm -v /Users/honsen/works/openfms-v2/web:/app -v openfms-web-linux-node-modules:/app/node_modules -w /app node:22-alpine sh -lc 'npm run test:unit -- --minWorkers=4 --maxWorkers=4 && npm run lint && npm run build'
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
 cd web && npm run test:e2e -- 22-dashboard.spec.ts
 git diff --check
@@ -182,7 +182,7 @@ git diff --check
 For Product Runtime v1.14 focused verification, run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine go test ./internal/api/handler ./internal/api/router ./internal/service/repository -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26-alpine go test ./internal/api/handler ./internal/api/router ./internal/service/repository -count=1
 cd web && npm run test:unit -- src/test/pages/AuditLogs.test.tsx
 cd web && npm run lint && npm run build
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
@@ -193,8 +193,8 @@ git diff --check
 For Product Runtime v1.8 focused verification, run:
 
 ```bash
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/service/media ./internal/api/handler -run 'TestMedia|TestAlert.*MediaEvidence|TestDevice.*MediaChannel' -count=1
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/service/media ./internal/api/handler -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/service/media ./internal/api/handler -run 'TestMedia|TestAlert.*MediaEvidence|TestDevice.*MediaChannel' -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/service/media ./internal/api/handler -count=1
 cd web && npm run test:unit -- src/test/components/alert/AlertMediaEvidence.test.tsx src/test/pages/Alerts.test.tsx src/test/pages/DeviceDetail.test.tsx src/test/api/client-2.test.ts src/test/i18n/i18n.test.ts src/test/version.test.ts
 cd web && npm run build
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
@@ -217,8 +217,8 @@ Parent final Docker acceptance should run the demo rebuild and Playwright E2E co
 For Product Runtime v1.6 focused verification, run:
 
 ```bash
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'TestAlert' -count=1
-docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'TestAlertHandler' -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'TestAlert' -count=1
+docker run --rm --network deploy_default -e 'OPENFMS_TEST_DATABASE_URL=postgres://openfms:changeme@timescale:5432/openfms?sslmode=disable' -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'TestAlertHandler' -count=1
 cd web && npm run test:unit -- src/test/pages/Alerts.test.tsx src/test/api/client-2.test.ts src/test/version.test.ts
 cd web && npm run build
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
@@ -229,8 +229,8 @@ git diff --check
 For Product Runtime v1.5 focused verification, Task 9 runs:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -count=1
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -count=1
 cd web && npm run test:unit -- src/test/api/client-2.test.ts src/test/version.test.ts src/test/components/resource/query.test.ts src/test/components/resource/ResourceWorkspace.test.tsx src/test/components/resource/ResourceTable.test.tsx src/test/components/resource/ResourcePagination.test.tsx src/test/pages/Vehicles.test.tsx src/test/pages/Devices.test.tsx src/test/pages/AlertRules.test.tsx src/test/pages/Geofences.test.tsx src/test/pages/UnknownDevices.test.tsx
 cd web && npm run build
 cd web && npm run test:e2e -- 12-resource-workspace.spec.ts 13-resource-workspace-operations.spec.ts

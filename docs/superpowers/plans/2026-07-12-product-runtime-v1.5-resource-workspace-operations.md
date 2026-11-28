@@ -187,7 +187,7 @@ func TestParseListQueryParsesOrganizationID(t *testing.T) {
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'ParseListQuery' -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'ParseListQuery' -count=1
 ```
 
 Expected: FAIL because `parseListQuery` and `listQueryOptions` do not exist.
@@ -267,7 +267,7 @@ In `parsePageRequest`, change invalid page errors from `common.bad_request` to `
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'ParseListQuery|ParsePageRequest' -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'ParseListQuery|ParsePageRequest' -count=1
 ```
 
 Expected: PASS.
@@ -333,7 +333,7 @@ func TestAccountScopeCanUseOrganizationFilterRejectsNoScope(t *testing.T) {
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'CanUseOrganizationFilter' -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'CanUseOrganizationFilter' -count=1
 ```
 
 Expected: FAIL because `CanUseOrganizationFilter` does not exist.
@@ -362,7 +362,7 @@ func (scope *AccountScope) CanUseOrganizationFilter(orgID *uuid.UUID) bool {
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'CanUseOrganizationFilter' -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run 'CanUseOrganizationFilter' -count=1
 ```
 
 Expected: PASS.
@@ -401,7 +401,7 @@ In `internal/api/handler/device.go`, apply the same check to `filter.Organizatio
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'OutOfScopeOrganizationFilter|AssetHandlerList|DeviceHandler' -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'OutOfScopeOrganizationFilter|AssetHandlerList|DeviceHandler' -count=1
 ```
 
 Expected: PASS.
@@ -461,7 +461,7 @@ func TestAssetHandlerListRejectsInvalidSort(t *testing.T) {
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'RejectsInvalidSort' -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -run 'RejectsInvalidSort' -count=1
 ```
 
 Expected: FAIL for resources not yet using `parseListQuery`.
@@ -502,7 +502,7 @@ case "observation_count:desc":
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler ./internal/service/repository -run 'List|Sort|Workspace|RejectsInvalidSort' -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler ./internal/service/repository -run 'List|Sort|Workspace|RejectsInvalidSort' -count=1
 ```
 
 Expected: PASS.
@@ -947,7 +947,7 @@ git commit -m "docs: record product runtime v1.5 operations baseline"
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -count=1
 ```
 
 Expected: PASS.
@@ -957,7 +957,7 @@ Expected: PASS.
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/api/handler -count=1
 ```
 
 Expected: PASS.

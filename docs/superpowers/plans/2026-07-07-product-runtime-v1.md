@@ -328,7 +328,7 @@ func TestOrganizationRepositoryListByPathPrefixFiltersTenant(t *testing.T) {
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestOrganizationRepositoryListByPathPrefix -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestOrganizationRepositoryListByPathPrefix -count=1
 ```
 
 Expected before implementation: FAIL with missing method.
@@ -410,7 +410,7 @@ func TestOrganizationRepositoryResolveAccountScopeIgnoresCrossTenantScope(t *tes
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestOrganizationRepositoryResolveAccountScope -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestOrganizationRepositoryResolveAccountScope -count=1
 ```
 
 Expected before implementation: FAIL with missing method or failing assertions.
@@ -529,7 +529,7 @@ Modify `docs/api-contract-v1.md` so `/organization-scope` documents:
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler ./internal/api/router
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler ./internal/api/router
 git diff --check
 git add internal/service/repository/organization.go internal/service/repository/organization_test.go internal/api/handler/organization_scope.go internal/api/handler/organization_scope_test.go internal/api/router/router.go docs/api-contract-v1.md
 git commit -m "feat: add organization scope API"
@@ -612,7 +612,7 @@ r.Route("/assets", func(r chi.Router) {
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler ./internal/api/router
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler ./internal/api/router
 git diff --check
 git add internal/api/handler/asset.go internal/api/handler/asset_test.go internal/service/repository/asset.go internal/service/repository/telemetry.go internal/api/router/router.go docs/api-contract-v1.md
 git commit -m "feat: add target asset detail API"
@@ -797,7 +797,7 @@ Add a test that asserts:
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestTelemetryRepositoryListAssetTrack -count=1
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository -run TestTelemetryRepositoryListAssetTrack -count=1
 ```
 
 - [ ] **Step 2: Implement `ListAssetTrack`**
@@ -835,7 +835,7 @@ LIMIT 5000
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler
 cd web && npm run test:unit
 cd web && npm run build
 cd web && npm run test:e2e
@@ -892,7 +892,7 @@ Use `alert_rules.tenant_id = $1::uuid` in every query.
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler ./internal/api/router
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/repository ./internal/api/handler ./internal/api/router
 cd web && npm run test:unit
 cd web && npm run build
 git diff --check
@@ -966,7 +966,7 @@ Document that storage remains `geometry(Point,4326)` and API returns:
 Run:
 
 ```bash
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/geospatial ./internal/service/repository
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./internal/service/geospatial ./internal/service/repository
 git diff --check
 git add internal/service/geospatial/coordinate.go internal/service/geospatial/coordinate_test.go internal/service/repository/telemetry.go docs/api-contract-v1.md docs/data-model-schema-v1.md
 git commit -m "feat: add coordinate display strategy"
@@ -987,7 +987,7 @@ Run:
 ```bash
 docker compose -f deploy/docker-compose.yml --profile demo up -d --build
 docker exec deploy-timescale-1 psql -U openfms -d openfms -c "SELECT COUNT(*) FROM assets; SELECT COUNT(*) FROM devices; SELECT COUNT(*) FROM telemetry_observations;"
-docker run --rm -v /Users/honsen/Documents/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...
+docker run --rm -v /Users/honsen/works/openfms-v2:/workspace -w /workspace golang:1.26 go test ./...
 cd web && npm run test:unit
 cd web && npm run build
 cd web && npm run test:e2e
