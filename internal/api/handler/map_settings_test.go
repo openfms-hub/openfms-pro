@@ -199,6 +199,9 @@ type fakeMapSettingsRepository struct {
 	configInput       repository.MapProviderConfigInput
 	gotTenantID       uuid.UUID
 	defaultProviderID uuid.UUID
+	credentials       repository.BrowserCredentials
+	credentialsErr    error
+	credentialCalls   []string
 	err               error
 }
 
@@ -234,4 +237,13 @@ func (r *fakeMapSettingsRepository) SetDefaultProvider(ctx context.Context, tena
 		return nil, r.err
 	}
 	return r.settings, nil
+}
+
+func (r *fakeMapSettingsRepository) ResolveBrowserCredentials(ctx context.Context, tenantID uuid.UUID, providerCode string) (repository.BrowserCredentials, error) {
+	r.gotTenantID = tenantID
+	r.credentialCalls = append(r.credentialCalls, providerCode)
+	if r.credentialsErr != nil {
+		return repository.BrowserCredentials{}, r.credentialsErr
+	}
+	return r.credentials, nil
 }
