@@ -796,6 +796,15 @@ export interface GeoJSONPoint {
   coord_system?: string
 }
 
+// Browser-side SDK config returned by GET /map-settings. It never carries the AMap security code.
+export interface MapSDKConfig {
+  kind: 'amap_js' | 'bmapgl' | 'google_maps_js' | string
+  key: string
+  version?: string
+  service_host?: string
+  expires_at?: string
+}
+
 export interface MapSettings {
   provider: string
   style_url?: string | null
@@ -806,6 +815,7 @@ export interface MapSettings {
   adapter_kind?: string
   render_mode?: string
   runtime_warning?: string
+  sdk?: MapSDKConfig
 }
 
 export interface MapProvider {

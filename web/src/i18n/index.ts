@@ -444,6 +444,10 @@ const resources = {
       },
       map_provider: {
         placeholder_rendering: 'This provider is configured but currently uses placeholder rendering until the native SDK is connected.',
+        sdk_load_failed: 'The map SDK failed to load, so the OpenStreetMap basemap is shown instead.',
+        sdk_timeout: 'The map SDK took too long to load, so the OpenStreetMap basemap is shown instead.',
+        sdk_config_missing: 'The map SDK configuration is incomplete, so the OpenStreetMap basemap is shown instead.',
+        adapter_unavailable: 'This map provider is not supported in the browser yet, so the OpenStreetMap basemap is shown instead.',
         readiness_ready: 'Provider is ready.',
         readiness_missing_credentials: 'Required credentials are missing.',
         readiness_disabled: 'Provider is disabled.',
@@ -916,6 +920,10 @@ const resources = {
       },
       map_provider: {
         placeholder_rendering: '该供应商已配置，但当前使用占位渲染，真实 SDK 将在后续版本接入。',
+        sdk_load_failed: '地图 SDK 加载失败，已改用 OpenStreetMap 底图。',
+        sdk_timeout: '地图 SDK 加载超时，已改用 OpenStreetMap 底图。',
+        sdk_config_missing: '地图 SDK 配置不完整，已改用 OpenStreetMap 底图。',
+        adapter_unavailable: '浏览器端暂不支持该地图供应商，已改用 OpenStreetMap 底图。',
         readiness_ready: '供应商已可用。',
         readiness_missing_credentials: '缺少必要凭据。',
         readiness_disabled: '供应商已禁用。',
