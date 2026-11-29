@@ -112,8 +112,8 @@ export default function MapPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { scope, activeScope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
   const { user } = useAuth()
-  // /map-settings and /asset-marker-rules both require dictionary:read; without it, skip the calls and use defaults.
-  const canReadMapConfig = Boolean(user?.permissions?.includes('dictionary:read'))
+  // /map-settings only needs a signed-in user; /asset-marker-rules requires dictionary:read, so skip it and use defaults without it.
+  const canReadMarkerRules = Boolean(user?.permissions?.includes('dictionary:read'))
   const { dockPosition } = useOrganizationTreeDockPreference()
   const mapContainer = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapAdapter | null>(null)
@@ -332,27 +332,32 @@ export default function MapPage() {
   }, [assets, buildPopupHtml, devices, focusAssetId, mapReady, drawCoordSystem, markerRules, positions])
 
   useEffect(() => {
-    if (!canReadMapConfig) {
-      setMapSettings(FALLBACK_MAP_SETTINGS)
+    let cancelled = false
+    getMapSettings()
+      .then((settings) => {
+        if (!cancelled) setMapSettings(settings)
+      })
+      .catch(() => {
+        if (!cancelled) setMapSettings(FALLBACK_MAP_SETTINGS)
+      })
+    return () => { cancelled = true }
+  }, [])
+
+  useEffect(() => {
+    if (!canReadMarkerRules) {
       setMarkerRules(defaultMarkerRules)
       return
     }
     let cancelled = false
-    Promise.all([getMapSettings(), getAssetMarkerRules()])
-      .then(([settings, rules]) => {
-        if (!cancelled) {
-          setMapSettings(settings)
-          setMarkerRules(toMarkerRuleInputs(rules))
-        }
+    getAssetMarkerRules()
+      .then((rules) => {
+        if (!cancelled) setMarkerRules(toMarkerRuleInputs(rules))
       })
       .catch(() => {
-        if (!cancelled) {
-          setMapSettings(FALLBACK_MAP_SETTINGS)
-          setMarkerRules(defaultMarkerRules)
-        }
+        if (!cancelled) setMarkerRules(defaultMarkerRules)
       })
     return () => { cancelled = true }
-  }, [canReadMapConfig])
+  }, [canReadMarkerRules])
 
   useEffect(() => {
     if (scopeLoading) return
