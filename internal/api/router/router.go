@@ -59,6 +59,10 @@ func New(deps *Deps) http.Handler {
 			})
 		})
 
+		// The AMap SDK cannot send a login token; the signed path token identifies the tenant.
+		mapProxyH := handler.NewMapProxyHandler(deps.Repos, deps.JWTSvc.MapProxyTokenSigner())
+		r.Get("/map-proxy/amap/{token}/*", mapProxyH.ServeAmap)
+
 		r.Group(func(r chi.Router) {
 			r.Use(auth.AuthMiddleware(deps.JWTSvc, deps.AuthSvc))
 			r.Use(auth.PermissionMiddleware(deps.AuthSvc))
