@@ -1,6 +1,6 @@
 # OpenFMS v1.91 设计：多地图 Key 通路与适配器加载
 
-**状态:** 设计草案，待主线审核；审核通过前不写适配器代码（见 [plan.md](plan.md) Task 1）
+**状态:** 第 5 节的 4 项决策已由用户确认（2026-11-29）；仍待主线审核，审核通过前不写适配器代码（见 [plan.md](plan.md) Task 1）
 **日期:** 2026-11-29
 **范围:** 浏览器端 Key 的存放与下发、高德安全密钥处理、SDK 动态加载与失败回退、Key 取值收敛点、是否需要 DDL。
 
@@ -50,22 +50,28 @@
 | **A（推荐）Backend 代理 + 短期签名令牌** | 新增 `/api/map-proxy/amap/{token}/...`，白名单转发到高德，转发时追加 `jscode`；`token` 在 `/map-settings` 响应里签发，内含租户 ID 和过期时间 | `jscode` 不出服务端；不需要 DDL | 要写代理、签名和限流；SDK 发请求不带登录态，只能靠令牌识别租户；需用真实 Key 验证 |
 | B 直接下发 `security_js_code` | 浏览器设置 `window._AMapSecurityConfig = { securityJsCode }` | 实现最简单 | 安全密钥暴露给所有登录用户，等于放弃它的保护作用 |
 
-推荐 A。若 A 在真实 Key 验证中走不通，才退到 B，并在 status 里写明已暴露。
+**已确认采用 A。** 若 A 在真实 Key 验证中走不通，才退到 B，并在 status 里写明已暴露。
 
 A 的约束：
 
 - 代理只放行 GET，路径白名单（高德样式/矢量/搜索等 SDK 实际用到的路径，具体清单以真实 Key 抓包为准），拒绝其他路径。
-- 令牌有效期短（建议 1 小时，页面每次拉 `/map-settings` 都会刷新），签名用现有服务端签名密钥派生，不新增密钥配置。
+- 令牌格式与派生（不使用 JWT，避免被当成登录令牌）：
+  - 载荷 JSON：`{"v":1,"t":"<tenant_id>","p":"amap","exp":<unix 秒>}`，base64url（无填充）编码为 `P`。
+  - 派生密钥：`K = HMAC-SHA256(JWT_SECRET, "openfms/map-proxy/v1")`，不新增密钥配置，也不直接用 `JWT_SECRET` 签名。
+  - 令牌：`P + "." + base64url(HMAC-SHA256(K, P))`；校验用 `hmac.Equal`，并检查 `v`、`p`、`exp`。
+  - 有效期 1 小时，每次拉 `/map-settings` 都重新签发；轮换 `JWT_SECRET` 会使现有令牌失效，因有效期短可接受。
+  - 令牌放在代理路径里，会进入 Nginx 访问日志。因有效期短且只能访问白名单路径，接受这一点，并在 Task 3 评估是否在日志中脱敏。
+  - SDK 实际如何拼接 `serviceHost` 与路径，以真实 Key 抓包为准，未验证。
 - 按令牌/IP 限流；日志不记录 `jscode`，不记录完整查询串。
 - 代理不是开放转发：令牌无效、过期、租户未启用高德时返回 403。
 
-### 2.4 `/map-settings` 的权限（需要用户决策）
+### 2.4 `/map-settings` 的权限（已确认）
 
 没有 `dictionary:read` 的账号读不到设置，会永远看 OSM，和“切换默认地图不需要改代码”的目标冲突。
 
-- **推荐：** `GET /map-settings` 放宽为“已登录即可”。它不含任何服务端密钥，只含浏览器端 Key，而浏览器端 Key 对所有会打开地图的用户本来就必须可见。`/map-providers`、`/asset-marker-rules` 不变。
+- **已确认：** `GET /map-settings` 放宽为“已登录即可”。它不含任何服务端密钥，只含浏览器端 Key，而浏览器端 Key 对所有会打开地图的用户本来就必须可见。`/map-providers`、`/asset-marker-rules` 不变。
 - 影响：Task 6 已合并的 `MapPage` 里，“无 `dictionary:read` 就不请求 `/map-settings`”要改成只对 `/asset-marker-rules` 生效，并更新对应单测。
-- 备选：新增 `GET /map-runtime` 专用接口，保持 `/map-settings` 不变。代价是多一个接口，页面多改一处。
+- 未采用：新增 `GET /map-runtime` 专用接口。改动更小，但多一个接口。
 
 ### 2.5 坐标：页面一律传 WGS84，适配器内部转换
 
@@ -118,9 +124,13 @@ ResolveBrowserCredentials(ctx, tenantID, providerCode) (BrowserCredentials, erro
 - Google 在国内网络可能访问不了，验证环境不通时在 status 中标“未验证”。
 - 若真实设备接入后发现某型号上报 GCJ-02，二次转换会偏数百米，见 plan 第 7 节。
 
-## 5. 需要主线审核确认的问题
+## 5. 已确认的决策（用户，2026-11-29）
 
-1. 高德安全密钥采用方案 A（Backend 代理 + 短期令牌）还是方案 B。
-2. `/map-settings` 放宽为“已登录即可”，还是新增 `/map-runtime`。
-3. 页面一律传 WGS84、`getDrawCoordSystem` 恒为 `wgs84` 这一接口约定是否接受。
-4. 本设计不需要 DDL，是否确认。
+| # | 问题 | 结论 |
+| --- | --- | --- |
+| 1 | 高德安全密钥 | 方案 A：Backend 代理 + 短期令牌，`security_js_code` 不下发；真实验证走不通才退方案 B，并在 status 写明已暴露 |
+| 2 | `/map-settings` 权限 | 放宽为已登录即可；`/map-providers`、`/asset-marker-rules` 权限不变；Task 6 的门控改为只对 `/asset-marker-rules` 生效 |
+| 3 | 坐标约定 | 页面一律传 WGS84，`getDrawCoordSystem` 恒为 `wgs84`，Task 3 随高德适配器改 |
+| 4 | DDL | 不需要；`secret_config` 明文存储沿用现状，加密另立任务 |
+
+这 4 项是用户决策，不等于主线已审核通过；其余部分仍待主线审核。
