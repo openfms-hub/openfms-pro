@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -13,12 +14,19 @@ import (
 )
 
 type MapSettingsHandler struct {
-	repos *repository.Repositories
-	msgs  *auth.MessageStore
+	repos       *repository.Repositories
+	msgs        *auth.MessageStore
+	proxySigner *auth.MapProxyTokenSigner
 }
 
 func NewMapSettingsHandler(repos *repository.Repositories, msgs *auth.MessageStore) *MapSettingsHandler {
 	return &MapSettingsHandler{repos: repos, msgs: msgs}
+}
+
+// WithProxyTokenSigner enables the AMap proxy service_host in /map-settings.
+func (h *MapSettingsHandler) WithProxyTokenSigner(signer *auth.MapProxyTokenSigner) *MapSettingsHandler {
+	h.proxySigner = signer
+	return h
 }
 
 func (h *MapSettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +42,25 @@ func (h *MapSettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 		middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to get map settings")
 		return
 	}
-	middleware.JSON(w, http.StatusOK, settings)
+	out := mapSettingsResponse{MapSettings: settings}
+	if mapSDKKind(settings.Provider) != "" {
+		creds, credErr := h.repos.MapSettings.ResolveBrowserCredentials(r.Context(), tenantID, settings.Provider)
+		switch {
+		case credErr == nil:
+			var token string
+			var expires time.Time
+			if settings.Provider == "amap" && h.proxySigner != nil {
+				token, expires = h.proxySigner.Issue(tenantID.String(), "amap")
+			}
+			out.SDK = newMapSDKResponse(settings.Provider, creds, token, expires)
+		case isMapCredentialUnavailable(credErr):
+			// No usable SDK config: respond without sdk so the client falls back to OSM.
+		default:
+			middleware.JSONError(w, http.StatusInternalServerError, "common.internal_error", "Failed to get map settings")
+			return
+		}
+	}
+	middleware.JSON(w, http.StatusOK, out)
 }
 
 func (h *MapSettingsHandler) ListProviders(w http.ResponseWriter, r *http.Request) {

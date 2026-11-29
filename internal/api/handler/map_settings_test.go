@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -246,4 +247,101 @@ func (r *fakeMapSettingsRepository) ResolveBrowserCredentials(ctx context.Contex
 		return repository.BrowserCredentials{}, r.credentialsErr
 	}
 	return r.credentials, nil
+}
+
+func serveMapSettingsWithSigner(t *testing.T, repo *fakeMapSettingsRepository, tenantID uuid.UUID) (*httptest.ResponseRecorder, *auth.MapProxyTokenSigner) {
+	t.Helper()
+	jwtSvc := auth.NewJWTService("test-secret")
+	token, err := jwtSvc.GenerateAccessToken(uuid.NewString(), "map-user", tenantID.String(), []string{"user"})
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	signer := jwtSvc.MapProxyTokenSigner()
+	h := NewMapSettingsHandler(&repository.Repositories{MapSettings: repo}, nil).WithProxyTokenSigner(signer)
+	req := httptest.NewRequest(http.MethodGet, "/api/map-settings", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	router := chi.NewRouter()
+	router.Get("/api/map-settings", h.Get)
+	apimiddleware.RequestID(auth.AuthMiddleware(jwtSvc)(router)).ServeHTTP(rec, req)
+	return rec, signer
+}
+
+func TestMapSettingsHandlerAmapReturnsSDKWithoutSecurityCode(t *testing.T) {
+	tenantID := uuid.New()
+	repo := &fakeMapSettingsRepository{
+		settings:    &repository.MapSettings{Provider: "amap", DisplayCoordSystem: "gcj02", RenderMode: "placeholder"},
+		credentials: repository.BrowserCredentials{Key: "BROWSER-KEY", SecurityCode: "SECRET-JSCODE", Source: "tenant"},
+	}
+
+	rec, signer := serveMapSettingsWithSigner(t, repo, tenantID)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "SECRET-JSCODE") {
+		t.Fatalf("security code must never be returned: %s", rec.Body.String())
+	}
+	var body struct {
+		Data map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if body.Data["provider"] != "amap" || body.Data["render_mode"] != "placeholder" {
+		t.Fatalf("existing fields must be preserved and render_mode unchanged, got %#v", body.Data)
+	}
+	sdk, ok := body.Data["sdk"].(map[string]any)
+	if !ok || sdk["kind"] != "amap_js" || sdk["key"] != "BROWSER-KEY" || sdk["version"] != "2.0" {
+		t.Fatalf("unexpected sdk: %#v", body.Data["sdk"])
+	}
+	host, _ := sdk["service_host"].(string)
+	const prefix = "/api/map-proxy/amap/"
+	if !strings.HasPrefix(host, prefix) {
+		t.Fatalf("unexpected service_host %q", host)
+	}
+	if got, err := signer.Verify(strings.TrimPrefix(host, prefix), "amap"); err != nil || got != tenantID.String() {
+		t.Fatalf("service_host token must verify for the tenant, got %q err=%v", got, err)
+	}
+	if repo.gotTenantID != tenantID || len(repo.credentialCalls) != 1 || repo.credentialCalls[0] != "amap" {
+		t.Fatalf("expected one amap credential lookup for the tenant, got %v", repo.credentialCalls)
+	}
+}
+
+func TestMapSettingsHandlerBaiduAndGoogleSDKHaveNoProxy(t *testing.T) {
+	for provider, kind := range map[string]string{"baidu": "bmapgl", "google": "google_maps_js"} {
+		repo := &fakeMapSettingsRepository{
+			settings:    &repository.MapSettings{Provider: provider},
+			credentials: repository.BrowserCredentials{Key: "K-" + provider},
+		}
+		rec, _ := serveMapSettingsWithSigner(t, repo, uuid.New())
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), kind) || strings.Contains(rec.Body.String(), "service_host") {
+			t.Fatalf("%s: unexpected response %d %s", provider, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestMapSettingsHandlerOmitsSDKWhenCredentialsUnavailableOrOSM(t *testing.T) {
+	cases := map[string]*fakeMapSettingsRepository{
+		"credentials missing": {settings: &repository.MapSettings{Provider: "amap"}, credentialsErr: repository.ErrMapProviderCredentialRequired},
+		"provider disabled":   {settings: &repository.MapSettings{Provider: "amap"}, credentialsErr: repository.ErrMapProviderDisabled},
+		"osm":                 {settings: &repository.MapSettings{Provider: "osm"}, credentials: repository.BrowserCredentials{Key: "must-not-appear"}},
+	}
+	for name, repo := range cases {
+		rec, _ := serveMapSettingsWithSigner(t, repo, uuid.New())
+		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"sdk"`) || strings.Contains(rec.Body.String(), "must-not-appear") {
+			t.Fatalf("%s: expected 200 without sdk, got %d %s", name, rec.Code, rec.Body.String())
+		}
+	}
+	osm := cases["osm"]
+	if len(osm.credentialCalls) != 0 {
+		t.Fatalf("osm must not trigger a credential lookup, got %v", osm.credentialCalls)
+	}
+}
+
+func TestMapSettingsHandlerCredentialLookupFailureIs500(t *testing.T) {
+	repo := &fakeMapSettingsRepository{settings: &repository.MapSettings{Provider: "amap"}, credentialsErr: errors.New("db down")}
+	rec, _ := serveMapSettingsWithSigner(t, repo, uuid.New())
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got %d: %s", rec.Code, rec.Body.String())
+	}
 }
