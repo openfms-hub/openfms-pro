@@ -197,9 +197,11 @@ describe('TrackHistory', () => {
     expect(screen.getAllByText(displayDate('2026-07-07T08:10:00Z')).length).toBeGreaterThan(0)
     expect(screen.getAllByText('48.5 km/h').length).toBeGreaterThan(0)
     expect(screen.getAllByText('180°').length).toBeGreaterThan(0)
-    expect(screen.getByText('121.478000')).toBeInTheDocument()
-    expect(screen.getByText('31.229000')).toBeInTheDocument()
-    expect(screen.getAllByText('gcj02').length).toBeGreaterThan(0)
+    // Pages hand WGS84 to the map adapters, so the raw position is shown, not display_position.
+    expect(screen.getByText('121.473700')).toBeInTheDocument()
+    expect(screen.getByText('31.230400')).toBeInTheDocument()
+    expect(screen.getAllByText('wgs84').length).toBeGreaterThan(0)
+    expect(screen.queryByText('121.478000')).not.toBeInTheDocument()
     expect(screen.getByTestId('track-map')).toBeInTheDocument()
     expect(screen.getByText('track_history.playback')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'track_history.play' })).toBeEnabled()
@@ -212,9 +214,10 @@ describe('TrackHistory', () => {
     expect(maplibreMocks.sourceMock.setData).toHaveBeenLastCalledWith(expect.objectContaining({
       geometry: expect.objectContaining({
         type: 'LineString',
+        // WGS84 raw positions: the adapter converts for its own basemap, and OSM needs WGS84.
         coordinates: expect.arrayContaining([
-          [121.478, 31.229],
-          [121.485, 31.238],
+          [121.4737, 31.2304],
+          [121.481, 31.236],
         ]),
       }),
     }))

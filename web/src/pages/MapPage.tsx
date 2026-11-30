@@ -125,7 +125,7 @@ export default function MapPage() {
   const [assetKeyword, setAssetKeyword] = useState('')
   const [assetStatusFilter, setAssetStatusFilter] = useState('')
   const [mapSettings, setMapSettings] = useState<MapSettings>(FALLBACK_MAP_SETTINGS)
-  const drawCoordSystem = getDrawCoordSystem(mapSettings)
+  const drawCoordSystem = getDrawCoordSystem()
   const [markerRules, setMarkerRules] = useState<AssetMarkerRuleInput[]>(defaultMarkerRules)
   const [mapReady, setMapReady] = useState(false)
   const hasFitBoundsRef = useRef(false)

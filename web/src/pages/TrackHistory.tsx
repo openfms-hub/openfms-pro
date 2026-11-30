@@ -83,7 +83,7 @@ export default function TrackHistory() {
   const [loadingAssets, setLoadingAssets] = useState(true)
   const [loadingTrack, setLoadingTrack] = useState(false)
   const [mapSettings, setMapSettings] = useState<MapSettings>(FALLBACK_MAP_SETTINGS)
-  const drawCoordSystem = getDrawCoordSystem(mapSettings)
+  const drawCoordSystem = getDrawCoordSystem()
   const [mapReady, setMapReady] = useState(false)
   const [playback, setPlayback] = useState(() => createInitialPlaybackState(0))
   const [error, setError] = useState(false)
