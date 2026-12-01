@@ -48,6 +48,11 @@ func New(deps *Deps) http.Handler {
 	r.Get("/ready", healthH.Ready)
 	r.Get("/health", healthH.Ready)
 
+	// The AMap SDK cannot send a login token; the signed path token identifies the tenant.
+	// AMap's security mode requires the first path segment to be _AMapService, so this is not under /api.
+	mapProxyH := handler.NewMapProxyHandler(deps.Repos, deps.JWTSvc.MapProxyTokenSigner())
+	r.Get(handler.AmapProxyPathPrefix+"{token}/*", mapProxyH.ServeAmap)
+
 	r.Route("/api", func(r chi.Router) {
 		authHandler := auth.NewAuthHandler(deps.AuthSvc, deps.Msgs)
 		r.Route("/auth", func(r chi.Router) {
@@ -58,10 +63,6 @@ func New(deps *Deps) http.Handler {
 				r.Get("/me", authHandler.MeHandler)
 			})
 		})
-
-		// The AMap SDK cannot send a login token; the signed path token identifies the tenant.
-		mapProxyH := handler.NewMapProxyHandler(deps.Repos, deps.JWTSvc.MapProxyTokenSigner())
-		r.Get("/map-proxy/amap/{token}/*", mapProxyH.ServeAmap)
 
 		r.Group(func(r chi.Router) {
 			r.Use(auth.AuthMiddleware(deps.JWTSvc, deps.AuthSvc))

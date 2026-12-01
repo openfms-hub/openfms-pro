@@ -7,6 +7,11 @@ import (
 	"github.com/openfms-hub/open-fms/internal/service/repository"
 )
 
+// AmapProxyPathPrefix is where the AMap SDK proxy is served. AMap's security mode requires the
+// first path segment of serviceHost to be exactly "_AMapService" (the SDK alerts on localhost
+// otherwise), so the proxy lives at the site root rather than under /api.
+const AmapProxyPathPrefix = "/_AMapService/"
+
 // mapSDKResponse is the only place browser-side map keys leave the backend.
 // It is built field by field from BrowserCredentials; SecurityCode is never copied.
 type mapSDKResponse struct {
@@ -48,7 +53,7 @@ func newMapSDKResponse(provider string, creds repository.BrowserCredentials, pro
 	if provider == "amap" {
 		sdk.Version = "2.0"
 		if proxyToken != "" {
-			sdk.ServiceHost = "/api/map-proxy/amap/" + proxyToken
+			sdk.ServiceHost = AmapProxyPathPrefix + proxyToken
 			exp := expires
 			sdk.ExpiresAt = &exp
 		}

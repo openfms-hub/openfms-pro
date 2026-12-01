@@ -295,7 +295,8 @@ func TestMapSettingsHandlerAmapReturnsSDKWithoutSecurityCode(t *testing.T) {
 		t.Fatalf("unexpected sdk: %#v", body.Data["sdk"])
 	}
 	host, _ := sdk["service_host"].(string)
-	const prefix = "/api/map-proxy/amap/"
+	// AMap's security mode requires the first path segment to be exactly _AMapService.
+	const prefix = "/_AMapService/"
 	if !strings.HasPrefix(host, prefix) {
 		t.Fatalf("unexpected service_host %q", host)
 	}

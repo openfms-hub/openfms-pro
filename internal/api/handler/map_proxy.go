@@ -101,7 +101,7 @@ func (h *MapProxyHandler) forbidden(w http.ResponseWriter) {
 	middleware.JSONError(w, http.StatusForbidden, "map_proxy.forbidden", "Map proxy request is not allowed")
 }
 
-// ServeAmap handles GET /api/map-proxy/amap/{token}/*. It is registered outside
+// ServeAmap handles GET /_AMapService/{token}/* (see AmapProxyPathPrefix). It is registered outside
 // the login middleware because the SDK cannot send a login token; the signed
 // path token identifies the tenant instead.
 func (h *MapProxyHandler) ServeAmap(w http.ResponseWriter, r *http.Request) {

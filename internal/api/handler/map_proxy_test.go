@@ -43,13 +43,13 @@ func newProxyFixture(t *testing.T) *proxyFixture {
 	f.h = NewMapProxyHandler(&repository.Repositories{MapSettings: f.repo}, f.signer)
 	f.h.upstream, _ = url.Parse(upstream.URL)
 	r := chi.NewRouter()
-	r.Get("/api/map-proxy/amap/{token}/*", f.h.ServeAmap)
+	r.Get(AmapProxyPathPrefix+"{token}/*", f.h.ServeAmap)
 	f.router = r
 	return f
 }
 
 func (f *proxyFixture) do(method, token, path string, header map[string]string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, "/api/map-proxy/amap/"+token+path, nil)
+	req := httptest.NewRequest(method, AmapProxyPathPrefix+token+path, nil)
 	for k, v := range header {
 		req.Header.Set(k, v)
 	}

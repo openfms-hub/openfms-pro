@@ -12,7 +12,7 @@ const amapSettings: MapSettings = {
   adapter_kind: 'maplibre_raster',
   render_mode: 'placeholder',
   runtime_warning: 'map_provider.placeholder_rendering',
-  sdk: { kind: 'amap_js', key: 'BROWSER-KEY', version: '2.0', service_host: '/api/map-proxy/amap/TOKEN' },
+  sdk: { kind: 'amap_js', key: 'BROWSER-KEY', version: '2.0', service_host: '/_AMapService/TOKEN' },
 }
 
 let appended: HTMLScriptElement[]
@@ -56,7 +56,9 @@ describe('resolveMapRuntime', () => {
     expect(url.origin + url.pathname).toBe('https://webapi.amap.com/maps')
     expect(url.searchParams.get('v')).toBe('2.0')
     expect(url.searchParams.get('key')).toBe('BROWSER-KEY')
-    expect(window._AMapSecurityConfig?.serviceHost).toBe(`${window.location.origin}/api/map-proxy/amap/TOKEN`)
+    expect(window._AMapSecurityConfig?.serviceHost).toBe(`${window.location.origin}/_AMapService/TOKEN`)
+    // AMap's security mode alerts unless the first path segment is exactly _AMapService.
+    expect(new URL(window._AMapSecurityConfig?.serviceHost ?? '').pathname.split('/')[1]).toBe('_AMapService')
     expect(window._AMapSecurityConfig?.securityJsCode).toBeUndefined()
 
     window.AMap = {}
@@ -123,7 +125,7 @@ describe('resolveMapRuntime', () => {
 
   it('falls back without loading anything when the key or proxy host is missing', async () => {
     for (const sdk of [
-      { kind: 'amap_js', key: '', service_host: '/api/map-proxy/amap/T' },
+      { kind: 'amap_js', key: '', service_host: '/_AMapService/T' },
       { kind: 'amap_js', key: 'K' },
     ]) {
       const runtime = await resolveMapRuntime({ ...amapSettings, sdk })

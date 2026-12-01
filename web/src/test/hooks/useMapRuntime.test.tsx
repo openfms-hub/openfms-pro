@@ -72,7 +72,7 @@ describe('useMapRuntime', () => {
   })
 
   it('hides the placeholder warning while an SDK is still loading, and shows the resolved settings after', async () => {
-    const withSdk = settings('amap', { sdk: { kind: 'amap_js', key: 'K', service_host: '/api/map-proxy/amap/T' } })
+    const withSdk = settings('amap', { sdk: { kind: 'amap_js', key: 'K', service_host: '/_AMapService/T' } })
     const pending = deferred<{ settings: MapSettings; fallbackReason?: string }>()
     resolveMock.mockReturnValueOnce(pending.promise)
 
