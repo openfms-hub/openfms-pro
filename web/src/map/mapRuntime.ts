@@ -4,6 +4,7 @@ import { DEFAULT_SDK_TIMEOUT_MS, SdkLoadError, loadScriptOnce } from './sdkLoade
 
 declare global {
   interface Window {
+    BMapGL?: unknown
     AMap?: unknown
     _AMapSecurityConfig?: { serviceHost?: string; securityJsCode?: string }
   }
@@ -27,6 +28,7 @@ export type ResolveMapRuntimeOptions = {
 }
 
 const SDK_KIND_AMAP = 'amap_js'
+const SDK_KIND_BMAP = 'bmapgl'
 
 function fallbackRuntime(settings: MapSettings, reason: string): MapRuntime {
   return {
@@ -63,6 +65,18 @@ async function loadAmap(sdk: MapSDKConfig, timeoutMs: number): Promise<string | 
   return window.AMap ? null : MAP_FALLBACK_REASONS.sdkLoadFailed
 }
 
+async function loadBmap(sdk: MapSDKConfig, timeoutMs: number): Promise<string | null> {
+  if (!sdk.key) return MAP_FALLBACK_REASONS.sdkConfigMissing
+  // JS API GL v1.0 uses the browser AK directly; service-side AKs are not valid here.
+  const url = `https://api.map.baidu.com/api?v=1.0&type=webgl&ak=${encodeURIComponent(sdk.key)}`
+  try {
+    await loadScriptOnce(url, timeoutMs)
+  } catch (error) {
+    return loadFailureReason(error)
+  }
+  return window.BMapGL ? null : MAP_FALLBACK_REASONS.sdkLoadFailed
+}
+
 // Loads the browser SDK the settings ask for before any adapter is created.
 // Settings without an sdk object (OSM, or credentials missing) are returned unchanged.
 // Any failure resolves to OSM settings plus a fallbackReason; it never rejects.
@@ -78,6 +92,9 @@ export async function resolveMapRuntime(settings: MapSettings, options: ResolveM
   switch (sdk.kind) {
     case SDK_KIND_AMAP:
       reason = await loadAmap(sdk, timeoutMs)
+      break
+    case SDK_KIND_BMAP:
+      reason = await loadBmap(sdk, timeoutMs)
       break
     default:
       reason = MAP_FALLBACK_REASONS.adapterUnavailable

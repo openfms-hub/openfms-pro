@@ -1,6 +1,8 @@
 import type { MapSettings } from '../types'
 import { AMAP_ADAPTER_KIND, createAmapAdapter } from './amapAdapter'
 import type { AMapNamespace } from './amapTypes'
+import { BMAP_ADAPTER_KIND, createBmapAdapter } from './bmapAdapter'
+import type { BMapNamespace } from './bmapTypes'
 import { FALLBACK_RASTER_MAP_SETTINGS, createMapLibreAdapter } from './mapLibreAdapter'
 import type { MapAdapter, MapAdapterOptions } from './types'
 
@@ -30,6 +32,14 @@ export function createMapAdapter(options: MapAdapterOptions): MapAdapter {
         adapter_kind: 'maplibre_raster',
         render_mode: 'fallback',
       },
+    })
+  }
+  if (settings.adapter_kind === BMAP_ADAPTER_KIND && settings.render_mode === 'native') {
+    const bmap = window.BMapGL as BMapNamespace | undefined
+    if (bmap?.Map) return createBmapAdapter(options, bmap)
+    return createMapLibreAdapter({
+      ...options,
+      settings: { ...FALLBACK_RASTER_MAP_SETTINGS, provider: settings.provider, display_coord_system: settings.display_coord_system, adapter_kind: 'maplibre_raster', render_mode: 'fallback' },
     })
   }
   return createMapLibreAdapter({ ...options, settings: normalizeMapSettings(settings) })

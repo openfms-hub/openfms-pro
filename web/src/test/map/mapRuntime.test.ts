@@ -25,6 +25,7 @@ beforeEach(() => {
   appended = []
   resetSdkLoaderForTests()
   delete window.AMap
+  delete window.BMapGL
   delete window._AMapSecurityConfig
   // jsdom never fetches scripts, so capture them and fire load/error by hand.
   vi.spyOn(document.head, 'appendChild').mockImplementation(((node: Node) => {
@@ -134,8 +135,38 @@ describe('resolveMapRuntime', () => {
     expect(appended).toHaveLength(0)
   })
 
+  it('loads BMapGL once, with only the browser AK and GL coordinate mode', async () => {
+    const settings = { ...amapSettings, provider: 'baidu', sdk: { kind: 'bmapgl', key: 'BROWSER-AK' } }
+    const first = resolveMapRuntime(settings)
+    const second = resolveMapRuntime(settings)
+    expect(appended).toHaveLength(1)
+    const url = new URL(appended[0].src)
+    expect(url.origin + url.pathname).toBe('https://api.map.baidu.com/api')
+    expect(url.searchParams.get('ak')).toBe('BROWSER-AK')
+    expect(url.searchParams.get('type')).toBe('webgl')
+    expect(url.searchParams.get('v')).toBe('1.0')
+    window.BMapGL = {}
+    fire(appended[0], 'load')
+    expect((await first).settings.adapter_kind).toBe('bmapgl')
+    expect((await second).settings.render_mode).toBe('native')
+    await resolveMapRuntime(settings)
+    expect(appended).toHaveLength(1)
+  })
+
+  it('falls back on missing AK, load error, and timeout for BMapGL', async () => {
+    const settings = { ...amapSettings, provider: 'baidu', sdk: { kind: 'bmapgl', key: '' } }
+    expect((await resolveMapRuntime(settings)).fallbackReason).toBe(MAP_FALLBACK_REASONS.sdkConfigMissing)
+    const first = resolveMapRuntime({ ...settings, sdk: { kind: 'bmapgl', key: 'AK' } })
+    fire(appended[0], 'error')
+    expect((await first).fallbackReason).toBe(MAP_FALLBACK_REASONS.sdkLoadFailed)
+    vi.useFakeTimers()
+    const second = resolveMapRuntime({ ...settings, sdk: { kind: 'bmapgl', key: 'AK' } }, { timeoutMs: 10 })
+    await vi.advanceTimersByTimeAsync(10)
+    expect((await second).fallbackReason).toBe(MAP_FALLBACK_REASONS.sdkTimeout)
+  })
+
   it('falls back for providers that have no browser adapter yet', async () => {
-    for (const kind of ['bmapgl', 'google_maps_js']) {
+    for (const kind of ['google_maps_js']) {
       const runtime = await resolveMapRuntime({ ...amapSettings, provider: kind, sdk: { kind, key: 'K' } })
       expect(runtime.fallbackReason).toBe(MAP_FALLBACK_REASONS.adapterUnavailable)
       expect(runtime.settings.sdk).toBeUndefined()
