@@ -106,6 +106,10 @@ func (h *MapSettingsHandler) SetDefaultProvider(w http.ResponseWriter, r *http.R
 			middleware.JSONError(w, http.StatusBadRequest, "map_provider.not_renderable", "Map provider is not renderable")
 			return
 		}
+		if errors.Is(err, repository.ErrMapProviderDefaultLayerMissing) {
+			middleware.JSONError(w, http.StatusBadRequest, "map_provider.default_layer_missing", "Map provider default layer is missing")
+			return
+		}
 		if errors.Is(err, repository.ErrNotFound) {
 			middleware.JSONError(w, http.StatusNotFound, "common.not_found", "Map provider not found")
 			return

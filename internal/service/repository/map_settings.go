@@ -19,6 +19,20 @@ const (
 )
 
 var ErrMapProviderNotRenderable = errors.New("map provider is not renderable")
+var ErrMapProviderDefaultLayerMissing = errors.New("map provider default layer is missing")
+
+// The seed defines one conventional default per provider; never select an arbitrary
+// layer (e.g. satellite) when that convention is absent.
+func mapProviderDefaultLayerCode(code string) string {
+	switch code {
+	case "google":
+		return "roadmap"
+	case "mapbox":
+		return "streets"
+	default:
+		return "standard"
+	}
+}
 
 type MapSettings struct {
 	Provider                     string  `json:"provider"`
@@ -177,7 +191,7 @@ func (r *pgMapSettingsRepository) ListProviders(ctx context.Context, tenantID uu
 		FROM map_providers provider
 		LEFT JOIN map_layers layer
 		  ON layer.provider_id = provider.id
-		 AND layer.code = 'standard'
+		 AND layer.code = CASE provider.code WHEN 'google' THEN 'roadmap' WHEN 'mapbox' THEN 'streets' ELSE 'standard' END
 		LEFT JOIN tenant_map_settings tenant_settings
 		  ON tenant_settings.tenant_id = $1
 		LEFT JOIN tenant_map_provider_configs config
@@ -379,13 +393,13 @@ func (r *pgMapSettingsRepository) SetDefaultProvider(ctx context.Context, tenant
 		FROM map_providers provider
 		JOIN map_layers layer
 		  ON layer.provider_id = provider.id
-		 AND layer.code = 'standard'
+		 AND layer.code = $2
 		WHERE provider.id = $1`,
-		providerID,
+		providerID, mapProviderDefaultLayerCode(provider.Code),
 	).Scan(&layerID, &displayCoordSystem, &tileURL, &styleURL)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
+			return nil, ErrMapProviderDefaultLayerMissing
 		}
 		return nil, fmt.Errorf("lookup map provider default layer: %w", err)
 	}

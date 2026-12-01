@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { AxiosError } from 'axios'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '../utils'
@@ -135,6 +136,32 @@ describe('MapSettings', () => {
 
     expect(setDefaultMapProvider).toHaveBeenCalledWith('provider-amap')
     await waitFor(() => expect(getMapProviders).toHaveBeenCalledTimes(2))
+  })
+
+  it.each([
+    ['map_provider.credential_required', 'set_default_credential_required'],
+    ['map_provider.default_layer_missing', 'set_default_layer_missing'],
+    ['map_provider.disabled', 'set_default_disabled'],
+    ['map_provider.not_renderable', 'set_default_not_renderable'],
+    ['common.not_found', 'set_default_provider_not_found'],
+    ['unexpected', 'set_default_failed'],
+  ])('shows a safe message for %s', async (code, message) => {
+    const user = userEvent.setup()
+    vi.mocked(getMapProviders).mockResolvedValue([
+      providers[0], { ...providers[1], enabled: true, renderable: true, credential_status: 'configured' },
+    ])
+    vi.mocked(setDefaultMapProvider).mockRejectedValueOnce(new AxiosError('secret must not appear', 'ERR_BAD_REQUEST', undefined, undefined, {
+      data: { error: { code, message: 'secret must not appear' } },
+      status: 400,
+      statusText: 'Bad Request',
+      headers: {},
+      config: { headers: {} } as never,
+    }))
+    renderWithProviders(<MapSettings />)
+    await screen.findByText('Amap')
+    await user.click(screen.getAllByRole('button', { name: 'map_settings.set_default' })[1])
+    expect(await screen.findByText(`map_settings.${message}`)).toBeInTheDocument()
+    expect(screen.queryByText('secret must not appear')).not.toBeInTheDocument()
   })
 
   it('updates provider credentials without displaying raw secret values', async () => {

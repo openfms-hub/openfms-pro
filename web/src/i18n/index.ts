@@ -441,6 +441,11 @@ const resources = {
         coordinate_warning: 'This provider uses a corrected display coordinate system.',
         placeholder_rendering: 'This provider is configured but currently uses placeholder rendering until the native SDK is connected.',
         set_default_failed: 'Failed to set default provider',
+        set_default_credential_required: 'Configure the required credentials before selecting this provider.',
+        set_default_layer_missing: 'This provider has no configured default map layer. Contact an administrator.',
+        set_default_disabled: 'Enable this provider before setting it as default.',
+        set_default_not_renderable: 'This provider has no usable map layer.',
+        set_default_provider_not_found: 'This map provider no longer exists.',
       },
       map_provider: {
         placeholder_rendering: 'This provider is configured but currently uses placeholder rendering until the native SDK is connected.',
@@ -917,6 +922,11 @@ const resources = {
         coordinate_warning: '该供应商使用纠偏后的显示坐标系。',
         placeholder_rendering: '该供应商已配置，但当前使用占位渲染，真实 SDK 将在后续版本接入。',
         set_default_failed: '设置默认供应商失败',
+        set_default_credential_required: '请先配置所需凭据，再设为默认供应商。',
+        set_default_layer_missing: '该供应商缺少约定的默认地图图层，请联系管理员。',
+        set_default_disabled: '请先启用该供应商，再设为默认。',
+        set_default_not_renderable: '该供应商没有可用的地图图层。',
+        set_default_provider_not_found: '该地图供应商已不存在。',
       },
       map_provider: {
         placeholder_rendering: '该供应商已配置，但当前使用占位渲染，真实 SDK 将在后续版本接入。',

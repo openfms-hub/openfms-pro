@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import axios from 'axios'
 import { useTranslation } from 'react-i18next'
 import { getMapProviders, getMapSettings, setDefaultMapProvider, updateMapProviderConfig } from '../api/client'
 import type { MapProvider, MapProviderConfigInput, MapSettings as MapSettingsType } from '../types'
@@ -54,8 +55,16 @@ export default function MapSettings() {
       setSettings(nextSettings)
       const nextProviders = await getMapProviders()
       setProviders(Array.isArray(nextProviders) ? nextProviders : [])
-    } catch {
-      setError(t('map_settings.set_default_failed'))
+    } catch (error) {
+      const code = axios.isAxiosError(error) ? error.response?.data?.error?.code : undefined
+      const messageKey: Record<string, string> = {
+        'map_provider.credential_required': 'set_default_credential_required',
+        'map_provider.default_layer_missing': 'set_default_layer_missing',
+        'map_provider.disabled': 'set_default_disabled',
+        'map_provider.not_renderable': 'set_default_not_renderable',
+        'common.not_found': 'set_default_provider_not_found',
+      }
+      setError(t(`map_settings.${messageKey[typeof code === 'string' ? code : ''] || 'set_default_failed'}`))
     } finally {
       setSavingProviderID('')
     }
