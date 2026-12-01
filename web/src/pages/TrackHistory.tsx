@@ -447,16 +447,16 @@ export default function TrackHistory() {
                 display_position: point.display_position,
                 displayCoordSystem: drawCoordSystem,
               })
-              const [lng, lat] = selectedPoint?.point.coordinates ?? point.position.coordinates
+              const [lng, lat] = selectedPoint?.point.coordinates ?? [null, null]
               return (
                 <tr key={`${point.device_id}-${point.ts}`}>
                   <td>{formatDate(point.ts)}</td>
                   <td>{point.device_id}</td>
                   <td>{formatNumber(point.speed)} km/h</td>
                   <td>{formatNumber(point.heading, 0)}°</td>
-                  <td>{lng.toFixed(6)}</td>
-                  <td>{lat.toFixed(6)}</td>
-                  <td>{selectedPoint?.point.coord_system || point.position.coord_system || '-'}</td>
+                  <td>{lng === null ? '-' : lng.toFixed(6)}</td>
+                  <td>{lat === null ? '-' : lat.toFixed(6)}</td>
+                  <td>{selectedPoint?.point.coord_system || '-'}</td>
                 </tr>
               )
             })}

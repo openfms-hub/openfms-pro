@@ -3,6 +3,8 @@ import { convertCoordinates, isKnownCoordSystem } from './coordTransform'
 
 export type DisplayPointSource = 'display' | 'raw' | 'converted'
 
+const warnedInvalidPoints = new WeakSet<GeoJSONPoint>()
+
 // Coordinate system pages use for the points they hand to a MapAdapter. Always WGS84: each
 // adapter converts to its own map's system internally (AMap draws GCJ-02, OSM stays WGS84),
 // so converting here as well would shift points twice. display_coord_system stays an
@@ -31,15 +33,32 @@ export function selectDisplayPoint(input: {
   displayCoordSystem: string
 }): { point: GeoJSONPoint; source: DisplayPointSource } | null {
   const displayCoordSystem = input.displayCoordSystem || 'wgs84'
-  if (pointMatchesCoordSystem(input.display_position, displayCoordSystem)) {
-    return { point: input.display_position, source: 'display' }
+  // Reject bad inputs before either matching or transforming them. In particular, never
+  // allow an invalid raw position to become a valid-looking converted coordinate.
+  const position = validPoint(input.position) ? input.position : null
+  const displayPosition = validPoint(input.display_position) ? input.display_position : null
+  for (const invalid of [input.position && !position ? input.position : null, input.display_position && !displayPosition ? input.display_position : null]) {
+    if (invalid && !warnedInvalidPoints.has(invalid)) {
+      warnedInvalidPoints.add(invalid)
+      console.warn('[map] Ignored out-of-range or non-finite coordinates')
+    }
   }
-  if (pointMatchesCoordSystem(input.position, displayCoordSystem)) {
-    return { point: input.position, source: 'raw' }
+  if (pointMatchesCoordSystem(displayPosition, displayCoordSystem)) {
+    return { point: displayPosition, source: 'display' }
+  }
+  if (pointMatchesCoordSystem(position, displayCoordSystem)) {
+    return { point: position, source: 'raw' }
   }
 
-  const converted = convertPoint(input.position, displayCoordSystem) ?? convertPoint(input.display_position, displayCoordSystem)
+  const converted = convertPoint(position, displayCoordSystem) ?? convertPoint(displayPosition, displayCoordSystem)
   return converted ? { point: converted, source: 'converted' } : null
+}
+
+function validPoint(point: GeoJSONPoint | null | undefined): point is GeoJSONPoint {
+  if (!point || !Array.isArray(point.coordinates) || point.coordinates.length !== 2) return false
+  const [lng, lat] = point.coordinates
+  return typeof lng === 'number' && Number.isFinite(lng) && lng >= -180 && lng <= 180
+    && typeof lat === 'number' && Number.isFinite(lat) && lat >= -90 && lat <= 90
 }
 
 function convertPoint(point: GeoJSONPoint | null | undefined, displayCoordSystem: string): GeoJSONPoint | null {

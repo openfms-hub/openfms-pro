@@ -298,6 +298,30 @@ describe('TrackHistory', () => {
     expect(maplibreMocks.markerInstances.some(marker => marker.remove.mock.calls.length > 0)).toBe(true)
   })
 
+  it('keeps invalid points out of route, fitBounds and markers, with an empty state when all are invalid', async () => {
+    const user = userEvent.setup()
+    const dirty = { ...trackPoints[0], ts: '2026-07-07T08:15:00Z', position: { ...trackPoints[0].position, coordinates: [4220.98, 31.23] as [number, number] }, display_position: null }
+    vi.mocked(getAssetTrack)
+      .mockResolvedValueOnce([trackPoints[0], dirty, trackPoints[1]])
+      .mockResolvedValueOnce([dirty])
+
+    renderWithProviders(<TrackHistory />, { initialEntries: ['/tracks?asset_id=asset-1'] })
+    await waitFor(() => expect(getAssets).toHaveBeenCalled())
+    await user.click(screen.getByRole('button', { name: 'track_history.query' }))
+    await waitFor(() => expect(screen.getAllByText('track_history.point_count: 2')).toHaveLength(1))
+    expect(maplibreMocks.boundsMock.extend).not.toHaveBeenCalledWith([4220.98, 31.23])
+    expect(maplibreMocks.sourceMock.setData).toHaveBeenLastCalledWith(expect.objectContaining({
+      geometry: expect.objectContaining({ coordinates: [[121.4737, 31.2304], [121.481, 31.236]] }),
+    }))
+    expect(maplibreMocks.markerInstances.every(marker => !marker.setLngLat.mock.calls.some(([coordinates]) =>
+      JSON.stringify(coordinates).includes('4220.98')))).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: 'track_history.query' }))
+    await waitFor(() => expect(screen.getByText('track_history.no_playback_points')).toBeInTheDocument())
+    expect(screen.getByText('track_history.point_count: 0')).toBeInTheDocument()
+    expect(maplibreMocks.mapMock.removeLayer).toHaveBeenCalledWith('track-route-line')
+  })
+
   it('allows changing the asset before querying', async () => {
     const user = userEvent.setup()
 
