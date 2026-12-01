@@ -94,7 +94,8 @@ createMapAdapter(options)   // 保持同步，只接收已解析的 settings
 - `resolveMapRuntime` 负责加载对应 SDK（`<script>` 动态注入，同一页面同一 SDK 只加载一次），带超时（建议 10 秒）。成功则返回原 settings；失败则返回 OSM 的 settings 和 `fallbackReason`。
 - 三个页面在创建地图前先 `await resolveMapRuntime(...)`，有 `fallbackReason` 时显示提示条，沿用现有 `runtime_warning` 的 i18n 机制，新增文案中英文各一份。
 - 三种回退场景：未配置 Key（后端已返回 `placeholder`/`fallback`）；SDK 加载失败或超时；Key 无效。
-- **Key 无效的检测是尽力而为：** SDK 脚本通常能加载成功，鉴权失败体现在后续请求或 SDK 的错误回调里，三家表现不同，**待用真实 Key 验证**后再决定监听哪些事件。验证前不能在 status 里写“无效 Key 会回退”。
+- **Key 无效的检测是尽力而为：** SDK 脚本通常能加载成功，鉴权失败体现在后续请求或 SDK 的错误回调里，三家表现不同。
+- **2026-12-01 浏览器验证（高德，隔离栈 `v191-amap-verify`）：** 仅在浏览器端替换 `/map-settings` 响应里的 `sdk.key`（库内设置未改）后，`/map`、`/tracks`、`/geofences` 均回退 OSM 并显示“SDK 加载失败”提示，无控制台报错。该结论**只覆盖 SDK 加载失败路径**；Key 加载成功但 `/_AMapService` 返回非 200 的运行期鉴权失败**未验证**，百度、Google 同样未验证。见 [pages-verify-2026-12-01.md](handoffs/pages-verify-2026-12-01.md)。
 
 ### 2.7 Key 取值收敛点
 
