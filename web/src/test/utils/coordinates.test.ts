@@ -60,11 +60,7 @@ describe('coordinates', () => {
     expect(result?.point.coordinates).toEqual(london.coordinates)
   })
 
-  it('draws in WGS84 while the basemap is the OSM placeholder/fallback, otherwise in the provider system', () => {
-    expect(getDrawCoordSystem({ display_coord_system: 'gcj02', render_mode: 'placeholder' })).toBe('wgs84')
-    expect(getDrawCoordSystem({ display_coord_system: 'bd09', render_mode: 'fallback' })).toBe('wgs84')
-    expect(getDrawCoordSystem({ display_coord_system: 'gcj02', render_mode: 'native' })).toBe('gcj02')
-    expect(getDrawCoordSystem({ display_coord_system: 'bd09' })).toBe('bd09')
-    expect(getDrawCoordSystem({ display_coord_system: '' })).toBe('wgs84')
+  it('always hands WGS84 to the map adapters, which convert to their own system internally', () => {
+    expect(getDrawCoordSystem()).toBe('wgs84')
   })
 })

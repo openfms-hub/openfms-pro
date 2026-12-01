@@ -10,6 +10,7 @@ import { NoScopeState } from '../components/ScopeState'
 import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrganizationScope } from '../hooks/useOrganizationScope'
 import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
 import { createMapAdapter } from '../map/adapterFactory'
+import { useMapRuntime } from '../hooks/useMapRuntime'
 import { FALLBACK_RASTER_MAP_SETTINGS } from '../map/mapLibreAdapter'
 import type { MapAdapter, MapMarkerHandle, MapPoint } from '../map/types'
 import { assetHasOpenAlert, assetTypeCode, defaultMarkerRules, findAssetMarkerRule, markerLabel, resolveAssetMarkerState, toMarkerRuleInputs } from '../utils/assetMarkerRules'
@@ -112,8 +113,8 @@ export default function MapPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { scope, activeScope, loading: scopeLoading, hasBusinessScope } = useOrganizationScope()
   const { user } = useAuth()
-  // /map-settings and /asset-marker-rules both require dictionary:read; without it, skip the calls and use defaults.
-  const canReadMapConfig = Boolean(user?.permissions?.includes('dictionary:read'))
+  // /map-settings only needs a signed-in user; /asset-marker-rules requires dictionary:read, so skip it and use defaults without it.
+  const canReadMarkerRules = Boolean(user?.permissions?.includes('dictionary:read'))
   const { dockPosition } = useOrganizationTreeDockPreference()
   const mapContainer = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapAdapter | null>(null)
@@ -125,7 +126,8 @@ export default function MapPage() {
   const [assetKeyword, setAssetKeyword] = useState('')
   const [assetStatusFilter, setAssetStatusFilter] = useState('')
   const [mapSettings, setMapSettings] = useState<MapSettings>(FALLBACK_MAP_SETTINGS)
-  const drawCoordSystem = getDrawCoordSystem(mapSettings)
+  const drawCoordSystem = getDrawCoordSystem()
+  const { runtime: mapRuntime, displaySettings } = useMapRuntime(mapSettings)
   const [markerRules, setMarkerRules] = useState<AssetMarkerRuleInput[]>(defaultMarkerRules)
   const [mapReady, setMapReady] = useState(false)
   const hasFitBoundsRef = useRef(false)
@@ -332,27 +334,32 @@ export default function MapPage() {
   }, [assets, buildPopupHtml, devices, focusAssetId, mapReady, drawCoordSystem, markerRules, positions])
 
   useEffect(() => {
-    if (!canReadMapConfig) {
-      setMapSettings(FALLBACK_MAP_SETTINGS)
+    let cancelled = false
+    getMapSettings()
+      .then((settings) => {
+        if (!cancelled) setMapSettings(settings)
+      })
+      .catch(() => {
+        if (!cancelled) setMapSettings(FALLBACK_MAP_SETTINGS)
+      })
+    return () => { cancelled = true }
+  }, [])
+
+  useEffect(() => {
+    if (!canReadMarkerRules) {
       setMarkerRules(defaultMarkerRules)
       return
     }
     let cancelled = false
-    Promise.all([getMapSettings(), getAssetMarkerRules()])
-      .then(([settings, rules]) => {
-        if (!cancelled) {
-          setMapSettings(settings)
-          setMarkerRules(toMarkerRuleInputs(rules))
-        }
+    getAssetMarkerRules()
+      .then((rules) => {
+        if (!cancelled) setMarkerRules(toMarkerRuleInputs(rules))
       })
       .catch(() => {
-        if (!cancelled) {
-          setMapSettings(FALLBACK_MAP_SETTINGS)
-          setMarkerRules(defaultMarkerRules)
-        }
+        if (!cancelled) setMarkerRules(defaultMarkerRules)
       })
     return () => { cancelled = true }
-  }, [canReadMapConfig])
+  }, [canReadMarkerRules])
 
   useEffect(() => {
     if (scopeLoading) return
@@ -461,10 +468,10 @@ export default function MapPage() {
   })
 
   useEffect(() => {
-    if (!mapContainer.current || mapRef.current) return
+    if (!mapRuntime || !mapContainer.current || mapRef.current) return
     const map = createMapAdapter({
       container: mapContainer.current,
-      settings: mapSettings,
+      settings: mapRuntime.settings,
       center: { lng: 116.4074, lat: 39.9042 },
       zoom: 11,
     })
@@ -472,7 +479,7 @@ export default function MapPage() {
     map.onLoad(() => setMapReady(true))
     mapRef.current = map
     return () => { map.destroy(); mapRef.current = null; setMapReady(false) }
-  }, [mapSettings])
+  }, [mapRuntime])
 
   const positionByAsset = new Map(positions.filter(pos => pos.asset_id).map(pos => [pos.asset_id as string, pos]))
   const assetRows = Array.from([
@@ -527,9 +534,9 @@ export default function MapPage() {
       <div className="map-header">
         <h2>{t('nav.map')}</h2>
       </div>
-      {mapSettings.runtime_warning || (mapSettings.render_mode && mapSettings.render_mode !== 'native') ? (
+      {displaySettings.runtime_warning || (displaySettings.render_mode && displaySettings.render_mode !== 'native') ? (
         <div className="warning-banner">
-          {mapSettings.runtime_warning ? t(mapSettings.runtime_warning) : t('map.adapter_status')}: {mapSettings.provider} / {mapSettings.render_mode}
+          {displaySettings.runtime_warning ? t(displaySettings.runtime_warning) : t('map.adapter_status')}: {displaySettings.provider} / {displaySettings.render_mode}
         </div>
       ) : null}
       {!scopeLoading && !hasBusinessScope ? <NoScopeState /> : (

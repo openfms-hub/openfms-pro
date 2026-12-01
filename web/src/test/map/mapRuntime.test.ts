@@ -1,0 +1,143 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAP_FALLBACK_REASONS, resolveMapRuntime } from '../../map/mapRuntime'
+import { resetSdkLoaderForTests } from '../../map/sdkLoader'
+import type { MapSettings } from '../../types'
+
+const amapSettings: MapSettings = {
+  provider: 'amap',
+  tile_url_template: '',
+  display_coord_system: 'gcj02',
+  attribution: '',
+  requires_coordinate_correction: true,
+  adapter_kind: 'maplibre_raster',
+  render_mode: 'placeholder',
+  runtime_warning: 'map_provider.placeholder_rendering',
+  sdk: { kind: 'amap_js', key: 'BROWSER-KEY', version: '2.0', service_host: '/api/map-proxy/amap/TOKEN' },
+}
+
+let appended: HTMLScriptElement[]
+
+function fire(script: HTMLScriptElement, type: 'load' | 'error') {
+  script.dispatchEvent(new Event(type))
+}
+
+beforeEach(() => {
+  appended = []
+  resetSdkLoaderForTests()
+  delete window.AMap
+  delete window._AMapSecurityConfig
+  // jsdom never fetches scripts, so capture them and fire load/error by hand.
+  vi.spyOn(document.head, 'appendChild').mockImplementation(((node: Node) => {
+    appended.push(node as HTMLScriptElement)
+    return node
+  }) as typeof document.head.appendChild)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('resolveMapRuntime', () => {
+  it('returns settings without an sdk unchanged and loads nothing', async () => {
+    const settings: MapSettings = { ...amapSettings, sdk: undefined }
+    const runtime = await resolveMapRuntime(settings)
+
+    expect(runtime.settings).toBe(settings)
+    expect(runtime.fallbackReason).toBeUndefined()
+    expect(appended).toHaveLength(0)
+  })
+
+  it('loads the AMap SDK with the proxy serviceHost and never sets the security code', async () => {
+    const pending = resolveMapRuntime(amapSettings)
+
+    expect(appended).toHaveLength(1)
+    const url = new URL(appended[0].src)
+    expect(url.origin + url.pathname).toBe('https://webapi.amap.com/maps')
+    expect(url.searchParams.get('v')).toBe('2.0')
+    expect(url.searchParams.get('key')).toBe('BROWSER-KEY')
+    expect(window._AMapSecurityConfig?.serviceHost).toBe(`${window.location.origin}/api/map-proxy/amap/TOKEN`)
+    expect(window._AMapSecurityConfig?.securityJsCode).toBeUndefined()
+
+    window.AMap = {}
+    fire(appended[0], 'load')
+    const runtime = await pending
+
+    expect(runtime.fallbackReason).toBeUndefined()
+    expect(runtime.settings.render_mode).toBe('native')
+    expect(runtime.settings.adapter_kind).toBe('amap_js')
+    expect(runtime.settings.runtime_warning).toBeUndefined()
+    expect(runtime.settings.sdk?.kind).toBe('amap_js')
+  })
+
+  it('loads a given SDK script only once per page', async () => {
+    const first = resolveMapRuntime(amapSettings)
+    const second = resolveMapRuntime(amapSettings)
+    expect(appended).toHaveLength(1)
+
+    window.AMap = {}
+    fire(appended[0], 'load')
+    await Promise.all([first, second])
+    await resolveMapRuntime(amapSettings)
+    expect(appended).toHaveLength(1)
+  })
+
+  it('falls back to OSM when the script fails to load, and can retry afterwards', async () => {
+    const pending = resolveMapRuntime(amapSettings)
+    fire(appended[0], 'error')
+    const runtime = await pending
+
+    expect(runtime.fallbackReason).toBe(MAP_FALLBACK_REASONS.sdkLoadFailed)
+    expect(runtime.settings.runtime_warning).toBe(MAP_FALLBACK_REASONS.sdkLoadFailed)
+    expect(runtime.settings.render_mode).toBe('fallback')
+    expect(runtime.settings.adapter_kind).toBe('maplibre_raster')
+    expect(runtime.settings.provider).toBe('amap')
+    expect(runtime.settings.tile_url_template).toContain('openstreetmap')
+    expect(runtime.settings.sdk).toBeUndefined()
+    expect(JSON.stringify(runtime.settings)).not.toContain('BROWSER-KEY')
+
+    const retry = resolveMapRuntime(amapSettings)
+    expect(appended).toHaveLength(2)
+    window.AMap = {}
+    fire(appended[1], 'load')
+    expect((await retry).fallbackReason).toBeUndefined()
+  })
+
+  it('falls back with a timeout reason when the script never answers', async () => {
+    vi.useFakeTimers()
+    const pending = resolveMapRuntime(amapSettings, { timeoutMs: 10_000 })
+    await vi.advanceTimersByTimeAsync(10_000)
+    const runtime = await pending
+
+    expect(runtime.fallbackReason).toBe(MAP_FALLBACK_REASONS.sdkTimeout)
+    expect(runtime.settings.render_mode).toBe('fallback')
+  })
+
+  it('falls back when the script loads but does not define AMap', async () => {
+    const pending = resolveMapRuntime(amapSettings)
+    fire(appended[0], 'load')
+    const runtime = await pending
+
+    expect(runtime.fallbackReason).toBe(MAP_FALLBACK_REASONS.sdkLoadFailed)
+  })
+
+  it('falls back without loading anything when the key or proxy host is missing', async () => {
+    for (const sdk of [
+      { kind: 'amap_js', key: '', service_host: '/api/map-proxy/amap/T' },
+      { kind: 'amap_js', key: 'K' },
+    ]) {
+      const runtime = await resolveMapRuntime({ ...amapSettings, sdk })
+      expect(runtime.fallbackReason).toBe(MAP_FALLBACK_REASONS.sdkConfigMissing)
+    }
+    expect(appended).toHaveLength(0)
+  })
+
+  it('falls back for providers that have no browser adapter yet', async () => {
+    for (const kind of ['bmapgl', 'google_maps_js']) {
+      const runtime = await resolveMapRuntime({ ...amapSettings, provider: kind, sdk: { kind, key: 'K' } })
+      expect(runtime.fallbackReason).toBe(MAP_FALLBACK_REASONS.adapterUnavailable)
+      expect(runtime.settings.sdk).toBeUndefined()
+    }
+    expect(appended).toHaveLength(0)
+  })
+})

@@ -1,15 +1,14 @@
-import type { GeoJSONPoint, GeoPosition, MapSettings } from '../types'
+import type { GeoJSONPoint, GeoPosition } from '../types'
 import { convertCoordinates, isKnownCoordSystem } from './coordTransform'
 
 export type DisplayPointSource = 'display' | 'raw' | 'converted'
 
-// Coordinate system to draw points in. While a provider has no native SDK adapter, the
-// backend reports placeholder/fallback mode and the basemap is OSM (WGS84) even though
-// display_coord_system is the provider's (e.g. gcj02). Converting then would shift points
-// by hundreds of metres on the OSM tiles. Settings pages keep showing the provider value.
-export function getDrawCoordSystem(settings: Pick<MapSettings, 'display_coord_system' | 'render_mode'>): string {
-  if (settings.render_mode === 'placeholder' || settings.render_mode === 'fallback') return 'wgs84'
-  return settings.display_coord_system || 'wgs84'
+// Coordinate system pages use for the points they hand to a MapAdapter. Always WGS84: each
+// adapter converts to its own map's system internally (AMap draws GCJ-02, OSM stays WGS84),
+// so converting here as well would shift points twice. display_coord_system stays an
+// informational field on the settings pages.
+export function getDrawCoordSystem(): string {
+  return 'wgs84'
 }
 
 export function geoPositionToPoint(position?: GeoPosition | null): GeoJSONPoint | null {

@@ -191,7 +191,8 @@ describe('AssetDetail', () => {
     expect(screen.getAllByText('沪A12345').length).toBeGreaterThan(0)
     expect(screen.getAllByText('online').length).toBeGreaterThan(0)
     expect(screen.getByText('48.5 km/h')).toBeInTheDocument()
-    expect(screen.getByText('121.478000, 31.229000')).toBeInTheDocument()
+    // Pages use WGS84 now; the adapter converts for the basemap, so the raw position is shown.
+    expect(screen.getByText('121.473700, 31.230400')).toBeInTheDocument()
     expect(screen.getAllByText('fresh').length).toBeGreaterThan(0)
     expect(screen.getByText('recent_telemetry')).toBeInTheDocument()
     expect(screen.getAllByText('MDVR-001').length).toBeGreaterThan(0)

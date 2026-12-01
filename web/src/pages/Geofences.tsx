@@ -19,6 +19,7 @@ import {
 import { PermissionDeniedState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
 import { createMapAdapter } from '../map/adapterFactory'
+import { useMapRuntime } from '../hooks/useMapRuntime'
 import { FALLBACK_RASTER_MAP_SETTINGS } from '../map/mapLibreAdapter'
 import type { MapAdapter } from '../map/types'
 import type { Geofence, MapSettings, Pagination, ResourceListParams } from '../types'
@@ -240,6 +241,7 @@ function GeofenceMapPreview({ geofence, onClose }: { geofence: Geofence; onClose
   const mapContainer = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<MapAdapter | null>(null)
   const [settings, setSettings] = useState<MapSettings>(FALLBACK_RASTER_MAP_SETTINGS)
+  const { runtime: mapRuntime, displaySettings } = useMapRuntime(settings)
   const [mapReady, setMapReady] = useState(false)
   const points = useMemo(() => parsePolygonWKT(geofence.display_geometry || geofence.geometry), [geofence.display_geometry, geofence.geometry])
 
@@ -254,11 +256,11 @@ function GeofenceMapPreview({ geofence, onClose }: { geofence: Geofence; onClose
   }, [])
 
   useEffect(() => {
-    if (!mapContainer.current || mapRef.current || !points.length) return
+    if (!mapRuntime || !mapContainer.current || mapRef.current || !points.length) return
     const center = centroid(points)
     const map = createMapAdapter({
       container: mapContainer.current,
-      settings,
+      settings: mapRuntime.settings,
       center,
       zoom: 12,
     })
@@ -270,7 +272,7 @@ function GeofenceMapPreview({ geofence, onClose }: { geofence: Geofence; onClose
       mapRef.current = null
       setMapReady(false)
     }
-  }, [points, settings])
+  }, [points, mapRuntime])
 
   useEffect(() => {
     const map = mapRef.current
@@ -295,7 +297,7 @@ function GeofenceMapPreview({ geofence, onClose }: { geofence: Geofence; onClose
           <div className="empty-state">{t('geofence.preview_unavailable')}</div>
         )}
         <div className="modal-context">
-          {settings.provider} · {settings.render_mode || 'native'} · {settings.display_coord_system}
+          {displaySettings.provider} · {displaySettings.render_mode || 'native'} · {displaySettings.display_coord_system}
         </div>
         <div className="modal-actions">
           <button type="button" onClick={onClose}>{t('common.close')}</button>

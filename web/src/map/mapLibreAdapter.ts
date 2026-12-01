@@ -1,5 +1,6 @@
 import maplibregl from 'maplibre-gl'
 import type { MapSettings } from '../types'
+import { FALLBACK_RASTER_MAP_SETTINGS } from './osmFallback'
 import type {
   MapAdapter,
   MapAdapterOptions,
@@ -12,13 +13,7 @@ import type {
   MapPolylineInput,
 } from './types'
 
-export const FALLBACK_RASTER_MAP_SETTINGS: MapSettings = {
-  provider: 'osm',
-  tile_url_template: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-  display_coord_system: 'wgs84',
-  attribution: 'OpenStreetMap contributors',
-  requires_coordinate_correction: false,
-}
+export { FALLBACK_RASTER_MAP_SETTINGS }
 
 export function buildRasterStyle(settings: MapSettings): maplibregl.StyleSpecification {
   return {

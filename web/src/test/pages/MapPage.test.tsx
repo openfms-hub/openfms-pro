@@ -561,12 +561,24 @@ describe('MapPage', () => {
     expect(getDeviceLocation).toHaveBeenCalledTimes(1)
   })
 
-  it('does not request map settings or marker rules without dictionary:read', async () => {
+  it('requests map settings but not marker rules without dictionary:read', async () => {
     renderWithProviders(<MapPage />)
 
     await waitFor(() => expect(getDevices).toHaveBeenCalled())
-    expect(getMapSettings).not.toHaveBeenCalled()
+    await waitFor(() => expect(getMapSettings).toHaveBeenCalledTimes(1))
     expect(getAssetMarkerRules).not.toHaveBeenCalled()
+  })
+
+  it('keeps marker rules working when map settings fail', async () => {
+    localStorage.setItem('user', JSON.stringify({
+      id: '1', username: 'admin', display_name: 'Admin', roles: ['admin'], permissions: ['dictionary:read'],
+    }))
+    vi.mocked(getMapSettings).mockRejectedValueOnce(new Error('boom'))
+
+    renderWithProviders(<MapPage />)
+
+    await waitFor(() => expect(getMapSettings).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(getAssetMarkerRules).toHaveBeenCalledTimes(1))
   })
 
   it('requests map settings and marker rules when dictionary:read is granted', async () => {

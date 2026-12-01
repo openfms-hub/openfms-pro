@@ -6,6 +6,7 @@ import { getAssets, getAssetTrack, getMapSettings } from '../api/client'
 import { NoScopeState } from '../components/ScopeState'
 import { useOrganizationScope } from '../hooks/useOrganizationScope'
 import { createMapAdapter } from '../map/adapterFactory'
+import { useMapRuntime } from '../hooks/useMapRuntime'
 import { FALLBACK_RASTER_MAP_SETTINGS } from '../map/mapLibreAdapter'
 import type { MapAdapter, MapMarkerHandle, MapPoint } from '../map/types'
 import { getDrawCoordSystem, selectDisplayPoint } from '../utils/coordinates'
@@ -83,7 +84,8 @@ export default function TrackHistory() {
   const [loadingAssets, setLoadingAssets] = useState(true)
   const [loadingTrack, setLoadingTrack] = useState(false)
   const [mapSettings, setMapSettings] = useState<MapSettings>(FALLBACK_MAP_SETTINGS)
-  const drawCoordSystem = getDrawCoordSystem(mapSettings)
+  const drawCoordSystem = getDrawCoordSystem()
+  const { runtime: mapRuntime, displaySettings } = useMapRuntime(mapSettings)
   const [mapReady, setMapReady] = useState(false)
   const [playback, setPlayback] = useState(() => createInitialPlaybackState(0))
   const [error, setError] = useState(false)
@@ -151,10 +153,10 @@ export default function TrackHistory() {
 
   useEffect(() => {
     if (scopeLoading || loadingAssets || !hasBusinessScope) return
-    if (!mapContainer.current || mapRef.current) return
+    if (!mapRuntime || !mapContainer.current || mapRef.current) return
     const map = createMapAdapter({
       container: mapContainer.current,
-      settings: mapSettings,
+      settings: mapRuntime.settings,
       center: { lng: 116.4074, lat: 39.9042 },
       zoom: 11,
     })
@@ -174,7 +176,7 @@ export default function TrackHistory() {
       alertMarkerRef.current = null
       setMapReady(false)
     }
-  }, [hasBusinessScope, loadingAssets, mapSettings, scopeLoading])
+  }, [hasBusinessScope, loadingAssets, mapRuntime, scopeLoading])
 
   useEffect(() => {
     const map = mapRef.current
@@ -291,9 +293,9 @@ export default function TrackHistory() {
 
       {scopeLoading || loadingAssets ? <p>{t('common.loading')}</p> : !hasBusinessScope ? <NoScopeState /> : (
       <>
-      {mapSettings.runtime_warning || (mapSettings.render_mode && mapSettings.render_mode !== 'native') ? (
+      {displaySettings.runtime_warning || (displaySettings.render_mode && displaySettings.render_mode !== 'native') ? (
         <div className="warning-banner">
-          {mapSettings.runtime_warning ? t(mapSettings.runtime_warning) : t('map.adapter_status')}: {mapSettings.provider} / {mapSettings.render_mode}
+          {displaySettings.runtime_warning ? t(displaySettings.runtime_warning) : t('map.adapter_status')}: {displaySettings.provider} / {displaySettings.render_mode}
         </div>
       ) : null}
       {isReviewMode ? (

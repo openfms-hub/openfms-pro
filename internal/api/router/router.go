@@ -59,6 +59,10 @@ func New(deps *Deps) http.Handler {
 			})
 		})
 
+		// The AMap SDK cannot send a login token; the signed path token identifies the tenant.
+		mapProxyH := handler.NewMapProxyHandler(deps.Repos, deps.JWTSvc.MapProxyTokenSigner())
+		r.Get("/map-proxy/amap/{token}/*", mapProxyH.ServeAmap)
+
 		r.Group(func(r chi.Router) {
 			r.Use(auth.AuthMiddleware(deps.JWTSvc, deps.AuthSvc))
 			r.Use(auth.PermissionMiddleware(deps.AuthSvc))
@@ -86,9 +90,9 @@ func New(deps *Deps) http.Handler {
 					Delete("/", organizationH.Delete)
 			})
 
-			mapSettingsH := handler.NewMapSettingsHandler(deps.Repos, deps.Msgs)
-			r.With(auth.RequirePermission("dictionary:read")).
-				Get("/map-settings", mapSettingsH.Get)
+			mapSettingsH := handler.NewMapSettingsHandler(deps.Repos, deps.Msgs).WithProxyTokenSigner(deps.JWTSvc.MapProxyTokenSigner())
+			// Any signed-in user may read map settings: the response carries browser-side keys only.
+			r.Get("/map-settings", mapSettingsH.Get)
 			r.With(auth.RequirePermission("dictionary:read")).
 				Get("/map-providers", mapSettingsH.ListProviders)
 			r.With(auth.RequirePermission("dictionary:write")).

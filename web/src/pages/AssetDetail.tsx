@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { bindDeviceAsset, createAssetCommand, getAssetAvailableCommands, getAssetDetail, getCommandsPage, getDevicesPage, getDriverAssignmentsPage, getMapSettings, unbindDeviceAsset, updateVehicle } from '../api/client'
+import { bindDeviceAsset, createAssetCommand, getAssetAvailableCommands, getAssetDetail, getCommandsPage, getDevicesPage, getDriverAssignmentsPage, unbindDeviceAsset, updateVehicle } from '../api/client'
 import { FieldHint } from '../components/FieldHint'
 import { useAuth } from '../hooks/useAuth'
 import { organizationsWithinActiveScope, useOrganizationScope } from '../hooks/useOrganizationScope'
@@ -457,7 +457,7 @@ export default function AssetDetail() {
   const { scope, activeScope } = useOrganizationScope()
   const { id } = useParams()
   const [detail, setDetail] = useState<AssetDetailType | null>(null)
-  const [displayCoordSystem, setDisplayCoordSystem] = useState('wgs84')
+  const displayCoordSystem = getDrawCoordSystem()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [driverAssignments, setDriverAssignments] = useState<DriverAssignmentRecord[]>([])
@@ -720,18 +720,6 @@ export default function AssetDetail() {
       .catch(() => { if (!cancelled) setDriverAssignments([]) })
     return () => { cancelled = true }
   }, [id, canReadAssignments])
-
-  useEffect(() => {
-    let cancelled = false
-    getMapSettings()
-      .then(settings => {
-        if (!cancelled) setDisplayCoordSystem(getDrawCoordSystem(settings))
-      })
-      .catch(() => {
-        if (!cancelled) setDisplayCoordSystem('wgs84')
-      })
-    return () => { cancelled = true }
-  }, [])
 
   if (loading) return <div className="page"><p>{t('common.loading')}</p></div>
   if (error || !detail) return <div className="page"><p className="error-banner">{t('common.error')}</p></div>

@@ -74,6 +74,8 @@ type MapSettingsRepository interface {
 	ListProviders(ctx context.Context, tenantID uuid.UUID) ([]MapProvider, error)
 	UpdateProviderConfig(ctx context.Context, input MapProviderConfigInput) (MapProvider, error)
 	SetDefaultProvider(ctx context.Context, tenantID uuid.UUID, providerID uuid.UUID) (*MapSettings, error)
+	// ResolveBrowserCredentials is the single entry point for browser-side map keys.
+	ResolveBrowserCredentials(ctx context.Context, tenantID uuid.UUID, providerCode string) (BrowserCredentials, error)
 }
 
 type pgMapSettingsRepository struct {
