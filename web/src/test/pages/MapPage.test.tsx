@@ -518,6 +518,26 @@ describe('MapPage', () => {
     expect(maplibreMocks.boundsMock.extend).toHaveBeenLastCalledWith([121.4737, 31.2304])
   })
 
+  it('does not draw or fit an out-of-range device location', async () => {
+    vi.mocked(getAssetsPage).mockResolvedValue({
+      items: [{ id: 'asset-1', asset_type: 'vehicle', code: 'VH-1', name: 'Vehicle 1' }],
+      pagination: { page: 1, page_size: 200, total_items: 1, total_pages: 1 },
+    })
+    vi.mocked(getDevices).mockResolvedValue([{
+      id: 'device-1', name: 'Device 1', device_id: '013800001001', status: 'online',
+      bound_asset: { id: 'asset-1', asset_type: 'vehicle', code: 'VH-1', name: 'Vehicle 1' },
+    }])
+    vi.mocked(getDeviceLocation).mockResolvedValue({
+      device_id: 'device-1', asset_id: 'asset-1', ts: '2026-07-07T08:30:00Z',
+      latitude: 31.2304, longitude: 4220.98, speed: 48.5, heading: 180,
+    })
+    renderWithProviders(<MapPage />)
+    await waitFor(() => expect(getDeviceLocation).toHaveBeenCalled())
+    await waitFor(() => expect(maplibreMocks.Map).toHaveBeenCalled())
+    expect(maplibreMocks.boundsMock.extend).not.toHaveBeenCalledWith([4220.98, 31.2304])
+    expect(maplibreMocks.Marker).not.toHaveBeenCalled()
+  })
+
   it('skips /location for devices that never reported telemetry', async () => {
     vi.mocked(getAssetsPage).mockResolvedValue({
       items: [

@@ -60,6 +60,27 @@ describe('coordinates', () => {
     expect(result?.point.coordinates).toEqual(london.coordinates)
   })
 
+  it('rejects invalid coordinates in both raw and display points, but falls back to a valid raw point', () => {
+    const bad = (coordinates: unknown): GeoJSONPoint => ({ type: 'Point', coordinates: coordinates as [number, number], coord_system: 'wgs84' })
+    for (const coordinates of [[4220.98, 31], [121, 91], [-181, 0], [0, -91], [NaN, 0], [Infinity, 0], [0, -Infinity], [null, 31], [121, null], [121], []]) {
+      expect(selectDisplayPoint({ position: bad(coordinates), displayCoordSystem: 'wgs84' })).toBeNull()
+      expect(selectDisplayPoint({ position: bad(coordinates), displayCoordSystem: 'gcj02' })).toBeNull()
+      expect(selectDisplayPoint({ position: raw, display_position: bad(coordinates), displayCoordSystem: 'wgs84' }))
+        .toEqual({ point: raw, source: 'raw' })
+    }
+    expect(selectDisplayPoint({ position: null, display_position: null, displayCoordSystem: 'wgs84' })).toBeNull()
+  })
+
+  it('accepts inclusive coordinate boundaries without changing them', () => {
+    for (const lng of [-180, 180]) {
+      for (const lat of [-90, 90]) {
+        const point: GeoJSONPoint = { type: 'Point', coordinates: [lng, lat], coord_system: 'wgs84' }
+        expect(selectDisplayPoint({ position: point, displayCoordSystem: 'wgs84' }))
+          .toEqual({ point, source: 'raw' })
+      }
+    }
+  })
+
   it('always hands WGS84 to the map adapters, which convert to their own system internally', () => {
     expect(getDrawCoordSystem()).toBe('wgs84')
   })
