@@ -1,7 +1,7 @@
 # v1.91 Task 7 遗留项清理交接（进行中）
 
 - 状态：待主线审核；分支 `codex/v1.91-task7-cleanup`，基线 main `e65fdb4`，代码提交 `e6ca579`。未合并 main，未推送，未改 VERSION，未动 `deploy` 栈。
-- 范围：处理 status 遗留问题中的 2、3、4；问题 1（`/map-settings` 的 `render_mode`）需先定接口约定，本次未改。
+- 范围：处理 status 遗留问题中的 2、3、4；问题 1（`/map-settings` 的 `render_mode`）由后续提交 `1004c5a` 处理，见文末“主线审核记录”。
 
 ## 改动
 
@@ -26,3 +26,10 @@
 
 - 遗留 1：高德已用 `amap_js` 原生渲染时，设置页仍显示“占位”。可选：A) 后端在 SDK 凭据可用且前端支持该 SDK（amap、baidu）时返回 `native`，需改 handler 测试里“render_mode 不变”的断言；B) 只改设置页展示，不动 API。
 - 重建 `deploy`（须先备份数据库）、提升 VERSION 到 v1.91、合并 main、推送：均待用户授权。
+
+## 主线审核记录（2026-12-02）
+
+- 审核范围：`e6ca579`、`1004c5a`。已合入本地 main，未推送，未改 VERSION，未动 `deploy` 栈。
+- `1004c5a`（遗留 1，方案 A）：`/map-settings` 与 `ListProviders` 对有客户端 SDK 适配器（amap、baidu）且凭据已配置的供应商返回 `render_mode=native`、对应 `adapter_kind`、清空 placeholder 警告；Google、Mapbox 仍为 `placeholder`。前端 SDK 加载失败回退 OSM 的路径由 `resolveMapRuntime` 按 `sdk` 字段决定，不依赖后端 `render_mode`，已读代码确认。
+- 审核验证（隔离库 `v191-fixlayer-test`）：Go 内 gofmt 无输出、vet 通过、`scripts/test-go.sh -count=1` 全部包通过，地图设置与资产轨迹相关用例确实执行（非 skip）；web（`TZ=Asia/Shanghai`）lint、tsc 无报错，单测 57 个文件 481/481。
+- 未验证：覆盖率门禁（合并前 main 已失败）、Playwright E2E、浏览器里设置页是否显示“原生”；`MapProviderNativeAdapterKind` 与 `web/src/map/adapterFactory.ts` 的适配器清单靠注释保持一致，没有自动化校验，新增 Google 适配器时须同步修改。
