@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MAP_FALLBACK_REASONS, resolveMapRuntime } from '../../map/mapRuntime'
+import { MAP_FALLBACK_REASONS, resetMapRuntimeForTests, resolveMapRuntime } from '../../map/mapRuntime'
 import { resetSdkLoaderForTests } from '../../map/sdkLoader'
 import type { MapSettings } from '../../types'
 
@@ -24,6 +24,7 @@ function fire(script: HTMLScriptElement, type: 'load' | 'error') {
 beforeEach(() => {
   appended = []
   resetSdkLoaderForTests()
+  resetMapRuntimeForTests()
   delete window.AMap
   delete window.BMapGL
   delete window._AMapSecurityConfig
@@ -145,24 +146,55 @@ describe('resolveMapRuntime', () => {
     expect(url.searchParams.get('ak')).toBe('BROWSER-AK')
     expect(url.searchParams.get('type')).toBe('webgl')
     expect(url.searchParams.get('v')).toBe('1.0')
+    expect(url.searchParams.get('callback')).toBe('__openfmsBmapReady')
     window.BMapGL = {}
     fire(appended[0], 'load')
+    expect((await Promise.race([first, Promise.resolve({ fallbackReason: 'not-ready' })])).fallbackReason).toBe('not-ready')
+    window.BMapGL.Map = class {}
+    window.__openfmsBmapReady?.()
+    await Promise.resolve()
+    await Promise.resolve()
     expect((await first).settings.adapter_kind).toBe('bmapgl')
     expect((await second).settings.render_mode).toBe('native')
+    expect(window.__openfmsBmapReady).toBeUndefined()
     await resolveMapRuntime(settings)
     expect(appended).toHaveLength(1)
+  })
+
+  it('does not treat an empty BMapGL as ready until callback, then times out if callback never fires', async () => {
+    vi.useFakeTimers()
+    const settings = { ...amapSettings, provider: 'baidu', sdk: { kind: 'bmapgl', key: 'AK' } }
+    const pending = resolveMapRuntime(settings, { timeoutMs: 10 })
+    window.BMapGL = {}
+    fire(appended[0], 'load')
+    await vi.advanceTimersByTimeAsync(10)
+    expect((await pending).fallbackReason).toBe(MAP_FALLBACK_REASONS.sdkTimeout)
+    expect(window.__openfmsBmapReady).toBeUndefined()
+  })
+
+  it('falls back when the BMapGL callback fires without a Map constructor', async () => {
+    const settings = { ...amapSettings, provider: 'baidu', sdk: { kind: 'bmapgl', key: 'AK' } }
+    const pending = resolveMapRuntime(settings)
+    fire(appended[0], 'load')
+    window.BMapGL = {}
+    window.__openfmsBmapReady?.()
+    expect((await pending).fallbackReason).toBe(MAP_FALLBACK_REASONS.sdkLoadFailed)
+    expect(window.__openfmsBmapReady).toBeUndefined()
   })
 
   it('falls back on missing AK, load error, and timeout for BMapGL', async () => {
     const settings = { ...amapSettings, provider: 'baidu', sdk: { kind: 'bmapgl', key: '' } }
     expect((await resolveMapRuntime(settings)).fallbackReason).toBe(MAP_FALLBACK_REASONS.sdkConfigMissing)
     const first = resolveMapRuntime({ ...settings, sdk: { kind: 'bmapgl', key: 'AK' } })
+    expect(new URL(appended[0].src).searchParams.get('callback')).toBe('__openfmsBmapReady')
     fire(appended[0], 'error')
     expect((await first).fallbackReason).toBe(MAP_FALLBACK_REASONS.sdkLoadFailed)
+    expect(window.__openfmsBmapReady).toBeUndefined()
     vi.useFakeTimers()
     const second = resolveMapRuntime({ ...settings, sdk: { kind: 'bmapgl', key: 'AK' } }, { timeoutMs: 10 })
     await vi.advanceTimersByTimeAsync(10)
     expect((await second).fallbackReason).toBe(MAP_FALLBACK_REASONS.sdkTimeout)
+    expect(window.__openfmsBmapReady).toBeUndefined()
   })
 
   it('falls back for providers that have no browser adapter yet', async () => {
