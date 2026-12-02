@@ -34,6 +34,7 @@ function options(settings: MapSettings) {
 afterEach(() => {
   delete window.AMap
   delete window.BMapGL
+  delete window.google
   maplibreMocks.Map.mockClear()
 })
 
@@ -59,6 +60,20 @@ describe('createMapAdapter', () => {
     window.BMapGL = { Map: sdkMap, Point: class { constructor(public lng: number, public lat: number) {} } }
     const native = createMapAdapter(options(settings))
     expect(native.getCapabilities().adapterKind).toBe('bmapgl')
+    expect(sdkMap).toHaveBeenCalledOnce()
+    expect(maplibreMocks.Map).not.toHaveBeenCalled()
+  })
+
+  it('selects the Google adapter only when the native SDK is present, else OSM', () => {
+    const settings: MapSettings = { ...nativeAmap, provider: 'google', adapter_kind: 'google_maps_js', display_coord_system: 'wgs84' }
+    const fallback = createMapAdapter(options(settings))
+    expect(fallback.getCapabilities().adapterKind).toBe('maplibre_raster')
+    maplibreMocks.Map.mockClear()
+    const mapInstance = { addListener: vi.fn(() => ({ remove: vi.fn() })) }
+    const sdkMap = vi.fn(() => mapInstance)
+    window.google = { maps: { Map: sdkMap } }
+    const native = createMapAdapter(options(settings))
+    expect(native.getCapabilities().adapterKind).toBe('google_maps_js')
     expect(sdkMap).toHaveBeenCalledOnce()
     expect(maplibreMocks.Map).not.toHaveBeenCalled()
   })

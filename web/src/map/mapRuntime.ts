@@ -8,6 +8,8 @@ declare global {
     __openfmsBmapReady?: () => void
     AMap?: unknown
     _AMapSecurityConfig?: { serviceHost?: string; securityJsCode?: string }
+    google?: { maps?: { Map?: unknown } }
+    __openfmsGoogleReady?: () => void
   }
 }
 
@@ -30,8 +32,11 @@ export type ResolveMapRuntimeOptions = {
 
 const SDK_KIND_AMAP = 'amap_js'
 const SDK_KIND_BMAP = 'bmapgl'
+const SDK_KIND_GOOGLE = 'google_maps_js'
 const bmapReadiness = new Map<string, { promise: Promise<void>; cancel: () => void }>()
 const bmapReadyUrls = new Set<string>()
+const googleReadiness = new Map<string, { promise: Promise<void>; cancel: () => void }>()
+const googleReadyUrls = new Set<string>()
 
 function fallbackRuntime(settings: MapSettings, reason: string): MapRuntime {
   return {
@@ -110,6 +115,47 @@ async function loadBmap(sdk: MapSDKConfig, timeoutMs: number): Promise<string | 
   return reason
 }
 
+async function loadGoogle(sdk: MapSDKConfig, timeoutMs: number): Promise<string | null> {
+  if (!sdk.key) return MAP_FALLBACK_REASONS.sdkConfigMissing
+  // The Maps JavaScript API loader invokes the callback only after the API itself is ready, so
+  // the callback is the actual readiness signal. window.google.maps.Map may not exist yet when the
+  // <script> onload fires (the loader then fetches the API asynchronously), so presence of the
+  // callback alone is not sufficient either: require both.
+  const callbackName = '__openfmsGoogleReady'
+  const url = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(sdk.key)}&callback=${callbackName}`
+  if (googleReadyUrls.has(url) && window.google?.maps?.Map) return null
+  let readiness = googleReadiness.get(url)
+  if (!readiness) {
+    let cancel = () => {}
+    const promise = new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new SdkLoadError('timeout')), timeoutMs)
+      cancel = () => window.clearTimeout(timer)
+      window[callbackName] = () => {
+        cancel()
+        resolve()
+      }
+    })
+    readiness = { promise, cancel }
+    googleReadiness.set(url, readiness)
+  }
+  let reason: string | null = null
+  try {
+    await Promise.all([loadScriptOnce(url, timeoutMs), readiness.promise])
+    if (!window.google?.maps?.Map) reason = MAP_FALLBACK_REASONS.sdkLoadFailed
+    else googleReadyUrls.add(url)
+  } catch (error) {
+    reason = loadFailureReason(error)
+  } finally {
+    if (googleReadiness.get(url) === readiness) {
+      readiness.cancel()
+      googleReadiness.delete(url)
+      delete window[callbackName]
+      if (reason) forgetSdkScript(url)
+    }
+  }
+  return reason
+}
+
 // Loads the browser SDK the settings ask for before any adapter is created.
 // Settings without an sdk object (OSM, or credentials missing) are returned unchanged.
 // Any failure resolves to OSM settings plus a fallbackReason; it never rejects.
@@ -120,6 +166,9 @@ export function resetMapRuntimeForTests() {
   bmapReadiness.forEach(entry => entry.cancel())
   bmapReadiness.clear()
   bmapReadyUrls.clear()
+  googleReadiness.forEach(entry => entry.cancel())
+  googleReadiness.clear()
+  googleReadyUrls.clear()
 }
 
 export async function resolveMapRuntime(settings: MapSettings, options: ResolveMapRuntimeOptions = {}): Promise<MapRuntime> {
@@ -134,6 +183,9 @@ export async function resolveMapRuntime(settings: MapSettings, options: ResolveM
       break
     case SDK_KIND_BMAP:
       reason = await loadBmap(sdk, timeoutMs)
+      break
+    case SDK_KIND_GOOGLE:
+      reason = await loadGoogle(sdk, timeoutMs)
       break
     default:
       reason = MAP_FALLBACK_REASONS.adapterUnavailable

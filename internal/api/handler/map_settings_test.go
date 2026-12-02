@@ -323,7 +323,8 @@ func TestMapSettingsHandlerRenderModeFollowsClientAdapterAndCredentials(t *testi
 		adapter  string
 	}{
 		{"baidu with credentials", "baidu", nil, "native", "bmapgl"},
-		{"google has no client adapter yet", "google", nil, "placeholder", "maplibre_raster"},
+		{"google with credentials", "google", nil, "native", "google_maps_js"},
+		{"mapbox has no client adapter yet", "mapbox", nil, "placeholder", "maplibre_raster"},
 		{"amap without credentials", "amap", repository.ErrMapProviderCredentialRequired, "placeholder", "maplibre_raster"},
 	}
 	for _, tc := range cases {

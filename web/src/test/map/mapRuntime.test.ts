@@ -28,6 +28,8 @@ beforeEach(() => {
   delete window.AMap
   delete window.BMapGL
   delete window._AMapSecurityConfig
+  delete window.google
+  delete window.__openfmsGoogleReady
   // jsdom never fetches scripts, so capture them and fire load/error by hand.
   vi.spyOn(document.head, 'appendChild').mockImplementation(((node: Node) => {
     appended.push(node as HTMLScriptElement)
@@ -198,11 +200,77 @@ describe('resolveMapRuntime', () => {
   })
 
   it('falls back for providers that have no browser adapter yet', async () => {
-    for (const kind of ['google_maps_js']) {
+    for (const kind of ['mapbox_js']) {
       const runtime = await resolveMapRuntime({ ...amapSettings, provider: kind, sdk: { kind, key: 'K' } })
       expect(runtime.fallbackReason).toBe(MAP_FALLBACK_REASONS.adapterUnavailable)
       expect(runtime.settings.sdk).toBeUndefined()
     }
     expect(appended).toHaveLength(0)
+  })
+
+  it('loads Google Maps once with callback, requiring window.google.maps.Map', async () => {
+    const settings = { ...amapSettings, provider: 'google', sdk: { kind: 'google_maps_js', key: 'BROWSER-GOOGLE-KEY' } }
+    const first = resolveMapRuntime(settings)
+    const second = resolveMapRuntime(settings)
+    expect(appended).toHaveLength(1)
+    const url = new URL(appended[0].src)
+    expect(url.origin + url.pathname).toBe('https://maps.googleapis.com/maps/api/js')
+    expect(url.searchParams.get('key')).toBe('BROWSER-GOOGLE-KEY')
+    expect(url.searchParams.get('callback')).toBe('__openfmsGoogleReady')
+
+    // The loader script finishing alone is not enough: the API callback must have run.
+    fire(appended[0], 'load')
+    await Promise.resolve()
+    await Promise.resolve()
+    expect((await Promise.race([first, Promise.resolve({ fallbackReason: 'not-ready' })])).fallbackReason).toBe('not-ready')
+
+    window.google = { maps: { Map: class {} } }
+    window.__openfmsGoogleReady?.()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect((await first).settings.adapter_kind).toBe('google_maps_js')
+    expect((await second).settings.render_mode).toBe('native')
+    expect(window.__openfmsGoogleReady).toBeUndefined()
+    await resolveMapRuntime(settings)
+    expect(appended).toHaveLength(1)
+  })
+
+  it('falls back when the Google callback fires without a Map constructor', async () => {
+    const settings = { ...amapSettings, provider: 'google', sdk: { kind: 'google_maps_js', key: 'K' } }
+    const pending = resolveMapRuntime(settings)
+    fire(appended[0], 'load')
+    window.google = {}
+    window.__openfmsGoogleReady?.()
+    expect((await pending).fallbackReason).toBe(MAP_FALLBACK_REASONS.sdkLoadFailed)
+    expect(window.__openfmsGoogleReady).toBeUndefined()
+  })
+
+  it('falls back on missing key, load error, and timeout for Google, cleaning up callback', async () => {
+    const settings = { ...amapSettings, provider: 'google', sdk: { kind: 'google_maps_js', key: '' } }
+    expect((await resolveMapRuntime(settings)).fallbackReason).toBe(MAP_FALLBACK_REASONS.sdkConfigMissing)
+    expect(appended).toHaveLength(0)
+
+    const first = resolveMapRuntime({ ...settings, sdk: { kind: 'google_maps_js', key: 'K' } })
+    expect(new URL(appended[0].src).searchParams.get('callback')).toBe('__openfmsGoogleReady')
+    fire(appended[0], 'error')
+    expect((await first).fallbackReason).toBe(MAP_FALLBACK_REASONS.sdkLoadFailed)
+    expect(window.__openfmsGoogleReady).toBeUndefined()
+
+    vi.useFakeTimers()
+    const second = resolveMapRuntime({ ...settings, sdk: { kind: 'google_maps_js', key: 'K' } }, { timeoutMs: 10 })
+    await vi.advanceTimersByTimeAsync(10)
+    expect((await second).fallbackReason).toBe(MAP_FALLBACK_REASONS.sdkTimeout)
+    expect(window.__openfmsGoogleReady).toBeUndefined()
+  })
+
+  it('drops the sdk key from fallback settings when Google fails to load', async () => {
+    const settings = { ...amapSettings, provider: 'google', sdk: { kind: 'google_maps_js', key: 'BROWSER-GOOGLE-KEY' } }
+    const pending = resolveMapRuntime(settings)
+    fire(appended[0], 'error')
+    const runtime = await pending
+    expect(runtime.settings.sdk).toBeUndefined()
+    expect(runtime.settings.adapter_kind).toBe('maplibre_raster')
+    expect(runtime.settings.render_mode).toBe('fallback')
+    expect(JSON.stringify(runtime.settings)).not.toContain('BROWSER-GOOGLE-KEY')
   })
 })
