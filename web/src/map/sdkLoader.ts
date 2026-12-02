@@ -50,6 +50,15 @@ export function loadScriptOnce(url: string, timeoutMs: number = DEFAULT_SDK_TIME
   return promise
 }
 
+// Discard a loader whose bootstrap script finished but whose vendor readiness callback
+// never fired. Removing it lets a later attempt use a fresh callback and script.
+export function forgetSdkScript(url: string) {
+  scripts.delete(url)
+  document.querySelectorAll('script[src]').forEach(script => {
+    if ((script as HTMLScriptElement).src === url) script.remove()
+  })
+}
+
 export function resetSdkLoaderForTests() {
   scripts.clear()
 }

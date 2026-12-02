@@ -33,6 +33,7 @@ function options(settings: MapSettings) {
 
 afterEach(() => {
   delete window.AMap
+  delete window.BMapGL
   maplibreMocks.Map.mockClear()
 })
 
@@ -46,6 +47,20 @@ describe('createMapAdapter', () => {
     expect(AMapMap).toHaveBeenCalledTimes(1)
     expect(maplibreMocks.Map).not.toHaveBeenCalled()
     expect(adapter.getCapabilities().adapterKind).toBe('amap_js')
+  })
+
+  it('selects BMapGL only when the native SDK is present, else OSM', () => {
+    const settings: MapSettings = { ...nativeAmap, provider: 'baidu', adapter_kind: 'bmapgl', display_coord_system: 'bd09' }
+    const fallback = createMapAdapter(options(settings))
+    expect(fallback.getCapabilities().adapterKind).toBe('maplibre_raster')
+    maplibreMocks.Map.mockClear()
+    const mapInstance = { addEventListener: vi.fn(), centerAndZoom: vi.fn(), enableScrollWheelZoom: vi.fn() }
+    const sdkMap = vi.fn(() => mapInstance)
+    window.BMapGL = { Map: sdkMap, Point: class { constructor(public lng: number, public lat: number) {} } }
+    const native = createMapAdapter(options(settings))
+    expect(native.getCapabilities().adapterKind).toBe('bmapgl')
+    expect(sdkMap).toHaveBeenCalledOnce()
+    expect(maplibreMocks.Map).not.toHaveBeenCalled()
   })
 
   it('falls back to the OSM raster map when the SDK is not on the page', () => {

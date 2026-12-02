@@ -1,9 +1,11 @@
 import type { MapSDKConfig, MapSettings } from '../types'
 import { FALLBACK_RASTER_MAP_SETTINGS } from './osmFallback'
-import { DEFAULT_SDK_TIMEOUT_MS, SdkLoadError, loadScriptOnce } from './sdkLoader'
+import { DEFAULT_SDK_TIMEOUT_MS, SdkLoadError, forgetSdkScript, loadScriptOnce } from './sdkLoader'
 
 declare global {
   interface Window {
+    BMapGL?: { Map?: unknown }
+    __openfmsBmapReady?: () => void
     AMap?: unknown
     _AMapSecurityConfig?: { serviceHost?: string; securityJsCode?: string }
   }
@@ -27,6 +29,9 @@ export type ResolveMapRuntimeOptions = {
 }
 
 const SDK_KIND_AMAP = 'amap_js'
+const SDK_KIND_BMAP = 'bmapgl'
+const bmapReadiness = new Map<string, { promise: Promise<void>; cancel: () => void }>()
+const bmapReadyUrls = new Set<string>()
 
 function fallbackRuntime(settings: MapSettings, reason: string): MapRuntime {
   return {
@@ -63,12 +68,60 @@ async function loadAmap(sdk: MapSDKConfig, timeoutMs: number): Promise<string | 
   return window.AMap ? null : MAP_FALLBACK_REASONS.sdkLoadFailed
 }
 
+async function loadBmap(sdk: MapSDKConfig, timeoutMs: number): Promise<string | null> {
+  if (!sdk.key) return MAP_FALLBACK_REASONS.sdkConfigMissing
+  // JS API GL v1.0 uses the browser AK directly; service-side AKs are not valid here.
+  // Without callback the loader response uses document.write(), which cannot bootstrap
+  // the SDK when this URL is injected dynamically. The callback is the actual readiness
+  // signal; the loader creates window.BMapGL before invoking it, so presence alone is not
+  // sufficient.
+  const callbackName = '__openfmsBmapReady'
+  const url = `https://api.map.baidu.com/api?v=1.0&type=webgl&ak=${encodeURIComponent(sdk.key)}&callback=${callbackName}`
+  if (bmapReadyUrls.has(url) && window.BMapGL?.Map) return null
+  let readiness = bmapReadiness.get(url)
+  if (!readiness) {
+    let cancel = () => {}
+    const promise = new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new SdkLoadError('timeout')), timeoutMs)
+      cancel = () => window.clearTimeout(timer)
+      window[callbackName] = () => {
+        cancel()
+        resolve()
+      }
+    })
+    readiness = { promise, cancel }
+    bmapReadiness.set(url, readiness)
+  }
+  let reason: string | null = null
+  try {
+    await Promise.all([loadScriptOnce(url, timeoutMs), readiness.promise])
+    if (!window.BMapGL?.Map) reason = MAP_FALLBACK_REASONS.sdkLoadFailed
+    else bmapReadyUrls.add(url)
+  } catch (error) {
+    reason = loadFailureReason(error)
+  } finally {
+    if (bmapReadiness.get(url) === readiness) {
+      readiness.cancel()
+      bmapReadiness.delete(url)
+      delete window[callbackName]
+      if (reason) forgetSdkScript(url)
+    }
+  }
+  return reason
+}
+
 // Loads the browser SDK the settings ask for before any adapter is created.
 // Settings without an sdk object (OSM, or credentials missing) are returned unchanged.
 // Any failure resolves to OSM settings plus a fallbackReason; it never rejects.
 //
 // Not covered: an invalid key. Its failure shows up after the script loads, in SDK
 // callbacks that differ per vendor, and has not been verified with a real key.
+export function resetMapRuntimeForTests() {
+  bmapReadiness.forEach(entry => entry.cancel())
+  bmapReadiness.clear()
+  bmapReadyUrls.clear()
+}
+
 export async function resolveMapRuntime(settings: MapSettings, options: ResolveMapRuntimeOptions = {}): Promise<MapRuntime> {
   const sdk = settings.sdk
   if (!sdk) return { settings }
@@ -78,6 +131,9 @@ export async function resolveMapRuntime(settings: MapSettings, options: ResolveM
   switch (sdk.kind) {
     case SDK_KIND_AMAP:
       reason = await loadAmap(sdk, timeoutMs)
+      break
+    case SDK_KIND_BMAP:
+      reason = await loadBmap(sdk, timeoutMs)
       break
     default:
       reason = MAP_FALLBACK_REASONS.adapterUnavailable
