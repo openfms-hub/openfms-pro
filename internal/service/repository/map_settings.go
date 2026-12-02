@@ -32,6 +32,20 @@ var mapProviderDefaultLayers = map[string]string{
 	"mapbox": "streets",
 }
 
+// MapProviderNativeAdapterKind returns the browser SDK adapter kind the web client can render
+// natively for a provider, or "" when the client has no adapter yet (google, mapbox).
+// Keep in step with the adapters in web/src/map/adapterFactory.ts.
+func MapProviderNativeAdapterKind(code string) string {
+	switch code {
+	case "amap":
+		return "amap_js"
+	case "baidu":
+		return "bmapgl"
+	default:
+		return ""
+	}
+}
+
 func mapProviderDefaultLayerCode(code string) string {
 	if layer, ok := mapProviderDefaultLayers[code]; ok {
 		return layer
@@ -282,6 +296,14 @@ func (r *pgMapSettingsRepository) ListProviders(ctx context.Context, tenantID uu
 		}
 		if provider.CredentialRequired && provider.CredentialStatus != "configured" {
 			provider.Renderable = false
+		}
+		// Same rule as /map-settings: a provider with a client SDK adapter and configured
+		// credentials is rendered natively; the client falls back to OSM if the SDK fails to load.
+		if kind := MapProviderNativeAdapterKind(provider.Code); kind != "" && provider.RenderMode == "placeholder" &&
+			provider.Renderable && provider.CredentialStatus == "configured" {
+			provider.RenderMode = "native"
+			provider.AdapterKind = kind
+			provider.RuntimeWarning = ""
 		}
 		provider.MissingSecretKeys = mapProviderMissingSecretKeys(provider.RequiredSecretKeys, provider.CredentialMask)
 		provider.Readiness, provider.ReadinessReason = mapProviderReadiness(provider)

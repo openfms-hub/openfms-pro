@@ -308,8 +308,9 @@ func TestMapSettingsRepositoryConfiguredPlaceholderProviderCanBecomeDefault(t *t
 	if err != nil {
 		t.Fatalf("UpdateProviderConfig returned error: %v", err)
 	}
-	if !provider.Renderable || provider.RenderMode != "placeholder" {
-		t.Fatalf("expected placeholder provider to be renderable, got renderable=%v mode=%s", provider.Renderable, provider.RenderMode)
+	// amap has a client SDK adapter and configured credentials, so it is listed as native.
+	if !provider.Renderable || provider.RenderMode != "native" || provider.AdapterKind != "amap_js" || provider.RuntimeWarning != "" || provider.Readiness != "ready" {
+		t.Fatalf("expected native amap provider, got renderable=%v mode=%s adapter=%s warning=%q readiness=%s", provider.Renderable, provider.RenderMode, provider.AdapterKind, provider.RuntimeWarning, provider.Readiness)
 	}
 
 	settings, err := repo.SetDefaultProvider(ctx, tenantID, amapID)
