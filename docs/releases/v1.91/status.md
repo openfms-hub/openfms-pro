@@ -1,6 +1,6 @@
 # OpenFMS v1.91 状态
 
-**状态:** 实现中：Task 2、Task 6 已合并 main 并推送；Task 3（高德）、默认图层修复、坐标范围过滤已合入**本地** main（未推送），高德已用真实 Key 做过浏览器验证（见“2026-12-01 验证与修复”）；Task 4（百度）已合入**本地** main（`d03f018`，未推送），百度已用真实 Key 做过浏览器验证并通过用户人工验收；Task 5（Google）、Task 7 待开始；计划与 design 待主线审核
+**状态:** 实现中：Task 2、Task 6 已合并 main 并推送；Task 3（高德）、默认图层修复、坐标范围过滤已合入**本地** main（未推送），高德已用真实 Key 做过浏览器验证（见“2026-12-01 验证与修复”）；Task 4（百度）已合入**本地** main（`d03f018`，未推送），百度已用真实 Key 做过浏览器验证并通过用户人工验收；Task 5（Google）待开始；Task 7 清理（`e6ca579`、`1004c5a`）已合入**本地** main（未推送）；计划与 design 待主线审核
 **更新日期:** 2026-12-02
 **已提交基线:** 本地 main `d03f018`（领先 origin/main 30 个提交，**未推送**；VERSION=v1.90）。已推送的最近基线是 `bc5c54a`。`deploy` 栈仍运行 `218f96a`，不含这些改动，收口时由集成负责人重建
 **计划:** [plan.md](plan.md)
@@ -21,7 +21,7 @@
 | Task 4 百度适配器 | **已合入本地 main（`d03f018`，未推送）；真实百度 Key 浏览器验证与用户人工验收通过，遗留项见下** | 交接 [task4-baidu-2026-12-01.md](handoffs/task4-baidu-2026-12-01.md)。提交：`ded6c03` BMapGL 运行时与适配器；`1030016` 工厂选择测试；`f17d0c3` 修复 SDK 加载（百度 loader 不带 `callback` 时用 `document.write`，动态插入的脚本里不生效，`window.BMapGL` 不会出现；现在带 `callback=__openfmsBmapReady`，以回调触发且 `BMapGL.Map` 存在为就绪）；`6f4c144` 修复 Popup 开关状态（用户点 InfoWindow 自带的 × 关闭后，再点同一标记要点第二次才打开）。验证：web 单元测试 481/481、tsc、lint 通过。**真实浏览器（隔离栈）**：SDK 加载、百度底图、标记、Popup 开关（含被另一个标记抢占后重开）、滚轮缩放、`/tracks` 折线（沪A1002 共 1258 点，高德下同一数据拓扑一致）、`/geofences` 预览均通过。**用户人工验收**：可切到百度并切回高德；`/map`、`/tracks`、`/geofences` 地图随供应商切换；切换时未发现无标记；Popup 开关、缩放、五地标位置正常。限制：① 整页重载后偶发 0 个标记，只出现过 1 次，之后连续 7 次及人工验收均未复现，**原因未确认**；② `tilesloaded`、`checkResize` 未专门验证；③ 运行期鉴权失败（脚本加载成功但瓦片被拒）未验证；④ Popup 样式有待优化（用户反馈，留待后续）；⑤ 被覆盖标记的重开用了 DOM `click()`，不等于真实鼠标点击；⑥ 百度官方已将 GL v1.0 标为历史维护版本，是否升级 4.0 待决策；⑦ 百度 Referer 白名单目前为 `*`，**上线前须收紧到具体域名**；⑧ web 全局覆盖率门禁在合并前的 main 上就失败（functions 68.16%、branches 73.51%），不是本任务回归，阈值未改。 |
 | Task 5 Google 适配器 | 待开始 | 依赖 Google Key |
 | Task 6 地图页噪声修复 | **已合并 main（`bc5c54a`）并推送** | 后端：`GET /devices` 新增 `latest_telemetry_at`（`ListDevicesWorkspace` 内一次分组 `MAX(ts)` 查询，走 `idx_telemetry_observations_device_ts`）；仅列表接口填充，单设备接口为 null。前端：`MapPage` 在 `latest_telemetry_at===null` 且无 `latest_telemetry` 时跳过 `/location`；无 `dictionary:read` 时不请求 `/map-settings`、`/asset-marker-rules`，使用默认值。验证：handler 测试通过；新增仓库测试在隔离 Timescale（一次性 `v190-task6-e2e` 库）上通过；web 单元 424/425，唯一失败是 `TrackHistory` 在 UTC 容器下的时区断言，设 `TZ=Asia/Shanghai` 后 `TrackHistory`+`MapPage` 19/19 通过；lint、build 通过。浏览器验证（ego-browser，隔离栈 `v191-task6`，当前分支构建）：admin 打开 `/map`，4 台有遥测设备各请求一次 `/location`，全部 200；另建的从未上报设备（`latest_telemetry_at=null`）没有被请求，无 404。`east_ops`（无 `dictionary:read`）打开 `/map`，没有请求 `/map-settings` 与 `/asset-marker-rules`，无 403，其余请求均 200。同提交另修复 3 个因 slug 超长/组织 type 非法而失败的既有设备仓库测试，设备仓库测试 17/17 通过；`TrackHistory` 测试改为与时区无关，UTC 与 Asia/Shanghai 下均通过。限制：没有在修复前的版本上复现“13 次 404”做前后对比；未验证 `west_ops`；地图渲染只看了网络请求，未做视觉验收；`telemetry_observations` 大表上的查询计划未实测；`telemetry_observations` 大表上的查询计划未实测。 |
-| Task 7 回归与收口 | 待开始 | — |
+| Task 7 回归与收口 | **清理分支已合入本地 main（未推送）；覆盖率门禁、E2E、浏览器验收未做** | [Task 7 清理交接](handoffs/task7-cleanup-2026-12-02.md) |
 
 ## 2026-12-01 验证与修复（隔离栈 `v191-amap-verify`，真实高德 Key）
 
@@ -37,6 +37,12 @@
   2. 上述旧测试的断言与当前行为冲突，待决定改测试还是改行为。
   3. `ListAssetTrack` 不按 `invalid_position` 过滤。
   4. 默认图层映射规则在 Go 与 SQL 中各写一份。
+
+## 2026-12-02 Task 7 遗留项清理（分支 `codex/v1.91-task7-cleanup`，`e6ca579`、`1004c5a`，已合入本地 main，未推送）
+
+- 已处理：默认图层映射改为单一来源；`ListAssetTrack` 过滤非法坐标；旧 `Get` 测试断言对齐当前行为。Go 全量（隔离库）、web lint、tsc、单测 481/481 通过；未跑覆盖率门禁与 E2E。
+- 遗留 1（设置页对高德显示 Placeholder）：`1004c5a` 按方案 A 处理，后端对有客户端适配器（amap、baidu）且凭据已配置的供应商返回 `native`；Google、Mapbox 仍为 `placeholder`。仅有 Go 与前端自动化证据，未在浏览器里确认设置页显示。
+- 见 [Task 7 清理交接](handoffs/task7-cleanup-2026-12-02.md)。
 
 ## 已知前提与未验证项
 

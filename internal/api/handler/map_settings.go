@@ -47,6 +47,15 @@ func (h *MapSettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 		creds, credErr := h.repos.MapSettings.ResolveBrowserCredentials(r.Context(), tenantID, settings.Provider)
 		switch {
 		case credErr == nil:
+			// The SDK config is available and the client has an adapter for it, so report native
+			// rendering. The client still falls back to OSM if the SDK fails to load.
+			if kind := repository.MapProviderNativeAdapterKind(settings.Provider); kind != "" && settings.RenderMode == "placeholder" {
+				native := *settings
+				native.RenderMode = "native"
+				native.AdapterKind = kind
+				native.RuntimeWarning = ""
+				out.MapSettings = &native
+			}
 			var token string
 			var expires time.Time
 			if settings.Provider == "amap" && h.proxySigner != nil {

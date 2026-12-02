@@ -21,17 +21,44 @@ const (
 var ErrMapProviderNotRenderable = errors.New("map provider is not renderable")
 var ErrMapProviderDefaultLayerMissing = errors.New("map provider default layer is missing")
 
-// The seed defines one conventional default per provider; never select an arbitrary
-// layer (e.g. satellite) when that convention is absent.
-func mapProviderDefaultLayerCode(code string) string {
+const defaultMapLayerCode = "standard"
+
+// The seed defines one conventional default layer per provider; never select an arbitrary
+// layer (e.g. satellite) when that convention is absent. This map is the single source of
+// the convention: SetDefaultProvider reads it through mapProviderDefaultLayerCode and
+// ListProviders passes it to SQL through mapProviderDefaultLayersJSON.
+var mapProviderDefaultLayers = map[string]string{
+	"google": "roadmap",
+	"mapbox": "streets",
+}
+
+// MapProviderNativeAdapterKind returns the browser SDK adapter kind the web client can render
+// natively for a provider, or "" when the client has no adapter yet (google, mapbox).
+// Keep in step with the adapters in web/src/map/adapterFactory.ts.
+func MapProviderNativeAdapterKind(code string) string {
 	switch code {
-	case "google":
-		return "roadmap"
-	case "mapbox":
-		return "streets"
+	case "amap":
+		return "amap_js"
+	case "baidu":
+		return "bmapgl"
 	default:
-		return "standard"
+		return ""
 	}
+}
+
+func mapProviderDefaultLayerCode(code string) string {
+	if layer, ok := mapProviderDefaultLayers[code]; ok {
+		return layer
+	}
+	return defaultMapLayerCode
+}
+
+func mapProviderDefaultLayersJSON() string {
+	encoded, err := json.Marshal(mapProviderDefaultLayers)
+	if err != nil {
+		return "{}"
+	}
+	return string(encoded)
 }
 
 type MapSettings struct {
@@ -191,14 +218,14 @@ func (r *pgMapSettingsRepository) ListProviders(ctx context.Context, tenantID uu
 		FROM map_providers provider
 		LEFT JOIN map_layers layer
 		  ON layer.provider_id = provider.id
-		 AND layer.code = CASE provider.code WHEN 'google' THEN 'roadmap' WHEN 'mapbox' THEN 'streets' ELSE 'standard' END
+		 AND layer.code = COALESCE($2::jsonb ->> provider.code, $3::text)
 		LEFT JOIN tenant_map_settings tenant_settings
 		  ON tenant_settings.tenant_id = $1
 		LEFT JOIN tenant_map_provider_configs config
 		  ON config.tenant_id = $1
 		 AND config.provider_id = provider.id
 		ORDER BY provider.code ASC`,
-		tenantID,
+		tenantID, mapProviderDefaultLayersJSON(), defaultMapLayerCode,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list map providers: %w", err)
@@ -269,6 +296,14 @@ func (r *pgMapSettingsRepository) ListProviders(ctx context.Context, tenantID uu
 		}
 		if provider.CredentialRequired && provider.CredentialStatus != "configured" {
 			provider.Renderable = false
+		}
+		// Same rule as /map-settings: a provider with a client SDK adapter and configured
+		// credentials is rendered natively; the client falls back to OSM if the SDK fails to load.
+		if kind := MapProviderNativeAdapterKind(provider.Code); kind != "" && provider.RenderMode == "placeholder" &&
+			provider.Renderable && provider.CredentialStatus == "configured" {
+			provider.RenderMode = "native"
+			provider.AdapterKind = kind
+			provider.RuntimeWarning = ""
 		}
 		provider.MissingSecretKeys = mapProviderMissingSecretKeys(provider.RequiredSecretKeys, provider.CredentialMask)
 		provider.Readiness, provider.ReadinessReason = mapProviderReadiness(provider)

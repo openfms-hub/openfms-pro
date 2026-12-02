@@ -287,8 +287,14 @@ func TestMapSettingsHandlerAmapReturnsSDKWithoutSecurityCode(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if body.Data["provider"] != "amap" || body.Data["render_mode"] != "placeholder" {
-		t.Fatalf("existing fields must be preserved and render_mode unchanged, got %#v", body.Data)
+	if body.Data["provider"] != "amap" || body.Data["render_mode"] != "native" || body.Data["adapter_kind"] != "amap_js" {
+		t.Fatalf("expected native amap_js once the SDK config is available, got %#v", body.Data)
+	}
+	if warning, _ := body.Data["runtime_warning"].(string); warning != "" {
+		t.Fatalf("placeholder warning must be cleared for native rendering, got %q", warning)
+	}
+	if repo.settings.RenderMode != "placeholder" {
+		t.Fatalf("handler must not mutate the repository settings, got %s", repo.settings.RenderMode)
 	}
 	sdk, ok := body.Data["sdk"].(map[string]any)
 	if !ok || sdk["kind"] != "amap_js" || sdk["key"] != "BROWSER-KEY" || sdk["version"] != "2.0" {
@@ -305,6 +311,37 @@ func TestMapSettingsHandlerAmapReturnsSDKWithoutSecurityCode(t *testing.T) {
 	}
 	if repo.gotTenantID != tenantID || len(repo.credentialCalls) != 1 || repo.credentialCalls[0] != "amap" {
 		t.Fatalf("expected one amap credential lookup for the tenant, got %v", repo.credentialCalls)
+	}
+}
+
+func TestMapSettingsHandlerRenderModeFollowsClientAdapterAndCredentials(t *testing.T) {
+	cases := []struct {
+		name     string
+		provider string
+		credErr  error
+		mode     string
+		adapter  string
+	}{
+		{"baidu with credentials", "baidu", nil, "native", "bmapgl"},
+		{"google has no client adapter yet", "google", nil, "placeholder", "maplibre_raster"},
+		{"amap without credentials", "amap", repository.ErrMapProviderCredentialRequired, "placeholder", "maplibre_raster"},
+	}
+	for _, tc := range cases {
+		repo := &fakeMapSettingsRepository{
+			settings:       &repository.MapSettings{Provider: tc.provider, RenderMode: "placeholder", AdapterKind: "maplibre_raster", RuntimeWarning: "map_provider.placeholder_rendering"},
+			credentials:    repository.BrowserCredentials{Key: "K"},
+			credentialsErr: tc.credErr,
+		}
+		rec, _ := serveMapSettingsWithSigner(t, repo, uuid.New())
+		var body struct {
+			Data map[string]any `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("%s: unexpected response %d %s", tc.name, rec.Code, rec.Body.String())
+		}
+		if body.Data["render_mode"] != tc.mode || body.Data["adapter_kind"] != tc.adapter {
+			t.Fatalf("%s: expected mode=%s adapter=%s, got %#v", tc.name, tc.mode, tc.adapter, body.Data)
+		}
 	}
 }
 

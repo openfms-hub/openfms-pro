@@ -469,6 +469,9 @@ func (r *pgTelemetryRepository) ListAssetTrack(ctx context.Context, tenantID uui
 		  AND observation.asset_id = $2
 		  AND observation.ts >= $3
 		  AND observation.ts <= $4
+		  AND COALESCE(observation.quality->>'invalid_position', 'false') <> 'true'
+		  AND observation.lat BETWEEN -90 AND 90
+		  AND observation.lng BETWEEN -180 AND 180
 		ORDER BY observation.ts ASC, observation.ingest_seq ASC
 		LIMIT 5000`, tenantID, assetID, from, to)
 	if err != nil {
