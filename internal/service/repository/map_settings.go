@@ -21,17 +21,30 @@ const (
 var ErrMapProviderNotRenderable = errors.New("map provider is not renderable")
 var ErrMapProviderDefaultLayerMissing = errors.New("map provider default layer is missing")
 
-// The seed defines one conventional default per provider; never select an arbitrary
-// layer (e.g. satellite) when that convention is absent.
+const defaultMapLayerCode = "standard"
+
+// The seed defines one conventional default layer per provider; never select an arbitrary
+// layer (e.g. satellite) when that convention is absent. This map is the single source of
+// the convention: SetDefaultProvider reads it through mapProviderDefaultLayerCode and
+// ListProviders passes it to SQL through mapProviderDefaultLayersJSON.
+var mapProviderDefaultLayers = map[string]string{
+	"google": "roadmap",
+	"mapbox": "streets",
+}
+
 func mapProviderDefaultLayerCode(code string) string {
-	switch code {
-	case "google":
-		return "roadmap"
-	case "mapbox":
-		return "streets"
-	default:
-		return "standard"
+	if layer, ok := mapProviderDefaultLayers[code]; ok {
+		return layer
 	}
+	return defaultMapLayerCode
+}
+
+func mapProviderDefaultLayersJSON() string {
+	encoded, err := json.Marshal(mapProviderDefaultLayers)
+	if err != nil {
+		return "{}"
+	}
+	return string(encoded)
 }
 
 type MapSettings struct {
@@ -191,14 +204,14 @@ func (r *pgMapSettingsRepository) ListProviders(ctx context.Context, tenantID uu
 		FROM map_providers provider
 		LEFT JOIN map_layers layer
 		  ON layer.provider_id = provider.id
-		 AND layer.code = CASE provider.code WHEN 'google' THEN 'roadmap' WHEN 'mapbox' THEN 'streets' ELSE 'standard' END
+		 AND layer.code = COALESCE($2::jsonb ->> provider.code, $3::text)
 		LEFT JOIN tenant_map_settings tenant_settings
 		  ON tenant_settings.tenant_id = $1
 		LEFT JOIN tenant_map_provider_configs config
 		  ON config.tenant_id = $1
 		 AND config.provider_id = provider.id
 		ORDER BY provider.code ASC`,
-		tenantID,
+		tenantID, mapProviderDefaultLayersJSON(), defaultMapLayerCode,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("list map providers: %w", err)

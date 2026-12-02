@@ -604,6 +604,24 @@ func TestTelemetryRepositoryListAssetTrack(t *testing.T) {
 			t.Fatalf("InsertObservation %d returned error: %v", idx, err)
 		}
 	}
+	// A point with an out-of-range longitude is stored with quality.invalid_position and
+	// must never reach the track, otherwise it stretches the map viewport.
+	err = repo.InsertObservation(ctx, &TelemetryObservation{
+		TenantID:         tenantID,
+		AssetID:          &assetID,
+		DeviceID:         deviceID,
+		IdentityID:       &identityID,
+		AssetType:        "vehicle",
+		DeviceType:       "gps_tracker",
+		Protocol:         "jtt808",
+		ObservedDeviceID: "013800001003",
+		Ts:               from.Add(20 * time.Minute),
+		Lat:              31.5,
+		Lng:              4220.98,
+	})
+	if err != nil {
+		t.Fatalf("InsertObservation invalid position returned error: %v", err)
+	}
 	err = repo.InsertObservation(ctx, &TelemetryObservation{
 		TenantID:         tenantID,
 		AssetID:          &otherAssetID,

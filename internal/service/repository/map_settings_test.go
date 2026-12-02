@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 )
 
-func TestMapSettingsRepositoryGetFallsBackWhenConfiguredLayerIsNotRenderable(t *testing.T) {
+func TestMapSettingsRepositoryGetReturnsPlaceholderForSDKProviderWithoutTiles(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
 
@@ -43,14 +43,20 @@ func TestMapSettingsRepositoryGetFallsBackWhenConfiguredLayerIsNotRenderable(t *
 	if err != nil {
 		t.Fatalf("Get returned error: %v", err)
 	}
-	if settings.Provider != "osm" {
-		t.Fatalf("expected osm provider, got %s", settings.Provider)
+	// amap has a browser SDK adapter but its seed layer has no tile URL: the backend keeps
+	// the provider and reports placeholder, and the client decides native vs. OSM fallback
+	// once it knows whether the SDK loaded (see resolveMapRuntime).
+	if settings.Provider != "amap" {
+		t.Fatalf("expected amap provider, got %s", settings.Provider)
 	}
-	if settings.DisplayCoordSystem != "wgs84" {
-		t.Fatalf("expected wgs84 display coord system, got %s", settings.DisplayCoordSystem)
+	if settings.RenderMode != "placeholder" || settings.RuntimeWarning != "map_provider.placeholder_rendering" {
+		t.Fatalf("expected placeholder render mode with warning, got mode=%s warning=%s", settings.RenderMode, settings.RuntimeWarning)
 	}
-	if settings.RequiresCoordinateCorrection {
-		t.Fatal("expected unrenderable amap config to fall back without coordinate correction")
+	if settings.TileURLTemplate != defaultMapTileURLTemplate {
+		t.Fatalf("expected OSM tile URL for the client fallback, got %s", settings.TileURLTemplate)
+	}
+	if settings.DisplayCoordSystem != "gcj02" || !settings.RequiresCoordinateCorrection {
+		t.Fatalf("expected gcj02 with coordinate correction, got coord=%s correction=%v", settings.DisplayCoordSystem, settings.RequiresCoordinateCorrection)
 	}
 }
 
