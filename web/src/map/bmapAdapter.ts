@@ -25,6 +25,8 @@ export class BmapAdapter implements MapAdapter {
   private readonly loadListeners = new Set<() => void>()
   private loaded = false
   private destroyed = false
+  // BMapGL 同一时间只显示一个 InfoWindow；记录当前打开弹窗所属标记的复位函数。
+  private activePopupReset: (() => void) | null = null
 
   constructor(options: MapAdapterOptions, private readonly sdk: BMapNamespace) {
     this.map = new sdk.Map(options.container)
@@ -101,9 +103,23 @@ export class BmapAdapter implements MapAdapter {
     let popup: BMapInfoWindow | null = null
     let open = false
     let removed = false
+    // 只复位本标记的 open 状态，不触碰 InfoWindow 本身。
+    const resetOpen = () => {
+      open = false
+    }
+    // 用户点 InfoWindow 自带的 × 时只有百度内部关闭，这里同步 open 状态。
+    const onPopupClose = () => {
+      resetOpen()
+      if (this.activePopupReset === resetOpen) this.activePopupReset = null
+    }
     const setPopupHtml = (html: string) => {
-      if (popup) popup.setContent(html)
-      else popup = new this.sdk.InfoWindow(html)
+      if (popup) {
+        popup.setContent(html)
+        return
+      }
+      const created = new this.sdk.InfoWindow(html)
+      created.addEventListener('close', onPopupClose)
+      popup = created
     }
     if (input.popupHtml) setPopupHtml(input.popupHtml)
     const handle: MapMarkerHandle = {
@@ -111,7 +127,10 @@ export class BmapAdapter implements MapAdapter {
         if (removed) return
         removed = true
         element.removeEventListener('click', click)
+        if (popup) popup.removeEventListener('close', onPopupClose)
         if (open) this.map.closeInfoWindow()
+        resetOpen()
+        if (this.activePopupReset === resetOpen) this.activePopupReset = null
         if (!this.destroyed) this.map.removeOverlay(marker)
         this.markers.delete(handle)
       },
@@ -124,9 +143,17 @@ export class BmapAdapter implements MapAdapter {
       setPopupHtml,
       togglePopup: () => {
         if (removed || this.destroyed || !popup) return
-        if (open) this.map.closeInfoWindow()
-        else this.map.openInfoWindow(popup, point)
-        open = !open
+        if (open) {
+          this.map.closeInfoWindow()
+          resetOpen()
+          if (this.activePopupReset === resetOpen) this.activePopupReset = null
+          return
+        }
+        // 另一个标记的弹窗会被替换掉，先复位它的 open 状态，不依赖 close 事件是否触发。
+        this.activePopupReset?.()
+        this.map.openInfoWindow(popup, point)
+        open = true
+        this.activePopupReset = resetOpen
       },
       getElement: () => element,
     }
@@ -178,6 +205,7 @@ export class BmapAdapter implements MapAdapter {
     this.lines.clear()
     this.polygons.clear()
     this.loadListeners.clear()
+    this.activePopupReset = null
     this.destroyed = true
     this.map.destroy()
   }

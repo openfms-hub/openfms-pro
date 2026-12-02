@@ -23,7 +23,12 @@ export interface BMapMarker {
   addEventListener(event: string, callback: () => void): void
   removeEventListener(event: string, callback: () => void): void
 }
-export interface BMapInfoWindow { setContent(html: string): void }
+export interface BMapInfoWindow {
+  setContent(html: string): void
+  // v1.0 官方参考列出 close/open/clickclose 等事件；本项目只使用 close。
+  addEventListener(event: string, callback: () => void): void
+  removeEventListener(event: string, callback: () => void): void
+}
 export interface BMapPathOverlay { setPath(points: BMapPoint[]): void }
 export interface BMapNamespace {
   Map: new (container: HTMLElement) => BMapMap
