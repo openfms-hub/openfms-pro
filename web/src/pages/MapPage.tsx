@@ -11,6 +11,7 @@ import { organizationsWithinActiveScope, resolvePageOrganizationScope, useOrgani
 import { useOrganizationTreeDockPreference } from '../hooks/useOrganizationTreeDockPreference'
 import { createMapAdapter } from '../map/adapterFactory'
 import { useMapRuntime } from '../hooks/useMapRuntime'
+import { withBoundAsset } from '../utils/realtimePosition'
 import { FALLBACK_RASTER_MAP_SETTINGS } from '../map/mapLibreAdapter'
 import type { MapAdapter, MapMarkerHandle, MapPoint } from '../map/types'
 import { assetHasOpenAlert, assetTypeCode, defaultMarkerRules, findAssetMarkerRule, markerLabel, resolveAssetMarkerState, toMarkerRuleInputs } from '../utils/assetMarkerRules'
@@ -458,7 +459,29 @@ export default function MapPage() {
     return () => { cancelled = true }
   }, [scopeLoading, hasBusinessScope, pageOrganizationScope.organizationId, pageOrganizationScope.outOfScope, drawCoordSystem, onPositions])
 
-  const handleMessage = useRealtimePositions(onPositions)
+  // WebSocket telemetry carries only the protocol device id, no asset_id. Resolve the bound asset
+  // from the loaded devices (read through a ref so the socket is not recreated on every device load),
+  // and merge pushes into the REST-loaded positions instead of replacing them.
+  const devicesRef = useRef<Device[]>([])
+  devicesRef.current = devices
+  const onRealtimePositions = useCallback((ps: DevicePosition[]) => {
+    setPositions(current => {
+      const byAsset = new Map<string, DevicePosition>()
+      current.forEach(pos => { if (pos.asset_id) byAsset.set(pos.asset_id, pos) })
+      ps.forEach(pos => {
+        if (pos.asset_id && isNewerPosition(pos, byAsset.get(pos.asset_id))) byAsset.set(pos.asset_id, pos)
+      })
+      return Array.from(byAsset.values())
+    })
+  }, [])
+  const realtimeHandler = useRealtimePositions(onRealtimePositions)
+  const handleMessage = useCallback((msg: Parameters<typeof realtimeHandler>[0]) => {
+    if (msg.type === 'location' && msg.data && typeof msg.data === 'object') {
+      realtimeHandler({ ...msg, data: withBoundAsset(msg.data, devicesRef.current) })
+      return
+    }
+    realtimeHandler(msg)
+  }, [realtimeHandler])
   const wsEnabled = !scopeLoading && hasBusinessScope
 
   useWebSocket(handleMessage, {

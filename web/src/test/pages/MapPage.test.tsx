@@ -79,7 +79,25 @@ vi.mock('../../hooks/useWebSocket', () => ({
   useWebSocket: vi.fn(() => ({ connected: false })),
   useRealtimePositions: vi.fn((callback: (positions: any[]) => void) => {
     maplibreMocks.setLatestPositionsCallback(callback)
-    return vi.fn()
+    // Mirror the real hook's parsing of `location` messages so tests can push raw telemetry through the page handler.
+    return vi.fn((msg: { type: string; data?: any }) => {
+      if (msg.type !== 'location' || !msg.data) return
+      const raw = msg.data
+      const latitude = raw.latitude ?? raw.Latitude
+      const longitude = raw.longitude ?? raw.Longitude
+      const deviceID = raw.device_id ?? raw.DeviceID
+      if (!deviceID || latitude == null || longitude == null) return
+      callback([{
+        device_id: deviceID,
+        asset_id: raw.asset_id ?? raw.AssetID,
+        latitude,
+        longitude,
+        speed: raw.speed ?? raw.Speed ?? 0,
+        heading: raw.heading ?? raw.Heading ?? 0,
+        ts: raw.ts ?? raw.Ts ?? new Date().toISOString(),
+        status: raw.status ?? 'online',
+      }])
+    })
   }),
 }))
 
@@ -536,6 +554,59 @@ describe('MapPage', () => {
     await waitFor(() => expect(maplibreMocks.Map).toHaveBeenCalled())
     expect(maplibreMocks.boundsMock.extend).not.toHaveBeenCalledWith([4220.98, 31.2304])
     expect(maplibreMocks.Marker).not.toHaveBeenCalled()
+  })
+
+  it('draws websocket telemetry that carries no asset_id and keeps REST-loaded markers', async () => {
+    vi.mocked(getAssetsPage).mockResolvedValue({
+      items: [
+        { id: 'asset-1', asset_type: 'vehicle', code: '沪A1001', name: '沪A1001' },
+        { id: 'asset-2', asset_type: 'vehicle', code: '沪A1002', name: '沪A1002' },
+      ],
+      pagination: { page: 1, page_size: 200, total: 2, total_pages: 1 },
+    })
+    vi.mocked(getDevices).mockResolvedValue([
+      {
+        id: 'device-1',
+        name: 'Terminal-1001',
+        device_id: '013800001001',
+        status: 'online',
+        latest_telemetry_at: null,
+        bound_asset: { id: 'asset-1', asset_type: 'vehicle', code: '沪A1001', name: '沪A1001' },
+      },
+      {
+        id: 'device-2',
+        name: 'Terminal-1002',
+        device_id: '013800001002',
+        status: 'online',
+        latest_telemetry_at: '2026-07-07T08:31:00Z',
+        bound_asset: { id: 'asset-2', asset_type: 'vehicle', code: '沪A1002', name: '沪A1002' },
+      },
+    ])
+    vi.mocked(getDeviceLocation).mockResolvedValue({
+      device_id: 'device-2',
+      asset_id: 'asset-2',
+      ts: '2026-07-07T08:31:00Z',
+      latitude: 30.2741,
+      longitude: 120.1551,
+      speed: 32,
+      heading: 90,
+    })
+
+    renderWithProviders(<MapPage />)
+    await waitFor(() => expect(maplibreMocks.Marker).toHaveBeenCalledTimes(1))
+
+    // Gateway telemetry is raw NormalizedTelemetry keyed by the zero-padded protocol id, with no asset_id.
+    const calls = vi.mocked(useWebSocket).mock.calls
+    const onMessage = calls[calls.length - 1][0] as (msg: { type: string; data: any }) => void
+    act(() => {
+      onMessage({
+        type: 'location',
+        data: { device_id: '13800001001', latitude: 31.2304, longitude: 121.4737, speed: 20, heading: 10, ts: '2026-07-07T08:40:00Z' },
+      })
+    })
+
+    await waitFor(() => expect(maplibreMocks.Marker).toHaveBeenCalledTimes(2))
+    expect(maplibreMocks.markerElements.map(el => el.dataset.markerKey).sort()).toEqual(['asset-1', 'asset-2'])
   })
 
   it('skips /location for devices that never reported telemetry', async () => {
