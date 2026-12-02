@@ -33,7 +33,7 @@ var mapProviderDefaultLayers = map[string]string{
 }
 
 // MapProviderNativeAdapterKind returns the browser SDK adapter kind the web client can render
-// natively for a provider, or "" when the client has no adapter yet (google, mapbox).
+// natively for a provider, or "" when the client has no adapter yet (mapbox).
 // Keep in step with the adapters in web/src/map/adapterFactory.ts.
 func MapProviderNativeAdapterKind(code string) string {
 	switch code {
@@ -41,6 +41,8 @@ func MapProviderNativeAdapterKind(code string) string {
 		return "amap_js"
 	case "baidu":
 		return "bmapgl"
+	case "google":
+		return "google_maps_js"
 	default:
 		return ""
 	}
