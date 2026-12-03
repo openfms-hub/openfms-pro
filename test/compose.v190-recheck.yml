@@ -1,0 +1,38 @@
+# Isolated stack for re-verifying v1.90 browser-acceptance failures (2.2, 4.5, 9.3, 9.4, 13.3, 15.1).
+# Run with project name v190-recheck. Never use the user deploy project.
+#   OPENFMS_BUILD_COMMIT=$(git rev-parse --short HEAD) \
+#   docker compose -p v190-recheck -f test/compose.v190-recheck.yml --profile demo up -d --build
+# The web UI is at http://localhost:28810 (bound to 127.0.0.1 only).
+services:
+  timescale:
+    extends:
+      file: ../deploy/docker-compose.yml
+      service: timescale
+    ports: !reset []
+  redis:
+    extends:
+      file: ../deploy/docker-compose.yml
+      service: redis
+    ports: !reset []
+  gateway:
+    extends:
+      file: ../deploy/docker-compose.yml
+      service: gateway
+    ports: !reset []
+  backend:
+    extends:
+      file: ../deploy/docker-compose.yml
+      service: backend
+    ports: !reset []
+  frontend:
+    extends:
+      file: ../deploy/docker-compose.yml
+      service: frontend
+    ports: !override ["127.0.0.1:28810:80"]
+  simulator:
+    extends:
+      file: ../deploy/docker-compose.yml
+      service: simulator
+volumes:
+  pg_data:
+  simulator_credentials:
