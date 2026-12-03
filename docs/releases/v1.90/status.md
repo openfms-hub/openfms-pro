@@ -87,10 +87,10 @@ subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢
 
 说明：复验文档结论写“6 项中 5 项通过”，但其表格中 6 个失败项（2.2、4.5、9.3、9.4、13.3、15.1）均为通过，两处口径不一致，这里按表格记录，待复验记录作者确认。
 
-### 复验新发现（均未修复）
+### 复验新发现（已修复并本地提交，待重建 `deploy` 栈后复验）
 
-1. east_ops 打开 Map Settings 页面无 Providers：`/api/map-providers` 需要 `dictionary:read`，east_ops 返回 403；页面把 `map-settings` 与 `map-providers` 放在同一个 `Promise.all`，一个失败整页清空，只显示通用 Error；侧边栏入口对所有用户可见。工作区当前有未提交的 `MapSettings.tsx`、`Layout.tsx`、`i18n/index.ts` 及测试改动，可能是该问题的修复，尚未核对。
-2. 供应商 `credential_status` 不一致：隔离库里 amap/baidu/google 密钥掩码已配置，但 `tenant_map_provider_configs.status` 为 `not_configured`，Set Default 不可点；密钥疑似绕过页面写入，来源不明；后端 `ListProviders` 在 status 非空时直接信任库里的值。工作区未提交的 `map_settings.go` 改动可能相关，尚未核对。
+1. east_ops 打开 Map Settings 页面无 Providers：`/api/map-providers` 需要 `dictionary:read`，east_ops 返回 403；页面把 `map-settings` 与 `map-providers` 放在同一个 `Promise.all`，一个失败整页清空，只显示通用 Error；侧边栏入口对所有用户可见。修复：`MapSettings.tsx` 改用 `Promise.allSettled`，providers 返回 403 时保留 settings 并显示“没有查看地图供应商的权限”，其他失败仍显示通用 Error；侧边栏 Map Settings 入口加 `dictionary:read` 权限过滤。验证：web 全量单测 59 文件 / 511 条通过，lint 通过。
+2. 供应商 `credential_status` 不一致：隔离库里 amap/baidu/google 密钥掩码已配置，但 `tenant_map_provider_configs.status` 为 `not_configured`，Set Default 不可点；密钥疑似绕过页面写入，来源不明；后端 `ListProviders` 在 status 非空时直接信任库里的值。修复：新增 `resolveMapProviderCredentialStatus`，由密钥掩码推导状态，仅保留显式 `invalid`；`ListProviders` 与 `loadProviderConfig` 都改用它。验证：gofmt、`go vet` 干净；在隔离栈 `v190-recheck` 数据库上 repository、handler 两个包全部通过（含 2 个新增用例，未覆盖 Google 在页面上点 Set Default 的真实操作）。
 
 ### 复验对隔离栈的改动
 
@@ -101,6 +101,6 @@ subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢
 
 - v1.90 **仍不宣称验收通过**。
 - 已有证据：自动化回归通过；11-28 浏览器验收的 6 个失败项在隔离栈复验均记为通过，其中 2.2、9.3/9.4 仅验到 API，13.3 范围有限。
-- 缺口：12.3 阻塞；`deploy` 栈镜像为 11-28 构建，早于地图修复，未复验；Google SDK 实际加载与渲染未验证；两个新发现未修复。
-- 放行前需要：1) 修复并合并上面两个新发现；2) 重建 `deploy` 栈后做完整浏览器验收；3) 造未读通知数据验证 12.3；4) 补测 2.2、9.3/9.4 的页面层表现。
+- 缺口：12.3 阻塞；`deploy` 栈镜像为 11-28 构建，早于地图修复，未复验；Google SDK 实际加载与渲染未验证；两个新发现的修复尚未部署到 `deploy` 栈，也未在浏览器里复验。
+- 放行前需要：1) 重建 `deploy` 栈部署上面两个修复，并做完整浏览器验收（含 east_ops 打开 Map Settings 的复验）；2) 造未读通知数据验证 12.3；3) 补测 2.2、9.3/9.4 的页面层表现。
 - 仍未做：推送 `main`（本地领先 `origin/main` 1 个提交 `23ef2ea`）。
