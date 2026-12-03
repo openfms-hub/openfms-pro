@@ -153,3 +153,20 @@ subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢
 - 本轮没有重跑 9.3/9.4、12.3 的页面层表现，也没有重跑清单其余条目；Google SDK 实际加载与渲染仍未验证。
 
 **结论：** 15.1 的修复已部署并在 `deploy` 栈复验通过。v1.90 仍不宣称验收通过，剩余缺口见上一节“未覆盖”。
+
+## 2026-12-03 noscope 访问 `/devices` 的 `/api/device-models` 403（已定因，留待后续版本修复）
+
+**现象：** 在 `deploy` 栈用 `noscope` 账号打开 `/devices`，控制台出现 1 个 `GET /api/device-models` 403。11-28 的清单未记录过这一项。
+
+**原因：**
+
+- `noscope` 账号存在且为 active，但 `account_roles` 中 0 行，没有任何角色，因此没有 `device:read` 等权限。`east_ops`、`west_ops` 是 `operator` 角色（组织范围），持有 `device:read`。
+- 后端 `GET /device-models` 要求 `device:read`（`internal/api/router/router.go`），对 `noscope` 返回 403 符合权限设计。
+- `web/src/pages/Devices.tsx` 的设备列表和资产请求都有 `hasBusinessScope` 守卫，所以没有发出请求、没有 403；设备模型请求挂载时无条件发出，没有该守卫，因此留下这个 403。
+
+**影响与判定：**
+
+- 轻微前端缺陷，不泄露数据，不阻塞 v1.90。请求失败时页面使用 `fallbackDeviceModels` 并设置 `modelLoadFailed`，代码中对应 `device.model_fallback_notice` 提示；该提示是否真的显示未在浏览器中确认。
+- 与 15.1 无关，不要混在一起记录。
+
+**后续（负责人决定本版本不修，留待后续版本）：** 给 `Devices.tsx` 的设备模型请求加 `hasBusinessScope` 守卫，补一个前端测试。其他页面是否有同类无守卫请求，未排查。
