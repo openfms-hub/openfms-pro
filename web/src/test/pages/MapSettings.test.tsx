@@ -181,4 +181,29 @@ describe('MapSettings', () => {
     }))
     expect(screen.queryByText('raw-secret-key')).not.toBeInTheDocument()
   })
+
+  it('keeps current settings and shows a permission hint when the provider list is forbidden', async () => {
+    vi.mocked(getMapProviders).mockRejectedValueOnce(new AxiosError('forbidden', 'ERR_BAD_REQUEST', undefined, undefined, {
+      data: { error: { code: 'auth.permission_denied', message: 'Insufficient permissions' } },
+      status: 403,
+      statusText: 'Forbidden',
+      headers: {},
+      config: { headers: {} } as never,
+    }))
+    renderWithProviders(<MapSettings />)
+
+    expect(await screen.findByText('map_settings.providers_forbidden')).toBeInTheDocument()
+    expect(screen.getByText('map_settings.current_provider')).toBeInTheDocument()
+    expect(screen.getAllByText('wgs84').length).toBeGreaterThan(0)
+    expect(screen.queryByText('common.error')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'map_settings.set_default' })).not.toBeInTheDocument()
+  })
+
+  it('still shows a generic error when the provider list fails for another reason', async () => {
+    vi.mocked(getMapProviders).mockRejectedValueOnce(new Error('boom'))
+    renderWithProviders(<MapSettings />)
+
+    expect(await screen.findByText('common.error')).toBeInTheDocument()
+    expect(screen.queryByText('map_settings.providers_forbidden')).not.toBeInTheDocument()
+  })
 })

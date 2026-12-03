@@ -50,7 +50,7 @@ describe('Layout', () => {
   beforeEach(() => {
     localStorage.clear()
     localStorage.setItem('access_token', 'fake-token')
-    localStorage.setItem('user', JSON.stringify({ id: '1', username: 'testadmin', display_name: 'Test Admin', roles: ['admin'], permissions: ['alert:read'] }))
+    localStorage.setItem('user', JSON.stringify({ id: '1', username: 'testadmin', display_name: 'Test Admin', roles: ['admin'], permissions: ['alert:read', 'dictionary:read'] }))
     vi.mocked(getOrganizationScope).mockResolvedValue({
       tenant_id: 'tenant-1',
       has_tenant_scope: true,
@@ -135,6 +135,14 @@ describe('Layout', () => {
     renderLayout()
     expect(await screen.findByText('No Scope')).toBeInTheDocument()
     expect(getUnreadNotificationCount).not.toHaveBeenCalled()
+  })
+
+  it('hides the map settings entry without dictionary:read', async () => {
+    localStorage.setItem('user', JSON.stringify({ id: '3', username: 'noscope', display_name: 'No Scope', roles: ['user'], permissions: [] }))
+    renderLayout()
+    expect(await screen.findByText('No Scope')).toBeInTheDocument()
+    expect(screen.queryByText('nav.map_settings')).not.toBeInTheDocument()
+    expect(screen.getByText('nav.map')).toBeInTheDocument()
   })
 
   it('renders content outlet', async () => {

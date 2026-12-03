@@ -20,6 +20,7 @@ export default function MapSettings() {
   const [savingProviderID, setSavingProviderID] = useState('')
   const [configProvider, setConfigProvider] = useState<MapProvider | null>(null)
   const [error, setError] = useState('')
+  const [providersForbidden, setProvidersForbidden] = useState(false)
 
   const currentProvider = useMemo(
     () => providers.find(provider => provider.is_default || provider.code === settings?.provider),
@@ -29,15 +30,24 @@ export default function MapSettings() {
   const load = () => {
     setLoading(true)
     setError('')
-    Promise.all([getMapSettings(), getMapProviders()])
-      .then(([nextSettings, nextProviders]) => {
-        setSettings(nextSettings)
-        setProviders(Array.isArray(nextProviders) ? nextProviders : [])
-      })
-      .catch(() => {
-        setSettings(null)
-        setProviders([])
-        setError(t('common.error'))
+    setProvidersForbidden(false)
+    // Settings and providers load independently: a 403 on the provider list (no dictionary:read)
+    // must not discard the current settings or turn the whole page into a generic error.
+    Promise.allSettled([getMapSettings(), getMapProviders()])
+      .then(([settingsResult, providersResult]) => {
+        setSettings(settingsResult.status === 'fulfilled' ? settingsResult.value : null)
+        let failed = settingsResult.status === 'rejected'
+        if (providersResult.status === 'fulfilled') {
+          setProviders(Array.isArray(providersResult.value) ? providersResult.value : [])
+        } else {
+          setProviders([])
+          if (axios.isAxiosError(providersResult.reason) && providersResult.reason.response?.status === 403) {
+            setProvidersForbidden(true)
+          } else {
+            failed = true
+          }
+        }
+        if (failed) setError(t('common.error'))
       })
       .finally(() => setLoading(false))
   }
@@ -120,6 +130,7 @@ export default function MapSettings() {
 
           <section className="settings-section">
             <h3>{t('map_settings.providers')}</h3>
+            {providersForbidden && <div className="empty-state">{t('map_settings.providers_forbidden')}</div>}
             <div className="provider-grid">
               {providers.map(provider => {
                 const selectable = canSelectMapProvider(provider)
