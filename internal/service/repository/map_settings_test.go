@@ -370,3 +370,85 @@ func TestMapSettingsRepositorySetDefaultProviderSwitchesRenderableProvider(t *te
 		}
 	}
 }
+
+func TestResolveMapProviderCredentialStatusFollowsMask(t *testing.T) {
+	configured := map[string]interface{}{"api_key": map[string]interface{}{"configured": true, "last4": "abcd"}}
+	cases := []struct {
+		name   string
+		code   string
+		stored string
+		mask   map[string]interface{}
+		want   string
+	}{
+		{"stale not_configured with configured mask", "google", "not_configured", configured, "configured"},
+		{"stale configured with empty mask", "google", "configured", map[string]interface{}{}, "not_configured"},
+		{"empty stored value", "google", "", configured, "configured"},
+		{"explicit invalid is kept", "google", "invalid", configured, "invalid"},
+		{"provider without required keys", "osm", "not_configured", map[string]interface{}{}, "configured"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := resolveMapProviderCredentialStatus(tc.code, tc.stored, tc.mask); got != tc.want {
+				t.Fatalf("expected %s, got %s", tc.want, got)
+			}
+		})
+	}
+}
+
+func TestMapSettingsRepositoryStaleStoredStatusDoesNotBlockDefault(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO tenants (id, slug, name, status)
+		VALUES ($1, $2, 'Map Stale Status Tenant', 'active')`,
+		tenantID, "map-stale-status-"+tenantID.String(),
+	)
+	if err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+
+	var googleID uuid.UUID
+	if err := db.QueryRowContext(ctx, `SELECT id FROM map_providers WHERE code = 'google'`).Scan(&googleID); err != nil {
+		t.Fatalf("lookup google: %v", err)
+	}
+	// Keys written outside UpdateProviderConfig: the mask says configured, the stored status is stale.
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO tenant_map_provider_configs (tenant_id, provider_id, enabled, secret_config, secret_mask, status)
+		VALUES ($1, $2, true, '{"api_key":"test-key"}'::jsonb, '{"api_key":{"configured":true,"last4":"-key"}}'::jsonb, 'not_configured')
+		ON CONFLICT (tenant_id, provider_id) DO UPDATE
+		SET enabled = true, secret_config = EXCLUDED.secret_config, secret_mask = EXCLUDED.secret_mask, status = 'not_configured'`,
+		tenantID, googleID,
+	)
+	if err != nil {
+		t.Fatalf("seed stale google config: %v", err)
+	}
+
+	repo := NewMapSettingsRepository(db)
+	providers, err := repo.ListProviders(ctx, tenantID)
+	if err != nil {
+		t.Fatalf("ListProviders returned error: %v", err)
+	}
+	found := false
+	for _, provider := range providers {
+		if provider.Code != "google" {
+			continue
+		}
+		found = true
+		if provider.CredentialStatus != "configured" || len(provider.MissingSecretKeys) != 0 {
+			t.Fatalf("expected configured google with no missing keys, got status=%s missing=%v", provider.CredentialStatus, provider.MissingSecretKeys)
+		}
+	}
+	if !found {
+		t.Fatal("google provider not listed")
+	}
+
+	settings, err := repo.SetDefaultProvider(ctx, tenantID, googleID)
+	if err != nil {
+		t.Fatalf("SetDefaultProvider returned error: %v", err)
+	}
+	if settings.Provider != "google" {
+		t.Fatalf("expected google provider, got %s", settings.Provider)
+	}
+}

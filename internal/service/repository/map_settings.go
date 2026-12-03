@@ -285,9 +285,7 @@ func (r *pgMapSettingsRepository) ListProviders(ctx context.Context, tenantID uu
 		}
 		provider.CredentialRequired = mapProviderCredentialRequired(provider.Code, provider.Metadata)
 		provider.RequiredSecretKeys = mapProviderRequiredSecretKeys(provider.Code)
-		if provider.CredentialStatus == "" {
-			provider.CredentialStatus = mapProviderCredentialStatus(provider.Code, provider.CredentialMask)
-		}
+		provider.CredentialStatus = resolveMapProviderCredentialStatus(provider.Code, provider.CredentialStatus, provider.CredentialMask)
 		provider.AdapterKind = "maplibre_raster"
 		provider.RenderMode = "native"
 		provider.Renderable = provider.Enabled && (provider.TileURLTemplate != "" || provider.StyleURL != nil)
@@ -524,9 +522,7 @@ func (r *pgMapSettingsRepository) loadProviderConfig(ctx context.Context, tenant
 	}
 	provider.CredentialRequired = mapProviderCredentialRequired(provider.Code, provider.Metadata)
 	provider.RequiredSecretKeys = mapProviderRequiredSecretKeys(provider.Code)
-	if provider.CredentialStatus == "" {
-		provider.CredentialStatus = mapProviderCredentialStatus(provider.Code, provider.CredentialMask)
-	}
+	provider.CredentialStatus = resolveMapProviderCredentialStatus(provider.Code, provider.CredentialStatus, provider.CredentialMask)
 	provider.MissingSecretKeys = mapProviderMissingSecretKeys(provider.RequiredSecretKeys, provider.CredentialMask)
 	provider.Readiness, provider.ReadinessReason = mapProviderReadiness(provider)
 	secrets := map[string]string{}
@@ -626,6 +622,17 @@ func mapProviderCredentialStatus(code string, mask map[string]interface{}) strin
 		}
 	}
 	return "configured"
+}
+
+// resolveMapProviderCredentialStatus derives the credential status from the secret mask so a
+// stale stored status (for example keys written without going through UpdateProviderConfig)
+// cannot disagree with missing_secret_keys. Only an explicit "invalid" mark is kept, because
+// the mask cannot tell whether a configured key was rejected.
+func resolveMapProviderCredentialStatus(code, stored string, mask map[string]interface{}) string {
+	if stored == "invalid" {
+		return stored
+	}
+	return mapProviderCredentialStatus(code, mask)
 }
 
 func mapProviderMissingSecretKeys(required []string, mask map[string]interface{}) []string {
