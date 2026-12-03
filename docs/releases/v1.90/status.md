@@ -135,3 +135,21 @@ subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢
 **未覆盖：** 清单其余条目（1.x 登录与权限、3、5–8、10、11、14 等）本轮未逐条重跑，只复验了失败/阻塞项、两个新修复，并对 admin 做了 22 页错误扫描；west_ops、noscope 未测。
 
 **结论：** v1.90 仍不宣称验收通过。2.2、4.5、9.3/9.4 在 `deploy` 栈通过，13.3 通过但范围有限，15.1 暂定为产品缺陷（已修复，待 deploy 重建后复验）、12.3 暂定为可接受，清单其余条目未重跑。本提交为仅文档提交，运行中的 `deploy` 前端仍是 `03f95334e64b`，之后 `check-delivery.sh` 的 commit 比对会因 HEAD 前移而不一致，需要时再重建。
+
+## 2026-12-03 deploy 栈 15.1 修复复验（`bf4dfcb`）
+
+**环境与方式：** `deploy` 栈 frontend、backend、gateway 容器为 2026-12-03 21:58（北京时间）创建，页面显示 `v1.90 · build bf4dfcbac924`，与 `main` HEAD 一致，包含 `bda8c31`。浏览器验收由 ego-browser 自动化执行，非真人。本轮没有对共享栈写入数据，只做读取和登录。
+
+| 项 | 结果 | 依据 |
+| --- | --- | --- |
+| 15.1 | 通过 | 打开 `/map` 停留约 12 秒：admin 6 个 `/api/devices/:id/location` 请求全部 200；east_ops 4 个全部 200；west_ops 1 个 200；noscope 无位置请求。四个账号均无 4xx。此前返回 404 的设备 `a58fcf85…`（手机号 13999990001，有遥测、无身份记录）现在返回 200 |
+| 2.2 | 通过 | Dashboard “Offline Devices” 卡片为 4，点击跳转 `/devices?online_status=offline`，列表 Total 4，一致 |
+| 页面扫描 | 通过 | admin 22 个页面（含 `/map-settings`、`/notifications`、`/audit-logs`）无 4xx/5xx、无 NaN |
+
+**说明：**
+
+- 同一手机号 13999990001 还对应另一台设备 `0d4321f3…`（粤-A3001，MDVR），其 `latest_telemetry` 为 null、`freshness_reason=telemetry_missing`，直接请求位置接口返回 404，属预期（确实没有位置遥测），不是同类缺陷。`/map` 页面没有请求它。
+- 本轮只验证了 15.1 的 404 部分。WebSocket 握手没有单独检查（未读取 WebSocket 帧）。
+- 本轮没有重跑 9.3/9.4、12.3 的页面层表现，也没有重跑清单其余条目；Google SDK 实际加载与渲染仍未验证。
+
+**结论：** 15.1 的修复已部署并在 `deploy` 栈复验通过。v1.90 仍不宣称验收通过，剩余缺口见上一节“未覆盖”。
