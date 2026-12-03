@@ -1,6 +1,6 @@
 # OpenFMS v1.90 状态
 
-**状态:** 自动化验证、隔离长测、共享 deploy 栈更新与交付门禁已完成（VERSION=v1.90）；**浏览器验收已由 WorkBuddy/ego-browser 自动化执行，结论“部分通过”：5 项失败、1 项阻塞，原因待查；2026-12-03 隔离栈复验 6 个失败项均记为通过（部分仅验到 API），12.3 仍阻塞，`deploy` 栈未复验，v1.90 仍不宣称验收通过**
+**状态:** 自动化验证、隔离长测、共享 deploy 栈更新与交付门禁已完成（VERSION=v1.90）；**浏览器验收已由 WorkBuddy/ego-browser 自动化执行，结论“部分通过”：5 项失败、1 项阻塞，原因待查；2026-12-03 隔离栈复验 6 个失败项均记为通过（部分仅验到 API），12.3 仍阻塞，`deploy` 栈已于 2026-12-03 重建并复验（见“2026-12-03 deploy 栈重建与浏览器复验”），15.1、12.3 待产品判定，v1.90 仍不宣称验收通过**
 **更新日期:** 2026-12-03
 **已提交基线:** 以 `git log` 为准（Task 5/6 已合并到 main；VERSION 已提升为 v1.90，是否推送见下方记录）
 **最新交接:** [重试决策](handoffs/retry-decision-2026-11-26.md) / [故障矩阵](handoffs/fault-matrix-2026-11-26.md) / [smoke 审计](handoffs/smoke-audit-2026-11-26.md)
@@ -104,3 +104,34 @@ subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢
 - 缺口：12.3 阻塞；`deploy` 栈镜像为 11-28 构建，早于地图修复，未复验；Google SDK 实际加载与渲染未验证；两个新发现的修复尚未部署到 `deploy` 栈，也未在浏览器里复验。
 - 放行前需要：1) 重建 `deploy` 栈部署上面两个修复，并做完整浏览器验收（含 east_ops 打开 Map Settings 的复验）；2) 造未读通知数据验证 12.3；3) 补测 2.2、9.3/9.4 的页面层表现。
 - 仍未做：推送 `main`（本地领先 `origin/main` 1 个提交 `23ef2ea`）。
+
+## 2026-12-03 deploy 栈重建与浏览器复验
+
+**环境与方式：** 从 `03f9533`（main，已推送）重建共享 `deploy` 栈的 frontend、backend、gateway（`--no-deps`，Timescale、Redis 未动）。页面显示 `v1.90 · build 03f95334e64b`；`scripts/check-delivery.sh` 通过（需临时移走未跟踪的 `test/compose.v190-recheck.yml` 才满足工作树干净检查，已移回）。重建前备份：`~/openfms-backups/deploy-openfms-pre-v190-recheck-20261203T201302.dump`。重建期间 simulator 因 gateway 暂不可解析而连接失败，随后自动重启一次。浏览器验收由 ego-browser 自动化执行，非真人。`simulator-console` 未重建，仍是 v1.87（`4832059`）。
+
+| 项 | 结果 | 依据 |
+| --- | --- | --- |
+| 2.2 | 通过 | Dashboard Offline Devices 卡片为 2，跳转 `/devices?online_status=offline` 后列表 Total 2，与卡片一致（11-28 为 Total 0） |
+| 4.5 | 通过 | `/map` 不刷新页面，模拟器 20:26:09 开始上报后 Last Seen 每 5 秒前进、滞后约 3 秒，至 20:26:57 一轮结束。模拟器约每 10 分钟上报一轮，两轮之间 Last Seen 不动（20:16:42 至 20:24 无变化）属预期，11-28 的失败应为观察窗口落在两轮之间 |
+| 9.3 / 9.4 | 通过（条件：终端在线） | 终端离线时 `commands/available` 只返回直播命令，页面两个按钮 disabled；后端 `AvailableForAsset` 只对在线设备暴露命令。终端在线窗口内默认执行设备为 沪A-1002 终端，“请求单次定位” 20:36:49 SUCCEEDED，“设置上报间隔”（10s，未改实际间隔）20:36:55 SUCCEEDED。11-28 的失败原因是当时终端离线，不是 `077d803` 的问题 |
+| 13.3 | 通过（范围有限） | 模拟器 20:37:28 最后一次上报后，诊断页 `13800001002` 为 `CONNECTION=offline`，Last Seen 停在 20:37:28。未操作 Simulator Console：它是 v1.87 旧镜像，且终端身份与 `deploy-simulator-1` 相同，会抢占网关会话 |
+| 15.1 | **待判定** | admin 与 east_ops 打开 `/map` 仅剩 1 个 404：`/api/devices/a58fcf85…/location`，设备 `13999990001` 最后上报 2026-07-21，无位置遥测（`telemetry.not_found`）。11-28 的 east_ops 403 未再出现；admin 22 个页面扫描只有这一处失败请求。未单独检查 WebSocket 握手（4.5 的实时更新正常），west_ops、noscope 未测。该 404 是否算缺陷待产品判断 |
+| 12.3 | **待判定** | admin 租户原本没有未读通知（表里 26 条 pending 属其他 E2E 租户）。插入 1 条 QA 通知后：未读接口为 1，侧边栏徽标为 1；点 Mark Read 后卡片立刻变 read，接口未读数立刻为 0，侧边栏徽标 30 秒后才消失（`Layout.tsx` 每 30 秒轮询，`Notifications.tsx` 标记已读后不通知 Layout）。预期是“徽标同步减少”，是否算缺陷待产品判断。QA 通知已删除 |
+
+**两个新修复（`de2d474`、`f450198`）的浏览器复验：**
+
+- east_ops 打开 `/map-settings`：`map-settings` 200、`map-providers` 403，页面保留当前设置并显示“You do not have permission to view map providers.”，无通用 Error，侧边栏无该入口。
+- admin 打开 `/map-settings`：5 张供应商卡片，两个接口均 200；Google 显示 Configured（`****5322`）、Set Default 可点，Amap/Baidu/Mapbox 缺密钥显示 Not configured、Set Default 灰掉。**未点** Google 的 Set Default（会改共享栈默认底图），Google SDK 实际加载与渲染未验证。
+
+**admin 22 个页面只读扫描**（含 `/map-settings`、`/notifications`、`/audit-logs`）：除 `/map` 的上述 404 外，无 4xx/5xx、无加载卡住、无 NaN。
+
+**本轮对共享栈的写入：** 新增 2 条命令记录（`request_location_once`、`set_position_report_interval`，均 SUCCEEDED），其审计日志保留，是否清理待定；插入并删除 2 条 QA 通知，admin 租户通知记录回到原来的 1 条。
+
+**观察到的其他问题（均未修复）：**
+
+1. 通知的产生条件：`materializeAlertNotifications` 要求告警带 `rule_id`，而引擎生成的告警没有设置 `rule_id`；非测试代码里没有找到写入 `rule_id` 的位置（grep 结果，未做完整调用链审查）。admin 租户里的 6 条 active/acknowledged 告警均无 `rule_id`、无通知记录。若属实，`deploy` 栈上没有自然产生通知的路径。
+2. `simulator-console` 镜像为 v1.87，未随 v1.90 重建。
+
+**未覆盖：** 清单其余条目（1.x 登录与权限、3、5–8、10、11、14 等）本轮未逐条重跑，只复验了失败/阻塞项、两个新修复，并对 admin 做了 22 页错误扫描；west_ops、noscope 未测。
+
+**结论：** v1.90 仍不宣称验收通过。2.2、4.5、9.3/9.4 在 `deploy` 栈通过，13.3 通过但范围有限，15.1 与 12.3 待产品判定，清单其余条目未重跑。本提交为仅文档提交，运行中的 `deploy` 前端仍是 `03f95334e64b`，之后 `check-delivery.sh` 的 commit 比对会因 HEAD 前移而不一致，需要时再重建。
