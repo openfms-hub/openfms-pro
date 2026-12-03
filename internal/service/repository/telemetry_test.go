@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -812,5 +813,54 @@ func TestTelemetryRepositoryDoesNotRevertNewerOfflineStatus(t *testing.T) {
 	insert(20 * time.Second)
 	if status, _ := deviceStatus(); status != "online" {
 		t.Fatalf("telemetry after the offline record should restore online, got %s", status)
+	}
+}
+
+func TestTelemetryRepositoryGetLatestByDeviceIDWithoutIdentity(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	deviceID := uuid.New()
+	slug := "telemetry-latest-by-device-" + tenantID.String()
+	base := time.Date(2026, 7, 5, 13, 5, 0, 0, time.UTC)
+
+	// No device_identities row: the device has telemetry but no IMEI to look it up by.
+	seedTargetDevice(t, db, tenantID, deviceID, slug, "Latest By Device", "demo-jtt808-tracker", "jtt808")
+	repo := NewTelemetryRepository(db)
+	for idx, ts := range []time.Time{base, base.Add(5 * time.Minute)} {
+		err := repo.InsertObservation(ctx, &TelemetryObservation{
+			TenantID:         tenantID,
+			DeviceID:         deviceID,
+			AssetType:        "vehicle",
+			DeviceType:       "gps_tracker",
+			Protocol:         "jtt808",
+			ObservedDeviceID: "no-identity-device",
+			Ts:               ts,
+			Lat:              31.0 + float64(idx),
+			Lng:              121.0 + float64(idx),
+		})
+		if err != nil {
+			t.Fatalf("InsertObservation %d returned error: %v", idx, err)
+		}
+	}
+
+	latest, err := repo.GetLatestByDeviceID(ctx, tenantID, deviceID)
+	if err != nil {
+		t.Fatalf("GetLatestByDeviceID returned error: %v", err)
+	}
+	if !latest.Ts.Equal(base.Add(5*time.Minute)) || latest.Lat != 32.0 || latest.Lng != 122.0 {
+		t.Fatalf("unexpected latest telemetry: %#v", latest)
+	}
+
+	// The identity based lookup cannot find this device; that is the gap GetLatestByDeviceID closes.
+	if _, err := repo.GetLatestWithTenant(ctx, "no-identity-device", tenantID.String()); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected identity lookup to report not found, got %v", err)
+	}
+	if _, err := repo.GetLatestByDeviceID(ctx, tenantID, uuid.New()); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected unknown device to report not found, got %v", err)
+	}
+	if _, err := repo.GetLatestByDeviceID(ctx, uuid.New(), deviceID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected other tenant to report not found, got %v", err)
 	}
 }

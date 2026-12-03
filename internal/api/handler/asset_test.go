@@ -640,6 +640,10 @@ func (r *fakeTelemetryRepository) GetLatestWithTenant(ctx context.Context, devic
 	return nil, repository.ErrNotFound
 }
 
+func (r *fakeTelemetryRepository) GetLatestByDeviceID(ctx context.Context, tenantID, deviceID uuid.UUID) (*repository.TelemetryRecord, error) {
+	return nil, repository.ErrNotFound
+}
+
 func (r *fakeTelemetryRepository) GetTrack(ctx context.Context, deviceID string, from, to time.Time) ([]repository.TelemetryRecord, error) {
 	return nil, nil
 }

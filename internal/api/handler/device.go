@@ -733,12 +733,14 @@ func parseDeviceListFilter(r *http.Request, query listQuery) (repository.DeviceL
 }
 
 func (h *DeviceHandler) GetLocation(w http.ResponseWriter, r *http.Request) {
-	dev, ok := h.loadTenantDevice(w, r)
+	dev, tenantID, ok := h.loadScopedDevice(w, r)
 	if !ok {
 		return
 	}
 
-	loc, err := h.repos.Telemetry.GetLatestWithTenant(r.Context(), dev.IMEI, dev.TenantID)
+	// Resolve by device id, not IMEI: the device list derives latest_telemetry_at by device id too,
+	// and a device without identity rows has telemetry but no IMEI.
+	loc, err := h.repos.Telemetry.GetLatestByDeviceID(r.Context(), tenantID, dev.ID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			middleware.JSONError(w, http.StatusNotFound, "telemetry.not_found", "No telemetry data for device")

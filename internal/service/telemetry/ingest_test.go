@@ -52,6 +52,10 @@ func (m *mockTelemetryRepo) GetLatestWithTenant(context.Context, string, string)
 	return nil, nil
 }
 
+func (m *mockTelemetryRepo) GetLatestByDeviceID(context.Context, uuid.UUID, uuid.UUID) (*repository.TelemetryRecord, error) {
+	return nil, nil
+}
+
 func (m *mockTelemetryRepo) GetTrack(context.Context, string, time.Time, time.Time) ([]repository.TelemetryRecord, error) {
 	return nil, nil
 }

@@ -80,6 +80,8 @@ type TelemetryRepository interface {
 	InsertObservation(ctx context.Context, observation *TelemetryObservation) error
 	GetLatest(ctx context.Context, deviceID string) (*TelemetryRecord, error)
 	GetLatestWithTenant(ctx context.Context, deviceID, tenantID string) (*TelemetryRecord, error)
+	// GetLatestByDeviceID reads the newest observation by the internal device id, so a device without identity rows still resolves.
+	GetLatestByDeviceID(ctx context.Context, tenantID, deviceID uuid.UUID) (*TelemetryRecord, error)
 	GetTrack(ctx context.Context, deviceID string, from, to time.Time) ([]TelemetryRecord, error)
 	GetTrackWithTenant(ctx context.Context, deviceID, tenantID string, from, to time.Time) ([]TelemetryRecord, error)
 	ListAssetTrack(ctx context.Context, tenantID uuid.UUID, assetID uuid.UUID, from, to time.Time) ([]TelemetryRecord, error)
@@ -438,6 +440,18 @@ func (r *pgTelemetryRepository) GetLatestWithTenant(ctx context.Context, deviceI
 	rec, err := scanTelemetryRow(row)
 	if err != nil {
 		return nil, fmt.Errorf("get latest telemetry: %w", err)
+	}
+	return rec, nil
+}
+
+func (r *pgTelemetryRepository) GetLatestByDeviceID(ctx context.Context, tenantID, deviceID uuid.UUID) (*TelemetryRecord, error) {
+	row := r.db.QueryRowContext(ctx, telemetryObservationSelect()+`
+		WHERE observation.tenant_id = $1 AND observation.device_id = $2
+		ORDER BY observation.ts DESC, observation.ingest_seq DESC
+		LIMIT 1`, tenantID, deviceID)
+	rec, err := scanTelemetryRow(row)
+	if err != nil {
+		return nil, fmt.Errorf("get latest telemetry by device: %w", err)
 	}
 	return rec, nil
 }
