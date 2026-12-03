@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { renderWithProviders } from '../utils'
 import Layout from '../../components/Layout'
 import { productRuntimeVersion } from '../../version'
-import { getOrganizationScope } from '../../api/client'
+import { getOrganizationScope, getUnreadNotificationCount } from '../../api/client'
 import { ORGANIZATION_TREE_DOCK_STORAGE_KEY } from '../../hooks/useOrganizationTreeDockPreference'
 
 vi.mock('../../api/client', () => ({
@@ -50,7 +50,7 @@ describe('Layout', () => {
   beforeEach(() => {
     localStorage.clear()
     localStorage.setItem('access_token', 'fake-token')
-    localStorage.setItem('user', JSON.stringify({ id: '1', username: 'testadmin', display_name: 'Test Admin', roles: ['admin'], permissions: [] }))
+    localStorage.setItem('user', JSON.stringify({ id: '1', username: 'testadmin', display_name: 'Test Admin', roles: ['admin'], permissions: ['alert:read'] }))
     vi.mocked(getOrganizationScope).mockResolvedValue({
       tenant_id: 'tenant-1',
       has_tenant_scope: true,
@@ -129,6 +129,14 @@ describe('Layout', () => {
     expect(await screen.findByText('2')).toBeInTheDocument()
   })
 
+  it('does not request unread notifications without alert:read', async () => {
+    localStorage.setItem('user', JSON.stringify({ id: '3', username: 'noscope', display_name: 'No Scope', roles: ['user'], permissions: [] }))
+    vi.mocked(getUnreadNotificationCount).mockClear()
+    renderLayout()
+    expect(await screen.findByText('No Scope')).toBeInTheDocument()
+    expect(getUnreadNotificationCount).not.toHaveBeenCalled()
+  })
+
   it('renders content outlet', async () => {
     renderLayout()
     await screen.findByText('2')
@@ -152,7 +160,7 @@ describe('Layout', () => {
   })
 
   it('falls back to username when display_name is missing', async () => {
-    localStorage.setItem('user', JSON.stringify({ id: '2', username: 'fallbackuser', roles: [], permissions: [] }))
+    localStorage.setItem('user', JSON.stringify({ id: '2', username: 'fallbackuser', roles: [], permissions: ['alert:read'] }))
     renderLayout()
     await screen.findByText('2')
     expect(screen.getByText('fallbackuser')).toBeInTheDocument()

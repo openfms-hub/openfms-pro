@@ -31,8 +31,14 @@ function LayoutContent() {
   const { scope, activeScope, setActiveScope, loading: scopeLoading, error: scopeError } = useOrganizationScope()
   const { dockPosition, setDockPosition } = useOrganizationTreeDockPreference()
   const [unreadNotifications, setUnreadNotifications] = useState(0)
+  // /notifications/unread-count requires alert:read; skip the request and polling without it to avoid a 403 on every login.
+  const canReadNotifications = Boolean(user?.permissions?.includes('alert:read'))
 
   useEffect(() => {
+    if (!canReadNotifications) {
+      setUnreadNotifications(0)
+      return
+    }
     let cancelled = false
     const loadUnread = () => {
       getUnreadNotificationCount()
@@ -49,7 +55,7 @@ function LayoutContent() {
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [])
+  }, [canReadNotifications])
 
   const navItems: NavItem[] = [
     { to: '/', label: t('nav.dashboard'), icon: '⌂' },
