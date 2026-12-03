@@ -256,7 +256,12 @@ func (r *pgTelemetryRepository) InsertObservation(ctx context.Context, observati
 		VALUES ($1, $2, 'online', $3, $4, $5::jsonb, NOW())
 		ON CONFLICT (device_id) DO UPDATE
 		SET tenant_id = EXCLUDED.tenant_id,
-		    online_status = EXCLUDED.online_status,
+		    online_status = CASE
+		        WHEN device_state_snapshots.online_status = 'offline'
+		         AND device_state_snapshots.updated_at > EXCLUDED.last_seen_at
+		        THEN device_state_snapshots.online_status
+		        ELSE EXCLUDED.online_status
+		    END,
 		    last_seen_at = GREATEST(COALESCE(device_state_snapshots.last_seen_at, EXCLUDED.last_seen_at), EXCLUDED.last_seen_at),
 		    battery_level = CASE
 		        WHEN device_state_snapshots.last_seen_at IS NULL
@@ -270,7 +275,12 @@ func (r *pgTelemetryRepository) InsertObservation(ctx context.Context, observati
 		        THEN EXCLUDED.state_payload
 		        ELSE device_state_snapshots.state_payload
 		    END,
-		    updated_at = NOW()`,
+		    updated_at = CASE
+		        WHEN device_state_snapshots.online_status = 'offline'
+		         AND device_state_snapshots.updated_at > EXCLUDED.last_seen_at
+		        THEN device_state_snapshots.updated_at
+		        ELSE NOW()
+		    END`,
 		observation.DeviceID,
 		observation.TenantID,
 		observation.ReceivedAt,

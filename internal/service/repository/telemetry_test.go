@@ -734,3 +734,83 @@ func seedTelemetryTarget(t *testing.T, db execer, tenantID uuid.UUID, deviceID u
 		t.Fatalf("seed binding: %v", err)
 	}
 }
+
+func TestTelemetryRepositoryDoesNotRevertNewerOfflineStatus(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+
+	tenantID := uuid.New()
+	deviceID := uuid.New()
+	identityID := uuid.New()
+	assetID := uuid.New()
+	ts := time.Date(2026, 9, 2, 10, 0, 0, 0, time.UTC)
+	seedTelemetryTarget(t, db, tenantID, deviceID, identityID, assetID, "telemetry-offline-race-"+tenantID.String(), "013800001201", ts)
+
+	repo := NewTelemetryRepository(db)
+	insert := func(offset time.Duration) {
+		t.Helper()
+		at := ts.Add(offset)
+		if err := repo.InsertObservation(ctx, &TelemetryObservation{
+			TenantID:         tenantID,
+			AssetID:          &assetID,
+			DeviceID:         deviceID,
+			IdentityID:       &identityID,
+			AssetType:        "vehicle",
+			DeviceType:       "tracker",
+			Protocol:         "jtt808",
+			ObservedDeviceID: "013800001201",
+			Ts:               at,
+			ReceivedAt:       at,
+			Lat:              31.8,
+			Lng:              121.8,
+			Speed:            10,
+		}); err != nil {
+			t.Fatalf("insert observation at +%s: %v", offset, err)
+		}
+	}
+	deviceStatus := func() (string, time.Time) {
+		t.Helper()
+		var status string
+		var lastSeen time.Time
+		if err := db.QueryRowContext(ctx, `
+			SELECT online_status, last_seen_at
+			FROM device_state_snapshots
+			WHERE device_id = $1`,
+			deviceID,
+		).Scan(&status, &lastSeen); err != nil {
+			t.Fatalf("query device snapshot: %v", err)
+		}
+		return status, lastSeen
+	}
+
+	insert(0)
+	if status, _ := deviceStatus(); status != "online" {
+		t.Fatalf("first telemetry should mark device online, got %s", status)
+	}
+
+	// The gateway reports the disconnect; the offline record is newer than the last telemetry received.
+	if _, err := db.ExecContext(ctx, `
+		UPDATE device_state_snapshots
+		SET online_status = 'offline', updated_at = $2
+		WHERE device_id = $1`,
+		deviceID, ts.Add(10*time.Second),
+	); err != nil {
+		t.Fatalf("mark device offline: %v", err)
+	}
+
+	// Telemetry received before the offline record but persisted afterwards must not revive the device.
+	insert(5 * time.Second)
+	status, lastSeen := deviceStatus()
+	if status != "offline" {
+		t.Fatalf("late telemetry overwrote newer offline status, got %s", status)
+	}
+	if !lastSeen.Equal(ts.Add(5 * time.Second)) {
+		t.Fatalf("last_seen_at should still advance, got %s want %s", lastSeen, ts.Add(5*time.Second))
+	}
+
+	// Telemetry received after the offline record means the device reconnected.
+	insert(20 * time.Second)
+	if status, _ := deviceStatus(); status != "online" {
+		t.Fatalf("telemetry after the offline record should restore online, got %s", status)
+	}
+}
