@@ -1,7 +1,7 @@
 # OpenFMS v1.90 状态
 
-**状态:** 自动化验证、隔离长测、共享 deploy 栈更新与交付门禁已完成（VERSION=v1.90）；**浏览器验收已由 WorkBuddy/ego-browser 自动化执行，结论“部分通过”：5 项失败、1 项阻塞，原因待查，v1.90 不宣称验收通过**
-**更新日期:** 2026-11-28
+**状态:** 自动化验证、隔离长测、共享 deploy 栈更新与交付门禁已完成（VERSION=v1.90）；**浏览器验收已由 WorkBuddy/ego-browser 自动化执行，结论“部分通过”：5 项失败、1 项阻塞，原因待查；2026-12-03 隔离栈复验 6 个失败项均记为通过（部分仅验到 API），12.3 仍阻塞，`deploy` 栈未复验，v1.90 仍不宣称验收通过**
+**更新日期:** 2026-12-03
 **已提交基线:** 以 `git log` 为准（Task 5/6 已合并到 main；VERSION 已提升为 v1.90，是否推送见下方记录）
 **最新交接:** [重试决策](handoffs/retry-decision-2026-11-26.md) / [故障矩阵](handoffs/fault-matrix-2026-11-26.md) / [smoke 审计](handoffs/smoke-audit-2026-11-26.md)
 
@@ -20,7 +20,7 @@
 | Task 3 中断与恢复实测 | **短窗正式矩阵 7/7 PASS**（1 台/20s）；跨组件叠加与更长窗口待扩展 | [故障矩阵](handoffs/fault-matrix-2026-11-26.md)、[Task 3 交接](handoffs/task3-interruption-calibration-2026-11-17.md) |
 | Task 4 最小诊断/重试决策与实现 | **诊断探针已合并；持久重试 no-go（证据不足）** | [重试决策](handoffs/retry-decision-2026-11-26.md)、提交 `0bf1840` |
 | Task 5 50 台/2 小时长时运行 | **长测与重复短测通过；已本地合并（`b5c1034`，未推送），待主线人工审核** | [Task 5 交接](handoffs/task5-long-run-2026-11-26.md)；正式 7200s `sent_unique=78100`、`db_delta=78100`、`gap=0`；publish `78100/78100`；结束后 Gateway 连接归零；重复短测 `250/250` gap=0。限制：镜像实际 PGDATA 为 `/home/postgres/pgdata/data`，继承 Compose 卷挂载 `/var/lib/postgresql/data` 未承载本次数据，持久化卷耐久性未被本次运行证明 |
-| Task 6 回归、Docker 与收口 | **自动化回归通过；浏览器验收部分通过（5 失败 / 1 阻塞），收口未完成** | [Task 6 交接](handoffs/task6-regression-closeout-2026-11-27.md)、[浏览器验收清单与结果](manual-acceptance-checklist.md)。自动化：gofmt、`go vet`、全量 Go 测试、web lint、单元测试通过（`9056b09` 修复 Reports 竞态后 10/10 轮 408/408）。浏览器验收（2026-11-28，自动化执行，非真人）：失败 2.2、4.5、9.3、9.4、13.3、15.1，阻塞 12.3；原因均待定，见下方“待查项”。共享 deploy 栈已更新，`check-delivery.sh` 在 `9b2c78d` 通过 |
+| Task 6 回归、Docker 与收口 | **自动化回归通过；浏览器验收部分通过（5 失败 / 1 阻塞），收口未完成** | [Task 6 交接](handoffs/task6-regression-closeout-2026-11-27.md)、[浏览器验收清单与结果](manual-acceptance-checklist.md)。自动化：gofmt、`go vet`、全量 Go 测试、web lint、单元测试通过（`9056b09` 修复 Reports 竞态后 10/10 轮 408/408）。浏览器验收（2026-11-28，自动化执行，非真人）：失败 2.2、4.5、9.3、9.4、13.3、15.1，阻塞 12.3；原因均待定，见下方“待查项”。共享 deploy 栈已更新，`check-delivery.sh` 在 `9b2c78d` 通过。2026-12-03 隔离栈复验见“2026-12-03 隔离栈复验”一节 |
 
 ## 2026-11-24 测试验证补充
 
@@ -38,7 +38,7 @@
 
 ## 下一步
 
-按顺序推进：1) ~~前置修复~~（已完成）；2) ~~Task 3~~（已完成）；3) ~~Task 4~~（已完成）；4) ~~Task 5~~（已完成并合并）；5) Task 6：自动化回归、版本号、deploy 更新与交付门禁已完成；**浏览器验收已中止（见“2026-11-28 人工验收中止”），失败项未复验、演示数据未清理**。
+按顺序推进：1) ~~前置修复~~（已完成）；2) ~~Task 3~~（已完成）；3) ~~Task 4~~（已完成）；4) ~~Task 5~~（已完成并合并）；5) Task 6：自动化回归、版本号、deploy 更新与交付门禁已完成；**浏览器验收已中止（见“2026-11-28 人工验收中止”），失败项已于 2026-12-03 在隔离栈复验（见“2026-12-03 隔离栈复验”），12.3 与 `deploy` 栈完整浏览器验收仍待做；验收造成的演示数据已于 11-28 清理**。
 
 subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢失或 Pub/Sub 完整性。持久重试仅在交接所列触发条件满足时重评。设计草案仍待独立审核。详见 [收敛交接](handoffs/consolidation-2026-11-19.md)。Task 5 在独立栈运行完毕；遗留的 Timescale PGDATA 与 Compose 卷挂载路径不一致问题需单独修复；不提升 VERSION，未推送远程。
 
@@ -71,3 +71,36 @@ subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢
 - 2026-11-28 已执行：从 `8800e15` 重建共享 `deploy` 的 frontend/backend/gateway（`--no-deps`），推送 `main`，`scripts/check-delivery.sh` 通过（`v1.90 8800e159990e`）。
 - 2026-11-28 已清理验收造成的演示数据（先备份 `~/openfms-backups/deploy-openfms-pre-demo-cleanup-20261128T170531.dump`，单事务带行数断言）：删除认领设备 `QA-Claim-12345678901` 及其绑定/身份，并把未知设备记录 `12345678901` 还原为 `new`；告警 `7c665f19-...` 还原为 `active` 并删除确认事件；删除测试规则、测试账号（角色绑定级联）、2 条直播命令及其媒体流。审计日志保留。清理后 assets=357、devices=314、alerts=302、asset_commands=34，与验收前快照一致。
 - 仍未验证：浏览器验收失败项的修复效果（2.2、4.5、9.3、9.4、13.3、15.1）和 12.3。
+
+## 2026-12-03 隔离栈复验
+
+来源：[recheck-2026-12-03.md](recheck-2026-12-03.md)（提交 `23ef2ea`，本地，未推送）。环境：隔离栈 `v190-recheck`，HEAD `52ddb5d`，Web `http://localhost:28810`，未触碰 `deploy`。数据集与 11-28 不同（4 台设备 / 3 个资产，11-28 为 17 台），所以 2.2、4.5 是“同类问题已消失”，不是原样复现。
+
+| 项 | 复验结果 | 验证方式与限制 |
+| --- | --- | --- |
+| 2.2 | 通过 | 仅 API：Dashboard 离线卡片链接 `/devices?online_status=offline`，列表 1 台，与 `dashboard/overview` 一致（修复 `b8e88e2`）。页面层未看 |
+| 4.5 | 通过 | 浏览器 `/map` 不刷新，沪A1002 Last Seen 17:56:24 → 17:57:02，无 4xx |
+| 9.3 / 9.4 | 通过 | 仅 API：`commands/available` 含 `request_location_once`、`set_position_report_interval`。页面按钮未看，命令未实际发送 |
+| 13.3 | 通过（范围有限） | 浏览器：模拟器 17:57:12 停止后诊断页 `CONNECTION=offline`。未对照 Simulator Console 页面 |
+| 15.1 | 通过 | 浏览器 + API：east_ops 打开 `/map` 共 8 个请求无 4xx/5xx；admin location 4/4 为 200，WebSocket 握手 101 |
+| 12.3 | **仍阻塞** | 未在本轮复验，仍缺未读通知数据 |
+
+说明：复验文档结论写“6 项中 5 项通过”，但其表格中 6 个失败项（2.2、4.5、9.3、9.4、13.3、15.1）均为通过，两处口径不一致，这里按表格记录，待复验记录作者确认。
+
+### 复验新发现（均未修复）
+
+1. east_ops 打开 Map Settings 页面无 Providers：`/api/map-providers` 需要 `dictionary:read`，east_ops 返回 403；页面把 `map-settings` 与 `map-providers` 放在同一个 `Promise.all`，一个失败整页清空，只显示通用 Error；侧边栏入口对所有用户可见。工作区当前有未提交的 `MapSettings.tsx`、`Layout.tsx`、`i18n/index.ts` 及测试改动，可能是该问题的修复，尚未核对。
+2. 供应商 `credential_status` 不一致：隔离库里 amap/baidu/google 密钥掩码已配置，但 `tenant_map_provider_configs.status` 为 `not_configured`，Set Default 不可点；密钥疑似绕过页面写入，来源不明；后端 `ListProviders` 在 status 非空时直接信任库里的值。工作区未提交的 `map_settings.go` 改动可能相关，尚未核对。
+
+### 复验对隔离栈的改动
+
+- 把 amap/baidu/google 三行 `status` 改为 `configured`（仅限掩码显示必需密钥已配置）。
+- 多次重启 `v190-recheck-simulator-1`（`openfms-demo` 循环只跑 3 个周期就退出，之后设备被判离线）。默认供应商已恢复为 Amap。
+
+### 验收结论（2026-12-03）
+
+- v1.90 **仍不宣称验收通过**。
+- 已有证据：自动化回归通过；11-28 浏览器验收的 6 个失败项在隔离栈复验均记为通过，其中 2.2、9.3/9.4 仅验到 API，13.3 范围有限。
+- 缺口：12.3 阻塞；`deploy` 栈镜像为 11-28 构建，早于地图修复，未复验；Google SDK 实际加载与渲染未验证；两个新发现未修复。
+- 放行前需要：1) 修复并合并上面两个新发现；2) 重建 `deploy` 栈后做完整浏览器验收；3) 造未读通知数据验证 12.3；4) 补测 2.2、9.3/9.4 的页面层表现。
+- 仍未做：推送 `main`（本地领先 `origin/main` 1 个提交 `23ef2ea`）。
