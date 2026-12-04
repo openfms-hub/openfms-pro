@@ -31,6 +31,11 @@ export default defineConfig({
         'src/main.tsx',
         'src/**/*.d.ts',
         'src/plugins/**',
+        // 纯类型定义与 barrel 导出：无运行时逻辑，不应计入覆盖率
+        'src/types/**',
+        'src/**/*Types.ts',
+        'src/map/types.ts',
+        'src/components/**/index.ts',
       ],
       thresholds: {
         lines: 80,
