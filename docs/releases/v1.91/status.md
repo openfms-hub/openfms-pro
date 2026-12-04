@@ -68,3 +68,11 @@
 **负责人决定：** 轨迹线（`/tracks`）、围栏（`/geofences`）、滚轮缩放不由自动化验证，后续人工参与。
 
 **未验证：** 轨迹线、围栏多边形、缩放、运行期鉴权失败路径（脚本可加载但瓦片被拒）、沪A1001 标记、Key 的域名/Referer 限制配置。
+
+
+## 2026-12-04 design / plan 主线审核
+
+- **结论：** design 有条件通过，plan 状态改为“已执行，以 status 为准”。详见 [design.md](design.md) 第 6 节、[plan.md](plan.md) 第 10 节。审核只读文档与状态，未逐项对照代码。
+- **核实：** 隔离栈 `v191-amap-verify` 用无角色账号 `noscope` 调 `/api/map-settings` 返回 200，含 `sdk`（`kind=google_maps_js`、`key` 长度 39），无 `security_js_code`。高德代理令牌路径本次未覆盖。
+- **收口阻塞项：** 百度 Referer、三家 Key 域名限制、覆盖率门禁、运行期鉴权失败回退未验证、日志脱敏与代理白名单抓包，见 plan 第 10 节。
+- **排入 v1.92：** `secret_config` 加密存储。
