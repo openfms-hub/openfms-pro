@@ -194,3 +194,18 @@ subscriber count ≠ Backend 消费确认；短窗 gap=0 不能证明 ACK 前丢
 - 10.2：后端 Assets/Online/Offline/Alerting/Open Alerts 为当前快照，不受时间范围影响；New/Closed Alerts、Reporting Assets 等受影响。当前三档数值相同，推断是近 7 天无新告警、仅 2 个资产上报；该推断未查库验证。
 - 10.3：前端导出的是当前页数据（20 行），不是全量；是否符合预期待负责人确认。其他三种报表的导出行为只推断同理，未验证。
 - 本轮未覆盖：带 ⚠ 的写入步骤，以及清单其余未重跑条目。
+
+## 2026-12-04 9.3、9.4、13.3 改为人工验收（依赖模拟器上报窗口）
+
+**现象：** 在 `deploy` 栈打开沪A1002 资产页，「Request location once」「Set report interval」按钮为 disabled，状态 UNAVAILABLE，只有 MDVR 主机的开始/停止直播可用。
+
+**原因（已查清，非缺陷）：**
+
+- 后端 `AvailableForAsset`（`internal/service/repository/command.go`）要求设备绑定有效，且 `device_state_snapshots.online_status = 'online'`。
+- 「沪A-1002 终端」（primary_tracker）当时快照为 `offline`（更新于 2026-12-04 01:27:22 UTC），MDVR 主机为 `online`，所以接口只返回 MDVR 的直播命令。
+- 模拟器按轮集中上报，两轮之间终端会掉成 offline，此时定位类命令按钮不可用属预期。每轮间隔约 10 分钟，是从日志推测，未核对配置。
+- `077d803` 的默认选择逻辑没有问题：下拉框只在可用命令的设备数大于 1 时渲染，终端不在线时只剩 1 台设备，页面只显示文字。
+
+**决定：** 负责人决定 9.3、9.4、13.3 这类依赖在线状态的验收不再由自动化执行，后续人工在上报窗口内验证。12-03 20:36 终端执行「Set report interval 10s」SUCCEEDED 是窗口内的一条通过证据。
+
+**仍未执行：** 带 ⚠ 的写入步骤 5.5、8.2、8.4、9.5、11.3、12.4，12.3 仍阻塞。
